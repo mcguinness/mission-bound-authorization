@@ -61,6 +61,14 @@ normative:
     date: 2026
 
 informative:
+  I-D.draft-mcguinness-oauth-mission-base:
+    title: "OAuth 2.0 Mission"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
   I-D.draft-mcguinness-mission-runtime:
     title: "Mission-Bound Runtime Enforcement"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-mission-runtime.html
@@ -112,9 +120,10 @@ informative:
 
 --- abstract
 
-The Mission Status and Lifecycle profile for OAuth 2.0 defines a
-Mission Lifecycle endpoint with Mission-level `revoke`, `suspend`,
-`resume`, and `complete` operations, but has no notion of a single
+OAuth 2.0 Mission revokes a Mission at its Mission Record endpoint,
+and the Mission Status and Lifecycle profile for OAuth 2.0 defines a
+Mission Lifecycle endpoint with Mission-level `suspend`, `resume`,
+and `complete` operations, but neither has a notion of a single
 approved Authority Set entry being done independently of the Mission
 as a whole. This document defines that entry grain: `terminal_when`,
 an OPTIONAL Common Constraint on a `mission_resource_access` entry
@@ -141,7 +150,9 @@ Mission-Bound Authorization for OAuth 2.0
 issuance on Mission state but has no notion of an approved entry
 being **done**, and the Status profile's Mission Lifecycle endpoint
 operations ({{I-D.draft-mcguinness-oauth-mission-status}}) act on the
-whole Mission, not one Authority Set entry.
+whole Mission, not one Authority Set entry. Revocation is the Mission
+Record endpoint's `DELETE` of OAuth 2.0 Mission
+{{I-D.draft-mcguinness-oauth-mission-base}}.
 
 This document supplies that enforceable counterpart. It registers
 `terminal_when`, an OPTIONAL Common Constraint
@@ -1210,14 +1221,11 @@ that already receive that entry's projection.
 
 # IANA Considerations {#iana}
 
-This document requests IANA actions for a registration in the Mission
-Resource Access Profile's Mission Common Constraints registry and for
-one media type ({{iana-receipt}}). It establishes no registry of its
-own. `discharge_selectors` is a member
-of the introspection `mission` member, under an extension point of
-the OAuth binding that has no IANA registry
-({{I-D.draft-mcguinness-oauth-mission}}, Section "Mission State via
-Token Introspection"), so it requires no registration.
+In addition to the constraint and media type below, this document
+requests registration of `discharge_selectors` for introspection in
+the "OAuth Mission Members" registry
+({{I-D.draft-mcguinness-oauth-mission-base}}). The Change Controller
+is the IETF and the reference is {{condition-selectors}}.
 
 ## Common Constraints Registry: terminal_when {#iana-terminal-when}
 
@@ -1330,6 +1338,8 @@ entry carrying a `terminal_when` constraint it does not understand
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- Registered the introspection member `discharge_selectors`.
 
 - A `nonce` retransmission is compared on its request members, as in
   the Status profile, not on its bytes (#705).

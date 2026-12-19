@@ -1,0 +1,1121 @@
+/**
+ * @spec mission-base#gating (#2095): a refresh token or authorization code
+ * whose Mission has ended is refused `invalid_grant` with `mission_error`
+ * once its presenter passes the checks before the gate, whatever the
+ * provider's own storage still holds.
+ *
+ * | Presentation | Response |
+ * |---|---|
+ * | A recognized, unreplaced refresh token after the record DELETE | `invalid_grant`, `mission_error: revoked` |
+ * | A recognized, unreplaced refresh token after the Mission's expiry | `invalid_grant`, `mission_error: expired` |
+ * | An otherwise valid code after the record DELETE | `invalid_grant`, `mission_error: revoked`, and the code is consumed |
+ * | A replaced refresh token, or a replayed code | bare `invalid_grant` |
+ * | An unknown credential, or a presenter that fails a check | no Mission member |
+ * | A code whose request names a `resource` the code was not granted | `invalid_target`, no Mission member, and the code is not consumed |
+ * | Under a Mission that has not ended, a replaced refresh token or a redeemed code the provider has lost | bare `invalid_grant`, as reuse: the lineage is revoked and the Mission ends `revoked` |
+ *
+ * Each row holds on the record DELETE that removes the provider Grant, on
+ * one whose Grant removal fails, and across a restart of the AS on the same
+ * kernel file. The reuse row holds once load has evicted the credential
+ * from the provider's memory store, alone or with its Grant and successor,
+ * once it has evicted the Grant alone, and across a restart. A refresh token is not consumed by the refusal, and an active
+ * Mission's refresh and code redemption are unchanged. A retained
+ * association is kept until the credential's `exp` plus the declared audit
+ * retention.
+ *
+ * The configuration is the minimal baseline: the Mission Record endpoint,
+ * no optional capability, a browser approval, no headless adjudication, on
+ * a file-backed kernel. The Approver's login is the approval session the
+ * trusted login records (approval-fixture.ts), not the upstream OpenID
+ * Connect login. Two registered test clients add a public client, whose
+ * refresh token is DPoP-bound (`jkt`), and a second confidential client.
+ *
+ * The file runs on a controlled clock (D1091), moved only forward.
+ */
+const controlledClock = await vi.hoisted(async () => {
+  const { CONTROLLED_CLOCK_MS, installControlledClock } = await import("./controlled-clock.helper.js");
+  return installControlledClock(CONTROLLED_CLOCK_MS);
+});
+
+import { mkdtempSync, rmSync } from "node:fs";
+import type { Server } from "node:http";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { AUTHORITY_SOURCES, TOPOLOGY } from "@mission/demo-data";
+import { decodeJwt, exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
+import MemoryAdapter, { setStorage } from "oidc-provider/lib/adapters/memory_adapter.js";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs, type ProviderCapability } from "../src/index.js";
+import { credentialDigest } from "../src/kernel/credential-associations.js";
+import { browserApprovalHeaders, renderedRevision } from "./approval-fixture.js";
+
+const PORT = 15967;
+const ISSUER = `http://localhost:${PORT}`;
+const TOKEN_ENDPOINT = `${ISSUER}/token`;
+const REDIRECT_URI = "http://localhost:9999/cb";
+const AUDIENCE = TOPOLOGY.resources.plainRs;
+/** A resource server the reports Mission's code is not granted. */
+const UNGRANTED = TOPOLOGY.resources.payments;
+const READ = [{ type: "mission_resource_access", resource: AUDIENCE, actions: ["reports:report.read"] }];
+const VERIFIER = "ended-mission-credentials-verifier-0123456789-0123456789";
+const WRONG_VERIFIER = "ended-mission-credentials-wrong-verifier-0123456789-01234";
+const JWT_BEARER = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
+const AGENT = "ap-agent";
+/** A public client: oidc-provider binds its refresh token to the DPoP key (`jkt`). */
+const PUBLIC = "ended-mission-public-client";
+/** A second confidential client, registered for the refresh grant. */
+const OTHER = "ended-mission-other-client";
+const SESSIONS = new ApprovalSessionStore();
+const OPERATOR = { id: "stop", secret: crypto.randomUUID() };
+/** How long each Mission here lives: an hour from its Intent. */
+const MISSION_LIFETIME_MS = 3_600_000;
+
+type Client = typeof AGENT | typeof PUBLIC | typeof OTHER;
+type Keys = { privateKey: CryptoKey; publicKey: CryptoKey };
+type Json = Record<string, unknown>;
+type Jar = Map<string, string>;
+type Mode = "cleanup" | "failed-cleanup" | "restart" | "eviction";
+
+const root = mkdtempSync(join(tmpdir(), "ended-mission-credentials-"));
+const KERNEL_FILE = join(root, "kernel.db");
+
+let as: BuiltAs;
+let server: Server;
+let agentKey: CryptoKey;
+let otherKeys: Keys;
+
+async function boot(): Promise<void> {
+  as = await buildAuthorizationServer({
+    issuer: ISSUER,
+    capabilities: new Set<ProviderCapability>(),
+    approvalSessions: SESSIONS,
+    missionRecords: {
+      clients: [{ id: AGENT, scopes: ["mission:read", "mission:end"] }],
+      operators: [{ ...OPERATOR, owners: [AGENT, PUBLIC] }],
+    },
+    kernelStore: { file: KERNEL_FILE },
+    testClients: [
+      {
+        client_id: PUBLIC,
+        client_name: "Ended Mission public client",
+        grant_types: ["authorization_code", "refresh_token"],
+        response_types: ["code"],
+        redirect_uris: [REDIRECT_URI],
+        token_endpoint_auth_method: "none",
+        authorization_details_types: ["mission_resource_access"],
+      },
+      {
+        client_id: OTHER,
+        client_name: "Ended Mission other client",
+        grant_types: ["refresh_token"],
+        response_types: [],
+        redirect_uris: [],
+        token_endpoint_auth_method: "private_key_jwt",
+        token_endpoint_auth_signing_alg: "ES256",
+        jwks: { keys: [{ ...(await exportJWK(otherKeys.publicKey)), kid: "other-auth", alg: "ES256" }] },
+      },
+    ],
+    authoritySources: {
+      ...AUTHORITY_SOURCES,
+      entries: AUTHORITY_SOURCES.entries.map((e) =>
+        e.id === "acme-people" ? { ...e, clients: [...(e.clients ?? []), PUBLIC] } : e,
+      ),
+    },
+  });
+  server = as.provider.listen(PORT);
+  await new Promise<void>((r) => server.once("listening", () => r()));
+  agentKey = (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey;
+}
+
+async function shutdown(): Promise<void> {
+  server.closeAllConnections();
+  await new Promise<void>((r) => server.close(() => r()));
+  as.suspensionScheduler?.stop();
+  as.kernel.close();
+}
+
+/**
+ * A restart: the AS and its kernel close, and the next AS opens the same
+ * kernel file with empty provider memory, as a new process does
+ * (oidc-provider's memory adapter is process-global).
+ */
+async function restart(): Promise<void> {
+  await shutdown();
+  setStorage(new Map());
+  await boot();
+}
+
+beforeAll(async () => {
+  otherKeys = (await generateKeyPair("ES256", { extractable: true })) as Keys;
+  await boot();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+afterAll(async () => {
+  await shutdown();
+  rmSync(root, { recursive: true, force: true });
+  controlledClock.restore();
+});
+
+const newKeys = async (): Promise<Keys> => (await generateKeyPair("ES256", { extractable: true })) as Keys;
+
+/** The client's authentication: a private_key_jwt assertion, or the public client's identifier. */
+async function clientAuth(client: Client): Promise<Record<string, string>> {
+  if (client === PUBLIC) return { client_id: PUBLIC };
+  const assertion = await new SignJWT({})
+    .setProtectedHeader({ alg: "ES256", kid: client === AGENT ? "ap-agent-auth" : "other-auth" })
+    .setIssuer(client)
+    .setSubject(client)
+    .setAudience(ISSUER)
+    .setIssuedAt()
+    .setExpirationTime("2m")
+    .setJti(crypto.randomUUID())
+    .sign(client === AGENT ? agentKey : otherKeys.privateKey);
+  return { client_assertion: assertion, client_assertion_type: JWT_BEARER };
+}
+
+/** A token request as `client`, with a DPoP proof under `keys`, retried once with the nonce the AS supplies. A list value repeats its parameter. */
+async function token(client: Client, keys: Keys, params: Record<string, string | string[]>): Promise<{ status: number; body: Json }> {
+  const form = new URLSearchParams();
+  for (const [name, value] of Object.entries({ ...params, ...(await clientAuth(client)) })) {
+    for (const one of [value].flat()) form.append(name, one);
+  }
+  const send = async (extra: Json = {}) =>
+    fetch(TOKEN_ENDPOINT, {
+      method: "POST",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        dpop: await new SignJWT({ htu: TOKEN_ENDPOINT, htm: "POST", ...extra })
+          .setProtectedHeader({ alg: "ES256", typ: "dpop+jwt", jwk: await exportJWK(keys.publicKey) })
+          .setIssuedAt()
+          .setJti(crypto.randomUUID())
+          .sign(keys.privateKey),
+      },
+      body: form.toString(),
+    });
+  let res = await send();
+  const nonce = res.headers.get("dpop-nonce");
+  if (res.status === 400 && nonce) res = await send({ nonce });
+  return { status: res.status, body: (await res.json()) as Json };
+}
+
+const keep = (jar: Jar, res: Response) => {
+  for (const line of res.headers.getSetCookie()) {
+    const [pair] = line.split(";");
+    const eq = (pair as string).indexOf("=");
+    jar.set((pair as string).slice(0, eq), (pair as string).slice(eq + 1));
+  }
+};
+const cookieOf = (jar: Jar) => [...jar].map(([k, v]) => `${k}=${v}`).join("; ");
+
+/** Push the reports Intent with its authority proposal, expiring an hour from now; returns the request_uri. */
+async function push(client: typeof AGENT | typeof PUBLIC): Promise<string> {
+  const challenge = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(VERIFIER))).toString("base64url");
+  const expiresAt = new Date(Date.now() + MISSION_LIFETIME_MS).toISOString().replace(/\.\d{3}Z$/, "Z");
+  const res = await fetch(`${ISSUER}/request`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      response_type: "code",
+      redirect_uri: REDIRECT_URI,
+      resource: AUDIENCE,
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+      mission_expires_in: String(MISSION_LIFETIME_MS / 1000),
+      mission_intent: JSON.stringify({ intent: { goal: "Read the quarterly reports", target_resources: [AUDIENCE], expires_at: expiresAt } }),
+      authorization_details: JSON.stringify(READ),
+      ...(client === PUBLIC ? { client_id: PUBLIC } : { client_id: AGENT, ...(await clientAuth(AGENT)) }),
+    }).toString(),
+  });
+  const body = (await res.json()) as Json;
+  expect(res.status, JSON.stringify(body)).toBe(201);
+  return body.request_uri as string;
+}
+
+/** Follow `location` in `jar`'s user agent to the client's redirect, returning its code. */
+async function walk(location: string, jar: Jar): Promise<string | null> {
+  let next = location;
+  for (let hops = 0; hops < 10 && next; hops += 1) {
+    const absolute = new URL(next, ISSUER).toString();
+    if (!absolute.startsWith(ISSUER)) return new URL(absolute).searchParams.get("code");
+    const res = await fetch(absolute, { redirect: "manual", headers: { cookie: cookieOf(jar) } });
+    keep(jar, res);
+    next = res.headers.get("location") ?? "";
+  }
+  return null;
+}
+
+/** Bob approves the reports Mission for Alice in his browser; returns the unredeemed code and the committed Mission. */
+async function approve(client: typeof AGENT | typeof PUBLIC = AGENT): Promise<{ code: string; missionId: string }> {
+  const jar: Jar = new Map();
+  const res = await fetch(`${ISSUER}/auth?${new URLSearchParams({ client_id: client, request_uri: await push(client) })}`, {
+    redirect: "manual",
+  });
+  keep(jar, res);
+  const uid = (res.headers.get("location") ?? "").split("/interaction/")[1] as string;
+  expect(uid, res.headers.get("location") ?? "").toBeTruthy();
+  const headers = browserApprovalHeaders(SESSIONS, uid, { sub: "bob", acr: "mfa", subject: "alice" }, cookieOf(jar));
+  const render_revision = await renderedRevision(ISSUER, uid, headers);
+  const decided = await fetch(`${ISSUER}/interaction/${uid}/decide`, {
+    method: "POST",
+    redirect: "manual",
+    headers: { ...headers, "content-type": "application/json" },
+    body: JSON.stringify({ decision: "approve", render_revision }),
+  });
+  keep(jar, decided);
+  const code = await walk(decided.headers.get("location") ?? "", jar);
+  expect(code).toBeTruthy();
+  const missionId = as.kernel.findByApprovalEvent(`apev_${uid}`)?.id as string;
+  expect(missionId).toBeTruthy();
+  return { code: code as string, missionId };
+}
+
+/** Redeem `code` as `client` with `verifier`. */
+function redeem(code: string, keys: Keys, client: typeof AGENT | typeof PUBLIC = AGENT, verifier = VERIFIER) {
+  return token(client, keys, {
+    grant_type: "authorization_code",
+    code,
+    redirect_uri: REDIRECT_URI,
+    code_verifier: verifier,
+    resource: AUDIENCE,
+  });
+}
+
+/** Refresh `refreshToken` as `client` under `keys`. */
+function refresh(refreshToken: string, keys: Keys, client: Client = AGENT) {
+  return token(client, keys, { grant_type: "refresh_token", refresh_token: refreshToken });
+}
+
+/** An approved, redeemed Mission: its refresh token and the DPoP key its tokens are bound to. */
+async function lineage(client: typeof AGENT | typeof PUBLIC = AGENT): Promise<{ missionId: string; refreshToken: string; keys: Keys }> {
+  const { code, missionId } = await approve(client);
+  const keys = await newKeys();
+  const redeemed = await redeem(code, keys, client);
+  expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+  expect(redeemed.body.mission_id).toBe(missionId);
+  const refreshToken = redeemed.body.refresh_token as string;
+  expect(typeof refreshToken).toBe("string");
+  return { missionId, refreshToken, keys };
+}
+
+/**
+ * The operator's record DELETE. With `failed-cleanup`, the provider Grant's
+ * removal fails and the Grant outlives the ending; otherwise it is removed.
+ */
+async function end(missionId: string, mode: Mode): Promise<void> {
+  const grantId = as.kernel.get(missionId)?.grant_id as string;
+  if (mode === "failed-cleanup") {
+    vi.spyOn(as.provider.Grant, "find").mockRejectedValueOnce(new Error("grant storage unavailable"));
+  }
+  const res = await fetch(`${ISSUER}/missions/${missionId}`, {
+    method: "DELETE",
+    headers: { authorization: `Basic ${Buffer.from(`${OPERATOR.id}:${OPERATOR.secret}`).toString("base64")}` },
+  });
+  vi.restoreAllMocks();
+  expect(res.status).toBe(204);
+  expect([as.kernel.get(missionId)?.state, as.kernel.get(missionId)?.termination?.reason]).toEqual(["terminated", "revoked"]);
+  if (mode === "failed-cleanup") expect(await as.provider.Grant.find(grantId)).toBeDefined();
+  else expect(await as.provider.Grant.find(grantId)).toBeUndefined();
+}
+
+/** After an ending, a restart where the mode is `restart`, and a store that evicts under load where it is `eviction`. */
+async function settle(mode: Mode): Promise<void> {
+  if (mode === "restart") await restart();
+  if (mode === "eviction") await evictUnderLoad();
+}
+
+/**
+ * oidc-provider's own memory store: a QuickLRU of 1,000 entries per
+ * generation, which the AS reaches only through oidc-provider.
+ */
+async function providerStore(): Promise<unknown> {
+  const fromProvider = createRequire(createRequire(import.meta.url).resolve("oidc-provider"));
+  const { default: QuickLRU } = (await import(pathToFileURL(fromProvider.resolve("quick-lru")).href)) as {
+    default: new (options: { maxSize: number }) => unknown;
+  };
+  return new QuickLRU({ maxSize: 1000 });
+}
+
+/**
+ * Load in the same process: 2,100 later writes, past QuickLRU's two
+ * generations of 1,000, evict every entry written before them and not read
+ * since. A sentinel written last before the load proves it: once it is gone,
+ * so is each credential and Grant the test stored earlier.
+ */
+async function evictUnderLoad(): Promise<void> {
+  const sentinel = new MemoryAdapter("EvictionSentinel");
+  await sentinel.upsert("written-last", { at: Date.now() }, 3600);
+  const load = new MemoryAdapter("EvictionLoad");
+  for (let i = 0; i < 2_100; i++) await load.upsert(`load-${i}`, { i }, 3600);
+  expect(await sentinel.find("written-last")).toBeUndefined();
+}
+
+/** Move the controlled clock past `missionId`'s `expires_at`. */
+function pastExpiry(missionId: string): void {
+  const expiresAt = Date.parse(as.kernel.get(missionId)?.expires_at as string);
+  controlledClock.advance(expiresAt - Date.now() + 5_000);
+}
+
+/** Move the controlled clock to 75% of `refreshToken`'s life, past oidc-provider's rotation point for a confidential client. */
+async function pastRotationPoint(refreshToken: string): Promise<void> {
+  const stored = (await as.provider.RefreshToken.find(refreshToken)) as unknown as { iat: number; exp: number };
+  const target = (stored.iat + Math.ceil((stored.exp - stored.iat) * 0.75)) * 1000;
+  controlledClock.advance(target - Date.now());
+}
+
+function expectEnded(res: { status: number; body: Json }, reason: "revoked" | "expired"): void {
+  expect(res.status, JSON.stringify(res.body)).toBe(400);
+  expect(res.body.error).toBe("invalid_grant");
+  expect(res.body.mission_error).toBe(reason);
+  expect(res.body).not.toHaveProperty("mission_refusal");
+  expect(res.body).not.toHaveProperty("access_token");
+  expect(res.body).not.toHaveProperty("refresh_token");
+}
+
+function expectInvalidTarget(res: { status: number; body: Json }): void {
+  expect(res.status, JSON.stringify(res.body)).toBe(400);
+  expect(res.body.error).toBe("invalid_target");
+  expect(res.body).not.toHaveProperty("mission_error");
+  expect(res.body).not.toHaveProperty("mission_refusal");
+  expect(res.body).not.toHaveProperty("access_token");
+  expect(res.body).not.toHaveProperty("refresh_token");
+}
+
+function expectBare(res: { status: number; body: Json }): void {
+  expect(res.status, JSON.stringify(res.body)).toBe(400);
+  expect(res.body.error).toBe("invalid_grant");
+  expect(res.body).not.toHaveProperty("mission_error");
+  expect(res.body).not.toHaveProperty("mission_refusal");
+  expect(res.body).not.toHaveProperty("access_token");
+  expect(res.body).not.toHaveProperty("refresh_token");
+}
+
+/** Row 1: an unreplaced refresh token after the record DELETE is refused revoked, and again, since the refusal consumes nothing. */
+async function refreshAfterDelete(mode: Mode): Promise<void> {
+  const { missionId, refreshToken, keys } = await lineage();
+  await end(missionId, mode);
+  await settle(mode);
+  expectEnded(await refresh(refreshToken, keys), "revoked");
+  expectEnded(await refresh(refreshToken, keys), "revoked");
+}
+
+/** Row 2: an unreplaced refresh token after its Mission's expiry is refused expired. */
+async function refreshAfterExpiry(mode: Mode): Promise<void> {
+  const { missionId, refreshToken, keys } = await lineage();
+  pastExpiry(missionId);
+  if (mode === "failed-cleanup") {
+    // The record DELETE of the expired Mission keeps its reason and fails to remove the Grant.
+    const grantId = as.kernel.get(missionId)?.grant_id as string;
+    vi.spyOn(as.provider.Grant, "find").mockRejectedValueOnce(new Error("grant storage unavailable"));
+    const res = await fetch(`${ISSUER}/missions/${missionId}`, {
+      method: "DELETE",
+      headers: { authorization: `Basic ${Buffer.from(`${OPERATOR.id}:${OPERATOR.secret}`).toString("base64")}` },
+    });
+    vi.restoreAllMocks();
+    expect(res.status).toBe(204);
+    expect(await as.provider.Grant.find(grantId)).toBeDefined();
+  }
+  await settle(mode);
+  // The token's own expiry, its Mission's, has passed: that check follows the gate.
+  const exp = as.kernel.credentialAssociations.find(credentialDigest(refreshToken))?.exp as number;
+  expect(exp).toBeLessThanOrEqual(Math.floor(Date.now() / 1000));
+  expectEnded(await refresh(refreshToken, keys), "expired");
+  expect([as.kernel.get(missionId)?.state, as.kernel.get(missionId)?.termination?.reason]).toEqual(["terminated", "expired"]);
+  expectEnded(await refresh(refreshToken, keys), "expired");
+}
+
+/** Row 3: an otherwise valid code after the record DELETE is refused revoked and consumed: presented again, it is refused bare. */
+async function codeAfterDelete(mode: Mode): Promise<void> {
+  const { code, missionId } = await approve();
+  await end(missionId, mode);
+  await settle(mode);
+  const keys = await newKeys();
+  expectEnded(await redeem(code, keys), "revoked");
+  expect(as.kernel.credentialAssociations.find(credentialDigest(code))?.spent).toBe(true);
+  expectBare(await redeem(code, keys));
+  expect([as.kernel.get(missionId)?.state, as.kernel.get(missionId)?.termination?.reason]).toEqual(["terminated", "revoked"]);
+}
+
+/** Row 3, in sequence: a wrong code_verifier is refused bare and leaves the code usable; the right one is refused revoked; a repeat, bare. */
+async function codeSequence(mode: Mode): Promise<void> {
+  const { code, missionId } = await approve();
+  await end(missionId, mode);
+  await settle(mode);
+  const keys = await newKeys();
+  expectBare(await redeem(code, keys, AGENT, WRONG_VERIFIER));
+  expect(as.kernel.credentialAssociations.find(credentialDigest(code))?.spent).toBe(false);
+  expectEnded(await redeem(code, keys), "revoked");
+  expectBare(await redeem(code, keys));
+}
+
+/** Row 4: a refresh token rotation replaced is refused bare under the ended Mission, while its successor is refused revoked. */
+async function replacedRefreshToken(mode: Mode): Promise<void> {
+  const { missionId, refreshToken, keys } = await lineage();
+  await pastRotationPoint(refreshToken);
+  const rotated = await refresh(refreshToken, keys);
+  expect(rotated.status, JSON.stringify(rotated.body)).toBe(200);
+  const successor = rotated.body.refresh_token as string;
+  expect(successor).toBeTruthy();
+  expect(successor).not.toBe(refreshToken);
+  await end(missionId, mode);
+  await settle(mode);
+  expectBare(await refresh(refreshToken, keys));
+  expectEnded(await refresh(successor, keys), "revoked");
+}
+
+/** Row 5: another registered client presenting the ended Mission's refresh token is refused bare; its own client, revoked. */
+async function refreshByOtherClient(mode: Mode): Promise<void> {
+  const { missionId, refreshToken, keys } = await lineage();
+  await end(missionId, mode);
+  await settle(mode);
+  expectBare(await refresh(refreshToken, keys, OTHER));
+  expectEnded(await refresh(refreshToken, keys), "revoked");
+}
+
+/** Row 5: a DPoP-bound refresh token presented under another key is refused bare; under its own key, revoked. */
+async function refreshUnderOtherKey(mode: Mode): Promise<void> {
+  const { missionId, refreshToken, keys } = await lineage(PUBLIC);
+  expect(as.kernel.credentialAssociations.find(credentialDigest(refreshToken))?.jkt).toBeTruthy();
+  await end(missionId, mode);
+  await settle(mode);
+  expectBare(await refresh(refreshToken, await newKeys(), PUBLIC));
+  expectEnded(await refresh(refreshToken, keys, PUBLIC), "revoked");
+}
+
+/** Row 5: a code presented with another redirect_uri is refused bare and not consumed; with its own, revoked. */
+async function codeAtOtherRedirect(mode: Mode): Promise<void> {
+  const { code, missionId } = await approve();
+  await end(missionId, mode);
+  await settle(mode);
+  const keys = await newKeys();
+  expectBare(
+    await token(AGENT, keys, {
+      grant_type: "authorization_code",
+      code,
+      redirect_uri: "http://localhost:9999/elsewhere",
+      code_verifier: VERIFIER,
+      resource: AUDIENCE,
+    }),
+  );
+  expect(as.kernel.credentialAssociations.find(credentialDigest(code))?.spent).toBe(false);
+  expectEnded(await redeem(code, keys), "revoked");
+}
+
+/**
+ * Row 5: a code whose request names a resource it was not granted is refused
+ * invalid_target with no Mission member and is not consumed; presented
+ * naming no resource, it is refused revoked.
+ */
+async function codeAtUngrantedResource(mode: Mode): Promise<void> {
+  const { code, missionId } = await approve();
+  await end(missionId, mode);
+  await settle(mode);
+  const keys = await newKeys();
+  expectInvalidTarget(
+    await token(AGENT, keys, {
+      grant_type: "authorization_code",
+      code,
+      redirect_uri: REDIRECT_URI,
+      code_verifier: VERIFIER,
+      resource: UNGRANTED,
+    }),
+  );
+  expect(as.kernel.credentialAssociations.find(credentialDigest(code))?.spent).toBe(false);
+  expectEnded(
+    await token(AGENT, keys, { grant_type: "authorization_code", code, redirect_uri: REDIRECT_URI, code_verifier: VERIFIER }),
+    "revoked",
+  );
+  expectBare(await redeem(code, keys));
+}
+
+/** Row 5: a code past its own expiry is refused bare and not consumed. */
+async function codePastOwnExpiry(mode: Mode): Promise<void> {
+  const { code, missionId } = await approve();
+  await end(missionId, mode);
+  await settle(mode);
+  const exp = as.kernel.credentialAssociations.find(credentialDigest(code))?.exp as number;
+  expect(exp).toBeGreaterThan(Math.floor(Date.now() / 1000));
+  controlledClock.advance((exp + 1) * 1000 - Date.now());
+  expectBare(await redeem(code, await newKeys()));
+  expect(as.kernel.credentialAssociations.find(credentialDigest(code))?.spent).toBe(false);
+}
+
+type Rotated = { missionId: string; replaced: string; successor: string; keys: Keys };
+
+/** A Mission whose refresh token rotation has replaced: the replaced token, its successor and their DPoP key. The Mission stays active. */
+async function rotatedLineage(client: typeof AGENT | typeof PUBLIC = AGENT): Promise<Rotated> {
+  const issued = await lineage(client);
+  await pastRotationPoint(issued.refreshToken);
+  return rotate(issued, client);
+}
+
+/** Refresh `issued`'s refresh token past its rotation point: rotation replaces it. */
+async function rotate(
+  { missionId, refreshToken, keys }: { missionId: string; refreshToken: string; keys: Keys },
+  client: typeof AGENT | typeof PUBLIC,
+): Promise<Rotated> {
+  const rotated = await refresh(refreshToken, keys, client);
+  expect(rotated.status, JSON.stringify(rotated.body)).toBe(200);
+  const successor = rotated.body.refresh_token as string;
+  expect(successor).toBeTruthy();
+  expect(successor).not.toBe(refreshToken);
+  expect(as.kernel.credentialAssociations.find(credentialDigest(refreshToken))?.spent).toBe(true);
+  expect(as.kernel.get(missionId)?.state).toBe("active");
+  return { missionId, replaced: refreshToken, successor, keys };
+}
+
+type Loss = "eviction" | "restart" | "partial-eviction" | "grant-eviction";
+
+/**
+ * The provider loses what decides the replaced refresh token `replaced` of
+ * `missionId`: load evicts it with every entry written before it, a restart
+ * loses the provider's memory, the store drops that one entry while the
+ * Grant and the successor stay (`partial-eviction`), or it drops the Grant
+ * alone while the replaced token stays, marked used (`grant-eviction`).
+ */
+async function lose(loss: Loss, replaced: string, missionId: string): Promise<void> {
+  const grantId = as.kernel.get(missionId)?.grant_id as string;
+  if (loss === "grant-eviction") {
+    await new MemoryAdapter("Grant").destroy(grantId);
+    expect(await as.provider.Grant.find(grantId)).toBeUndefined();
+    expect(((await as.provider.RefreshToken.find(replaced, { ignoreExpiration: true })) as { consumed?: unknown } | undefined)?.consumed).toBeTruthy();
+    return;
+  }
+  if (loss === "partial-eviction") await new MemoryAdapter("RefreshToken").destroy(replaced);
+  else await settle(loss);
+  expect(await as.provider.RefreshToken.find(replaced, { ignoreExpiration: true })).toBeUndefined();
+}
+
+/** The Mission's state, termination and version, for comparison before and after a presentation. */
+function standing(missionId: string): unknown {
+  const record = as.kernel.get(missionId);
+  return { state: record?.state, termination: record?.termination, version: record?.version };
+}
+
+/** A refresh as `client` with no DPoP proof. */
+async function refreshWithoutProof(refreshToken: string, client: typeof AGENT | typeof PUBLIC): Promise<{ status: number; body: Json }> {
+  const res = await fetch(TOKEN_ENDPOINT, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken, ...(await clientAuth(client)) }).toString(),
+  });
+  return { status: res.status, body: (await res.json()) as Json };
+}
+
+/** A refresh as the agent whose client assertion another key signed: client authentication fails. */
+async function refreshUnderForgedAssertion(refreshToken: string, keys: Keys): Promise<{ status: number; body: Json }> {
+  const own = agentKey;
+  agentKey = otherKeys.privateKey;
+  try {
+    return await refresh(refreshToken, keys);
+  } finally {
+    agentKey = own;
+  }
+}
+
+/**
+ * Reuse: under a Mission that has not ended, the replaced refresh token the
+ * provider has lost is refused bare and revokes the lineage. The successor
+ * can no longer continue the Mission, and an unrelated Mission still
+ * refreshes.
+ */
+async function reuseAfterLoss(loss: Loss): Promise<void> {
+  const { missionId, replaced, successor, keys } = await rotatedLineage();
+  const grantId = as.kernel.get(missionId)?.grant_id as string;
+  await lose(loss, replaced, missionId);
+  if (loss === "partial-eviction") expect(await as.provider.Grant.find(grantId)).toBeDefined();
+  if (loss === "partial-eviction" || loss === "grant-eviction") expect(await as.provider.RefreshToken.find(successor)).toBeDefined();
+  const unrelated = await lineage();
+  expectBare(await refresh(replaced, keys));
+  expect([as.kernel.get(missionId)?.state, as.kernel.get(missionId)?.termination?.reason]).toEqual(["terminated", "revoked"]);
+  // The provider's copy of the lineage is removed where it still held one.
+  expect(await as.provider.Grant.find(grantId)).toBeUndefined();
+  expect(await as.provider.RefreshToken.find(successor)).toBeUndefined();
+  expectEnded(await refresh(successor, keys), "revoked");
+  expectBare(await refresh(replaced, keys));
+  expect(as.kernel.get(unrelated.missionId)?.state).toBe("active");
+  const continued = await refresh(unrelated.refreshToken, unrelated.keys);
+  expect(continued.status, JSON.stringify(continued.body)).toBe(200);
+  expect((decodeJwt(continued.body.access_token as string).mission as { id?: string } | undefined)?.id).toBe(unrelated.missionId);
+}
+
+/**
+ * A replaced refresh token the provider has lost, presented by another
+ * client, under a failed client authentication, or (DPoP-bound) under
+ * another key or with no proof, is refused and revokes nothing; its own
+ * presenter's is then reuse.
+ */
+async function failedPresenterAfterLoss(loss: "eviction" | "restart"): Promise<void> {
+  // Both issued at one instant, so one move of the clock passes both rotation points within both Missions' lifetimes.
+  const issuedAgent = await lineage();
+  const issuedBound = await lineage(PUBLIC);
+  await pastRotationPoint(issuedBound.refreshToken);
+  const agent = await rotate(issuedAgent, AGENT);
+  const bound = await rotate(issuedBound, PUBLIC);
+  expect(as.kernel.credentialAssociations.find(credentialDigest(bound.replaced))?.jkt).toBeTruthy();
+  await lose(loss, agent.replaced, agent.missionId);
+  expect(await as.provider.RefreshToken.find(bound.replaced, { ignoreExpiration: true })).toBeUndefined();
+  const agentBefore = standing(agent.missionId);
+  const boundBefore = standing(bound.missionId);
+
+  expectBare(await refresh(agent.replaced, agent.keys, OTHER));
+  const forged = await refreshUnderForgedAssertion(agent.replaced, agent.keys);
+  expect(forged.status, JSON.stringify(forged.body)).toBe(401);
+  expect(forged.body.error).toBe("invalid_client");
+  expect(forged.body).not.toHaveProperty("mission_error");
+  expect(standing(agent.missionId)).toEqual(agentBefore);
+
+  expectBare(await refresh(bound.replaced, await newKeys(), PUBLIC));
+  const unproved = await refreshWithoutProof(bound.replaced, PUBLIC);
+  expect(unproved.status, JSON.stringify(unproved.body)).toBe(400);
+  expect(unproved.body).not.toHaveProperty("mission_error");
+  expect(unproved.body).not.toHaveProperty("access_token");
+  expect(standing(bound.missionId)).toEqual(boundBefore);
+
+  expectBare(await refresh(agent.replaced, agent.keys));
+  expect([as.kernel.get(agent.missionId)?.state, as.kernel.get(agent.missionId)?.termination?.reason]).toEqual(["terminated", "revoked"]);
+  expectBare(await refresh(bound.replaced, bound.keys, PUBLIC));
+  expect([as.kernel.get(bound.missionId)?.state, as.kernel.get(bound.missionId)?.termination?.reason]).toEqual(["terminated", "revoked"]);
+}
+
+/**
+ * Reuse once load has evicted the replaced refresh token alone, when the
+ * provider's removal of the Grant then fails: the kernel's end is recorded
+ * before that removal, so the Mission still ends revoked, and the successor
+ * the provider still holds is refused mission_error revoked.
+ */
+async function reuseWhenRemovalFails(): Promise<void> {
+  const { missionId, replaced, successor, keys } = await rotatedLineage();
+  await lose("partial-eviction", replaced, missionId);
+  vi.spyOn(as.provider.Grant.adapter, "destroy").mockRejectedValueOnce(new Error("grant storage unavailable"));
+  expectBare(await refresh(replaced, keys));
+  vi.restoreAllMocks();
+  expect([as.kernel.get(missionId)?.state, as.kernel.get(missionId)?.termination?.reason]).toEqual(["terminated", "revoked"]);
+  expectEnded(await refresh(successor, keys), "revoked");
+}
+
+/** A Mission completed before the provider lost its replaced refresh token keeps its recorded termination and version when that token is presented again. */
+async function endedReuseAfterLoss(loss: Loss): Promise<void> {
+  const { missionId, replaced, keys } = await rotatedLineage();
+  as.kernel.transition(missionId, "complete");
+  const ended = standing(missionId);
+  expect(as.kernel.get(missionId)?.termination?.reason).toBe("completed");
+  await lose(loss, replaced, missionId);
+  expectBare(await refresh(replaced, keys));
+  expect(standing(missionId)).toEqual(ended);
+}
+
+/**
+ * A redeemed code the provider has lost, presented again under a Mission
+ * that has not ended: a wrong code_verifier is refused bare and revokes
+ * nothing; with its own, the code is refused bare as reuse, the Mission ends
+ * revoked, and the refresh token it issued is refused mission_error revoked.
+ */
+async function codeReuseAfterLoss(loss: "eviction" | "restart" | "grant-eviction"): Promise<void> {
+  const { code, missionId } = await approve();
+  const keys = await newKeys();
+  const redeemed = await redeem(code, keys);
+  expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+  const refreshToken = redeemed.body.refresh_token as string;
+  expect(as.kernel.credentialAssociations.find(credentialDigest(code))?.spent).toBe(true);
+  if (loss === "grant-eviction") {
+    const grantId = as.kernel.get(missionId)?.grant_id as string;
+    await new MemoryAdapter("Grant").destroy(grantId);
+    expect(await as.provider.Grant.find(grantId)).toBeUndefined();
+    expect(((await as.provider.AuthorizationCode.find(code, { ignoreExpiration: true })) as { consumed?: unknown } | undefined)?.consumed).toBeTruthy();
+  } else {
+    await settle(loss);
+    expect(await as.provider.AuthorizationCode.find(code, { ignoreExpiration: true })).toBeUndefined();
+  }
+  const before = standing(missionId);
+  expectBare(await redeem(code, keys, AGENT, WRONG_VERIFIER));
+  expect(standing(missionId)).toEqual(before);
+  expectBare(await redeem(code, keys));
+  expect([as.kernel.get(missionId)?.state, as.kernel.get(missionId)?.termination?.reason]).toEqual(["terminated", "revoked"]);
+  expectEnded(await refresh(refreshToken, keys), "revoked");
+}
+
+describe("a refresh token or code whose Mission has ended is refused with mission_error once its presenter passes the checks before the gate (@spec mission-base#gating, #2095)", () => {
+  it("a recognized, unreplaced refresh token after the record DELETE is refused invalid_grant with mission_error revoked, and presented again is refused the same way (@spec mission-base#gating, #2095)", async () => {
+    await refreshAfterDelete("cleanup");
+  });
+
+  it("a recognized, unreplaced refresh token after its Mission's expiry is refused invalid_grant with mission_error expired, though the token's own expiry has passed with its Mission's (@spec mission-base#gating, #2095)", async () => {
+    await refreshAfterExpiry("cleanup");
+  });
+
+  it("an otherwise valid code after the record DELETE is refused invalid_grant with mission_error revoked and is consumed: presented again it is refused bare (@spec mission-base#gating, #2095)", async () => {
+    await codeAfterDelete("cleanup");
+  });
+
+  it("after the record DELETE a code with a wrong code_verifier is refused bare and stays usable; with the right one it is refused mission_error revoked; a repeat is refused bare (@spec mission-base#gating, #2095)", async () => {
+    await codeSequence("cleanup");
+  });
+
+  it("a replaced refresh token under the ended Mission is refused bare invalid_grant, while its successor is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    await replacedRefreshToken("cleanup");
+  });
+});
+
+describe("a presentation that is not recognized or whose presenter fails a check carries no Mission member (@spec mission-base#gating, #2095)", () => {
+  it("an unknown refresh token is refused bare invalid_grant (@spec mission-base#gating, #2095)", async () => {
+    expectBare(await refresh("an-unknown-refresh-token-0123456789abcdef", await newKeys()));
+  });
+
+  it("another registered client presenting the ended Mission's refresh token is refused bare invalid_grant, and the token's own client is then refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    const { missionId, refreshToken, keys } = await lineage();
+    await end(missionId, "cleanup");
+    expectBare(await refresh(refreshToken, keys, OTHER));
+    expectEnded(await refresh(refreshToken, keys), "revoked");
+  });
+
+  it("a DPoP-bound refresh token of the ended Mission presented under another DPoP key is refused bare invalid_grant, and under its own key mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    const { missionId, refreshToken, keys } = await lineage(PUBLIC);
+    expect(as.kernel.credentialAssociations.find(credentialDigest(refreshToken))?.jkt).toBeTruthy();
+    await end(missionId, "cleanup");
+    expectBare(await refresh(refreshToken, await newKeys(), PUBLIC));
+    expectEnded(await refresh(refreshToken, keys, PUBLIC), "revoked");
+  });
+});
+
+describe("a code of an ended Mission that is not otherwise valid carries no Mission member and is not consumed (@spec mission-base#gating, #2095)", () => {
+  it("after the record DELETE a code presented with another redirect_uri is refused bare invalid_grant and stays usable; with its own it is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    const { code, missionId } = await approve();
+    await end(missionId, "cleanup");
+    const keys = await newKeys();
+    expectBare(
+      await token(AGENT, keys, {
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: "http://localhost:9999/elsewhere",
+        code_verifier: VERIFIER,
+        resource: AUDIENCE,
+      }),
+    );
+    expect(as.kernel.credentialAssociations.find(credentialDigest(code))?.spent).toBe(false);
+    expectEnded(await redeem(code, keys), "revoked");
+  });
+
+  it("after the record DELETE a code whose request names a resource it was not granted is refused invalid_target with no Mission member and stays usable; naming no resource it is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    await codeAtUngrantedResource("cleanup");
+  });
+
+  it("after the record DELETE a code whose request names its granted resource and another is refused invalid_target with no Mission member and stays usable; naming its granted resource alone it is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    const { code, missionId } = await approve();
+    await end(missionId, "cleanup");
+    const keys = await newKeys();
+    expectInvalidTarget(
+      await token(AGENT, keys, {
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: REDIRECT_URI,
+        code_verifier: VERIFIER,
+        resource: [AUDIENCE, UNGRANTED],
+      }),
+    );
+    expect(as.kernel.credentialAssociations.find(credentialDigest(code))?.spent).toBe(false);
+    expectEnded(await redeem(code, keys), "revoked");
+  });
+
+  it("after the record DELETE a code past its own expiry is refused bare invalid_grant and is not consumed (@spec mission-base#gating, #2095)", async () => {
+    const { code, missionId } = await approve();
+    await end(missionId, "cleanup");
+    const exp = as.kernel.credentialAssociations.find(credentialDigest(code))?.exp as number;
+    expect(exp).toBeGreaterThan(Math.floor(Date.now() / 1000));
+    controlledClock.advance((exp + 1) * 1000 - Date.now());
+    expectBare(await redeem(code, await newKeys()));
+    expect(as.kernel.credentialAssociations.find(credentialDigest(code))?.spent).toBe(false);
+  });
+});
+
+describe("a public client's refresh token is sender-constrained or rotated on each use (@spec mission-base#token-response, #2095)", () => {
+  /** A token request with no DPoP proof, the public client identified by client_id alone. */
+  async function plain(params: Record<string, string>): Promise<{ status: number; body: Json }> {
+    const res = await fetch(TOKEN_ENDPOINT, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ ...params, client_id: PUBLIC }).toString(),
+    });
+    return { status: res.status, body: (await res.json()) as Json };
+  }
+
+  it("without DPoP each refresh replaces the public client's refresh token, and the replaced one is refused; with DPoP the refresh token is bound to the proof's key and refused without it (@spec mission-base#token-response, #2095)", async () => {
+    // No proof of possession: the refresh token rotates on every use.
+    const first = await approve(PUBLIC);
+    const redeemed = await plain({ grant_type: "authorization_code", code: first.code, redirect_uri: REDIRECT_URI, code_verifier: VERIFIER, resource: AUDIENCE });
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+    let current = redeemed.body.refresh_token as string;
+    expect(typeof current).toBe("string");
+    const presented = [current];
+    for (let use = 0; use < 2; use++) {
+      const refreshed = await plain({ grant_type: "refresh_token", refresh_token: current });
+      expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200);
+      const next = refreshed.body.refresh_token as string;
+      expect(typeof next, "the refresh issued no replacement").toBe("string");
+      expect(presented, "the refresh returned a refresh token already used").not.toContain(next);
+      presented.push(next);
+      current = next;
+    }
+    const replayed = await plain({ grant_type: "refresh_token", refresh_token: presented[0] as string });
+    expect(replayed.status).toBe(400);
+    expect(replayed.body.error).toBe("invalid_grant");
+    expect(replayed.body).not.toHaveProperty("access_token");
+
+    // With DPoP: the refresh token is sender-constrained to the proof's key.
+    const second = await approve(PUBLIC);
+    const keys = await newKeys();
+    const bound = await redeem(second.code, keys, PUBLIC);
+    expect(bound.status, JSON.stringify(bound.body)).toBe(200);
+    const boundToken = bound.body.refresh_token as string;
+    expect(as.kernel.credentialAssociations.find(credentialDigest(boundToken))?.jkt).toBeTruthy();
+    const unproved = await plain({ grant_type: "refresh_token", refresh_token: boundToken });
+    expect(unproved.status).toBe(400);
+    expect(unproved.body).not.toHaveProperty("access_token");
+    expect((await refresh(boundToken, keys, PUBLIC)).status).toBe(200);
+  });
+});
+
+describe("an active Mission's refresh and code redemption are unchanged (@spec mission-base#gating, #2095)", () => {
+  it("control: an active Mission's code redeems for a Mission-bound access token and refresh token (@spec mission-base#gating, #2095)", async () => {
+    const { code, missionId } = await approve();
+    const redeemed = await redeem(code, await newKeys());
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+    expect(redeemed.body.mission_id).toBe(missionId);
+    expect(typeof redeemed.body.access_token).toBe("string");
+    expect(typeof redeemed.body.refresh_token).toBe("string");
+  });
+
+  it("control: an active Mission's refresh token refreshes, and the Mission stays active (@spec mission-base#gating, #2095)", async () => {
+    const { missionId, refreshToken, keys } = await lineage();
+    const refreshed = await refresh(refreshToken, keys);
+    expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200);
+    expect((decodeJwt(refreshed.body.access_token as string).mission as { id?: string } | undefined)?.id).toBe(missionId);
+    expect(as.kernel.get(missionId)?.state).toBe("active");
+  });
+});
+
+describe("when the gate ends a Mission at its code's redemption, the code's spent bit commits with the termination (@spec mission-base#gating, #2095)", () => {
+  it("a suspended Mission's code is refused mission_error revoked, its retained association spent with the termination; presented again it is refused bare (@spec mission-base#gating, #2095)", async () => {
+    const { code, missionId } = await approve();
+    as.kernel.transition(missionId, "suspend");
+    const keys = await newKeys();
+    expectEnded(await redeem(code, keys), "revoked");
+    expect(as.kernel.get(missionId)?.termination?.reason).toBe("revoked");
+    expect(as.kernel.credentialAssociations.find(credentialDigest(code))?.spent).toBe(true);
+    expectBare(await redeem(code, keys));
+  });
+
+  it("when the spent bit cannot be written the termination rolls back with it: the Mission stays suspended and nothing is issued (@spec mission-base#gating, #2095)", async () => {
+    const { code, missionId } = await approve();
+    as.kernel.transition(missionId, "suspend");
+    vi.spyOn(as.kernel.credentialAssociations, "markSpent").mockImplementationOnce(() => {
+      throw new Error("injected association write failure");
+    });
+    const refused = await redeem(code, await newKeys());
+    expect(refused.status, JSON.stringify(refused.body)).not.toBe(200);
+    expect(refused.body).not.toHaveProperty("access_token");
+    expect(refused.body).not.toHaveProperty("mission_error");
+    expect(as.kernel.get(missionId)?.state).toBe("suspended");
+  });
+});
+
+describe("a retained association is kept until its credential's exp plus the declared audit retention (@spec mission-base#gating, #2095)", () => {
+  it("a prune inside the horizon keeps the association and the ended refresh token is still refused mission_error revoked; a prune past it deletes the association and the token is then refused bare (@spec mission-base#gating, #2095)", async () => {
+    const { missionId, refreshToken, keys } = await lineage();
+    await end(missionId, "cleanup");
+    const digest = credentialDigest(refreshToken);
+    const exp = as.kernel.credentialAssociations.find(digest)?.exp as number;
+    // The refresh token lives to its Mission's expiry.
+    expect(exp).toBeGreaterThan(Math.floor(Date.now() / 1000));
+    expect(exp).toBeLessThanOrEqual(Math.floor(Date.parse(as.kernel.get(missionId)?.expires_at as string) / 1000));
+    const horizonMs = (exp + as.kernel.tombstones.horizons().audit_retention_seconds) * 1000;
+    as.kernel.credentialAssociations.prune(new Date(horizonMs - 1_000));
+    expect(as.kernel.credentialAssociations.find(digest)).toBeDefined();
+    expectEnded(await refresh(refreshToken, keys), "revoked");
+    expect(as.kernel.credentialAssociations.prune(new Date(horizonMs + 1_000))).toBeGreaterThanOrEqual(1);
+    expect(as.kernel.credentialAssociations.find(digest)).toBeUndefined();
+    expectBare(await refresh(refreshToken, keys));
+  });
+
+  it("each retained association is keyed by its credential's SHA-256 digest, and no stored row holds the code or the refresh token as presented (@spec mission-base#disclosure, #2095)", async () => {
+    const { code, missionId } = await approve(AGENT);
+    const keys = await newKeys();
+    const redeemed = await redeem(code, keys, AGENT);
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+    const refreshToken = redeemed.body.refresh_token as string;
+    const grantId = as.kernel.get(missionId)?.grant_id as string;
+    const rows = as.kernel.db.prepare("SELECT * FROM mission_credential_associations WHERE grant_id = ?").all(grantId) as Array<Record<string, unknown>>;
+    expect(rows.map((row) => row.digest).sort()).toEqual([credentialDigest(code), credentialDigest(refreshToken)].sort());
+    const stored = JSON.stringify(rows);
+    expect(stored).not.toContain(code);
+    expect(stored).not.toContain(refreshToken);
+  });
+});
+
+describe("the same rows when the record DELETE fails to remove the provider Grant (@spec mission-base#gating, mission-base#management, #2095)", () => {
+  it("failed Grant cleanup: a recognized, unreplaced refresh token after the record DELETE is refused mission_error revoked, twice (@spec mission-base#gating, #2095)", async () => {
+    await refreshAfterDelete("failed-cleanup");
+  });
+
+  it("failed Grant cleanup: a refresh token after its Mission's expiry and a DELETE that fails to remove the Grant is refused mission_error expired (@spec mission-base#gating, #2095)", async () => {
+    await refreshAfterExpiry("failed-cleanup");
+  });
+
+  it("failed Grant cleanup: an otherwise valid code after the record DELETE is refused mission_error revoked and consumed, then refused bare (@spec mission-base#gating, #2095)", async () => {
+    await codeAfterDelete("failed-cleanup");
+  });
+
+  it("failed Grant cleanup: a wrong code_verifier is refused bare and leaves the code usable, the right one is refused mission_error revoked, a repeat bare (@spec mission-base#gating, #2095)", async () => {
+    await codeSequence("failed-cleanup");
+  });
+
+  it("failed Grant cleanup: a replaced refresh token is refused bare, while its successor is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    await replacedRefreshToken("failed-cleanup");
+  });
+
+  it("failed Grant cleanup: another registered client presenting the ended Mission's refresh token is refused bare, and its own client mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    await refreshByOtherClient("failed-cleanup");
+  });
+
+  it("failed Grant cleanup: a DPoP-bound refresh token presented under another DPoP key is refused bare, and under its own key mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    await refreshUnderOtherKey("failed-cleanup");
+  });
+
+  it("failed Grant cleanup: a code presented with another redirect_uri is refused bare and stays usable; with its own it is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    await codeAtOtherRedirect("failed-cleanup");
+  });
+
+  it("failed Grant cleanup: a code whose request names a resource it was not granted is refused invalid_target with no Mission member and stays usable; naming no resource it is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    await codeAtUngrantedResource("failed-cleanup");
+  });
+
+  it("failed Grant cleanup: a code past its own expiry is refused bare and is not consumed (@spec mission-base#gating, #2095)", async () => {
+    await codePastOwnExpiry("failed-cleanup");
+  });
+});
+
+describe("the same rows once load in the same process has evicted the credential and its Grant from the provider's memory store (@spec mission-base#gating, #2095)", () => {
+  beforeAll(async () => {
+    // The store oidc-provider runs with, whatever an earlier test installed.
+    setStorage(await providerStore());
+  });
+
+  it("eviction: a recognized, unreplaced refresh token after the record DELETE is refused mission_error revoked, twice (@spec mission-base#gating, #2095)", async () => {
+    await refreshAfterDelete("eviction");
+  });
+
+  it("eviction: a refresh token after its Mission's expiry is refused mission_error expired (@spec mission-base#gating, #2095)", async () => {
+    await refreshAfterExpiry("eviction");
+  });
+
+  it("eviction: an otherwise valid code after the record DELETE is refused mission_error revoked and consumed, then refused bare (@spec mission-base#gating, #2095)", async () => {
+    await codeAfterDelete("eviction");
+  });
+
+  it("eviction: a replaced refresh token is refused bare, while its successor is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    await replacedRefreshToken("eviction");
+  });
+});
+
+describe("the same rows across a restart on the same kernel file, the provider's memory lost (@spec mission-base#gating, #2095)", () => {
+  it("restart: a recognized, unreplaced refresh token after the record DELETE is refused mission_error revoked, twice (@spec mission-base#gating, #2095)", async () => {
+    await refreshAfterDelete("restart");
+  });
+
+  it("restart: an otherwise valid code after the record DELETE is refused mission_error revoked and consumed, then refused bare (@spec mission-base#gating, #2095)", async () => {
+    await codeAfterDelete("restart");
+  });
+
+  it("restart: a wrong code_verifier is refused bare and leaves the code usable, the right one is refused mission_error revoked, a repeat bare (@spec mission-base#gating, #2095)", async () => {
+    await codeSequence("restart");
+  });
+
+  it("restart: a replaced refresh token is refused bare, while its successor is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    await replacedRefreshToken("restart");
+  });
+
+  it("restart: another registered client presenting the ended Mission's refresh token is refused bare, and its own client mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    await refreshByOtherClient("restart");
+  });
+
+  it("restart: a DPoP-bound refresh token presented under another DPoP key is refused bare, and under its own key mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    await refreshUnderOtherKey("restart");
+  });
+
+  it("restart: a code presented with another redirect_uri is refused bare and stays usable; with its own it is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    await codeAtOtherRedirect("restart");
+  });
+
+  it("restart: a code whose request names a resource it was not granted is refused invalid_target with no Mission member and stays usable; naming no resource it is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    await codeAtUngrantedResource("restart");
+  });
+
+  it("restart: a code past its own expiry is refused bare and is not consumed (@spec mission-base#gating, #2095)", async () => {
+    await codePastOwnExpiry("restart");
+  });
+
+  it("restart: a refresh token after its Mission's expiry is refused mission_error expired (@spec mission-base#gating, #2095)", async () => {
+    await refreshAfterExpiry("restart");
+  });
+});
+
+describe("under a Mission that has not ended, a replaced refresh token or redeemed code that load evicted from the provider's memory store is reuse, decided from the retained association (@spec mission-base#gating, #2095)", () => {
+  beforeAll(async () => {
+    setStorage(await providerStore());
+  });
+
+  it("eviction: a replaced refresh token presented again is refused bare invalid_grant, its lineage revoked and its Mission ended revoked; its successor is then refused mission_error revoked, the replaced token again bare, and an unrelated Mission still refreshes (@spec mission-base#gating, #2095)", async () => {
+    await reuseAfterLoss("eviction");
+  });
+
+  it("eviction of the replaced token alone: with the Grant and the successor still held, the replaced token is refused bare, the Mission ends revoked, the provider's Grant and successor are removed, and the successor is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    await reuseAfterLoss("partial-eviction");
+  });
+
+  it("eviction of the replaced token alone, the provider's removal of the Grant failing: the replaced token is refused bare and the Mission still ends revoked; the successor the provider still holds is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    await reuseWhenRemovalFails();
+  });
+
+  it("eviction of the Grant alone: with the replaced token still held and marked used, it is refused bare, the Mission ends revoked, the successor the provider held is removed and refused mission_error revoked, and an unrelated Mission still refreshes (@spec mission-base#gating, #2095)", async () => {
+    await reuseAfterLoss("grant-eviction");
+  });
+
+  it("eviction: a replaced refresh token presented by another client, under a failed client authentication, or (DPoP-bound) under another key or with no proof is refused and leaves its Mission as it was; presented by its own client and key it is reuse (@spec mission-base#gating, #2095)", async () => {
+    await failedPresenterAfterLoss("eviction");
+  });
+
+  it("eviction: the replaced refresh token of a Mission already completed is refused bare, and the Mission keeps its recorded termination and version (@spec mission-base#gating, #2095)", async () => {
+    await endedReuseAfterLoss("eviction");
+  });
+
+  it("eviction: a redeemed code presented with a wrong code_verifier is refused bare and revokes nothing; with its own it is refused bare as reuse, the Mission ends revoked, and the refresh token it issued is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    await codeReuseAfterLoss("eviction");
+  });
+
+  it("eviction of the Grant alone: a redeemed code still held and marked consumed, presented with a wrong code_verifier, is refused bare and revokes nothing; with its own it is refused bare as reuse, the Mission ends revoked, and the refresh token it issued is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    await codeReuseAfterLoss("grant-eviction");
+  });
+});
+
+describe("under a Mission that has not ended, a replaced refresh token or redeemed code a restart lost from the provider's memory is reuse, decided from the retained association (@spec mission-base#gating, #2095)", () => {
+  it("restart: a replaced refresh token presented again is refused bare invalid_grant, its lineage revoked and its Mission ended revoked; its successor is then refused mission_error revoked, the replaced token again bare, and an unrelated Mission still refreshes (@spec mission-base#gating, #2095)", async () => {
+    await reuseAfterLoss("restart");
+  });
+
+  it("restart: a replaced refresh token presented by another client, under a failed client authentication, or (DPoP-bound) under another key or with no proof is refused and leaves its Mission as it was; presented by its own client and key it is reuse (@spec mission-base#gating, #2095)", async () => {
+    await failedPresenterAfterLoss("restart");
+  });
+
+  it("restart: the replaced refresh token of a Mission already completed is refused bare, and the Mission keeps its recorded termination and version (@spec mission-base#gating, #2095)", async () => {
+    await endedReuseAfterLoss("restart");
+  });
+
+  it("restart: a redeemed code presented with a wrong code_verifier is refused bare and revokes nothing; with its own it is refused bare as reuse, the Mission ends revoked, and the refresh token it issued is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    await codeReuseAfterLoss("restart");
+  });
+});

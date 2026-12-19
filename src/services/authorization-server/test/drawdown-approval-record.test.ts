@@ -21,6 +21,7 @@ import {
   type RegisteredDrawdownRecordingRule,
   signApprovalGovernanceRecord,
   type UnsignedApprovalGovernanceRecord,
+  IntentError,
   validateMissionIntent,
   verifyApprovalGovernanceRecord,
 } from "../src/index.js";
@@ -31,6 +32,7 @@ import {
   type ProgressiveDrawdownOptions,
 } from "../src/kernel/progressive.js";
 import { testAuthoritySourceCatalog } from "./authority-source.helper.js";
+import { SwitchableRenewal } from "./renewal-forms.helper.js";
 
 /**
  * @spec approval-governance#accountable-assertion, approval-governance#recency-high-risk,
@@ -114,8 +116,8 @@ beforeEach(() => {
   ticking = false;
 });
 
-/** A kernel recording drawdowns under `rule`, or recording none when it is null. */
-const makeKernel = (rule: RegisteredDrawdownRecordingRule | null = RULE) =>
+/** A kernel recording drawdowns under `rule`, or recording none when it is null; `renewal` decides each form. */
+const makeKernel = (rule: RegisteredDrawdownRecordingRule | null = RULE, renewal?: SwitchableRenewal) =>
   new MissionKernel({
     issuer: ISS,
     policy: DERIVATION_POLICY as never,
@@ -125,6 +127,7 @@ const makeKernel = (rule: RegisteredDrawdownRecordingRule | null = RULE) =>
     now,
     activationPolicies: REGISTRY,
     ...(rule ? { ceilingDrawdownRecording: { rule } } : {}),
+    ...(renewal ? { renewal: renewal.resolve } : {}),
   });
 
 const intentFor = (goal: string) =>
@@ -769,5 +772,44 @@ describe("a ceiling drawdown keeps the association the ceiling and the predecess
     const drawn = drawdownOn(k, k.get(legacy.id) as MissionRecord);
     const widened = drawn.authority_set.findIndex((e) => e.actions.includes("payments:invoice.list"));
     expect(drawn.approved_audiences?.[widened]).toEqual([]);
+  });
+});
+
+describe("a drawdown successor keeps its predecessor's renewal constraints (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411)", () => {
+  /** The code a commit refuses with, or the form the successor receives. */
+  const formOrRefusal = (kernel: MissionKernel, pred: MissionRecord): string => {
+    try {
+      return kernel.renewalOf(drawdownOn(kernel, pred).id)?.form as string;
+    } catch (e) {
+      if (e instanceof IntentError) return `refused:${e.code}`;
+      throw e;
+    }
+  };
+
+  it("a drawdown successor of a none Mission is none, never refresh, even once its client is issued refresh tokens, and is refused where the client can no longer end it, leaving the predecessor active (@spec mission-base#creation-paths, #2095, D1411)", () => {
+    const renewal = new SwitchableRenewal({ "parent-agent": "none" });
+    const kernel = makeKernel(RULE, renewal);
+    const kept = predecessorOn(kernel);
+    const refused = predecessorOn(kernel);
+    expect(kernel.renewalOf(kept.id)?.form).toBe("none");
+    renewal.set({ "parent-agent": "refresh+ends" });
+    expect(formOrRefusal(kernel, kept)).toBe("none");
+    renewal.set({ "parent-agent": "refresh" });
+    const before = kernel.allMissions().length;
+    expect(formOrRefusal(kernel, refused)).toBe("refused:unauthorized_client");
+    expect(kernel.allMissions()).toHaveLength(before);
+    expect(kernel.get(refused.id)?.state).toBe("active");
+  });
+
+  it("a drawdown successor of a refresh Mission is evaluated for its client now: none where it is now issued no refresh tokens and can end it, refused where it can be given no form (@spec mission-base#creation-paths, #2095, D1411)", () => {
+    const renewal = new SwitchableRenewal({ "parent-agent": "refresh" });
+    const kernel = makeKernel(RULE, renewal);
+    const first = predecessorOn(kernel);
+    const second = predecessorOn(kernel);
+    renewal.set({ "parent-agent": "none" });
+    expect(formOrRefusal(kernel, first)).toBe("none");
+    renewal.set({ "parent-agent": "neither" });
+    expect(formOrRefusal(kernel, second)).toBe("refused:unauthorized_client");
+    expect(kernel.get(second.id)?.state).toBe("active");
   });
 });

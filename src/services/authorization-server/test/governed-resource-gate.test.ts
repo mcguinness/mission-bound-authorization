@@ -80,11 +80,11 @@ const POLICY = {
     [ISSUER]: "governed",
   },
   authenticated_metadata: {
-    [DECLARED]: { mission_bound_authorization_required: true },
-    [LOCALLY_UNGOVERNED]: { mission_bound_authorization_required: true },
-    [CLASSIFIED_METADATA_FALSE]: { mission_bound_authorization_required: false },
+    [DECLARED]: { mission_required: true },
+    [LOCALLY_UNGOVERNED]: { mission_required: true },
+    [CLASSIFIED_METADATA_FALSE]: { mission_required: false },
     [CLASSIFIED_METADATA_OMITS]: {},
-    [METADATA_FALSE]: { mission_bound_authorization_required: false },
+    [METADATA_FALSE]: { mission_required: false },
   },
 } as const;
 
@@ -370,7 +370,7 @@ describe("governed-resource classification (@spec mission#authority-proposal, #1
 
   it("the shipped policy classifies the payments resource governed, by classification and by its published metadata, and the MAS Join route's own resource not governed", () => {
     expect(GOVERNED_RESOURCES.classification[CANONICAL_RESOURCE]).toBe("governed");
-    expect(GOVERNED_RESOURCES.authenticated_metadata[CANONICAL_RESOURCE]).toEqual({ mission_bound_authorization_required: true });
+    expect(GOVERNED_RESOURCES.authenticated_metadata[CANONICAL_RESOURCE]).toEqual({ mission_required: true });
     expect(isMissionGovernedResource(GOVERNED_RESOURCES, CANONICAL_RESOURCE)).toBe(true);
     expect(GOVERNED_RESOURCES.classification[MAS_JOIN.join_resource]).toBe("not_governed");
     expect(isMissionGovernedResource(GOVERNED_RESOURCES, MAS_JOIN.join_resource)).toBe(false);
@@ -426,7 +426,7 @@ describe("a Mission-governed resource gets no token outside a Mission, on every 
     expect(claims).not.toHaveProperty("mission");
   });
 
-  it("token exchange: an ordinary access token presented as the async-delegation exchange's subject token for a governed resource is refused by the exchange's subject validation, and no token is issued", async () => {
+  it("token exchange: an ordinary access token presented as a Token Exchange's subject token for a governed resource is refused by the exchange's subject validation, and no token is issued", async () => {
     const keys = await newKeys();
     const { code } = await ordinaryCode("ap-agent", UNGOVERNED);
     const ordinary = await tokenRequest(redeemParams(code, UNGOVERNED), "ap-agent", { dpop: keys });
@@ -436,21 +436,22 @@ describe("a Mission-governed resource gets no token outside a Mission, on every 
         ["grant_type", "urn:ietf:params:oauth:grant-type:token-exchange"],
         ["subject_token", ordinary.body.access_token as string],
         ["subject_token_type", "urn:ietf:params:oauth:token-type:access_token"],
-        ["request_refresh_token", "true"],
+        ["requested_token_type", "urn:ietf:params:oauth:token-type:access_token"],
         ["resource", CLASSIFIED],
       ],
       "ap-agent",
       { dpop: keys },
     );
-    // The async-delegation exchange issues a resource token from an access
-    // token subject; it requires the subject's Mission.
+    // @spec mission-base#exchange (#2095): the narrowing exchange requires a
+    // Mission access token as its subject; a missionless token is refused at
+    // its first step, with neither Mission member.
     expect(exchanged.status, JSON.stringify(exchanged.body)).toBe(400);
     expect(exchanged.body).toEqual({ error: "invalid_request", error_description: "subject_token is missing the mission claim" });
   });
 });
 
 describe("authenticated metadata classifies a resource, and neither source weakens the other (@spec mission#authority-proposal, #1531)", () => {
-  it("a resource the deployment does not classify, whose authenticated metadata declares mission_bound_authorization_required true, is refused like a classified one", async () => {
+  it("a resource the deployment does not classify, whose authenticated metadata declares mission_required true, is refused like a classified one", async () => {
     expectGovernedRefusal(await tokenRequest(ccParams(DECLARED), CC_CLIENT), DECLARED);
     const { code } = await ordinaryCode(PUBLIC_CLIENT, DECLARED);
     expectGovernedRefusal(await tokenRequest(redeemParams(code, DECLARED), PUBLIC_CLIENT), DECLARED);
@@ -535,17 +536,19 @@ describe("the refusal is invalid_target once the request is otherwise processabl
     expect(expired.body.error).toBe("invalid_grant");
   });
 
-  it("a code under a grant bound to a suspended Mission keeps the Issuance Gating refusal (invalid_grant), never invalid_target, for a governed resource", async () => {
+  it("a code under a grant bound to a suspended Mission gets the Issuance Gating refusal (invalid_grant with mission_error revoked, ending the Mission), never invalid_target, for a governed resource", async () => {
     const { missionId, code } = await approvedMissionCode("Read the quarterly reports (suspended before redemption)");
     expect(missionId).toBeTruthy();
     as.kernel.transition(missionId as string, "suspend");
     const answer = await tokenRequest(redeemParams(code, PLAIN), "ap-agent", { dpop: await newKeys() });
     expect(answer.status, JSON.stringify(answer.body)).toBe(400);
     expect(answer.body.error).toBe("invalid_grant");
+    expect(answer.body.mission_error).toBe("revoked");
+    expect(as.kernel.get(missionId as string)?.state).toBe("terminated");
     expect(answer.body).not.toHaveProperty("access_token");
   });
 
-  it("a refresh under a grant bound to a Mission is issued for a governed resource while the Mission is active, and once it is suspended keeps the Issuance Gating refusal (invalid_grant), never invalid_target", async () => {
+  it("a refresh under a grant bound to a Mission is issued for a governed resource while the Mission is active, and once it is suspended gets the Issuance Gating refusal (mission_refused), never invalid_target", async () => {
     const { missionId, code } = await approvedMissionCode("Read the quarterly reports (suspended before refresh)");
     const keys = await newKeys();
     const redeemed = await tokenRequest(redeemParams(code, PLAIN), "ap-agent", { dpop: keys });
@@ -559,7 +562,7 @@ describe("the refusal is invalid_target once the request is otherwise processabl
     const refreshToken = (refreshed.body.refresh_token ?? redeemed.body.refresh_token) as string;
     const answer = await tokenRequest(refreshParams(refreshToken, PLAIN), "ap-agent", { dpop: keys });
     expect(answer.status, JSON.stringify(answer.body)).toBe(400);
-    expect(answer.body.error).toBe("invalid_grant");
+    expect(answer.body.error).toBe("mission_refused");
     expect(answer.body).not.toHaveProperty("access_token");
   });
 });

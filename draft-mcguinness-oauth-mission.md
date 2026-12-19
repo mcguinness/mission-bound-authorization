@@ -28,6 +28,54 @@ author:
     email: public@karlmcguinness.com
 
 normative:
+  I-D.draft-mcguinness-oauth-mission-base:
+    title: "OAuth 2.0 Mission"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
+  I-D.draft-mcguinness-oauth-mission-binding-profile:
+    title: "Mission-Bound Authorization Binding Profile"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-binding-profile.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
+  I-D.draft-mcguinness-oauth-mission-intent:
+    title: "OAuth 2.0 Mission Intent"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-intent.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
+  I-D.draft-mcguinness-oauth-mission-approval-ceremony:
+    title: "OAuth 2.0 Mission Approval Ceremony"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-approval-ceremony.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
+  I-D.draft-mcguinness-oauth-mission-commitments:
+    title: "OAuth 2.0 Mission Commitments"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-commitments.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
+  I-D.draft-mcguinness-oauth-mission-derivation:
+    title: "OAuth 2.0 Mission Derivation"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-derivation.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
   I-D.draft-mcguinness-oauth-client-instance-id:
   I-D.draft-ietf-oauth-rar-metadata-remediation:
   I-D.draft-mcguinness-oauth-actor-profile:
@@ -39,6 +87,7 @@ normative:
   RFC7493:
   RFC6749:
   RFC6750:
+  RFC6755:
   RFC7636:
   RFC7800:
   RFC8259:
@@ -204,34 +253,44 @@ informative:
 
 --- abstract
 
-OAuth 2.0 has authorization grants and access tokens but no standard
-object that binds an approved task, such as one an AI agent performs
-on a user's behalf, to the authority approved for it and governs the
-tokens later issued under that authority. This document defines that
-object for OAuth 2.0: a Mission.
-
-A client submits, through Pushed Authorization Requests, a Mission
-Intent describing the task it will perform. The authorization server
-derives Rich Authorization Requests authorization details from it,
-binds the approved task and that authority to the Approver's consent
-through integrity anchors, and records a durable Mission. Every
-access token issued under the Mission carries a subset of the approved
-authority and a "mission" claim, and every issuance is gated on the
-Mission's lifecycle state. Revoking a Mission stops further issuance;
-it does not recall tokens already issued, which a resource server
-that enforces from the token alone can continue to honor until they
-expire.
-
-Optional capabilities represent delegation among agents with the
-OAuth Actor Profile and, as specified by a companion, let a single
-Mission be honored across trust domains. Runtime enforcement of each
-action is a separate, optional layer.
+This document applies OAuth 2.0 Mission to a client that submits a
+description of approved work, confirms the account and the approved
+description, and obtains credentials within an approved Authority
+Set. It specifies the remaining rules for authority sources, grant
+binding, delegation, scope projection and resource enforcement in
+this composition. Other applications can use OAuth 2.0 Mission with
+their own description and approval mechanisms.
 
 --- middle
 
 # Introduction {#introduction}
 
-This document defines a **Mission**: a durable authorization object
+OAuth 2.0 Mission {{I-D.draft-mcguinness-oauth-mission-base}}
+defines the work identifier, approval boundary, grant lineage,
+subset and exchange rules, state checks and Record endpoint.
+The Mission-Bound Authorization Binding Profile
+{{I-D.draft-mcguinness-oauth-mission-binding-profile}} selects the
+following layers for every Mission under this document:
+
+- {{I-D.draft-mcguinness-oauth-mission-intent}} defines the work
+  description and how a client verifies the recorded Intent.
+- {{I-D.draft-mcguinness-oauth-mission-approval-ceremony}} defines
+  the trusted decision and account confirmation.
+- {{I-D.draft-mcguinness-oauth-mission-commitments}} defines
+  commitments to the approval and authority.
+
+An implementation of this document MUST apply the Binding Profile
+{{I-D.draft-mcguinness-oauth-mission-binding-profile}}. It also
+applies {{I-D.draft-mcguinness-oauth-mission-derivation}} for proposal
+recording and, when supported, configured derivation. The rules below
+specialize those documents for this binding. Where a rule in this
+document restates a rule of a document named above, that document
+governs. A client or issuer implementing the base alone incurs none of
+these additional requirements. A resource server can enforce a
+supported type without processing the request that led to approval.
+
+
+This binding uses a **Mission**: a durable authorization object
 that binds a disclosed task to an explicitly approved Authority Set
 and governs the lifecycle of the authority derived from that
 approval.
@@ -419,9 +478,9 @@ on the same day.
    resource request involves no Mission-state lookup or complete-set
    retrieval ({{rs-enforcement}}).
 5. **Stop further issuance.** At 12:02 an authorized revocation makes
-   the Mission non-active. A subsequent refresh, if the AS issued a
-   refresh token, is refused with the `invalid_grant` error code
-   ({{refusing-a-derivation}}). The already-issued access token can
+   the Mission non-active. A subsequent refresh is refused with the
+   `invalid_grant` error code ({{refusing-a-derivation}}). The
+   already-issued access token can
    still be honored on this stateless path until 12:05; revocation does
    not undo a completed initiation ({{revocation}}).
 
@@ -694,7 +753,7 @@ informative; the member definitions after it are authoritative.
 | `goal_lang` | no | Checks the language tag and uses it when rendering |
 | `target_resources` | yes | Bounds the resources a derived entry can name; can key a configured mapping |
 | `task_bounds` | no | Records it and renders it to the Approver as inert text; never interprets it |
-| `purpose` | no | Records it; can key a configured mapping; in any other decision can only lead to a refusal or stricter treatment |
+| `purpose` | no | Records it for disclosure and audit. Can only lead to refusal or stricter treatment |
 | `expires_at` | yes | Caps the Mission's effective expiry; refuses a malformed or past value |
 {: title="Mission Intent members at a glance"}
 
@@ -729,7 +788,7 @@ The Mission Intent members are:
 
   - It bounds which resources a derived Authority Set entry may name
     ({{authorization-derivation}}) and serves as a configured-mapping
-    lookup key ({{derivation-modes}}); like `purpose`, the key alone
+    lookup key ({{derivation-modes}}). The key alone
     grants no authority.
   - It is not RFC 8707 `resource` carriage: a client separately requests
     the audience of a given token with the standard `resource` parameter
@@ -748,11 +807,8 @@ The Mission Intent members are:
   recorded for disclosure and audit. Its semantics are deployment- or
   registry-defined and opaque to this document.
 
-  - `purpose` is an opaque lookup key: a configured mapping can key on
-    it to select candidate entries, which the Intent, policy, and the
-    approval event bound as in any Authority Set derivation
-    ({{authorization-derivation}}); the key alone grants no authority.
-  - In any other decision, `purpose` MAY contribute only to a refusal or
+  - A configured mapping MUST NOT use `purpose` as a key.
+  - In every decision, `purpose` MAY contribute only to a refusal or
     to stricter treatment: its value, its absence, or a substituted
     value MUST NOT supply, widen, relax, or refresh authority, or
     replace a check that applies independently of it.
@@ -800,6 +856,14 @@ The following is an example of a Mission Intent:
 ~~~
 
 ## Submitting a Mission Intent {#submission-via-par}
+
+A Mission request includes the base's `mission_expires_in` and the
+profile's `mission_intent`. Reject either omission with
+`invalid_request`. A positive integer lifetime runs from approval.
+The earlier of that deadline and the Intent's expiry bounds the
+Mission. The AS binds the lifetime with the submitted Intent and
+the client, including where another party completes submission.
+
 
 A client submits a Mission Intent, with any Intent Submission
 Evidence, in a Submission envelope ({{submission-envelope}}) sent as
@@ -964,10 +1028,11 @@ validate against that schema, and the AS MUST refuse a request
 carrying an entry that fails it with the
 `invalid_authorization_details` error code.
 
-Each proposed entry that carries a `resource` member MUST have it
-among the Intent's `target_resources`, compared as
-{{authorization-derivation}} states; the AS refuses a request
-violating this with the `invalid_request` error code.
+Each proposed entry is bounded by the Intent ceiling, which states
+the resources an entry can name and refuses an entry outside it with
+the `invalid_request` error code
+({{I-D.draft-mcguinness-oauth-mission-intent}}, Section "The Intent
+Ceiling").
 
 ### Deriving From a Proposal {#proposal-derivation}
 
@@ -1017,7 +1082,10 @@ is the example Authority Set of {{authorization-derivation}}.
 ### Mission-Governed Resources and Clients {#mission-governed}
 
 Submitting `authorization_details` without `mission_intent` is an
-ordinary {{RFC9396}} request that this document does not govern. Two
+ordinary {{RFC9396}} request, or, where it carries
+`mission_expires_in`, a Mission request under the base
+({{I-D.draft-mcguinness-oauth-mission-base}}) that this document
+does not govern. Two
 AS-side rules keep a governed task from being downgraded to such a
 request ({{discovery}} states the client-side rules and
 {{downgrade-by-omission}} the threat):
@@ -1026,7 +1094,8 @@ request ({{discovery}} states the client-side rules and
    for that resource outside a Mission, on any grant type.
 2. If a client registered as Mission-governed sends an authorization
    request, through PAR or at the authorization endpoint, that carries
-   `authorization_details` but no `mission_intent`, the AS MUST refuse
+   `authorization_details` but lacks `mission_intent` or
+   `mission_expires_in`, the AS MUST refuse
    the request with the `invalid_request` error code, so the client
    cannot drop the Intent from a request that still carries
    `authorization_details`.
@@ -1034,7 +1103,7 @@ request ({{discovery}} states the client-side rules and
 A resource is Mission-governed (a Mission-governed resource) when the
 deployment classifies it so, or when protected resource metadata the
 AS has authenticated ({{RFC9728}}) declares
-`mission_bound_authorization_required` as `true`
+`mission_required` as `true`
 ({{protected-resource-metadata}}). Metadata that omits the member or
 sets it to `false` does not clear a deployment's classification, and
 a less restrictive local classification does not override metadata
@@ -1151,9 +1220,8 @@ names.
 3. Validate any authority proposal: refuse an entry of a type the AS
    does not support, or one that fails its type's definition or a
    schema advertised for it or established out of band, with
-   `invalid_authorization_details`, and a proposed entry that carries a
-   `resource` member whose value is not among the Intent's
-   `target_resources`, with `invalid_request` ({{proposal-validation}}).
+   `invalid_authorization_details`, and a proposed entry outside the
+   Intent ceiling, with `invalid_request` ({{proposal-validation}}).
 4. Compute the provisional `intent_hash` over the `intent` object
    ({{integrity-anchors}}).
 5. Apply any submission checks that configured admission policy or
@@ -1166,11 +1234,10 @@ names.
 6. Dispatch each presented entry on its `type`, and validate and
    verify it under that type's rules ({{intent-submission-evidence}}).
 7. Apply admission policy and derive the Authority Set independently
-   ({{authorization-derivation}}), including the `target_resources`
-   membership of each entry that carries a `resource` member
-   ({{derivation-modes}}) and, where a proposal was submitted, that
-   each derived entry is a same-type subset of a proposed entry
-   ({{proposal-derivation}}).
+   ({{authorization-derivation}}), including the Intent ceiling on
+   each entry ({{derivation-modes}}) and, where a proposal was
+   submitted, that each derived entry is a same-type subset of a
+   proposed entry ({{proposal-derivation}}).
 8. Render the Intent, the Authority Set, and the material verified
    provenance for approval; a change to any of them before the
    decision is re-rendered and approved over the changed context
@@ -1225,9 +1292,12 @@ entries depend on whether an authority proposal was submitted:
   subset of a proposed entry ({{proposal-derivation}}).
 - **Configured-mapping mode**: no authority proposal was submitted,
   and a deployment-configured mapping, keyed on the Intent's
-  `purpose` or `target_resources`, or on the requested `scope` values
+  `target_resources` or on the requested `scope` values
   for a `scope`-only target ({{scope-projection}}), yields the
-  candidate entries, which are then narrowed to policy.
+  candidate entries. The AS silently drops mapped candidates outside
+  the Intent ceiling before narrowing the rest under policy. If none
+  remain, it refuses the request with `access_denied`. This filtering
+  never applies to an explicit proposal ({{proposal-validation}}).
 
   The mapping is a lookup, not synthesis, and no key grants authority
   by itself. Because no `authorization_details` object was submitted,
@@ -1262,14 +1332,16 @@ Record is created, atomically with the approval decision
 ({{direct-approval-steps}}), under the derivation policy in force at
 the approval event.
 
-In both modes the AS bounds every Authority Set entry by the Mission
-Intent: each entry that carries a `resource` member MUST have it among
-the Intent's `target_resources` values, by exact string equality. This
-membership check applies to the Authority Set, and to a proposal at
-submission ({{proposal-validation}}).
+In both modes the AS bounds every Authority Set entry, and a proposal
+at submission ({{proposal-validation}}), by the Intent ceiling
+({{I-D.draft-mcguinness-oauth-mission-intent}}, Section "The Intent
+Ceiling").
 
 A later token issuance is bounded by the subset rule against the
-Authority Set ({{subset}}), not by the target list again. A type whose
+Authority Set ({{subset}}), not by the Intent's resource bound again;
+the Intent's audience bound still applies
+({{I-D.draft-mcguinness-oauth-mission-intent}}, Section "The Intent
+Ceiling"). A type whose
 subset relation admits a narrower `resource` can yield a token entry
 that `target_resources` does not name, and a candidate outside every
 Authority Set entry fails that rule.
@@ -1923,11 +1995,10 @@ JWT names (`iss`, `exp`, `iat`) belong to a signed artifact's own
 envelope or to an `{iss, sub}` party object, not the Mission.
 
 Like the `mission` claim ({{mission-claim}}), the record is open
-({{extensibility}}): a companion profile of this document MAY record
-additional members set at creation using short names coordinated with
-it (for example, a lineage member linking the Mission to a
-predecessor or parent); any other extension MUST use
-collision-resistant names. A consumer does not interpret a member it
+({{extensibility}}). A specification MAY define additional members
+set at creation. It registers them in the OAuth Mission Members
+registry ({{I-D.draft-mcguinness-oauth-mission-base}}).
+A consumer does not interpret a member it
 does not recognize, and does not remove it from a record it retains
 or commits.
 
@@ -2465,14 +2536,17 @@ Mission. The AS alone establishes a binding and resolves it from the
 grant itself; a client never supplies or negotiates one, and no
 client input determines its Mission.
 
-A grant lineage is state the AS can resolve again on a later request,
-either:
+A grant lineage is state the AS can resolve again on a later request:
+the Mission's refresh tokens or renewal authorization for its client
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Mission Grant
+Lineage"). It starts at that client's first token response under the
+Mission, either:
 
-- the authorization code issued at approval and, where its
-  redemption emits one, the refresh-token family that follows it; or
-- another profile-defined reusable grant, such as a refresh-token
-  family a Token Exchange establishes later for the same Mission
-  ({{grant-binding-related}}).
+- the redemption of the authorization code issued at approval; or
+- the response a creation path defines, such as the redemption of
+  another reusable grant a profile defines
+  ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Other
+  Creation Paths").
 
 ### Establishing and Resolving a Binding {#grant-binding-resolution}
 
@@ -2492,10 +2566,11 @@ approval of its own. This rule governs grant selection for a new
 authorization request. It neither prohibits ordinary consent nor
 changes how a derivation resolves an existing binding.
 
-The code itself carries no refresh-token family; only a successful
-redemption produces one. A refresh-token family so produced inherits
-the code's binding atomically with its issuance, extending the same
-Mission grant binding rather than starting a second one.
+The code itself is not part of the lineage; only a successful
+redemption starts the lineage, and under `refresh` issues its first
+refresh token. That token inherits the code's binding atomically with
+its issuance, extending the same Mission grant binding rather than
+starting a second one.
 
 At each subsequent derivation the AS resolves the Mission from the
 grant the client presents:
@@ -2509,11 +2584,12 @@ grant the client presents:
 
 It then applies the gating of {{issuance-gating}}.
 
-A Mission MAY carry zero or more grant bindings. Beyond any
-authorization-code lineage established at approval, a refresh-token
-family a Token Exchange establishes later (above) is a further
-binding, or the Mission's first where it has none, rooted in the
-Mission its own `subject_token` resolved to.
+A Mission MAY carry zero or more grant bindings; every refresh token
+issued through any of them belongs to the Mission's one grant lineage
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Mission Grant
+Lineage"). Where a profile creates a Mission through a reusable grant it defines (above) rather
+than an authorization code, that grant is the Mission's first
+binding.
 
 The AS MUST resolve a bound grant lineage to the same Mission on
 every derivation performed against it: the mapping is fixed for the
@@ -2548,10 +2624,13 @@ The grant binding relates to other mechanisms as follows:
   backing-grant state ({{delegated-exchange}}). A Token Exchange that
   creates another Mission, or that returns a grant for a Resource AS
   to consume, falls under the third or fourth item instead.
-- **Establishing a new binding.** A Token Exchange that establishes a
-  redeemable grant lineage, such as by issuing a refresh token,
-  creates a new grant binding, rooted in the Mission its
-  `subject_token` resolved to.
+- **Establishing a new binding.** Only a path that creates a Mission
+  starts a grant lineage, at its first token response to the
+  Mission's client ({{I-D.draft-mcguinness-oauth-mission-base}},
+  Sections "Mission Grant Lineage" and "Other Creation Paths"). A Token Exchange that issues a token under the
+  same Mission issues no refresh token
+  ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Token
+  Exchange").
 - **Creating another Mission.** Missions created from an existing
   Mission's authority are new Missions. Any grant binding or derived
   token they carry is their own under the same rules, not an extension
@@ -2564,9 +2643,9 @@ The grant binding relates to other mechanisms as follows:
   the local access token it mints there is a derived token: it
   identifies the one originating Mission (`mission.id`,
   `mission.issuer`) but is not backed by a persistent local lineage. A
-  Resource AS holds a destination-side grant binding only where it
-  separately establishes a redeemable grant lineage mapped to the
-  Mission, such as a refresh-token family.
+  Resource AS issues no refresh token under the Mission
+  ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Other
+  Issuers"), so it holds no destination-side grant binding.
 - **Runtime joins.** A decision-time runtime join, in which a policy
   decision point joins an ordinary OAuth credential to a Mission per
   request, is not a Mission grant binding: it does not make the joined
@@ -2648,6 +2727,10 @@ codes). An order that a rule states still applies, including these:
   `actor_token` ({{delegated-exchange}}).
 - The revocation refusal applies at the AS's final decision to release
   the result (check 10).
+- At refresh and Token Exchange, the base's order applies: an ended
+  Mission takes precedence over the presented token's own expiry or
+  revocation ({{I-D.draft-mcguinness-oauth-mission-base}}, Section
+  "Issuance Gating").
 - A companion profile that sequences a check within a path keeps that
   sequence.
 
@@ -2698,93 +2781,63 @@ The checks are:
 
 ### Refusing a Derivation {#refusing-a-derivation}
 
-Unless the referenced Mission is `active`, the AS MUST refuse a
-request to derive a token at the token endpoint: a Token Exchange
-({{RFC8693}}) with the `invalid_request` error code
-({{Section 2.2.2 of RFC8693}}), and any other grant, refresh
-included, with the `invalid_grant` error code. The AS MUST refuse a
-derivation request it answers after it has acknowledged a revocation
-of the Mission, with the same error code.
+The issuance gate of {{I-D.draft-mcguinness-oauth-mission-base}}
+applies to every path. The AS checks the current authority, the
+presented grant, the target and the Mission together at its final
+decision to release the result. An acknowledged revocation prevents
+release even when preparation preceded that commit. No decision can
+restore an entry removed by containment, discharge or local policy.
+A stale or unavailable check cannot establish that the work ended
+or authorize release. Preserve the underlying grant's validation
+order and errors.
 
-A Token Exchange takes `invalid_request` because a presented token
-whose Mission is not `active` is unacceptable for the exchange, a case
-{{Section 2.2.2 of RFC8693}} assigns to that code.
-
-The AS answers a request when it makes its final decision to release
-the result, not when network delivery of the response completes. A
-result prepared before the acknowledgment and released after it is
-therefore refused.
-
-The AS acknowledges a revocation when it commits the Mission's
-termination with reason `revoked` ({{termination}}), whether a
-revocation request or the deployment's policy caused it
-({{revocation}}). Receiving or queuing a revocation request does not
-acknowledge it, and acknowledgment does not wait for an HTTP response
-to complete or an event to be delivered. The refusal at release
-re-checks only an acknowledged revocation; it is not a general
-re-check of Mission state.
-
-Where a profile of a Token Exchange that the AS implements assigns
-its own error code to either refusal, such as a continuation
-profile's code for an ended chain, the AS uses that profile's code
-instead; the refusal itself, and the `mission_error` member
-({{mission-error-member}}), still apply.
+A deployment can require an authority outside the Mission to remain
+effective, such as the Subject's continuing delegation to the client,
+and have the AS evaluate it ({{I-D.draft-mcguinness-mission-runtime}},
+Section "Authority Dependencies"). The AS evaluates such a dependency
+only for an active Mission, as a condition of the presented grant
+rather than of the Mission, so a refusal under it is not a refusal by
+the Mission gate ({{I-D.draft-mcguinness-oauth-mission-base}}, Section
+"Issuance Gating"). The AS refuses with HTTP status code 503
+({{Section 15.6.4 of RFC9110}}) and `temporarily_unavailable` when it
+cannot establish the dependency (registered for the token endpoint in
+{{oauth-extensions-error-registration}}). When it knows the dependency is
+withdrawn or has observed an applicable invalidation, it refuses with
+`invalid_grant`, or at a Token Exchange with `invalid_request`
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Token
+Exchange"). Either refusal carries neither `mission_error` nor `mission_refusal`, leaves the
+Mission unchanged, and does not consume, rotate or revoke the
+presented grant, including an authorization code at its first
+issuance.
 
 ### Mission Error Member {#mission-error-member}
 
-The error code alone does not tell a client which gate refused. On a
-refusal under {{issuance-gating}}, the AS SHOULD include, alongside
-`error`, the `mission_error` token-error-response member
-({{oauth-parameters-registration}}) with one of the values `revoked`,
-`expired`, or `superseded` (where a companion defines supersession),
-the Mission's termination reason ({{termination}}).
+The base defines the wire responses. An authenticated
+`mission_error` from the AS always means the Mission ended. Stop
+even on an unknown reason. Use `mission_refusal` only for a
+continuing Mission and retain its usable grant. A resource
+challenge alone does not establish termination. Where a companion specifies a protocol-specific exchange
+error, the AS uses that code and retains the applicable Mission
+signal. A request outside
+the ceiling receives the applicable request error without either
+diagnostic. A credential outside the Mission is no fallback
+({{downgrade-by-omission}}).
 
-These values are termination reasons. A companion profile that
-defines either of the following defines any `mission_error` value for
-it:
-
-- another Mission state ({{lifecycle}}), which {{issuance-gating}}
-  also refuses; or
-- a further refusal at issuance.
-
-A Mission in a state from which it can return to `active` MUST NOT be
-reported with a termination reason.
-
-The `mission_error` member is diagnostic only and optional, whichever
-document defines its value:
-
-- it grants nothing;
-- an unrecognized value is ignored and is not authoritative about the
-  Mission's state; and
-- it is returned only to the authenticated client presenting the
-  Mission's grant.
-
-Each `mission_error` value this section names reports a terminated
-Mission ({{termination}}): no retry under the same grant cures the
-refusal. Further work needs a new approval or, for `superseded`, the
-Mission that superseded it. A new approval is a fresh approval event,
-not an automatic consequence of the refusal. A credential held outside
-the Mission is no fallback for its task ({{downgrade-by-omission}}). The
-refusal gives no assurance that the refresh token remains usable. This
-reading is keyed on the value, not on the error code, because the same
-refusal covers a Mission in a non-terminal state that a companion
-profile registers ({{iana-lifecycle-states}}), whose meaning that
-profile defines.
+For a validated initial authorization code, a confirmed refusal
+by the Mission gate consumes the code and terminates its Mission
+atomically, preserving a prior terminal reason. A nonce challenge
+or a failed check before the gate leaves a usable code intact.
+A reusable grant follows its own protocol's polling and expiry
+rules. A code for a reserved downstream handoff cannot terminate
+the upstream approval.
 
 ### Derived Token Lifetime {#derived-token-lifetime}
 
-Derived tokens SHOULD be short-lived so that a transition to
-`terminated` takes effect promptly without per-request revocation
-checks. A resource server that does not check Mission state per
-request can accept a derived token until its `exp`. At such a resource
-server, the token's lifetime is therefore the termination latency
-({{runtime-boundary}}).
-
-Short-lived means within the termination latency the deployment
-accepts. This document sets no numerical bound; a deployment profile
-can. The cap at the Mission's `expires_at`
-({{token-authentication-lifetime}}) does not by itself make a token
-short-lived.
+The acceptance window in {{I-D.draft-mcguinness-oauth-mission-base}}
+bounds exposure after ending. The AS limits a locally enforced token
+accordingly. A shorter profile limit and any earlier applicable
+deadline still apply. A resource server that learns of termination
+refuses immediately ({{runtime-boundary}}).
 
 ## Token Claims {#token-claims}
 
@@ -2954,13 +3007,13 @@ it echoes the granted entry and the `mission_id` reference
 
 ### Mission Identifier and Expiry in Responses {#mission-response-parameters}
 
-This document defines `mission_id` as a token-endpoint response
+The base defines `mission_id` as a token-endpoint response
 parameter: a string carrying the Mission Identifier, returned
 alongside the issued token. It is an informational reference only:
 presenting it authorizes nothing ({{grant-binding-resolution}}), and a
 client MUST NOT derive authority from it.
 
-Alongside it, this document defines `mission_expires_at`: the exact
+Alongside it, the base defines `mission_expires_at`: the exact
 RFC 3339 string recorded as the Mission Record's effective
 `expires_at` ({{mission-record}}), the common member of every
 Mission-creating success response, whatever surface completes the
@@ -2985,6 +3038,11 @@ returns them as follows:
   identifier (`approval_event_id` for direct approval
   ({{mission-record}}), or the identifier a Mission-creating profile
   defines) returns the committed effective value unchanged.
+
+At first delivery the AS also returns `mission_intent_hash` and
+`mission_subject`. The client verifies both before attaching the
+result. An identical replay of the committed first delivery retains
+these confirmations. A later refresh need not repeat them.
 
 On OAuth token responses `mission_expires_at` is additionally
 registered as a token-endpoint response parameter
@@ -3025,11 +3083,12 @@ An agent MAY present its own Mission-bound access token as the
 `subject_token` of a Token Exchange ({{RFC8693}}) with no actor, to
 obtain a narrowed token (for example, a single-audience one). Because
 it names no actor, such an exchange does not delegate: it re-scopes
-the agent's own authority downward. A designation ({{designation}})
-names a delegate, so it is not a self-exchange, and these rules do not
-apply to it. An exchange whose `subject_token` is a designation is a
-delegated exchange ({{delegated-exchange}}), not a no-actor exchange,
-even when it carries no `actor_token`. Issuance applies the issuance
+the agent's own authority downward. A designation request
+({{designation}}) names a delegate, so it is not a self-exchange, and
+these rules do not apply to it. An exchange whose `subject_token_type`
+is the designation token type is a delegated exchange
+({{delegated-exchange}}), not a no-actor exchange, even when it
+carries no `actor_token`. Issuance applies the issuance
 procedure of {{issuance-gating}} as it states for a self-exchange.
 {{mission-governed}} states a self-exchange request's exemption from
 `mission_intent` and the checks that still apply to it. A no-actor
@@ -3078,14 +3137,21 @@ carry per-entry `constraints`.
 
 A credential the Mission Issuer derives MUST have an `exp` that does
 not exceed the Mission's `expires_at`, so that no credential outlives
-the approved Mission.
+the approved Mission. When an active Mission has less than one second
+before its `expires_at`, no credential lifetime can be represented: the
+AS refuses the request as a condition of the request, with
+`invalid_request` at a Token Exchange and `invalid_grant` otherwise,
+and with neither `mission_error` nor `mission_refusal`
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Issuance
+Gating").
 
 Within that bound, a derived token's lifetime is the AS's policy,
-which {{derived-token-lifetime}} recommends keeping short. Token
-Exchange does not tightly couple an issued token's lifetime to its
-`subject_token`'s ({{Section 2.1 of RFC8693}}); {{designation}}
-states how this applies to a designation and to the delegated token
-issued from it.
+limited as {{derived-token-lifetime}} states. A token
+issued by Token Exchange expires no later than its `subject_token`
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Token
+Exchange"), which {{Section 2.1 of RFC8693}} does not require;
+{{designation}} states how this applies to a designation and to the
+delegated token issued from it.
 
 ## Scope Projection {#scope-projection}
 
@@ -3261,13 +3327,9 @@ can receive `authority_hash` and `approval_basis.type`
 ({{caller-authorization-and-minimization}}).
 
 The `mission` claim is an open object ({{extensibility}}): additional
-members MAY appear alongside the members above. This document defines no
-registry of `mission` members. A companion profile of this document MAY
-use short member names coordinated with it; any other extension member
-MUST use a collision-resistant name (for example, a name in a namespace
-the extension controls, per the Collision-Resistant Name guidance of
-{{Section 4.2 of RFC7519}}) and is defined by the profile that
-introduces it.
+members MAY appear alongside the members above. The defining
+specification registers each member in the OAuth Mission Members
+registry ({{I-D.draft-mcguinness-oauth-mission-base}}).
 
 A consumer MUST ignore members it does not understand and MUST NOT
 use any additional member to grant or widen authority; the
@@ -3366,6 +3428,8 @@ Delegating party            AS                        Delegate
   | Token Exchange:          |                            |
   | subject_token =          |                            |
   | Mission-bound token,     |                            |
+  | requested_token_type =   |                            |
+  | designation type,        |                            |
   | audience = delegate ---->|                            |
   |<------ designation ------|                            |
   |---------------------- designation ------------------->|
@@ -3378,16 +3442,25 @@ Delegating party            AS                        Delegate
 ## Designation {#designation}
 
 A designation is the delegating party's authorization for one
-delegate to obtain delegated tokens. The holder of a Mission-bound
-access token obtains it by Token Exchange ({{RFC8693}}): it presents
-that token as the `subject_token`, proves possession of the token's
-confirmation key, and names another client's identifier as
-`audience`, with `requested_token_type`
-`urn:ietf:params:oauth:token-type:access_token`. Only a
+delegate to obtain delegated tokens. It is a grant for another client
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Grants for
+Another Client") of the token type
+`urn:ietf:params:oauth:token-type:mission-designation`
+({{oauth-uri-registration}}). The holder of a Mission-bound access
+token obtains it by Token Exchange ({{RFC8693}}): it presents that
+token as the `subject_token`, proves possession of the token's
+confirmation key, names the delegate's client identifier as
+`audience`, and sends the designation token type as
+`requested_token_type`, which selects this operation. Only a
 sender-constrained token can therefore be designated. The holder is
 the Mission's approved agent for a token that carries no `act` claim,
 and otherwise the delegate that the AS's accounting records as the
-token's outermost actor ({{delegation-constraints}}).
+token's outermost actor ({{delegation-constraints}}). This check
+replaces the base's check that the requesting client is the Mission's
+client ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Grants
+for Another Client"). An `audience` never selects designation; in a
+request for an access token it names the target of a self-exchange
+({{self-exchange}}).
 
 Issuing a designation applies the issuance procedure of
 {{issuance-gating}} as it states for a designation. A designation
@@ -3411,6 +3484,10 @@ A designation the AS issues:
 - MUST expire shortly after it is issued, and no later than the
   presented token or the Mission's `expires_at`.
 
+The response carries the designation as `access_token`, with
+`issued_token_type` set to the designation token type and
+`token_type` `N_A` ({{Section 2.2.1 of RFC8693}}).
+
 A designation's `aud` names its redeemer and reassigns no entry's
 original approved audience ({{transformation-capabilities}}). For a
 designation, the audience rules of {{token-response}} test the resource
@@ -3429,12 +3506,11 @@ of {{token-response}} unchanged.
 A designation names a delegate and adds none. Whether one may be
 redeemed more than once within its lifetime is the AS's policy; each
 redemption is a delegated exchange of its own ({{delegated-exchange}}).
-Its expiry bounds when it can be redeemed, not the lifetime of a
-delegated token issued from it ({{token-authentication-lifetime}}).
-That delegated token can outlive both the designation and the
-credential the designation was derived from. Revoking the grant state
-backing that credential still refuses every later redemption
-({{delegated-exchange}}).
+A delegated token issued at its redemption expires no later than the
+designation ({{I-D.draft-mcguinness-oauth-mission-base}}, Section
+"Token Exchange"), and so no later than the credential the designation
+was derived from. Revoking the grant state backing that credential
+refuses every later redemption ({{delegated-exchange}}).
 
 A designation authorizes no resource access. A designated client's
 identifier MUST NOT be an audience that any resource server accepts
@@ -3459,12 +3535,14 @@ AS issues the delegated token subject to all of the following:
 - **The exchange is explicit.** The `subject_token` is a designation
   this AS issued naming the authenticated requesting client
   ({{designation}}), with `subject_token_type`
-  `urn:ietf:params:oauth:token-type:access_token`, and the
+  `urn:ietf:params:oauth:token-type:mission-designation`, and the
   `requested_token_type` is
   `urn:ietf:params:oauth:token-type:access_token`. The AS MUST refuse
-  any other `subject_token` with `invalid_request`
-  ({{Section 2.2.2 of RFC8693}}); an access token issued for resource
-  access is never sufficient. The delegate is identified by its own
+  with `invalid_request` ({{Section 2.2.2 of RFC8693}}) any other
+  `subject_token`, a designation presented under another
+  `subject_token_type`, and any other `requested_token_type`; an
+  access token issued for resource access is never sufficient. The
+  delegate is identified by its own
   client authentication, and the AS asserts the actor itself
   ({{delegation-constraints}}).
 - **The delegate authenticates.** The AS MUST authenticate the
@@ -3477,12 +3555,13 @@ AS issues the delegated token subject to all of the following:
   `invalid_request` ({{Section 2.2.2 of RFC8693}}), issuing no token.
   A claimed `client_id`, possession of the designation, or proof of
   an independently chosen key, such as a DPoP key, does not
-  authenticate a client. This document does not
-  support a public client as a delegate: {{Section 2.3 of RFC6749}}
-  lets an AS establish a client authentication method with a public
-  client but not rely on it to identify the client. Only an extension
-  that defines an explicit binding of a designation to its delegate
-  admits one; deployment policy alone does not.
+  authenticate a client. A public client is never a delegate:
+  {{Section 2.3 of RFC6749}} lets an AS establish a client
+  authentication method with a public client but not rely on it to
+  identify the client, and the base requires that reliance when a
+  grant for another client is redeemed
+  ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Grants for
+  Another Client").
 - **Subject is stable.** `sub` remains the Mission's Subject. The
   delegate is an actor, not the Subject.
 - **`client_id` keeps its ordinary meaning.** It names the client that
@@ -3606,12 +3685,6 @@ and whether instance attribution is required.
   refuse the exchange if the required instance evidence or its
   association with the delegate and output key cannot be established.
   {{error-mapping}} gives the error codes for these refusals.
-- If the exchange issues a refresh token, and so establishes a
-  redeemable grant lineage ({{grant-binding-related}}), the
-  grant-continuity rules of
-  {{Section 5.1 of I-D.draft-mcguinness-oauth-client-instance-id}} apply
-  alongside {{grant-binding}}; instance continuity alone does not
-  authorize replacement of the recorded instance or key rebinding.
 - Consumers establish presenter attribution under Sections 7.3 and 7.5
   of {{I-D.draft-mcguinness-oauth-client-instance-id}}. A consumer
   requiring attribution rejects unestablished associations under
@@ -3812,7 +3885,10 @@ A resource server:
    the Mission Record ({{mission-record}}) at the issuer.
 5. MUST, when configured to require the `mission` claim for a
    Mission-governed resource, challenge with the `invalid_token` error
-   code a request whose token lacks it. The issuance-side duty that
+   code a request whose token lacks it, with the `resource_metadata`
+   parameter and the `mission_denial` value `mission_required` as the
+   base requires ({{I-D.draft-mcguinness-oauth-mission-base}}, Section
+   "Resource Server Enforcement"). The issuance-side duty that
    pairs with this challenge is stated in {{mission-governed}}, the
    downgrade it prevents in {{downgrade-by-omission}}, and the
    metadata that advertises the requirement in
@@ -3882,8 +3958,8 @@ recognize the current actor as a delegate, record that lineage, or
 join a delegate's action to the Mission's approval in its audit
 records.
 
-A resource that requires Mission-bound tokens can advertise that
-through the `mission_bound_authorization_required` protected resource
+A resource that requires Mission-bound tokens advertises that
+through the `mission_required` protected resource
 metadata member ({{protected-resource-metadata}}); a resource server
 that serves such a resource is, by that requirement, Mission-aware.
 That requirement does not by itself establish that the resource
@@ -3953,8 +4029,9 @@ Cases 3 and 4 are identical `403` responses to a client, which cannot
 tell from them whether a new approval would help. A Mission-aware
 Resource Server SHOULD therefore indicate which of the two cases
 applies by including, alongside `error` ({{RFC6750}}), the
-`mission_denial` attribute that this document defines for the
-`WWW-Authenticate` response header field, with one of two values:
+`mission_denial` attribute ({{I-D.draft-mcguinness-oauth-mission-base}},
+Section "Challenge Attributes") with one of two values this document
+registers:
 
 `insufficient_authority`:
 : The action is outside the token's carried authority; more requires a
@@ -3967,8 +4044,10 @@ applies by including, alongside `error` ({{RFC6750}}), the
   fresh approval: none of those makes a resource server enforce a
   constraint it does not implement.
 
-A value the client does not recognize is treated as
-`insufficient_authority`. A resource server SHOULD include the
+A client treats a value it does not recognize as the base requires,
+as giving no remedy beyond the error code's
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Challenge
+Attributes"). A resource server SHOULD include the
 attribute only in a response to a validly signed, audience-correct
 token whose holder its deployment permits to learn the distinction
 ({{denial-disclosure}}).
@@ -3997,8 +4076,7 @@ advertised, schema-valid type ({{discovery}}), narrowed same-type
 ({{subset}}, {{other-types}}) like any other request. The AS issues
 only what both the presented refresh grant ({{Section 6 of RFC9396}})
 and the Authority Set contain, and refuses a request beyond either
-({{refresh-tokens}}), so a refresh-token family narrower than the
-Mission does not obtain the Mission's wider authority.
+({{refresh-tokens}}).
 
 For entries outside the Authority Set, more authority requires a new
 approval, proposed as for a new Mission ({{authority-proposal}}). A
@@ -4333,7 +4411,8 @@ The Mission Lifecycle States registry ({{iana-lifecycle-states}})
 holds these states, and the Mission Termination Reasons registry
 ({{iana-termination-reasons}}) holds the reasons. A companion profile
 MAY register an additional state for a lifecycle it introduces (for
-example, a paused state). A companion
+example, a paused state), with the refusal value the base requires
+for it. A companion
 profile that defines a further way for a Mission to end registers a
 termination reason, not a state.
 
@@ -4413,9 +4492,10 @@ independent of possession of any token, a revocation by `mission_id`
 from a party the deployment's policy authorizes (so a Mission can be
 stopped even when no refresh token is held).
 
-The wire shape of that revocation is out of scope for this document. A
-deployment-defined surface that authenticates the revoking party
-independent of possession of any token satisfies this requirement.
+Use the Mission Record endpoint's `DELETE` operation defined in
+{{I-D.draft-mcguinness-oauth-mission-base}}. Authorize a direct
+operator independently of any read grant. A successful end never
+depends on obtaining a signed read.
 
 When the AS establishes that the principal identified by a Mission's
 recorded `subject` ({{record-principal-members}}) has been
@@ -4436,13 +4516,10 @@ issuance ({{refusing-a-derivation}}) but does not itself recall tokens
 already issued; an earlier execution cutoff depends on the
 deployment's enforcement mechanism.
 
-Revoking a token does not by itself revoke a Mission.
-{{Section 2.1 of RFC7009}} lets an authorization server's revocation
-policy extend a token's revocation to related tokens and the underlying
-grant; a deployment's revocation policy can likewise treat revoking a
-Mission's refresh token as revoking the Mission;
-a deployment that couples token revocation to Mission revocation
-documents that behavior.
+Revoking an access token alone leaves the Mission intact. Revoking
+a `refresh` Mission's refresh lineage under {{RFC7009}} ends it.
+Rotation preserves the lineage. The base specifies how a client can
+end its Mission.
 
 Token validity and Mission validity are distinct: a consumer that
 enforces from the token alone can honor an issued access token until
@@ -4468,10 +4545,15 @@ token endpoint. {{Section 2.3 of RFC9126}} permits an
 authorization-request error at PAR, and returning it there does not
 change which row applies.
 
-Where a token request fails more than one check, this document
+Where a token request fails more than one check, the base's order
+applies: it names the checks that precede its issuance gate, and at
+refresh and Token Exchange an ended Mission takes precedence over the
+presented token's own expiry or revocation
+({{I-D.draft-mcguinness-oauth-mission-base}}, Sections "Issuance
+Gating" and "Token Exchange"). Beyond that order this document
 defines no general precedence among the resulting errors; as under
 {{RFC6749}}, which defines none, the AS returns any applicable one.
-The orders this document does state still apply: a submission's
+The orders this document does state also apply: a submission's
 processing order ({{submission-processing}}), and the Mission-governed
 refusal, which applies only to an otherwise processable request
 ({{mission-governed}}). The choice relaxes neither client
@@ -4494,7 +4576,9 @@ exchange rows of the third table.
 | Authorization or token request: the target's scope-projection mapping is unknown, ambiguous, or stale, whether or not the request names a `scope` value, or the target is `scope`-only and no safe projection exists for the applicable entries when the request names no `scope` value ({{scope-projection}}); or the AS has not established a delegated Mission-bound token's audience as a Mission-aware Resource Server that also processes the `act` chain ({{rs-mission-unaware}}) | `invalid_target` ({{Section 2 of RFC8707}}). Detail: safe `error_description` |
 | Authorization or token request: an explicitly requested `scope` value the issuance cannot grant under a scope-projection mapping the AS trusts ({{scope-projection}}) | `invalid_scope` ({{Section 4.1.2.1 of RFC6749}}, {{Section 5.2 of RFC6749}}). Detail: safe `error_description` |
 | Profile-defined operation that lets a client present a Mission Identifier alongside a credential ({{grant-binding-resolution}}): the identifier does not match the Mission the credential resolves to | `invalid_grant` ({{Section 5.2 of RFC6749}}). Detail: safe `error_description` |
-| Token endpoint: the Mission is `terminated` (revoked, expired, superseded, or another termination reason), or in another state that is not `active`, such as one a companion profile defines | `invalid_request` on a Token Exchange ({{Section 2.2.2 of RFC8693}}), `invalid_grant` ({{Section 5.2 of RFC6749}}) on any other grant, or the code a Token Exchange profile assigns ({{refusing-a-derivation}}). Detail: `mission_error` ({{iana}}), or a value the companion profile defines for its state ({{mission-error-member}}) |
+| Token endpoint, terminal Mission | `invalid_grant`, or `invalid_request` on exchange, with `mission_error` after validation. A profile defining a distinct terminal polling response uses that response. |
+| Token endpoint, continuing refusal | `mission_refused` at refresh and `invalid_request` on ordinary exchange, with `mission_refusal`. See {{mission-error-member}} for first issuance. |
+| Token endpoint: an authority dependency the deployment requires does not hold ({{refusing-a-derivation}}) | HTTP 503 ({{Section 15.6.4 of RFC9110}}) with `temporarily_unavailable` when the AS cannot establish it; `invalid_grant` ({{Section 5.2 of RFC6749}}), or `invalid_request` at Token Exchange, when it is known withdrawn or invalidated. Neither carries `mission_error` or `mission_refusal`. Detail: safe `error_description` |
 | Token endpoint ({{subset}}, {{refresh-tokens}}): the requested RAR subset exceeds the Mission's granted authority, or, on refresh, the presented refresh grant | `invalid_authorization_details` ({{Section 6 of RFC9396}}). Detail: safe `error_description` |
 | Token endpoint ({{subset}}): the comparison cannot establish that a requested RAR entry is a subset (an unrecognized member, an incomparable value) | `invalid_authorization_details` ({{Section 6 of RFC9396}}). Detail: safe `error_description` |
 {: title="Failures not confined to one surface"}
@@ -4503,8 +4587,8 @@ exchange rows of the third table.
 |---|---|
 | PAR: malformed Submission envelope or Intent (schema, unknown member, invalid value), including a structurally invalid evidence entry ({{submission-envelope}}, {{intent-submission-evidence}}) | `invalid_request` ({{Section 5.2 of RFC6749}}). Detail: safe `error_description` |
 | PAR or authorization: malformed or unsupported actual RAR object (an entry of a submitted `authorization_details` proposal) ({{proposal-validation}}) | `invalid_authorization_details` ({{Section 5 of RFC9396}}). Detail: RAR-defined detail |
-| PAR: a proposed entry, valid for its type, whose `resource` is not among the Intent's `target_resources` ({{proposal-validation}}) | `invalid_request` ({{Section 5.2 of RFC6749}}). Detail: safe `error_description` |
-| PAR or authorization request from a client registered as Mission-governed: `authorization_details` without `mission_intent` ({{mission-governed}}) | `invalid_request` ({{Section 4.1.2.1 of RFC6749}}, {{Section 5.2 of RFC6749}}). Detail: safe `error_description` |
+| PAR: a proposed entry, valid for its type, outside the Intent ceiling ({{proposal-validation}}) | `invalid_request` ({{Section 5.2 of RFC6749}}). Detail: safe `error_description` |
+| PAR or authorization request from a client registered as Mission-governed: `authorization_details` without `mission_intent` or without `mission_expires_in` ({{mission-governed}}) | `invalid_request` ({{Section 4.1.2.1 of RFC6749}}, {{Section 5.2 of RFC6749}}). Detail: safe `error_description` |
 | Token request, any grant type: an audience the token would carry, named or inferred, is a Mission-governed resource, and the request has no qualifying Mission binding ({{mission-governed}}) | `invalid_target` ({{Section 2 of RFC8707}}). Detail: safe `error_description` |
 | Authorization request: `scope` includes `openid` and the Approver is not the Subject ({{approval-openid-connect}}) | `invalid_scope` ({{Section 4.1.2.1 of RFC6749}}). Detail: safe `error_description` |
 | Authorization decision ({{direct-approval-steps}}, {{approval-authentication}}, {{derivation-modes}}, {{approval-commit}}): the Approver declines, approval authentication fails the floor or a requested `acr_values` or `max_age`, a well-formed request (including configured-mapping mode) is refused by AS policy, or the commit finds the effective expiry not later than the creation instant | `access_denied` ({{Section 4.1.2.1 of RFC6749}}). Detail: for a configured-mapping refusal, a safe `error_description` can say whether no mapping matched or policy narrowed the candidates to nothing; for an expiry at the commit, a safe `error_description` can say that the requested expiry has passed; otherwise none unless a defined extension applies |
@@ -4519,7 +4603,7 @@ exchange rows of the third table.
 | Token exchange with no actor ({{self-exchange}}) at an AS that does not support self-exchange | `unsupported_grant_type` ({{Section 5.2 of RFC6749}}) if the AS does not support the Token Exchange grant type; otherwise `invalid_request` ({{Section 2.2.2 of RFC8693}}) |
 | Delegated token exchange ({{delegated-exchange}}): the AS does not authenticate the requesting client by a method it relies on to identify the client, which no public client meets | `invalid_client` ({{Section 5.2 of RFC6749}}). Detail: safe `error_description` |
 | Delegated token exchange ({{delegated-exchange}}): the AS has authenticated the requesting client, and the request carries an `actor_token` | `invalid_request` ({{Section 2.2.2 of RFC8693}}). Detail: safe `error_description` |
-| Delegated token exchange ({{delegated-exchange}}): the `subject_token` is not a designation this AS issued naming the authenticated requesting client | `invalid_request` ({{Section 2.2.2 of RFC8693}}). Detail: safe `error_description` |
+| Delegated token exchange ({{delegated-exchange}}): the `subject_token` is not a designation this AS issued naming the authenticated requesting client, or its `subject_token_type` is not the designation token type | `invalid_request` ({{Section 2.2.2 of RFC8693}}). Detail: safe `error_description` |
 | Designation ({{designation}}): the AS cannot establish that no resource server accepts the named client's identifier as an audience for its access tokens, including an alias it never issues | `invalid_target` ({{Section 2.2.2 of RFC8693}}). Detail: safe `error_description` |
 | Delegated token exchange ({{delegation-constraints}}): narrowing leaves no entries for the delegate | `invalid_target` ({{Section 2.2.2 of RFC8693}}). Detail: safe `error_description` |
 | Token exchange using {{delegated-instance-context}}: required Client Attestation fails validation | `invalid_client_attestation`. Detail: no instance-identity disclosure |
@@ -4528,7 +4612,7 @@ exchange rows of the third table.
 
 | Surface / failing input | Base OAuth error and optional detail |
 |---|---|
-| Protected resource: a token lacking the `mission` claim, where the resource requires it ({{rs-enforcement}}) | `invalid_token` ({{Section 3.1 of RFC6750}}). Detail: none |
+| Protected resource: a token lacking the `mission` claim, where the resource requires it ({{rs-enforcement}}) | `invalid_token` ({{Section 3.1 of RFC6750}}) with `resource_metadata` ({{Section 5.1 of RFC9728}}). Detail: `mission_denial` with the value `mission_required` once the token is otherwise valid, addressed to the resource server and presented by its holder ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Resource Server Enforcement") |
 | Protected resource: weak or stale authentication of the token's Subject, where the deployment conveys it ({{rs-enforcement}}) | `insufficient_user_authentication` ({{Section 3 of RFC9470}}). Detail: `acr_values` or `max_age` |
 | Protected resource: DPoP proof missing, invalid, or mismatched ({{rs-enforcement}}) | `DPoP` `invalid_token` challenge ({{Section 7.1 of RFC9449}}). Detail: none |
 | Protected resource: DPoP nonce required, missing, or stale ({{rs-denials}}) | `DPoP` `use_dpop_nonce` challenge ({{Section 9 of RFC9449}}). Detail: fresh nonce |
@@ -4544,29 +4628,17 @@ specifies.
 
 # Authorization Server Metadata {#discovery}
 
-This document defines the following authorization server metadata
-parameter {{RFC8414}}:
-
-`mission_bound_authorization_supported`:
-: OPTIONAL boolean. When `true`, the AS supports the core Mission
-  Issuer surfaces of this document ({{conformance}}): the
-  `mission_intent` authorization request parameter through PAR
-  ({{mission-intent}}), Authority Set derivation yielding
-  `authorization_details` entries of its supported types
-  ({{authorization-derivation}},
-  {{other-types}}), Mission-bound access tokens
-  ({{mission-bound-tokens}}), and the `mission` JWT claim
-  ({{mission-claim}}). It asserts Mission Issuer support only; it
-  makes no claim about any resource server or about the optional
-  capabilities, whose discovery is described below. If omitted, the
-  default value is `false`.
-
-A deployment can instead arrange Mission-bound authorization,
-including its supported types and schemas, out of band. A client
-holding a Mission Intent MUST NOT submit the same authority as bare
-`scope` or `authorization_details` to an AS whose Mission support is
-neither advertised nor otherwise established; it surfaces the
-inability instead ({{downgrade-by-omission}}).
+The AS advertises `mission_record_endpoint`, and advertises
+`mission_supported` only where it also accepts a Mission request that
+uses only the base, each as defined in
+{{I-D.draft-mcguinness-oauth-mission-base}}. The issuer-wide
+declaration `mission_binding_profile_supported` and
+the individual layer declarations have the meanings in
+{{I-D.draft-mcguinness-oauth-mission-binding-profile}}. If any
+creation path omits the profile guarantees the AS withholds the
+profile declaration. A client requiring this profile MUST NOT fall
+back to a bare OAuth request when profile support or a required
+confirmation is absent ({{downgrade-by-omission}}).
 
 A client performing a task under a Mission MUST NOT present, for that
 task, a credential that is not Mission-bound, such as an ordinary
@@ -4579,20 +4651,21 @@ authority beyond the Mission's. The rule does not restrict the
 client's workflows unrelated to the Mission
 ({{downgrade-by-omission}}).
 
-An AS that advertises support for this document MUST include at least
-one AS-supported type in its `authorization_details_types_supported`
-metadata ({{RFC9396}}). Where a type among them has a defining
+An authorization server implementing this document MUST include at
+least one supported authorization details type in its
+`authorization_details_types_supported` metadata ({{RFC9396}}). Where
+a type among them has a defining
 specification, that specification, not out-of-band documentation, is
 the type's normative definition; for `mission_resource_access`, it is
 the Mission Resource Access Profile
 ({{I-D.draft-mcguinness-oauth-mission-resource-access}}).
 
-An AS that advertises `mission_bound_authorization_supported: true`
+An AS that advertises `mission_binding_profile_supported: true`
 MUST also publish `pushed_authorization_request_endpoint`
 ({{RFC9126}}), since the authorization-code path accepts a Mission
 Intent only through PAR ({{submission-par-carriage}}).
 
-An AS that advertises `mission_bound_authorization_supported: true`
+An AS that advertises `mission_binding_profile_supported: true`
 SHOULD also advertise `authorization_details_types_metadata_endpoint`
 {{I-D.draft-ietf-oauth-rar-metadata-remediation}} where it implements
 that endpoint. Implementing that endpoint is optional, and the rules
@@ -4619,17 +4692,11 @@ introspection request fails if the issuer does not support it.
 
 # Protected Resource Metadata {#protected-resource-metadata}
 
-This document defines the following protected resource metadata
-parameter {{RFC9728}}:
-
-`mission_bound_authorization_required`:
-: OPTIONAL boolean. When `true`, the protected resource accepts only
-  Mission-bound tokens: a token that lacks the `mission` claim
-  ({{mission-claim}}) is rejected ({{rs-enforcement}}). If omitted, the
-  default value is `false`. An AS that has authenticated this metadata
-  treats a `true` value as making the resource Mission-governed
-  ({{mission-governed}}); `false` or omission does not clear a
-  deployment's classification.
+Use the base's `mission_required` declaration on the resource
+identified by protected resource metadata {{RFC9728}}. The
+operation and challenge rules apply at the resource even if an AS
+issued an ordinary credential before the resource became governed.
+Omission never clears a local requirement ({{mission-governed}}).
 
 A type-defined `authorization_details` member may define its own
 constraint-discovery surface.
@@ -4716,13 +4783,10 @@ This document's extension points are:
   extended with collision-resistantly named members, and is never
   authority-bearing on its own. An AS without such a profile produces
   and verifies none of its commitments.
-- **The `mission` claim.** It is an open object: additional,
-  collision-resistantly named members can be carried in it, under the
-  consumer rules of {{mission-claim}}.
-- **Mission Record members.** The Mission Record is open to
-  additional members set at creation, under short names a companion
-  profile coordinates with this document or under collision-resistant
-  names, as {{mission-record}} states.
+- **The `mission` claim and Mission Record.** A specification registers
+  the members it adds to either object in the OAuth Mission Members
+  registry. The creation and consumer rules of {{mission-record}}
+  and {{mission-claim}} apply.
 - **Lifecycle state and termination reason.** The lifecycle state
   space ({{lifecycle}}) is open to additional states that companion
   profiles register in the Mission Lifecycle States registry
@@ -4753,14 +4817,14 @@ This document's extension points are:
   approval decision hold unchanged and no Mission reference exists
   before the record is `active`.
 - **Grants and issuance paths.** A companion profile can define a
-  further grant lineage or a profile-defined grant. Its
-  specification states when the AS establishes the binding and how it
+  profile-defined grant; a refresh token its redemption issues belongs
+  to the Mission's grant lineage. Its specification states when the AS establishes the binding and how it
   resolves the Mission, and every derivation through the grant passes
   {{issuance-gating}} ({{grant-binding-resolution}}). Neither a
   returned access token nor a per-request runtime join is a grant
   lineage ({{grant-binding}}). Without such a profile, the AS
-  resolves a Mission only from the authorization-code lineage and a
-  Mission-bound `subject_token`.
+  resolves a Mission only from an authorization code, the grant
+  lineage its redemption starts, and a Mission-bound `subject_token`.
 
 This document defines no capability-negotiation mechanism or
 profile-version field; an extension declares its own identifiers and,
@@ -5041,8 +5105,8 @@ that supports none of them is still conformant:
   authorization server in another trust domain. An implementation
   claiming this capability preserves, across the hop:
 
-  1. the Mission reference (`mission.id`, `mission.issuer`) and the
-     `authority_hash` the projection carries, intact;
+  1. the Mission reference (`mission.id`, `mission.issuer`) intact,
+     without placing `authority_hash` on the credential;
   2. authority that only narrows ({{subset}});
   3. projection performed only by, or under the authorization of, the
      Mission `issuer`, gated on the Mission's `active` state
@@ -5079,7 +5143,7 @@ anchors ({{approval-event}}), issuance bounded by the subset rule
 ({{issuance-gating}}). An implementation that carries Mission metadata
 without these gates conforms to no role in this document and does not
 implement it: in particular, it MUST NOT advertise
-`mission_bound_authorization_supported` as `true` ({{discovery}}),
+`mission_binding_profile_supported` as `true` ({{discovery}}),
 the machine-checkable form of that claim.
 
 The Mission Binding Properties vector of
@@ -5145,7 +5209,7 @@ plus a declared post-expiry period. A deployment retains a
 ## Binding Index {#binding-index}
 
 An issuer that needs to cascade a lifecycle operation, or to
-enumerate a Mission's bound grant lineages and credentials, maintains
+enumerate a Mission's bound grants and credentials, maintains
 its own issuer-side index from the Mission to each binding.
 
 # Security Considerations {#security-considerations}
@@ -5256,8 +5320,8 @@ client's own conformance closes; the Mission Security Model
 ({{I-D.draft-mcguinness-mission-security-model}}) analyzes that path
 and where mediation closes it.
 
-The integrity of the `mission_bound_authorization_supported`
-({{discovery}}) and `mission_bound_authorization_required`
+The integrity of the `mission_binding_profile_supported`
+({{discovery}}) and `mission_required`
 ({{protected-resource-metadata}}) metadata rests on the retrieval
 protections of {{RFC8414}} and {{RFC9728}}, whose security
 considerations apply.
@@ -5278,10 +5342,9 @@ auditable by naming the policy it ran under.
 This document assumes that an agent reading attacker-influenceable
 content can be prompt-injected. Authority is fixed at the approval
 event, so injected text cannot expand an approved Mission. The
-`purpose` member supplies candidate authority only as a lookup key of
-the pre-approval Authority Set derivation whose result the Approver
-reads and consents to, and otherwise can only refuse or tighten;
-`goal` and `task_bounds` bound it only through that disclosure
+`purpose` member can only cause refusal or stricter treatment.
+The Approver sees `goal` and `task_bounds` as disclosure. Neither
+can supply authority
 ({{mission-intent}}, {{authorization-derivation}}).
 
 Within an approved Authority Set, an injected agent can still read
@@ -5663,72 +5726,34 @@ Three rules apply to the declaration:
 
 ## OAuth Parameters Registration {#oauth-parameters-registration}
 
-This document requests registration of the following in the "OAuth
-Parameters" registry:
-
-- Parameter name: `mission_intent`
-- Parameter usage location: authorization request
-- Change controller: IETF
-- Specification document(s): this document, {{submission-via-par}}
-
-- Parameter name: `mission_id`
-- Parameter usage location: token response
-- Change controller: IETF
-- Specification document(s): this document,
-  {{mission-response-parameters}}
-
-- Parameter name: `mission_error`
-- Parameter usage location: token response
-- Change controller: IETF
-- Specification document(s): this document, {{mission-error-member}}
-
-- Parameter name: `mission_expires_at`
-- Parameter usage location: token response
-- Change controller: IETF
-- Specification document(s): this document,
-  {{mission-response-parameters}}
-
-PAR {{RFC9126}} carries authorization-request parameters without a
-distinct usage location, so the pushed submission of `mission_intent`
-needs no separate registration.
-
-The `mission_error` member is carried in the token-endpoint error
-response, for which "token response" is the registry's applicable usage
-location. It uses the error response's JSON extensibility rather than
-defining a new `error` code.
-
-The `mission_denial` attribute uses the extensible auth-param space of
-the `WWW-Authenticate` scheme ({{RFC6750}}, {{rs-enforcement}}), for
-which no IANA registry exists; no action is required for it.
+The base registers the shared lifetime, reference and refusal
+parameters. Intent registers `mission_intent` and
+`mission_intent_hash`. Approval Ceremony registers `mission_subject`.
+These parameters have the same meaning on every path using this
+binding.
 
 ## OAuth Extensions Error Registration {#oauth-extensions-error-registration}
 
-This document requests registration of the following in the "OAuth
-Extensions Error" registry {{RFC6749}}:
+Intent registers `invalid_mission_intent_evidence` in the "OAuth
+Extensions Error" registry
+({{I-D.draft-mcguinness-oauth-mission-intent}}). This document uses
+that registration.
 
-- Error name: `invalid_mission_intent_evidence`
-- Error usage location: authorization code grant error response,
-  token error response
-- Related protocol extension: Intent Submission Evidence
-  ({{intent-submission-evidence}})
-- Change controller: IETF
-- Specification document(s): this document,
-  {{intent-submission-evidence}}
+IANA is requested to register the following in the "OAuth Extensions
+Error" registry {{RFC6749}}. The name is the existing OAuth error code
+of {{Section 4.1.2.1 of RFC6749}}, registered only for the
+authorization endpoint; this entry adds its token-endpoint use.
 
-A code distinct from `invalid_request` lets a client tell a malformed
-submission from missing or untrusted evidence, and remedy each
-differently.
+- Name: `temporarily_unavailable`
+- Usage Location: token error response
+- Protocol Extension: Mission-Bound Authorization for OAuth 2.0
+- Change Controller: IETF
+- Specification Document(s): {{refusing-a-derivation}} of this document
 
 ## JSON Web Token Claims Registration {#json-web-token-claims-registration}
 
-This document requests registration of the following in the "JSON Web
-Token Claims" registry:
-
-- Claim Name: `mission`
-- Claim Description: Reference to the Mission a token was derived
-  under.
-- Change Controller: IETF
-- Specification Document(s): this document, {{mission-claim}}
+OAuth 2.0 Mission registers the claim. This binding uses that
+registration.
 
 The `mission` claim ({{mission-claim}}) references a Mission, the
 authorization object this document defines. It is distinct from
@@ -5740,128 +5765,58 @@ not collide in that registry.
 
 ## OAuth Token Introspection Response Registration {#oauth-token-introspection-response-registration}
 
-This document requests registration of the following in the "OAuth Token
-Introspection Response" registry ({{RFC7662}}):
+The base registers the introspection member. This binding adds the
+authorized projection in {{introspection}}.
 
-- Name: `mission`
-- Description: The Mission a token was derived under, with its current
-  lifecycle state when returned by the Mission's issuer
-  ({{introspection}}).
-- Change Controller: IETF
-- Specification Document(s): this document, {{introspection}}
+This document requests registration of `approval_basis` for the
+Mission Record and introspection in the "OAuth Mission Members"
+registry ({{I-D.draft-mcguinness-oauth-mission-base}}). The Change
+Controller is the IETF. The references are {{record-principal-members}}
+and {{introspection}}.
 
 ## OAuth Authorization Server Metadata Registration {#oauth-authorization-server-metadata-registration}
 
-This document requests registration of the following in the "OAuth
-Authorization Server Metadata" registry ({{RFC8414}}):
-
-- Metadata Name: `mission_bound_authorization_supported`
-- Metadata Description: Boolean indicating that the authorization
-  server supports the Mission Issuer core surfaces of this document.
-- Change Controller: IETF
-- Specification Document(s): this document, {{discovery}}
+The base and Binding Profile register the declarations used by
+{{discovery}}.
 
 ## OAuth Protected Resource Metadata Registration {#oauth-protected-resource-metadata-registration}
 
-This document requests registration of the following in the "OAuth
-Protected Resource Metadata" registry ({{RFC9728}}):
+The base registers `mission_required`.
 
-- Metadata Name: `mission_bound_authorization_required`
-- Metadata Description: Boolean indicating that the protected resource
-  accepts only Mission-bound tokens.
-- Change Controller: IETF
-- Specification Document(s): this document, {{protected-resource-metadata}}
+## OAuth Mission Denial Values Registration {#iana-denial-values}
+
+This document requests registration of `insufficient_authority` and
+`constraint_unrecognized` in the "OAuth Mission Denial Values"
+registry ({{I-D.draft-mcguinness-oauth-mission-base}}), with the
+semantics {{rs-denials}} gives them. The Change Controller is the
+IETF and the reference is {{rs-denials}}.
+
+## OAuth URI Registration {#oauth-uri-registration}
+
+This document requests registration of the following value in the
+"OAuth URI" registry established by {{RFC6755}}:
+
+URN:
+: `urn:ietf:params:oauth:token-type:mission-designation`
+
+Common Name:
+: Mission Designation Token Type
+
+Change Controller:
+: IETF
+
+Specification Document:
+: this document, {{designation}}
 
 ## Mission Lifecycle States Registry {#iana-lifecycle-states}
 
-IANA is requested to create the "Mission Lifecycle States" registry.
-The registration policy is Specification Required {{RFC8126}}.
-
-A Designated Expert reviews a submission for the discipline
-{{lifecycle}} requires:
-
-- a `Value` matching `^[a-z][a-z0-9_]*$` not already registered;
-- a `Terminal` value of `no`, consistent with the transitions
-  the registrant's specification defines (a `no` state admits a
-  further transition; `terminated` is the one terminal state, and a
-  further way for a Mission to end is a termination reason,
-  {{iana-termination-reasons}}); and
-- a `Semantics` sentence precise enough to distinguish the state from
-  every registered state.
-
-Whether a Mission in any state is available for reliance is fixed by the
-governing rule below, never per row.
-
-Only the exact value `active` permits token derivation or continued
-reliance; a consumer treats every other value, including one it does
-not recognize, as non-`active` and never widens on it ({{lifecycle}}).
-A Designated Expert MUST reject a registration whose governing
-specification attempts to redefine this interaction rather than adding
-a new value bound by it.
-
-Each registration records:
-
-- **Value**: the lifecycle state's string value.
-- **Terminal**: `yes` if the state admits no further transition, `no`
-  otherwise.
-- **Semantics**: one sentence stating what the state means and, for a
-  non-terminal state, what a Mission in that state cannot do.
-- **Change Controller**: IETF, or the registrant for any other
-  registration.
-- **Reference**: the specification defining the state.
-
-This document seeds the registry with the states it defines:
-
-| Value | Terminal | Semantics | Change Controller | Reference |
-|---|---|---|---|---|
-| `active` | no | The only state from which tokens are derived. | IETF | this document, {{lifecycle}} |
-| `terminated` | yes | The Mission has ended; its `termination` gives the reason. | IETF | this document, {{lifecycle}}, {{termination}} |
-{: title="Mission Lifecycle States registry: initial contents"}
-
-Each further document that defines a lifecycle state requests that
-state's registration in its own IANA considerations. A Designated
-Expert MUST reject a further state registered as terminal: a further
-way for a Mission to end is a termination reason
-({{iana-termination-reasons}}).
+The base maintains the Mission Lifecycle States registry.
+Only `active` permits reliance ({{lifecycle}}).
 
 ## Mission Termination Reasons Registry {#iana-termination-reasons}
 
-IANA is requested to create the "Mission Termination Reasons"
-registry. The registration policy is Specification Required
-{{RFC8126}}.
-
-A Designated Expert reviews a submission for:
-
-- a `Value` matching `^[a-z][a-z0-9_]*$` not already registered;
-- a `Semantics` sentence precise enough to distinguish the reason
-  from every registered reason; and
-- a `Members` list naming each further `termination` member the
-  reason defines ({{termination}}) with its presence (REQUIRED,
-  CONDITIONAL, or OPTIONAL).
-
-A reason never makes a Mission available for reliance: every
-`terminated` Mission is non-`active`, whatever its reason
-({{lifecycle}}).
-
-Each registration records:
-
-- **Value**: the termination reason's string value.
-- **Semantics**: one sentence stating how the Mission ended.
-- **Members**: the further `termination` members, or "none".
-- **Change Controller**: IETF, or the registrant for any other
-  registration.
-- **Reference**: the specification defining the reason.
-
-This document seeds the registry with the reasons it defines:
-
-| Value | Semantics | Members | Change Controller | Reference |
-|---|---|---|---|---|
-| `revoked` | An authorized party revoked the Mission, or the deployment's policy terminated it ({{revocation}}). | none | IETF | this document, {{termination}} |
-| `expired` | The Mission's `expires_at` passed; `terminated_at` equals it. | none | IETF | this document, {{termination}} |
-{: title="Mission Termination Reasons registry: initial contents"}
-
-Each further document that defines a termination reason requests
-that reason's registration in its own IANA considerations.
+Use the base's Mission Termination Reasons registry for additional
+terminal events ({{termination}}).
 
 ## Mission Intent Members Registry {#iana-intent-members}
 
@@ -5982,6 +5937,7 @@ response_type=code
 &redirect_uri=https%3A%2F%2Fagent.example.com%2Fcb
 &code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM
 &code_challenge_method=S256
+&mission_expires_in=3600
 &mission_intent=%7B%22intent%22%3A%7B%22goal%22%3A%22Initiate...
 &authorization_details=%5B%7B%22type%22%3A%22payment_initiation%22...
 ~~~
@@ -6057,7 +6013,8 @@ grant_type=authorization_code
 The AS resolves the Mission from the grant
 ({{grant-binding-resolution}}), checks that it is `active`
 ({{issuance-gating}}), and issues a Mission-bound access token for the
-payments service and a refresh token. The token response carries the
+payments service and a refresh token. The client checks the Intent
+hash and the local Subject at this AS. The token response carries the
 granted `authorization_details` echo ({{token-response}}) and the
 `mission_id` and `mission_expires_at` response parameters
 ({{mission-response-parameters}}):
@@ -6068,6 +6025,12 @@ granted `authorization_details` echo ({{token-response}}) and the
   "token_type": "DPoP",
   "expires_in": 300,
   "refresh_token": "rt_4mN8qV2xP7sL1tY9zB3k",
+  "mission_intent_hash":
+    "sha-256:Vo-xrC5HtrAUS9ZAPSWhhpLd7fr43eQsbH6AMiooa5Y",
+  "mission_subject": {
+    "iss": "https://as.example.com",
+    "sub": "user_5Tn8qW2xK7mR4vBc"
+  },
   "mission_id": "msn_K9iLTMIDFUiBucaPegc_B4lYKVIK6v6u",
   "mission_expires_at": "2026-11-02T13:00:00Z",
   "authorization_details": [
@@ -6200,15 +6163,15 @@ or configuration. The cited sections govern.
 | Sender constraint: bearer, DPoP, or mTLS ({{token-claims}}) | AS, on the client's proof, if any | Resource server: the token's `cnf` claim, or the `cnf` member of an active introspection response ({{rs-enforcement}}, {{introspected-consumption}}). Client: for DPoP, the binding applied to the issued token, from `token_type` `DPoP` in the token response ({{Section 5 of RFC9449}}); for mTLS, the AS's mTLS metadata ({{Section 3.3 of RFC8705}}) states only that the AS supports certificate-bound tokens, and no token-response member says a given token is bound. A resource's DPoP requirement or mTLS support comes from its protected resource metadata ({{RFC9728}}), which also states support, not the binding of a given token. Settled for delegation: a designation is requested with a sender-constrained token, and a delegated token is bound to the delegate's own key ({{designation}}, {{delegated-exchange}}) |
 | Authorization-code binding: PKCE `S256` or a DPoP-bound code ({{approval-code-protection}}) | Client, among the methods the AS accepts | AS: the request's `code_challenge` ({{RFC7636}}), or its `dpop_jkt` parameter or DPoP proof ({{Section 10 of RFC9449}}). Client: the `code_challenge_methods_supported` ({{RFC8414}}) and `dpop_signing_alg_values_supported` ({{Section 5.1 of RFC9449}}) AS metadata |
 | Refresh-token binding: client authentication, sender constraint, or rotation ({{refresh-tokens}}) | AS | Client: under rotation, a new refresh token in each refresh response ({{Section 6 of RFC6749}}); for a DPoP binding, none beyond its own proof when it obtained the refresh token ({{Section 5 of RFC9449}}) |
-| Mission support ({{discovery}}) | AS | Client: the `mission_bound_authorization_supported` AS metadata; otherwise, out of band |
+| Mission support ({{discovery}}) | AS | Client: the `mission_binding_profile_supported` AS metadata; otherwise, out of band |
 | Supported types and their schemas ({{other-types}}) | AS; each resource server, for the types it accepts | Client: the AS's `authorization_details_types_supported` metadata ({{RFC9396}}) and, where advertised, its types metadata endpoint ({{discovery}}); a resource server's `authorization_details_types_supported` metadata ({{protected-resource-metadata}}) |
 | Derivation mode: authority proposal or configured mapping ({{derivation-modes}}) | Client, by proposing or not; deployment, by configuring mappings | Client: no metadata signal; the deployment publishes its mapping space as deployment documentation |
 | Transformation capabilities per type: `narrowing`, `delegation`, `projection` ({{transformation-capabilities}}) | AS operator, per type | Client, in order of preference: a `mission_transformation_capabilities` member in the type's entry at the types metadata endpoint, an equivalently shaped member of supported-type documentation, or deployment documentation. Resource server: none needed; it enforces entries as carried ({{delegation-constraints}}). Settled: the first carrier that declares a member governs, and a declared `narrowing` also governs Authority Set derivation |
 | Each entry's audience ({{transformation-capabilities}}) | Deployment | AS: a trusted entry-to-audience mapping, such as authenticated configuration or protected resource metadata ({{RFC9728}}). Client: none; it requests an audience with `resource` and reads the granted entries from the token response ({{token-response}}) |
 | Scope projection for a target ({{scope-projection}}) | Deployment, per target | AS: the target's protected resource metadata ({{RFC9728}}) or authenticated out-of-band configuration |
-| Mission-governed resources ({{mission-governed}}) | Deployment, or the resource through its metadata | AS and client: the `mission_bound_authorization_required` protected resource metadata ({{protected-resource-metadata}}), which the AS authenticates; a deployment's own classification has no signal, and `false` or omission does not clear it. Resource server: its own configuration ({{rs-requirements}}) |
+| Mission-governed resources ({{mission-governed}}) | Deployment, or the resource through its metadata | AS and client: the `mission_required` protected resource metadata ({{protected-resource-metadata}}), which the AS authenticates; a deployment's own classification has no signal, and `false` or omission does not clear it. Resource server: its own configuration ({{rs-requirements}}) |
 | Delegation support ({{delegation}}) | AS | Delegating party and delegate: `grant_types_supported` listing the Token Exchange grant type ({{discovery}}); otherwise, out of band or by attempt. Settled: a delegate is identified by its client authentication, an `actor_token` is refused, and a public client is not a delegate ({{delegated-exchange}}) |
-| Audiences that process the `act` chain ({{rs-mission-unaware}}) | Deployment | AS: no protocol signal; neither parsing `act` nor `mission_bound_authorization_required` establishes it, and the AS establishes it by deployment means, for example its configuration |
+| Audiences that process the `act` chain ({{rs-mission-unaware}}) | Deployment | AS: no protocol signal; neither parsing `act` nor `mission_required` establishes it, and the AS establishes it by deployment means, for example its configuration |
 | Designated-client separation ({{designation}}) | Deployment | AS: no protocol signal; the AS establishes by deployment means, for example its configuration, that no resource server accepts the client's identifier as an audience |
 | Designation redemption count ({{designation}}) | AS | Delegate: no protocol signal; the AS's policy governs, and deployment documentation may describe it. An attempt reveals only its own outcome, not the permitted count |
 | Subject-authentication conveyance ({{rs-denials}}) | Deployment | Resource server: the `acr`, `amr`, and `auth_time` claims ({{token-authentication-lifetime}}), or introspection ({{Section 6 of RFC9470}}); where no Subject authentication applies, they are absent |
@@ -6236,9 +6199,8 @@ single-domain core does not depend on it.
 The companion Mission Cross-Domain Projection profile
 {{I-D.draft-mcguinness-oauth-mission-cross-domain}} specifies
 cross-domain projection, a single hop that lets an authorization
-server in another trust domain honor a Mission, and carries the
-identity-chaining and Identity Assertion JWT Authorization Grant
-(ID-JAG) dependencies. The Cross-Domain
+server in another trust domain honor a Mission using a carrying
+token. The Cross-Domain
 capability's conformance bar is self-contained in this document
 ({{conformance}}), so that companion is not a normative dependency.
 
@@ -6553,6 +6515,35 @@ resolve before interoperating.
 
 **Behavior changes**
 
+- The OAuth Mission Members registry coordinates record and claim
+  extensions, including the binding's `approval_basis`.
+
+- Composition: the binding applies OAuth 2.0 Mission and the Binding
+  Profile's layers, and a rule it restates yields to its source. The
+  base holds the lifecycle, termination reasons, `mission` claim and
+  shared parameters. `mission_bound_authorization_supported` and
+  `mission_bound_authorization_required` become
+  `mission_binding_profile_supported` and `mission_required`. The
+  binding's registrations of these, and of
+  `invalid_mission_intent_evidence`, move to the base, Intent and the
+  Binding Profile (#2094).
+- Refusals: `mission_error` is required for a terminated Mission (was
+  SHOULD) and, even with an unknown value, means stop. A refusal that
+  leaves the Mission running carries `mission_refusal`, with
+  `mission_refused` at refresh and `invalid_request` at Token Exchange.
+  Errors follow the base's precedence first (#2094).
+- Ending: a Mission-gate refusal of a validated authorization code
+  consumes the code and terminates the Mission; revoking the refresh
+  lineage ends the Mission (#2094).
+- Submission: `purpose` is no mapping key; a governed client's
+  `authorization_details` without `mission_expires_in` is refused;
+  Intent's ceiling bounds proposed and derived entries; the first
+  delivery returns `mission_intent_hash` and `mission_subject` (#2094).
+- Projection and resources: Cross-Domain projection omits
+  `authority_hash`. A token without `mission` at a governed operation
+  gets `resource_metadata` and `mission_denial="mission_required"`, and
+  an unknown `mission_denial` value gives no remedy beyond the error
+  code (#2094).
 - Approval: an implied-authority statement the AS holds for an entry
   is rendered with that entry as a disclosure of risk, apart from the
   derived Authority Set (#2046).
@@ -6567,10 +6558,36 @@ resolve before interoperating.
   (#2072).
 - The normative-definition rule of Authorization Server Metadata
   covers every advertised type that has a defining specification, not
-  only `mission_resource_access` (#2009).
+  only `mission_resource_access` (#2009). Listing a supported type
+  binds an authorization server implementing this document, whatever
+  members it advertises.
 - Approval authentication: the published floor covers high-risk
   authority the Mission Intent carries, a cumulative consumption bound,
   as well as the derived Authority Set (#2032).
+- Grant lineage and dependencies: a grant lineage is the Mission's
+  refresh tokens or renewal authorization for its client, and only
+  a creation path starts one,
+  at its first token response to the Mission's client; a Token
+  Exchange under the same Mission issues no refresh token, so
+  the instance-context rule for an exchange that issues one is
+  removed. A refusal because a required
+  authority dependency does not hold is 503 `temporarily_unavailable`
+  when it cannot be established and `invalid_grant` (`invalid_request`
+  at Token Exchange) when it is known withdrawn, with neither Mission
+  member, the grant kept and the Mission unchanged (#2095).
+- Delegation by token type: a designation is a grant for another
+  client of the `mission-designation` token type, which selects it at
+  request (`requested_token_type`) and at redemption
+  (`subject_token_type`). `audience` names the delegate and never
+  selects designation, and a delegated token expires no later than its
+  designation (#2095).
+- Last second: under one second before `expires_at`, an active
+  Mission's request is refused as a condition of the request,
+  `invalid_request` at Token Exchange and `invalid_grant` otherwise,
+  with neither Mission member (#2095).
+- Registrations: the binding requests the `mission-designation` token
+  type and the token-endpoint use of `temporarily_unavailable`, which
+  Issuance Grant requested before (#2095).
 {: spacing="compact"}
 
 **Examples**

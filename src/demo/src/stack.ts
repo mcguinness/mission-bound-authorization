@@ -965,6 +965,7 @@ export async function composeStack(opts: {
     let ras: ResourceAuthorizationServer;
     try {
       ras = new ResourceAuthorizationServer({
+        authorizeRelease: (issuer, id) => kernel.gateActive(id).issuer === issuer,
         localCeiling: RAS_LOCAL_POLICY.ceiling,
         localPolicyVersion: RAS_LOCAL_POLICY.policy_version,
         issuer: RAS_ISS,

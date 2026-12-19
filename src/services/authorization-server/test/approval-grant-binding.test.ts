@@ -252,7 +252,7 @@ describe("the approval decision's order of writes (@spec mission#approval-event,
     expect(as.kernel.get(missionId)?.derivation_count).toBe(1);
     const refused = await token({ grant_type: "refresh_token", refresh_token: refreshToken }, keys);
     expect(refused.status, JSON.stringify(refused.body)).toBe(400);
-    expect(refused.body.mission_error).toBe("derivations_exhausted");
+    expect(refused.body.mission_refusal).toBe("derivations_exhausted");
     const bound = as.kernel.get(missionId)?.grant_id;
     expect(bound).toBe(grantIdFor(flow.uid));
 
@@ -264,7 +264,7 @@ describe("the approval decision's order of writes (@spec mission#approval-event,
     expect(boundGrantsOf(missionId)).toEqual([bound]);
     const again = await token({ grant_type: "refresh_token", refresh_token: refreshToken }, keys);
     expect(again.status, JSON.stringify(again.body)).toBe(400);
-    expect(again.body.mission_error).toBe("derivations_exhausted");
+    expect(again.body.mission_refusal).toBe("derivations_exhausted");
     expect(as.kernel.get(missionId)?.derivation_count).toBe(1);
   });
 
@@ -293,6 +293,24 @@ describe("the approval decision's order of writes (@spec mission#approval-event,
     const grant = (await as.provider.Grant.find(grantIdFor(flow.uid))) as unknown as { accountId?: string; rar?: unknown };
     expect(grant.accountId).toBe("bob");
     expect(grant.rar).toEqual(record?.authority_set);
+  });
+
+  it("the competing redirects of two concurrent duplicate decisions cannot yield different usable codes: followed one after the other or together, one path delivers a code and the other none, and that code redeems for the interaction's one Mission (#2095, D1383 I)", async () => {
+    for (const together of [false, true]) {
+      const flow = await open();
+      const [a, b] = await Promise.all([flow.decide(), flow.decide()]);
+      expect([a.status, b.status]).toEqual([303, 303]);
+      const outcomes = together
+        ? await Promise.all([flow.outcome(a), flow.outcome(b)])
+        : [await flow.outcome(a), await flow.outcome(b)];
+      const codes = outcomes.map((o) => o.code).filter((c): c is string => typeof c === "string");
+      expect(codes).toHaveLength(1);
+      expect(outcomes.filter((o) => o.code === null && o.error === null && o.status === 400)).toHaveLength(1);
+      if (!together) expect(outcomes[0]?.code).toBe(codes[0]);
+      const { missionId } = await flow.redeem(codes[0] as string);
+      expect(missionId).toBe(as.kernel.findByApprovalEvent(flow.approvalEventId)?.id);
+      expect(boundGrantsOf(missionId)).toEqual([grantIdFor(flow.uid)]);
+    }
   });
 
   it("a retry by another Approver, or selecting another Subject, is refused before the grant is touched, and the held decision's own retry still completes", async () => {
@@ -513,15 +531,19 @@ describe("the approval event as the idempotency key (@spec mission#mission-recor
     const repeated = await flow.decide();
     expect(repeated.status).toBe(303);
     expect(missionsFor(flow.approvalEventId), "a Mission was created before the code").toEqual([]);
-    const { missionId } = await flow.redeem(await flow.finish(repeated));
+    const code = await flow.finish(repeated);
+    const { missionId } = await flow.redeem(code);
     expect(missionsFor(flow.approvalEventId)).toEqual([missionId]);
     const committed = as.kernel.get(missionId);
     expect(committed?.state).toBe("active");
     expect(committed?.version).toBe(1);
 
-    // Delivered again after the code: the interaction is consumed, and still
+    // Delivered again after the code: the interaction is consumed, so the
+    // delivery receives the first outcome, the same code (#2095), and still
     // the event has its one Mission, at an unchanged version.
-    expect((await flow.decide()).status).not.toBe(303);
+    const late = await flow.decide();
+    expect(late.status).toBe(303);
+    expect(new URL(late.headers.get("location") ?? "").searchParams.get("code")).toBe(code);
     expect(missionsFor(flow.approvalEventId), "a second Mission was created for the approval event").toEqual([missionId]);
     expect(as.kernel.get(missionId)?.version).toBe(committed?.version);
   });

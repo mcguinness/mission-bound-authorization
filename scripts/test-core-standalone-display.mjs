@@ -69,3 +69,15 @@ test("fails when an introspection example is removed", () => {
   const { problems } = check(SRC.slice(0, start) + SRC.slice(end), FX);
   assert.ok(problems.some((p) => /introspection: 1 shown/.test(p)), problems.join("\n"));
 });
+
+test("first delivery binds the payment request and confirms the issuer-local account", () => {
+  for (const [from, to, expected] of [
+    ["&mission_expires_in=3600", "", /payment request lifetime/],
+    ['"mission_intent_hash":', '"unconfirmed":', /first response intent/],
+    ['"mission_subject": {\n    "iss": "https://as.example.com"', '"mission_subject": {\n    "iss": "https://idp.example.com"', /first response subject/],
+    ['"refresh_token": "rt_', '"missing": "rt_', /first response lineage/],
+  ]) {
+    const { problems } = check(mutate(from, to), FX);
+    assert.ok(problems.some((p) => expected.test(p)), problems.join("\n"));
+  }
+});

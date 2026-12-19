@@ -347,9 +347,7 @@ The protected header MUST carry:
   document requires beyond that baseline: `authority_hash`,
   reintroduced as this document's own integrity anchor since a
   Mandate travels to a verifier with no further channel back to the
-  Mission Issuer (mirroring the issuance-grant profile's own
-  reintroduction for the same reason,
-  {{I-D.draft-mcguinness-oauth-mission-issuance-grant}}); `intent_hash`,
+  Mission Issuer; `intent_hash`,
   committing the approved Mission Intent; and `expires_at`, an RFC
   3339 {{RFC3339}} date-time mirroring the Mission record's
   `expires_at`, elevated to REQUIRED here the same way the

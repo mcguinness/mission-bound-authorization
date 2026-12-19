@@ -36,6 +36,7 @@ import { CANONICAL_RESOURCE, TOPOLOGY } from "@mission/demo-data";
 import { decodeJwt, exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
+import { DESIGNATION_TOKEN_TYPE } from "../src/adapters/delegation-exchange.js";
 import {
   ALL_PROVIDER_CAPABILITIES,
   ApprovalSessionStore,
@@ -237,7 +238,7 @@ const designate = (running: Running, subjectToken: string, designee: string, cli
     grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
     subject_token: subjectToken,
     subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-    requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+    requested_token_type: DESIGNATION_TOKEN_TYPE,
     audience: designee,
   });
 
@@ -246,7 +247,7 @@ const redeem = (running: Running, designation: string) =>
   token(running, SUBAGENT, {
     grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
     subject_token: designation,
-    subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+    subject_token_type: DESIGNATION_TOKEN_TYPE,
     requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
     resource: RESOURCE,
   });

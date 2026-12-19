@@ -4,12 +4,14 @@
  * Wiring facts verified by the pre-flight spike (src/spikes/SPIKE-REPORT.md).
  */
 
+import { serveRecord, validateRecordPolicy } from "./mission-record.js";
+import { renewalNoneReachable } from "./renewal-form.js";
 import {
   DEFAULT_MISSION_STATUS_RATE_LIMIT,
   type MissionStatusRateLimit,
   MissionStatusRateLimiter,
 } from "./status-rate-limit.js";
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { MISSION_MAX_STALE_SECONDS, type TransformationCapabilities } from "@mission/demo-data";
 import { APPROVAL_SUBJECT_HEADER, ApprovalSessionStore, MISSION_APPROVAL_SCOPE, validApprovalPrincipal, type ApprovalPrincipal } from "./approval-resolution.js";
 import {
@@ -26,7 +28,22 @@ import {
   serviceRenderKey,
 } from "./approval-render-revision.js";
 import { APPROVER_LOGIN_CALLBACK_PATH, ApproverLoginError, type ApproverLoginRelyingParty } from "./approver-login.js";
+import { RefreshRotations } from "./refresh-rotation.js";
 import { ApprovalHolds, approvalHoldsOf, missionProviderAdapter, registerApprovalHolds } from "./approval-hold.js";
+import { EndedMissionCredentials, type EndedMissionRefusal, type LineageReuse } from "./ended-mission-credentials.js";
+import { credentialDigest } from "../kernel/credential-associations.js";
+import {
+  consumedInteractionGuard,
+  DECISION_RESULT,
+  decisionStanding,
+  type DecisionRecord,
+  recordResumeOutcome,
+  recoveredOutcome,
+  registerResumeTracker,
+  ResumeTracker,
+  resumeTrackerOf,
+  withinInteractionSection,
+} from "./decision-outcome.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   DERIVATION_POLICY,
@@ -55,13 +72,16 @@ import Provider, {
   type KoaContextWithOIDC,
   type ResourceServer,
 } from "oidc-provider";
+import revokeGrant from "oidc-provider/lib/helpers/revoke.js";
 import { loadReusableGrant, missionInteractionPolicy, ORDINARY_REQUEST_REFUSAL } from "./interaction-policy.js";
+import { acceptsBaseOnly, implementsLayers, layersOf, type MissionLayers, missionRequested } from "./mission-layers.js";
 import { type GovernedResourcePolicy, governedResourceRefusal, isMissionGovernedResource } from "./governed-resources.js";
 import {
   type ActivationPolicyRef,
   delegatedRoutingRefusal,
   earlyScopeRefusal,
   entryOverlapsResource,
+  isSubsetEntry,
   isSubsetSetUnderIgnoringCapabilitySources,
   type MissionAccessProfile,
   projectScope,
@@ -112,7 +132,7 @@ export function clientProposalParam(params: Record<string, unknown>): string | u
 export function requestedScopeKey(
   mapping: ScopeProjectionMapping | undefined,
   params: Record<string, unknown>,
-  intent: MissionIntent,
+  intent: MissionIntent | undefined,
 ): AuthorityEntry[] | undefined {
   const requested = splitScope(params.scope).resource;
   if (!requested.length) return undefined;
@@ -122,7 +142,9 @@ export function requestedScopeKey(
       ? [resourceParam]
       : Array.isArray(resourceParam)
         ? (resourceParam as string[])
-        : intent.target_resources;
+        : // @spec mission-base#requesting (#2095, D1415): only a Mission Intent's
+          // resources stand in for an absent `resource`; a base-only request names its own.
+          (intent?.target_resources ?? []);
   const entries = requestedScopeEntries(mapping, audiences, requested);
   return entries.length ? entries : undefined;
 }
@@ -221,11 +243,9 @@ export function isTokenExchangeRequest(ctx: unknown): boolean {
 }
 
 /**
- * @spec mission#issuance-gating (#1154, D369): the token endpoint's refusal for
- * a Mission gate failure. A lifecycle refusal on a Token Exchange is
- * `invalid_request`; a limit or empty-authority refusal, and every refusal on
- * any other grant (authorization code, refresh, JWT bearer), is
- * `invalid_grant`. Both carry `mission_error` where a value applies.
+ * @spec mission-base#gating. Select the OAuth exception for a validated
+ * gate refusal. The response hook applies the protocol-specific code
+ * and the terminal or continuing member before the body is sent.
  */
 export function tokenEndpointGateRefusal(
   reason: GateError["reason"],
@@ -233,7 +253,7 @@ export function tokenEndpointGateRefusal(
   missionError: MissionErrorValue | undefined,
   exchange: boolean,
 ): Error {
-  return exchange && LIFECYCLE_GATE_REASONS.has(reason)
+  return exchange && (LIFECYCLE_GATE_REASONS.has(reason) || reason === "derivation_cap_exhausted")
     ? new MissionExchangeError(message, missionError)
     : new MissionGrantError(message, missionError);
 }
@@ -243,47 +263,50 @@ function mintSurface(ctx: unknown): "token-endpoint" | "token-exchange" {
   return isTokenExchangeRequest(ctx) ? "token-exchange" : "token-endpoint";
 }
 
-/**
- * The `mission_error` values this deployment emits: the OAuth binding's
- * `revoked`, `expired` and `superseded` (Expansion defines supersession),
- * Mission Status's `completed` and `suspended`, Child Delegation's
- * `parent_terminated`, and Derivation Limits' `derivations_exhausted`. Each
- * lifecycle value is the Mission's termination reason (or, for `suspended`,
- * its state); none carries a `mission_` prefix.
- */
-export type MissionErrorValue =
-  | "revoked"
-  | "expired"
-  | "superseded"
-  | "completed"
-  | "suspended"
-  | "parent_terminated"
-  | "derivations_exhausted";
+/** @spec mission-base#gating. Keep terminal reasons opaque, including future registrations. */
+export type MissionErrorValue = string;
 
-/** The termination reasons that are also `mission_error` values. */
-const TERMINATION_MISSION_ERRORS: ReadonlySet<string> = new Set([
-  "revoked",
-  "expired",
-  "superseded",
-  "completed",
-  "parent_terminated",
-]);
-
-/**
- * @spec mission#issuance-gating, mission#termination: the lifecycle
- * `mission_error` for an OBSERVED Mission: `suspended` for a suspended one,
- * the termination reason for a terminated one when it is a registered
- * `mission_error` value, and none otherwise (an active Mission, or a reason
- * this deployment does not recognize: the client still gets `invalid_grant`).
- */
 export function lifecycleMissionError(
   observed: { state: string; termination?: { reason: string } } | undefined,
 ): MissionErrorValue | undefined {
-  if (!observed) return undefined;
-  if (observed.state === "suspended") return "suspended";
-  if (observed.state !== "terminated") return undefined;
+  if (observed?.state === "suspended") return "suspended";
+  if (observed?.state !== "terminated") return undefined;
+  // @spec mission-base#gating (#2095): `mission_error` is the reason the
+  // record holds. The kernel's sentinel for an unreadable stored lifecycle is
+  // none, so that refusal carries neither Mission member.
   const reason = observed.termination?.reason;
-  return reason !== undefined && TERMINATION_MISSION_ERRORS.has(reason) ? (reason as MissionErrorValue) : undefined;
+  return reason === UNKNOWN_TERMINATION_REASON ? undefined : reason;
+}
+
+/**
+ * @spec mission-base#gating (#2095): a stored lifecycle the AS cannot read
+ * (the kernel's sentinel) establishes no state, so the token endpoint refuses
+ * it as transient: 503 `temporarily_unavailable`, neither Mission member, and
+ * the presented grant kept.
+ */
+export function unreadableLifecycle(observed: { state: string; termination?: { reason: string } } | undefined): boolean {
+  return observed?.state === "terminated" && observed.termination?.reason === UNKNOWN_TERMINATION_REASON;
+}
+
+/** The token endpoint's refusal of a grant whose Mission is not active. */
+export function inactiveMissionRefusal(
+  message: string,
+  observed: { state: string; termination?: { reason: string } } | undefined,
+): Error {
+  return unreadableLifecycle(observed)
+    ? sourceUnavailableError("the Mission's stored lifecycle could not be read")
+    : new MissionGrantError(message, lifecycleMissionError(observed));
+}
+
+/** Apply only after validation of the grant and the presenting party. */
+export function refusalMembers(reason: string, grant: unknown): Record<string, string> {
+  const continuing = reason === "suspended" || reason === "ancestor_suspended" || reason === "derivations_exhausted";
+  if (!continuing) {
+    return { mission_error: reason, ...(grant === DEFERRED_GRANT_TYPE ? { error: "access_denied" } : {}) };
+  }
+  const error = grant === TOKEN_EXCHANGE_GRANT_TYPE ? "invalid_request"
+    : grant === DEFERRED_GRANT_TYPE ? "authorization_pending" : "mission_refused";
+  return { error, mission_refusal: reason };
 }
 
 /**
@@ -339,7 +362,9 @@ export function noteReservedDerivation(
  * fresh reservation is settled as not accepted, which returns its count once.
  * A 200 that completed releases each fresh reservation as accepted and
  * settles nothing else, a 200 the release fence then refuses included: that
- * Mission has ended, and the fence refunds nothing (D771).
+ * Mission has ended, and the fence refunds nothing (D771). Its counts stay
+ * reachable for the release: a refresh rotation lost after the 200 delivers
+ * no token, and the fence returns them ({@link refundUndelivered}, #2095).
  */
 function settleCountedDerivations(kernel: MissionKernel, ctx: { status: number }, threw: boolean): void {
   const counted = derivationsCountedBy.get(ctx);
@@ -349,12 +374,357 @@ function settleCountedDerivations(kernel: MissionKernel, ctx: { status: number }
   reservationsMadeBy.delete(ctx);
   if (ctx.status === 200 && !threw) {
     for (const r of reserved ?? []) kernel.releaseDerivation(r.reservationId, { artifactId: r.artifactId });
+    if (counted) countedForRelease.set(ctx, counted);
     return;
   }
   for (const missionId of counted ?? []) kernel.refundDerivation(missionId);
   for (const r of reserved ?? []) {
     kernel.reconcileDerivation(r.reservationId, { accepted: false, authority: IN_PROCESS_NON_ACCEPTANCE });
   }
+}
+
+/**
+ * @spec mission#mission-bound-tokens (#2095, the principle of owner ruling
+ * D1379 (4)): the `exp` of a provider Grant a Mission binds: the first whole
+ * second at or after `expiresAt`, and at least a second from now. A
+ * Mission's Grant lives as long as the Mission: otherwise its lineage dies
+ * with the Grant while the Mission is active, and the client can neither
+ * refresh under it nor end it. oidc-provider sets a Grant's `exp` at its
+ * first save from `ttl.Grant` (14 days by default) unless the Grant already
+ * has one, and a lazily bound Grant is saved before it is bound, so no
+ * `ttl.Grant` function could resolve its Mission: each Mission path
+ * constructs its Grant with this `exp`. Every other Grant keeps the default.
+ * A refresh token of the lineage also lives to the Mission's `expires_at`
+ * (D1384).
+ */
+export function missionGrantExp(expiresAt: string): number {
+  return Math.max(Math.ceil(Date.parse(expiresAt) / 1000), Math.floor(Date.now() / 1000) + 1);
+}
+
+/**
+ * @spec mission-base#token-response, child-delegation#grant-type (#2095,
+ * owner ruling D1379 (1)): a refresh token of `record`'s own grant lineage,
+ * for a creation path whose token response starts that lineage. Its
+ * authority is the lineage grant's, the Mission's issuable set, so a refresh
+ * is bounded by the Approved Authority (D1379 (2)); its `resource` is every
+ * resource of that set, a string for one and an array for several; its
+ * `scope` is {@link lineageScope}; it is bound to the request's DPoP key
+ * `jkt`; and its lifetime is `ttl.RefreshToken`, clamped to the Mission.
+ * Saving it counts nothing: only an access token's save is gated and
+ * counted. It is an ordinary lineage refresh token, so refresh, rotation,
+ * reuse detection and RFC 7009 apply. `scope` is the scope of the access
+ * token the same response issued.
+ *
+ * @spec mission-base#token-response, mission-base#lineage (#2095, D1409,
+ * D1411): undefined, with nothing saved, for a Mission whose renewal form is
+ * not `refresh`: its token responses carry no refresh token. Every caller
+ * runs after the counted access token is saved, so it omits the member
+ * rather than failing a response whose derivation is already counted.
+ */
+export async function mintLineageRefreshToken(
+  opts: AdapterOptions,
+  provider: Provider,
+  ctx: KoaContextWithOIDC,
+  d: { record: MissionRecord; grantId: string; jkt: string; gty: string; scope?: string },
+): Promise<string | undefined> {
+  const renewal = opts.kernel.renewalOf(d.record.id);
+  if (!renewal) throw new Error(`mission ${d.record.id} is not recorded`);
+  if (renewal.form !== "refresh") return undefined;
+  const rar = opts.kernel.issuableAuthoritySet(d.record);
+  const resources = [
+    ...new Set(rar.map((entry) => (entry as { resource?: unknown }).resource).filter((r): r is string => typeof r === "string")),
+  ];
+  const scope = lineageScope(opts, ctx, d.record, rar, resources, d.scope);
+  const RefreshTokenCtor = (provider as unknown as {
+    RefreshToken: new (props: Record<string, unknown>) => { jkt?: string; save(): Promise<string> };
+  }).RefreshToken;
+  const rt = new RefreshTokenCtor({
+    accountId: d.record.subject.sub,
+    client: ctx.oidc.client,
+    grantId: d.grantId,
+    gty: d.gty,
+    rar,
+    ...(resources.length === 1 ? { resource: resources[0] } : resources.length > 1 ? { resource: resources } : {}),
+    rotations: 0,
+    ...(scope ? { scope } : {}),
+  });
+  rt.jkt = d.jkt;
+  return rt.save();
+}
+
+/**
+ * @spec mission-base#lineage, mission-base#gating, mission-base#subset
+ * (#2095, D1411): answer a presentation of a creating credential under a
+ * Mission that does not renew by refresh tokens, whose first response another
+ * presentation claimed. The state half of the issuance gate runs first, so an
+ * ended, suspended or exhausted Mission is refused as its mint would refuse it
+ * (`refuseGate`). The delivered response is then replayed, unchanged but for
+ * its remaining lifetime, only while it has not expired, to a presenter
+ * holding the key it is bound to, with the Mission's lineage grant live, for
+ * the audience the presentation would be issued for now, and with every entry
+ * it carries within each of `bounds` (the presented grant's authority and the
+ * authority currently carried for that audience): true. Otherwise nothing is
+ * answered (false), and the caller refuses with its own error.
+ *
+ * @spec mission-base#another-client, mission-base#lineage (#2095, D1415):
+ * the delivered token is replayed only where it expires no later than the
+ * presented grant's `exp`, as a token minted at this redemption would. A
+ * grant that expires earlier is answered nothing (false): the stored token's
+ * signed `exp` cannot be shortened, so nothing is minted and nothing counted.
+ */
+export async function replayFirstDelivery(
+  opts: AdapterOptions,
+  provider: Provider,
+  ctx: KoaContextWithOIDC,
+  missionId: string,
+  first: { kind: "in-progress" } | { kind: "delivered"; response: Record<string, unknown>; jkt: string; exp: number },
+  presented: { jkt: string; audience: string; bounds: readonly (readonly unknown[])[]; exp: number },
+  refuseGate: (e: GateError) => unknown,
+): Promise<boolean> {
+  const { kernel } = opts;
+  try {
+    kernel.gateReplay(missionId);
+  } catch (e) {
+    if (e instanceof GateError) throw refuseGate(e);
+    throw e;
+  }
+  const nowS = Math.floor(kernel.nowDate().getTime() / 1000);
+  if (first.kind !== "delivered" || first.jkt !== presented.jkt || first.exp <= nowS) return false;
+  if (!(first.exp <= presented.exp)) return false;
+  const lineage = kernel.get(missionId)?.grant_id;
+  if (!lineage || !(await isGrantLive(opts, provider, lineage))) return false;
+  const token = first.response.access_token;
+  const entries = first.response.authorization_details;
+  if (typeof token !== "string" || !Array.isArray(entries) || !entries.length) return false;
+  if (decodeJwt(token).aud !== presented.audience) return false;
+  const narrowing = kernel.narrowingDeclaration();
+  if (!presented.bounds.every((bound) => isSubsetSetUnderIgnoringCapabilitySources(narrowing, entries as never, bound as never))) {
+    return false;
+  }
+  ctx.status = 200;
+  ctx.body = { ...first.response, expires_in: first.exp - nowS };
+  ctx.set("cache-control", "no-store");
+  return true;
+}
+
+/**
+ * @spec mission-base#lineage (#2095, D1411): the refusal text for a
+ * presentation that neither claimed nor replayed `subject`'s first response.
+ */
+export function firstResponseRefusal(subject: string, first: { kind: "in-progress" } | { kind: "delivered" }): string {
+  return first.kind === "in-progress"
+    ? `${subject} renews by nothing: its first token response is being delivered`
+    : `${subject} renews by nothing: its first token response was delivered and cannot be replayed to this presentation`;
+}
+
+/**
+ * @spec mission#scope-projection, mission-base#token-response (#2095,
+ * design-q2 L6): the scope a lineage's refresh token records. A request that
+ * names resource scope values is granted the scope the access token was
+ * issued (`issued`), and the refresh token records it, as a code's refresh
+ * token records the values its authorization request named. A request that
+ * names none is granted the lineage's whole authority, so the refresh token
+ * records every value that authority projects to, each resource projected on
+ * its own: a refresh naming any resource of the lineage, a scope-only one
+ * included, then inherits a scope that resource can grant.
+ */
+function lineageScope(
+  opts: AdapterOptions,
+  ctx: KoaContextWithOIDC,
+  record: MissionRecord,
+  rar: readonly unknown[],
+  resources: readonly string[],
+  issued: string | undefined,
+): string | undefined {
+  const params = (ctx.oidc.params ?? {}) as Record<string, unknown>;
+  if (splitScope(params.scope).resource.length) return issued;
+  const values = new Set<string>();
+  for (const resource of resources) {
+    let entries: AuthorityEntry[];
+    try {
+      entries = audienceCarriedEntries(record, [resource], rar);
+    } catch {
+      continue;
+    }
+    const outcome = projectScope({
+      mapping: opts.scopeProjection,
+      audiences: [resource],
+      entries,
+      projectionDeclared: (type) => opts.kernel.projectionDeclared(type),
+    });
+    if (outcome.outcome === "emit") for (const value of outcome.values) values.add(value);
+  }
+  return values.size ? [...values].sort().join(" ") : undefined;
+}
+
+/**
+ * @spec mission-intent#confirming, mission-approval-ceremony#confirming
+ * (#2095, D1383 D): the members the token response that first issues tokens
+ * under a Mission carries, on every creation path, and every redemption of a
+ * child-bound grant or a Dispatch Handoff grant carries again, never a
+ * refresh: the Mission's `intent_hash`, and its Subject as this AS
+ * identifies it.
+ *
+ * @spec intent#confirming, approval-ceremony#confirming, mission-base#requesting
+ * (#2095, D1415): each member is its own layer's. `mission_intent_hash` is
+ * carried exactly when the Mission records an Intent, so a base-only Mission
+ * confirms none. `mission_subject` is carried where this deployment
+ * implements the Approval Ceremony (`ceremony`), which the base-only
+ * configuration does not; every other creation path runs only where it does.
+ */
+export function firstIssuanceConfirmations(
+  record: MissionRecord,
+  ceremony = true,
+): {
+  mission_intent_hash?: string;
+  mission_subject?: { iss: string; sub: string };
+} {
+  const intentHash = resolvedAnchors(record).intent_hash;
+  return {
+    ...(intentHash !== undefined ? { mission_intent_hash: intentHash } : {}),
+    ...(ceremony ? { mission_subject: { iss: record.issuer, sub: record.subject.sub } } : {}),
+  };
+}
+
+/** The derivations a 200 counted without a reservation, by request, until the release decides (#2095). */
+const countedForRelease = new WeakMap<object, string[]>();
+
+/**
+ * @spec derivation-limits#counted-operations (#2095): return the derivations
+ * a 200 counted when the refresh rotation it answered is lost before release:
+ * the token never left, an in-process non-acceptance (D772).
+ */
+function refundUndelivered(kernel: MissionKernel, ctx: object): void {
+  const counted = countedForRelease.get(ctx);
+  countedForRelease.delete(ctx);
+  for (const missionId of counted ?? []) kernel.refundDerivation(missionId);
+}
+
+/**
+ * @spec mission-base#gating (#2095): whether a token response is a refusal
+ * that leaves the presented grant usable: a continuing Mission refusal, a
+ * refusal because of the audience or authority the request asks for, or a
+ * transient one, since an unavailable check establishes no state. A known
+ * dependency refusal at a first code redemption keeps the code too
+ * ({@link knownDependencyRefusals}), and so does a token-lifetime refusal
+ * ({@link lifetimeRefusals}). A first authorization code redemption also
+ * keeps its code on any other refusal that carries neither Mission member
+ * and arrives before the Mission issuance gate ran ({@link gateRan}). Code
+ * replay is refused before oidc-provider consumes the code, so it holds
+ * nothing.
+ */
+function leavesGrantUsable(ctx: { status: number; body: unknown }): boolean {
+  const body = ctx.body as { error?: unknown; mission_error?: unknown; mission_refusal?: unknown } | undefined;
+  const error = body?.error;
+  if (ctx.status === 503) return error === "temporarily_unavailable";
+  if (ctx.status !== 400) return false;
+  if (error === "mission_refused" || REQUEST_LEVEL_ERRORS.has(error as string)) return true;
+  if (body?.mission_error !== undefined || body?.mission_refusal !== undefined) return false;
+  if (isAuthorizationCodeRedemption(ctx) && !gateRan.has(ctx)) return true;
+  return error === "invalid_grant" && (knownDependencyRefusals.has(ctx) || lifetimeRefusals.has(ctx));
+}
+
+/**
+ * @spec mission-base#gating (#2095): the token requests the Mission issuance
+ * gate ran for. A refusal after it may follow a count or a transition, so
+ * only a refusal before it keeps a first authorization code.
+ */
+const gateRan = new WeakSet<object>();
+
+/** @spec mission-base#gating (#2095): record that the Mission issuance gate runs for the token request `ctx`. */
+function markGateRan(ctx: unknown): void {
+  if (ctx && typeof ctx === "object") gateRan.add(ctx);
+}
+
+/** A first issuance through an authorization code, never a device code. */
+function isAuthorizationCodeRedemption(ctx: unknown): boolean {
+  return (ctx as { oidc?: { params?: { grant_type?: unknown } } } | undefined)?.oidc?.params?.grant_type === "authorization_code";
+}
+
+/**
+ * @spec runtime#input-authority-dependency, mission-base#gating (#2095,
+ * D1378 ruling 5): the dependency failures that are known state, a
+ * withdrawal or an observed invalidation such as a disabled Subject. Every
+ * other kind (stale, unavailable, unresolved, an overdue reconciliation, or
+ * none named) is state the gate cannot establish.
+ */
+export const KNOWN_DEPENDENCY_FAILURES: ReadonlySet<string> = new Set(["withdrawn", "invalidated"]);
+
+/**
+ * @spec runtime#input-authority-dependency (#2095, D1378 ruling 5): the
+ * grants whose dependency refusal the token endpoint answers by its kind:
+ * the authorization code, the device code, refresh, the JWT-bearer
+ * redemption, the deferred grant's resolving polls, and a Token Exchange
+ * whose dependency fails at the save-time gate, after the exchange's own.
+ */
+const DEPENDENCY_CLASSIFIED_GRANTS: ReadonlySet<unknown> = new Set([
+  "authorization_code",
+  DEVICE_CODE_GRANT_TYPE,
+  "refresh_token",
+  CHILD_JWT_BEARER_GRANT_TYPE,
+  DEFERRED_GRANT_TYPE,
+  // TOKEN_EXCHANGE_GRANT_TYPE, spelled out: continuation-grant.ts imports
+  // this module, so its binding can be uninitialized while this one loads.
+  "urn:ietf:params:oauth:grant-type:token-exchange",
+]);
+
+/** Token requests refused for a known dependency state at a first code redemption: the code stays usable. */
+const knownDependencyRefusals = new WeakSet<object>();
+
+/** Code redemptions refused because no token lifetime fits before `expires_at`: the code stays usable. */
+const lifetimeRefusals = new WeakSet<object>();
+
+/**
+ * @spec mission#mission-bound-tokens (#2095, D1384 G): a Mission still
+ * `active` with under one whole second before its `expires_at` leaves no
+ * lifetime a token can carry. That is a condition of the request, not of the
+ * Mission: the refusal carries neither `mission_error` nor `mission_refusal`,
+ * spends no grant and counts nothing. Once `expires_at` passes, the Mission's
+ * expiry refuses instead. `invalid_request` at a Token Exchange (RFC 8693
+ * Section 2.2.2), `invalid_grant` at every other grant.
+ */
+export function lifetimeRefusal(exchange: boolean, ctx?: unknown): Error {
+  const message = "no token lifetime fits before the Mission's expires_at";
+  if (exchange) return new MissionExchangeError(message);
+  if (ctx && typeof ctx === "object" && isCodeRedemption(ctx)) lifetimeRefusals.add(ctx);
+  return new MissionGrantError(message);
+}
+
+/**
+ * @spec runtime#input-authority-dependency, mission-base#gating (#2095,
+ * D1378 ruling 5): the token endpoint's refusal of a declared authority
+ * dependency on the grants it classifies. Known state refuses
+ * `invalid_grant`, or `invalid_request` at a Token Exchange (RFC 8693
+ * Section 2.2.2: the subject token is not acceptable), and state the gate
+ * cannot establish refuses 503 `temporarily_unavailable`; none carries a
+ * Mission member, and none changes the Mission. At a first code redemption
+ * both leave the code usable. Undefined for any other refusal or grant.
+ */
+function dependencyRefusal(e: unknown, ctx: unknown): Error | undefined {
+  if (!(e instanceof GateError) || e.reason !== "authority_dependency") return undefined;
+  const grant = (ctx as { oidc?: { params?: { grant_type?: unknown } } } | undefined)?.oidc?.params?.grant_type;
+  if (!DEPENDENCY_CLASSIFIED_GRANTS.has(grant)) return undefined;
+  if (e.failure === undefined || !KNOWN_DEPENDENCY_FAILURES.has(e.failure)) return sourceUnavailableError(e.message);
+  if (isCodeRedemption(ctx)) knownDependencyRefusals.add(ctx as object);
+  return isTokenExchangeRequest(ctx) ? new MissionExchangeError(e.message) : new MissionGrantError(e.message);
+}
+
+/** @spec mission-base#gating (#2095): the error codes of a refusal because of what the request asks for. */
+const REQUEST_LEVEL_ERRORS: ReadonlySet<string> = new Set(["invalid_target", "invalid_authorization_details"]);
+
+/** A first issuance through a code: an authorization code or a device code. */
+function isCodeRedemption(ctx: unknown): boolean {
+  const grant = (ctx as { oidc?: { params?: { grant_type?: unknown } } } | undefined)?.oidc?.params?.grant_type;
+  return grant === "authorization_code" || grant === DEVICE_CODE_GRANT_TYPE;
+}
+
+/**
+ * @spec mission-base#gating (#2095): at a first issuance through a code,
+ * authority the request cannot carry refuses the request, with the error
+ * code its own parameter names and neither Mission member.
+ */
+function requestLevelAuthorityRefusal(ctx: unknown, message: string): Error {
+  return namesRequestedRar(ctx) ? new InvalidAuthorizationDetails(message) : new errors.InvalidTarget(message);
 }
 
 /** A request that reads no Mission state: discovery metadata or the key set (#250 step 3). */
@@ -376,7 +746,7 @@ function isRecoveryDiagnostic(ctx: { method: string; path: string }): boolean {
  * RECORDED cause (never `expired` over an earlier one), a child under a
  * terminated parent reports `parent_terminated`, and a lineage-refused
  * Mission whose own observed state is still `active` (under a suspended
- * ancestor) gets no `mission_error` rather than a misleading one. A child
+ * ancestor) gets the continuing refusal `ancestor_suspended`. A child
  * that a parent's suspension projects to `suspended` holds that state as its
  * own, so it gets `suspended`. `authority_contained` and
  * `authority_exhausted` are not `mission_error` values (the former rides the
@@ -392,7 +762,7 @@ export function gateErrorToMissionError(
     case "mission_expired":
       return "expired";
     case "mission_not_active":
-      return lifecycleMissionError(observed);
+      return observed?.state === "active" ? "ancestor_suspended" : lifecycleMissionError(observed);
     case "derivation_cap_exhausted":
       return "derivations_exhausted";
     default:
@@ -434,6 +804,9 @@ export function intentErrorToOidc(e: IntentError): Error {
       return new InvalidMissionIntentEvidence(e.message);
     case "access_denied":
       return new AccessDenied(e.message);
+    // @spec mission-base#lineage, mission-base#lifecycle (#2095, D1411).
+    case "unauthorized_client":
+      return new errors.UnauthorizedClient(e.message);
     default:
       return new errors.InvalidRequest(e.message);
   }
@@ -522,6 +895,7 @@ import {
 import { ID_JAG_TOKEN_TYPE, IN_PROCESS_NON_ACCEPTANCE, type DestinationClientRegistration } from "../kernel/cross-domain.js";
 import {
   authorizationDetailsTypesMetadata,
+  delegationLimitViolation,
   malformedMatcherInRequest,
   refusedMemberInRequest,
   validateMissionResourceAccessSchema,
@@ -561,12 +935,14 @@ import {
   SourceUnavailableError,
 } from "../kernel/derive.js";
 import type { IssuerEvidenceStore } from "../kernel/issuer-evidence.js";
-import { ExpiryPassedError, IntentError } from "../kernel/intent.js";
+import { ExpiryPassedError, IntentError, roundedIntegersByEntry, roundedLimitRefusal } from "../kernel/intent.js";
 import { actionClassesAt, evaluateApprovalFloor } from "../kernel/approval-floor.js";
-import { ActivationRefusedError } from "../kernel/authority-source.js";
-import { audienceProjection, audienceReferences, unapprovedCarriage } from "../kernel/approved-audience.js";
+import { ActivationRefusedError, DefinitiveSourceRefusalError } from "../kernel/authority-source.js";
+import { audienceProjection, audienceReferences, intentAudienceRefusal, unapprovedCarriage } from "../kernel/approved-audience.js";
 import {
   type DischargeReceiptObservation,
+  type FirstDeliveryChannel,
+  FirstDeliveryClaimLostError,
   GateError,
   LifecycleConflictError,
   type ApproveInput,
@@ -579,6 +955,7 @@ import {
   type StatusObservation,
 } from "../kernel/kernel.js";
 import { resolvedAnchors } from "../kernel/anchors.js";
+import { UNKNOWN_TERMINATION_REASON } from "../kernel/termination.js";
 import {
   STATUS_LIST_ID,
   STATUS_LIST_MEDIA_TYPE,
@@ -588,6 +965,7 @@ import {
 import type {
   AuthorityEntry,
   AuthoritySource,
+  IntentSubmissionEvidenceEntry,
   LifecycleOperation,
   MissionIntent,
   MissionRecord,
@@ -625,7 +1003,7 @@ import {
 } from "./continuation-grant.js";
 import type { ContinuationIssuer } from "../kernel/continuation-assertion.js";
 import type { ContinuationStore } from "../kernel/continuation-store.js";
-import type { DelegationFamilyStore } from "../kernel/delegation-family-store.js";
+import { RETIRED_DELEGATION_KINDS } from "../kernel/mission-bound-grant-store.js";
 import {
   assertTemplateBody,
   createTemplate,
@@ -675,6 +1053,10 @@ import { TokenIssuanceStore } from "../kernel/token-issuance-store.js";
 import {
   capabilityEnabled,
   type ProviderCapability,
+  INTENT_DIRECT_SUBMISSION_CAPABILITIES,
+  ALL_PROVIDER_CAPABILITIES,
+  OPT_IN_PROVIDER_CAPABILITIES,
+  MISSION_BASE_VERIFIED_CAPABILITIES,
   TOKEN_EXCHANGE_CAPABILITIES,
 } from "./capabilities.js";
 import {
@@ -685,6 +1067,7 @@ import {
   deviceClientView,
   deviceDecisionPage,
   deviceFlowFeature,
+  DeviceRedemption,
   DeviceVerificationThrottle,
   type DeviceVerificationState,
   type DeviceVerificationThrottleOptions,
@@ -701,6 +1084,7 @@ import {
   pushedRequestAdmission,
   pushedRequestAdmissionFor,
   pushedRequestIntake,
+  pushedRequestIntakeWithoutIntent,
   requestObjectIntake,
   takeParIntake,
   takeRequestObjectIntake,
@@ -1084,21 +1468,28 @@ export interface AdapterOptions {
    * MUST omit this.
    */
   testClientCredentials?: boolean;
+  /** Enable the base record endpoint and require bounded Mission requests at PAR. */
+  missionRecords?: import("./mission-record.js").RecordPolicy;
+  /**
+   * @spec mission-base#requesting, mission-base#metadata (#2095, D1415): the
+   * Mission documents this Mission Record assembly implements, and whether it
+   * accepts a base-only Mission request ({@link MissionLayers}). Default
+   * `intent-required`.
+   */
+  missionLayers?: MissionLayers;
+  /**
+   * @spec mission-base#metadata, runtime#input-authority-dependency (#2095):
+   * a declared authority dependency is configured. Its gates refuse outside
+   * every capability, and its reconciler can suspend a Mission, so the base
+   * and its layers are not advertised beside it.
+   */
+  authorityDependencyDeclared?: boolean;
   /**
    * @spec id-continuation-assertion — the RFC 8693 token-exchange continuation
    * grant wiring. All are composed in src/index.ts; when any is unset the grant
    * (registered unconditionally) refuses with invalid_request.
    */
   continuationStore?: ContinuationStore;
-  /**
-   * @spec async-delegation — the per-delegation FAMILY store (grant_id ->
-   * mission_id). Recorded when the async-delegation continuation transport issues a
-   * per-delegation grant; consulted by extraTokenClaims (family fallback), by
-   * rotateRefreshToken (mandatory family rotation), and by ttl.RefreshToken
-   * (absolute-lifetime clamp to Mission expiry). When unset every family branch is
-   * a no-op, so no existing refresh/token path changes.
-   */
-  familyStore?: DelegationFamilyStore;
   /** Trusted Continuation Assertion Issuers of ICAs (iss + jwks + the RAS audiences each attests for). */
   continuationAssertionIssuers?: ContinuationIssuer[];
   /**
@@ -1174,7 +1565,7 @@ export interface AdapterOptions {
   issuerEvidence?: IssuerEvidenceStore;
   /**
    * @spec expansion#creation-idempotency — the durable creation-idempotency
-   * store (child creation + expansion + async-delegation). Lives over the KERNEL database so the
+   * store (child creation + expansion). Lives over the KERNEL database so the
    * reservation commits atomically with Mission creation. Defaulted by
    * buildProvider when unset (instances over the same kernel share the table).
    */
@@ -1259,6 +1650,14 @@ export interface AdapterOptions {
    * ordinary fresh-approval path.
    */
   progressive?: ProgressiveDrawdownOptions;
+  /**
+   * @spec mission-base#approval, commitments#approval-event (#2095): the keys
+   * the provider signs its cookies with (oidc-provider `cookies.keys`, a
+   * Keygrip list): the first signs, each verifies. Absent, 32 random bytes
+   * generated at each build: the interactions and sessions those cookies name
+   * are held in memory and do not survive a restart.
+   */
+  cookieKeys?: Array<string | Buffer>;
 }
 
 /**
@@ -1275,7 +1674,32 @@ export interface ProtectedEventSource {
 }
 
 
-interface KoaCtx {
+function lifetimeCeiling(params: Record<string, unknown>): { requestedLifetimeS?: number } {
+  return params.mission_expires_in === undefined ? {} : { requestedLifetimeS: Number(params.mission_expires_in) };
+}
+
+/**
+ * @spec mission-base#requesting, intent#record (#2095, D1415): what an
+ * interaction's Mission request carries beyond the base: its Submission
+ * envelope's Intent and evidence, or nothing for a base-only request.
+ */
+type MissionRequestContent = { intent?: MissionIntent; evidence?: IntentSubmissionEvidenceEntry[] };
+
+/**
+ * The one reading of an interaction's Mission request, for the approval
+ * rendering and the decision alike: the pushed Submission envelope, parsed
+ * again, where the request carries one; otherwise, where the configuration
+ * accepts a base-only request, no Intent. Never an Intent the client did not
+ * submit. A request with neither never reaches an approval under
+ * `intent-required` (the intake refuses it); it is refused here too.
+ */
+function readMissionRequest(kernel: MissionKernel, layers: MissionLayers, params: Record<string, unknown>): MissionRequestContent {
+  if (params.mission_intent !== undefined) return kernel.validateSubmission(String(params.mission_intent));
+  if (acceptsBaseOnly(layers) && params.mission_expires_in !== undefined) return {};
+  throw new IntentError("invalid_request", "a Mission request requires a Mission Intent");
+}
+
+export interface KoaCtx {
   method: string;
   path: string;
   status: number;
@@ -1336,12 +1760,90 @@ export function accountFinder(knownSubjects: ReadonlySet<string>) {
   };
 }
 
+/**
+ * @spec mission-base#approval, commitments#approval-event (#2095): the options
+ * the provider sets and reads its interaction and resume cookies with
+ * (`cookies.short`) and its session cookie with (`cookies.long`). `signed`:
+ * each cookie travels with a `.sig` cookie, an HMAC of its name and value
+ * under the provider's cookie keys, and a read with these options returns a
+ * value only when that signature verifies. An `approval_event_id` exposes
+ * its interaction's uid, so a cookie the provider did not set names no
+ * interaction.
+ */
+const SIGNED_COOKIE_OPTIONS = { httpOnly: true, sameSite: "lax", signed: true } as const;
+
+/**
+ * @spec mission-base#approval, commitments#approval-event (#2095): the
+ * interaction uid the request's `interaction` or `resume` cookie names, read
+ * as oidc-provider reads it: the provider's own cookie name and
+ * {@link SIGNED_COOKIE_OPTIONS}. A cookie without a signature the provider's
+ * keys verify names nothing.
+ */
+function interactionCookieValue(
+  provider: Provider,
+  cookies: { get(name: string, opts?: { signed: boolean }): string | undefined },
+  type: "interaction" | "resume",
+): string | undefined {
+  // `cookieName` is the provider's own resolver (configured names
+  // included); oidc-provider's types omit it.
+  const name = (provider as unknown as { cookieName(type: "interaction" | "resume"): string }).cookieName(type);
+  return cookies.get(name, SIGNED_COOKIE_OPTIONS);
+}
+
+/** The deployment's cookie keys, or 32 random bytes for this build. An empty list signs nothing, so it is refused. */
+function cookieKeys(configured: Array<string | Buffer> | undefined): Array<string | Buffer> {
+  if (configured === undefined) return [randomBytes(32)];
+  if (configured.length === 0) throw new Error("cookieKeys names no key");
+  return [...configured];
+}
+
 export function buildProvider(opts: AdapterOptions): Provider {
   const { kernel } = opts;
   // @spec mission#approval-event (step 7) (#1863, D1001): the direct
   // approval decisions held until their authorization code is saved, and the
   // provider this build creates, which the code fence serializes on.
   const approvalHolds = new ApprovalHolds(kernel);
+  const rotations = new RefreshRotations();
+  // @spec mission-base#gating (#2095): the retained association of each
+  // Mission-bound refresh token and code, written by the provider's storage
+  // and read by the wrapped token-endpoint handlers installed below.
+  /**
+   * @spec mission-base#gating, mission-base#lifecycle (#2095): end the
+   * Mission whose approval grant is `grantId` `revoked`, once its lineage is
+   * revoked, unless its stored state is already terminated. The request is
+   * recorded first, so the end holds when the transition cannot commit.
+   * Shared by the `grant.revoked` listener and the reuse the credential
+   * associations detect ({@link lineageReuse}).
+   */
+  const revokeLineage = (grantId: string): void => {
+    const record = kernel.findByGrant(grantId);
+    if (!record || record.state === "terminated") return;
+    kernel.requestLineageRevocation(grantId);
+    try {
+      kernel.transition(record.id, "revoke");
+    } catch {
+      // The recorded request already ends the Mission at every read, and
+      // the next read commits it; a Mission that expired first keeps
+      // `expired`.
+    }
+  };
+  /**
+   * @spec mission-base#gating (#2095): reuse decided from the credential
+   * associations (ended-mission-credentials.ts). The kernel's end is
+   * recorded first; oidc-provider's own revocation then removes whatever of
+   * the lineage the provider still holds, and its `grant.revoked` finds the
+   * Mission ended. A failure of that removal leaves the refusal as it is:
+   * the ended Mission refuses every token of the lineage.
+   */
+  const lineageReuse: LineageReuse = async (grantId, ctx) => {
+    revokeLineage(grantId);
+    await revokeGrant(ctx, grantId).catch(() => undefined);
+  };
+  const endedCredentials = new EndedMissionCredentials({
+    store: kernel.credentialAssociations,
+    missionBound: (grantId) =>
+      kernel.findByGrant(grantId) !== undefined || kernel.missionBoundGrants.resolve(grantId) !== undefined,
+  });
   let built: Provider | undefined;
   // @spec expansion#creation-idempotency — idempotency is NOT optional wiring:
   // default the store over the kernel database (any instance over the same
@@ -1453,12 +1955,19 @@ export function buildProvider(opts: AdapterOptions): Provider {
     // @spec device-authorization (#1202): the device_code grant exists only
     // where the opt-in capability is on.
     [DEVICE_CODE_GRANT_TYPE, enabled("device-authorization")],
+    // @spec mission-base#management (#2095, D1411): the client credentials
+    // grant exists only where the Mission Record endpoint, or the test seam,
+    // enables it. A registration lists it itself; nothing adds it.
+    ["client_credentials", !!opts.missionRecords || opts.testClientCredentials === true],
   ]);
   // Filtered under an absent set too: the opt-in device grant is off there.
+  if (opts.missionRecords) validateRecordPolicy(opts.missionRecords, opts.clients);
   const clients = opts.clients.map((c) => {
     const grantTypes = (c as { grant_types?: unknown }).grant_types;
     return Array.isArray(grantTypes)
-      ? { ...c, grant_types: grantTypes.filter((g) => grantEnabled.get(String(g)) !== false) }
+      ? { ...c, grant_types: [...new Set([
+          ...grantTypes.filter((g) => grantEnabled.get(String(g)) !== false),
+        ])] }
       : c;
   });
 
@@ -1471,9 +1980,9 @@ export function buildProvider(opts: AdapterOptions): Provider {
   // re-projects the grant's rar through {@link projectRarThroughMission} once
   // a Mission resolves; it is never skipped on an absent containment record
   // (that record's absence means the mechanism narrows nothing, not that the
-  // projection itself is skipped). The Mission resolves from the grant like
-  // the async path does: a Mission approval grant via kernel.findByGrant,
-  // else a per-delegation family grant via the family store. A grant
+  // projection itself is skipped). The Mission resolves from the grant: a
+  // Mission approval grant via kernel.findByGrant, else through the durable
+  // bound-grant index. A grant
   // belonging to no Mission has no narrowing mechanism to apply and passes
   // through UNCHANGED; a Mission with nothing currently narrowed reaches the
   // same unchanged result THROUGH the primitive (a computed no-op, not a
@@ -1489,14 +1998,13 @@ export function buildProvider(opts: AdapterOptions): Provider {
   // cache and published staleness bound, so two resolutions in one token
   // response are that source's concern, not this adapter's.
   const authoritySource: EffectiveAuthoritySource = opts.authoritySource ?? kernel;
-  const rarThroughEffectiveSet = (grant?: { jti?: string; rar?: unknown }): unknown => {
+  const rarThroughEffectiveSet = (
+    grant?: { jti?: string; rar?: unknown },
+    collapsedRefusal: (message: string) => Error = (message) => new errors.InvalidGrant(message),
+  ): unknown => {
     const rar = grant?.rar;
     if (!Array.isArray(rar) || !grant?.jti) return rar;
     let record = kernel.findByGrant(grant.jti);
-    if (!record) {
-      const fam = opts.familyStore?.resolve(grant.jti);
-      record = fam ? kernel.get(fam.missionId) : undefined;
-    }
     if (!record) {
       // @spec issuance-grant#effective-set-projection (#617 review 3) — the
       // durable index, consulted as the LAST resolution step and then as the
@@ -1504,7 +2012,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
       // rar carries no Mission narrowing and passes through (an ordinary OAuth
       // grant). Index HIT and the indexed Mission resolves: project through it
       // (this also covers a grant the Mission's own `grant_id` column has
-      // moved on from, and a family row invalidated on a terminal Mission).
+      // moved on from, and a Dispatch handoff or delivery grant).
       // Index HIT and no Mission: the state integration this profile requires
       // cannot be performed, so it fails CLOSED. Returning the grant's
       // issuance-time rar here (the prior behavior) reissued a Mission-bound
@@ -1514,24 +2022,24 @@ export function buildProvider(opts: AdapterOptions): Provider {
       record = indexed;
     }
     const { projected, collapsed } = projectMissionRar(record, rar as AuthorityEntry[]);
-    if (collapsed) {
-      throw new errors.InvalidGrant("mission-bound credential authority is fully contained");
-    }
+    if (collapsed) throw collapsedRefusal("mission-bound credential authority is fully contained");
     return projected;
   };
 
   /**
    * @spec issuance-grant#effective-set-projection (#617 review 3) — resolve a
-   * grant the ordinary lookups (kernel.findByGrant, then the delegation-family
-   * store) could not place, through the durable Mission-bound grant index.
+   * grant the ordinary lookup (kernel.findByGrant) could not place, through
+   * the durable Mission-bound grant index.
    *
    * Returns the indexed Mission where it resolves: the grant IS Mission-bound
    * and its Mission is live, which happens when the Mission's own `grant_id`
-   * column has since moved to another grant, or when a family row was
-   * invalidated on a terminal lifecycle commit. Both must be GATED and
-   * PROJECTED, never passed through. THROWS `invalid_grant` where the index
-   * knows the grant is Mission-bound and no Mission record resolves at all:
-   * the state gate cannot be evaluated, so the profile fails closed. Returns
+   * column has since moved to another grant, and for a Dispatch handoff or
+   * delivery grant. Each must be GATED and PROJECTED, never passed through.
+   * THROWS `invalid_grant` where the index knows the grant is Mission-bound
+   * and no Mission record resolves at all: the state gate cannot be
+   * evaluated, so the profile fails closed. It THROWS `invalid_grant` too for
+   * a grant of a retired delegation kind (#2095, D1378 (1)), whatever its
+   * Mission's state: that grant belongs to no live grant lineage. Returns
    * undefined only for an index MISS, the one case a token-plane hook may pass
    * through unchanged (an ordinary OAuth grant this AS never bound).
    *
@@ -1548,6 +2056,12 @@ export function buildProvider(opts: AdapterOptions): Provider {
       }
       return undefined;
     }
+    // @spec mission-base#gating (#2095, D1378 (1)): a grant the retired
+    // async delegation family or its handle bound belongs to no live grant
+    // lineage, so nothing issues under it, whatever its Mission's state.
+    if (RETIRED_DELEGATION_KINDS.has(bound.kind)) {
+      throw new errors.InvalidGrant("the grant belongs to no live Mission grant lineage");
+    }
     const record = kernel.get(bound.missionId);
     if (!record) {
       throw new errors.InvalidGrant("mission-bound grant's Mission no longer resolves");
@@ -1557,18 +2071,17 @@ export function buildProvider(opts: AdapterOptions): Provider {
 
   /**
    * @spec mission#grant-binding-resolution (#1259): whether this AS ever bound
-   * `grantId` to a Mission, by any of its four records: a Mission's own grant,
-   * the delegation-family store (a terminal family included), the durable
-   * bound-grant index (an entry whose Mission no longer resolves included),
-   * and the held approval grants (#1863: a decision whose Mission commits at
-   * code issuance, pending, refused or failed).
+   * `grantId` to a Mission, by any of its three records: a Mission's own
+   * grant, the durable bound-grant index (an entry whose Mission no longer
+   * resolves included, and an entry of a retired delegation kind), and the
+   * held approval grants (#1863: a decision whose Mission commits at code
+   * issuance, pending, refused or failed).
    * Liveness plays no part, so a known binding never passes as an ordinary
    * grant, and nothing here throws.
    */
   function knownMissionBound(grantId: string): boolean {
     return (
       kernel.findByGrant(grantId) !== undefined ||
-      opts.familyStore?.wasEverFamily(grantId) === true ||
       kernel.missionBoundGrants.resolve(grantId) !== undefined ||
       kernel.missionBoundGrants.heldApproval(grantId) !== undefined
     );
@@ -1619,31 +2132,27 @@ export function buildProvider(opts: AdapterOptions): Provider {
    *
    * - `counted: true` — the Mission's own approval grant (`kernel.findByGrant`):
    *   each derivation counts against its `derivation_limit`;
-   * - `counted: false` — a delegation-family grant, or another durable-index hit
-   *   that is not an approval grant: live state only, never counted (a
-   *   family's single count was spent at the exchange that created it,
-   *   @spec async-delegation).
+   * - `counted: false` — a durable-index hit that is neither an approval nor a
+   *   delivery grant (a Dispatch handoff grant, whose single count was spent
+   *   at its redemption): live state only, never counted.
    *
    * An approval grant the index resolves (its Mission's `grant_id` no longer
    * names it) still counts (#916): a Mission's binding never moves
    * (`kernel.bindGrant` is compare-and-set), and if it ever did, an approval
-   * grant must not escape the derivation limit.
+   * grant must not escape the derivation limit. A Dispatcher's delivery grant
+   * (`dispatch-delivery`, #2095) counts as an approval grant does, so the
+   * Dispatch and each re-minted delivery are one derivation at save.
    *
-   * Undefined for a grant that was never Mission-bound, or a family whose
-   * Mission no longer resolves. An index hit with no Mission refuses
-   * (`missionForBoundGrant`).
+   * Undefined for a grant that was never Mission-bound. An index hit with no
+   * Mission, or of a retired delegation kind, refuses (`missionForBoundGrant`).
    */
   function missionGateTarget(grantId: string): { record: MissionRecord; counted: boolean } | undefined {
     const record = kernel.findByGrant(grantId);
     if (record) return { record, counted: true };
-    const fam = opts.familyStore?.resolve(grantId);
-    if (fam) {
-      const famRecord = kernel.get(fam.missionId);
-      return famRecord ? { record: famRecord, counted: false } : undefined;
-    }
     const indexed = missionForBoundGrant(grantId);
     if (!indexed) return undefined;
-    return { record: indexed, counted: kernel.missionBoundGrants.resolve(grantId)?.kind === "approval" };
+    const kind = kernel.missionBoundGrants.resolve(grantId)?.kind;
+    return { record: indexed, counted: kind === "approval" || kind === "dispatch-delivery" };
   }
 
   /**
@@ -1654,23 +2163,80 @@ export function buildProvider(opts: AdapterOptions): Provider {
    * `gateActive`). Both map through {@link missionGateRefusal}, so the wire
    * refusal is identical.
    */
-  function missionGate(target: { record: MissionRecord; counted: boolean }, mode: "issue" | "precheck"): MissionRecord {
+  function missionGate(
+    target: { record: MissionRecord; counted: boolean },
+    mode: "issue" | "precheck",
+    token?: object,
+  ): MissionRecord {
     if (!target.counted) return kernel.gateActive(target.record.id);
-    return mode === "issue" ? kernel.gateDerivation(target.record.id) : kernel.checkDerivation(target.record.id);
+    if (mode !== "issue") return kernel.checkDerivation(target.record.id);
+    // @spec mission-base#lineage (#2095, D1411): a first-response mint under
+    // a `none` Mission counts only while it still holds its claim.
+    const fence = token ? firstDeliveryFences.get(token) : undefined;
+    if (!fence) return kernel.gateDerivation(target.record.id);
+    return kernel.gateDerivation(target.record.id, () => kernel.fenceFirstDelivery(fence.missionId, fence.channel, fence.claim));
   }
 
   /**
    * A {@link GateError} as the token endpoint's refusal
    * ({@link tokenEndpointGateRefusal}): `invalid_request` for a lifecycle
    * refusal on a Token Exchange, otherwise `invalid_grant`, with
-   * `mission_error` where a value applies. `ctx` is the token request; the
-   * refresh pre-check passes none, so it refuses `invalid_grant`.
+   * `mission_error` where a value applies. `ctx` is the token request, the
+   * refresh pre-check's included; a dependency refusal on a grant
+   * {@link dependencyRefusal} classifies is answered by its kind (a known
+   * kind `invalid_grant`, or `invalid_request` at a Token Exchange).
    */
   function missionGateRefusal(e: unknown, missionId: string, ctx?: unknown, observed?: MissionRecord): unknown {
     // @spec status#mission-lifecycle-endpoint ("Operations") (#1659, D771): a
     // due schedule whose transition could not be persisted fails closed as a
     // transient refusal, never as the pre-deadline state.
     if (e instanceof MissionStateUnavailableError) return sourceUnavailableError(e.message);
+    // @spec mission-base#lineage (#2095, D1411): a first-response mint whose
+    // claim another presentation took over counted and issued nothing.
+    if (e instanceof FirstDeliveryClaimLostError) {
+      return new errors.InvalidGrant("the Mission renews by nothing: another presentation holds its first token response");
+    }
+    // @spec mission-base#gating (#2095): an unreadable stored lifecycle is
+    // never ended or answered as an ending here.
+    if (e instanceof GateError && unreadableLifecycle(observed ?? kernel.observedRecord(missionId))) {
+      return sourceUnavailableError("the Mission's stored lifecycle could not be read");
+    }
+    // @spec mission-base#gating. Only a consumed creation code can strand
+    // its own approval. Never revoke an upstream Mission for a handoff.
+    const request = (ctx as {
+      oidc?: { params?: { grant_type?: string; code?: unknown }; entities?: { Grant?: { jti?: string } } };
+    })?.oidc;
+    if (!observed && e instanceof GateError && request?.params?.grant_type === "authorization_code" &&
+        (LIFECYCLE_GATE_REASONS.has(e.reason) || e.reason === "derivation_cap_exhausted")) {
+      const grant = request.entities?.Grant?.jti;
+      if (grant && kernel.findByGrant(grant)?.id === missionId) {
+        const prior = kernel.observedRecord(missionId);
+        // @spec mission-base#gating (#2095): "consumes the code and,
+        // atomically with consuming it, records the Mission `terminated`":
+        // the code's retained spent bit commits in the termination's own
+        // transaction. The provider's in-memory copy is consumed when the
+        // response settles its hold.
+        const code = request.params?.code;
+        const ended = prior?.state === "terminated" ? prior : withTransaction(kernel.db, () => {
+          const revoked = kernel.transition(missionId, "revoke");
+          if (typeof code === "string") kernel.credentialAssociations.markSpent(credentialDigest(code));
+          return revoked;
+        });
+        return new MissionGrantError(e.message, lifecycleMissionError(ended));
+      }
+    }
+    // @spec runtime#input-authority-dependency (#2095, D1378 ruling 5): a
+    // dependency refusal by its kind, the Mission unchanged.
+    const dependency = dependencyRefusal(e, ctx);
+    if (dependency) return dependency;
+    // @spec mission-base#gating (#2095): at a first issuance through a code,
+    // authority left empty is the request's refusal. It leaves the code
+    // usable and the Mission unchanged.
+    if (e instanceof GateError && isCodeRedemption(ctx)) {
+      if (e.reason === "authority_contained" || e.reason === "authority_exhausted") {
+        return requestLevelAuthorityRefusal(ctx, e.message);
+      }
+    }
     return e instanceof GateError
       ? tokenEndpointGateRefusal(
           e.reason,
@@ -1683,43 +2249,67 @@ export function buildProvider(opts: AdapterOptions): Provider {
 
   /**
    * @spec mission#issuance-gating, status#legal-transitions (#914) — the
-   * NON-CONSUMING refresh pre-check. oidc-provider consumes the presented
-   * refresh token (lib/actions/grants/refresh_token.js 9.10.0 L137) and saves
-   * the rotated one (L168) before `at.save()` (L216) runs the Mission gate, so a
-   * refresh refused there has already spent the lineage: after a `resume`, the
-   * client's token is reuse and revokes the grant. This runs the same gate,
-   * without counting, inside `rotateRefreshToken`, before consumption.
-   *
-   * Non-consuming, not read-only: an expiry it discovers commits, as the gate's
-   * does. And it is a PARTIAL fix: a suspension, or another derivation, landing
-   * between this check and the save-time gate is still refused there, after
-   * rotation, so only refusals detected HERE consume nothing. That window is
-   * #250's cross-step atomic domain.
+   * Refuse known inactive state before any rotation work. If state or
+   * remaining capacity changes before issuance, the save-time gate
+   * refuses and the rotation adapter drops its provisional successor.
+   * `ctx` is the refresh request, so a dependency refusal is answered by
+   * its kind (#2095).
    */
-  function preCheckRefreshMissionState(grantId: string | undefined): void {
+  function preCheckRefreshMissionState(grantId: string | undefined, ctx: unknown): void {
     if (!grantId) return;
     const target = missionGateTarget(grantId);
     if (!target) return;
+    rotations.enable();
     try {
       missionGate(target, "precheck");
     } catch (e) {
-      throw missionGateRefusal(e, target.record.id);
+      throw missionGateRefusal(e, target.record.id, ctx);
+    }
+  }
+
+  /**
+   * @spec mission-base#gating (#2095): the refusal of a refresh token or
+   * code under `grantId` whose Mission has ended, as the gate gives it:
+   * `invalid_grant` with `mission_error` (ended-mission-credentials.ts).
+   * Resolved as the gate resolves it, with nothing counted. Undefined when
+   * the grant resolves no Mission (a held approval that has not committed, a
+   * retired delegation kind or an index hit with no Mission included), when
+   * the Mission has not ended, and for every refusal that carries no
+   * `mission_error`: a continuing one (`mission_refused`), a dependency
+   * refusal, or an unreadable lifecycle.
+   */
+  function endedMissionRefusal(grantId: string, ctx: unknown): Error | undefined {
+    let target: ReturnType<typeof missionGateTarget>;
+    try {
+      target = missionGateTarget(grantId);
+    } catch {
+      return undefined;
+    }
+    // Read without a gate call first, so a presentation under a Mission that
+    // has not ended reaches the original handler with nothing checked twice.
+    if (!target || kernel.observedRecord(target.record.id)?.state !== "terminated") return undefined;
+    try {
+      missionGate(target, "precheck");
+      return undefined;
+    } catch (e) {
+      const refusal = missionGateRefusal(e, target.record.id, ctx);
+      if (!(refusal instanceof MissionGrantError) || refusal.missionError === undefined) return undefined;
+      const grant = (ctx as { oidc?: { params?: { grant_type?: unknown } } }).oidc?.params?.grant_type;
+      return "mission_error" in refusalMembers(refusal.missionError, grant) ? refusal : undefined;
     }
   }
 
   /**
    * @spec mission#mission-bound-tokens — the Mission whose `expires_at` bounds
    * a credential saved under `grantId`, resolved the way issuance resolves it:
-   * the Mission's own grant, then the delegation-family store, then the durable
-   * bound-grant index (which refuses an index hit whose Mission is gone).
+   * the Mission's own grant, then the durable bound-grant index (which refuses
+   * an index hit whose Mission is gone, or of a retired delegation kind).
    * Undefined for a grant that was never Mission-bound.
    */
   function missionForGrant(grantId: string | undefined): MissionRecord | undefined {
     if (!grantId) return undefined;
     const record = kernel.findByGrant(grantId);
     if (record) return record;
-    const fam = opts.familyStore?.resolve(grantId);
-    if (fam) return kernel.get(fam.missionId);
     return missionForBoundGrant(grantId);
   }
 
@@ -1728,7 +2318,8 @@ export function buildProvider(opts: AdapterOptions): Provider {
    * derives MUST have an `exp` that does not exceed the Mission's
    * `expires_at`." The lifetime of a credential saved under a Mission-bound
    * grant is the configured lifetime or the Mission's remaining whole seconds,
-   * whichever is shorter. A non-Mission grant keeps `configured` unchanged.
+   * whichever is shorter; with `untilExpiry`, the Mission's remaining whole
+   * seconds alone. A non-Mission grant keeps `configured` unchanged.
    *
    * oidc-provider evaluates a token's lifetime BEFORE `extraTokenClaims` runs
    * the state gate (lib/models/formats/opaque.js 9.10.0 L28 before L39), and
@@ -1736,8 +2327,9 @@ export function buildProvider(opts: AdapterOptions): Provider {
    * refresh_token grant, L168 before L216). So this hook is reached for a
    * Mission at or past `expires_at`, and it never returns a 0 or negative
    * lifetime: it runs the state gate itself, which commits the expiry and
-   * refuses exactly as the gate does, and a Mission with under one second left
-   * is refused the same way rather than given a token that outlives it.
+   * refuses exactly as the gate does. A Mission still active with under one
+   * second left is refused rather than given a token that outlives it, with
+   * neither Mission member ({@link lifetimeRefusal}, D1384 G).
    *
    * `surface` selects the refusal's error vocabulary. A token-endpoint mint
    * refuses `invalid_grant` (with `mission_error`), and a Token Exchange mint
@@ -1746,12 +2338,15 @@ export function buildProvider(opts: AdapterOptions): Provider {
    * minted at the authorization endpoint's resume, whose response RFC 6749
    * Section 4.1.2.1 defines without `invalid_grant`, so it refuses
    * `access_denied` (@spec mission#error-mapping: an authorization decision
-   * refused by AS policy).
+   * refused by AS policy). `ctx`, the token request, answers a dependency
+   * refusal by its kind ({@link dependencyRefusal}).
    */
   function clampToMission(
     configured: number,
     grantId: string | undefined,
     surface: "token-endpoint" | "token-exchange" | "authorization-endpoint" = "token-endpoint",
+    ctx?: unknown,
+    untilExpiry = false,
   ): number {
     const authorization = surface === "authorization-endpoint";
     const exchange = surface === "token-exchange";
@@ -1792,7 +2387,9 @@ export function buildProvider(opts: AdapterOptions): Provider {
     }
     if (!record) return configured;
     const remaining = Math.floor((Date.parse(record.expires_at) - Date.now()) / 1000);
-    if (remaining >= 1) return Math.min(configured, remaining);
+    if (remaining >= 1) return untilExpiry ? remaining : Math.min(configured, remaining);
+    // @spec mission-base#gating (#2095): the gate runs from here.
+    markGateRan(ctx);
     try {
       kernel.gateActive(record.id);
     } catch (e) {
@@ -1800,6 +2397,9 @@ export function buildProvider(opts: AdapterOptions): Provider {
         if (authorization) {
           throw e.reason === "mission_expired" ? expiring() : new errors.AccessDenied("the Mission is not active");
         }
+        // @spec runtime#input-authority-dependency (#2095): as at the gate.
+        const dependency = dependencyRefusal(e, ctx);
+        if (dependency) throw dependency;
         throw tokenEndpointGateRefusal(
           e.reason,
           e.message,
@@ -1810,7 +2410,10 @@ export function buildProvider(opts: AdapterOptions): Provider {
       if (e instanceof MissionStateUnavailableError) throw sourceUnavailableError(e.message);
       throw e;
     }
-    throw expiring();
+    // @spec mission#mission-bound-tokens (D1384 G): still active, so no
+    // lifetime fits; the authorization endpoint's resume answers access_denied.
+    if (authorization) throw expiring();
+    throw lifetimeRefusal(exchange, ctx);
   }
 
   /**
@@ -1842,11 +2445,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
    */
   const probeAuthoritySource = (grantId?: string): void => {
     if (!grantId) return;
-    let record = kernel.findByGrant(grantId);
-    if (!record) {
-      const fam = opts.familyStore?.resolve(grantId);
-      record = fam ? kernel.get(fam.missionId) : undefined;
-    }
+    const record = kernel.findByGrant(grantId);
     if (!record) return;
     try {
       authoritySource.effectiveAuthoritySet(record);
@@ -1901,7 +2500,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
   ): void {
     if (delegationHandles.has(token)) {
       // @spec mission#scope-projection step 4: a delegation handle's consumer
-      // is this AS's own async-delegation exchange, which reads
+      // is this AS's own delegation exchange, which reads
       // `authorization_details`: no `scope` is emitted (#1157).
       token.scope = undefined;
       projectedTokens.add(token);
@@ -1911,6 +2510,8 @@ export function buildProvider(opts: AdapterOptions): Provider {
     const aud = token.resourceServer?.audience;
     const audiences = typeof aud === "string" ? [aud] : Array.isArray(aud) ? (aud as string[]) : [];
     const carried = Array.isArray(token.rar) ? token.rar : [];
+    const outsideIntent = intentAudienceRefusal(record, audiences);
+    if (outsideIntent) throw new errors.InvalidTarget(outsideIntent);
     const unapproved = unapprovedCarriage(
       audienceReferences(record.authority_set, record.approved_audiences),
       audiences,
@@ -1957,7 +2558,22 @@ export function buildProvider(opts: AdapterOptions): Provider {
     if (outcome.outcome === "refuse") throw scopeProjectionError(outcome);
     const emitted = outcome.outcome === "emit" ? outcome.values : [];
     const granted = [...request.oidcGranted, ...emitted];
-    if (request.inherited.length && !granted.length) {
+    // @spec mission#scope-projection (#2095, design-q2 L6): a lineage's
+    // refresh token records the values every resource of its authority
+    // projects to (lineageScope), so a refresh naming one resource inherits
+    // values another resource holds. Those are not this token's to grant or
+    // report, so the refusal counts only an inherited value the current
+    // mapping maps at no other resource of the refresh token's own
+    // `resource`.
+    const elsewhere = new Set(
+      request.refreshResources
+        .filter((resource) => !audiences.includes(resource))
+        .flatMap((resource) => {
+          const mapped = opts.scopeProjection?.audiences[resource];
+          return mapped && "scopes" in mapped ? Object.keys(mapped.scopes) : [];
+        }),
+    );
+    if (request.inherited.some((value) => !elsewhere.has(value)) && !granted.length) {
       throw scopeProjectionError({
         outcome: "refuse",
         error: "invalid_scope",
@@ -1986,6 +2602,8 @@ export function buildProvider(opts: AdapterOptions): Provider {
     oidcGrantable: boolean;
     /** The granted scope a refresh omitting `scope` inherits (empty otherwise). */
     inherited: string[];
+    /** A refresh's refresh token `resource` (empty otherwise). */
+    refreshResources: string[];
   } {
     const oidc = (ctx as { oidc?: { params?: Record<string, unknown>; entities?: Record<string, unknown> } })
       .oidc;
@@ -1993,7 +2611,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
     const entities = (oidc?.entities ?? {}) as {
       AuthorizationCode?: { scope?: string };
       DeviceCode?: { scope?: string };
-      RefreshToken?: { scope?: string };
+      RefreshToken?: { scope?: string; resource?: unknown };
       Grant?: { getOIDCScope(): string };
     };
     const grantType = params.grant_type;
@@ -2030,6 +2648,12 @@ export function buildProvider(opts: AdapterOptions): Provider {
       oidcGranted: oidcGrantable ? oidcValues.filter((v) => held.has(v)) : [],
       oidcGrantable,
       inherited,
+      refreshResources:
+        grantType === "refresh_token"
+          ? [entities.RefreshToken?.resource]
+              .flat()
+              .filter((resource): resource is string => typeof resource === "string")
+          : [],
     };
   }
 
@@ -2059,7 +2683,6 @@ export function buildProvider(opts: AdapterOptions): Provider {
     if (!rt?.grantId || !grant) return;
     const bound =
       kernel.findByGrant(rt.grantId) !== undefined ||
-      opts.familyStore?.resolve(rt.grantId) !== undefined ||
       kernel.missionBoundGrants.resolve(rt.grantId) !== undefined;
     if (!bound) return; // an ordinary OAuth grant: no projection applies
     const resource =
@@ -2126,6 +2749,21 @@ export function buildProvider(opts: AdapterOptions): Provider {
    * narrowed to a requested `authorization_details`; a grant that resolves no
    * Mission passes through.
    */
+  /**
+   * @spec intent#ceiling (Audiences): refuses `invalid_target` a resource
+   * token for an Intent-bound Mission whose audience is not among the
+   * Intent's recorded `target_resources` ({@link intentAudienceRefusal}).
+   * A grant that resolves no Mission passes through.
+   */
+  function refuseOutsideIntentAudience(grantId: string | undefined, resourceServer: { audience?: unknown } | undefined): void {
+    const target = grantId ? missionGateTarget(grantId) : undefined;
+    if (!target) return;
+    const aud = resourceServer?.audience;
+    const audiences = typeof aud === "string" ? [aud] : Array.isArray(aud) ? (aud as string[]) : [];
+    const refusal = intentAudienceRefusal(target.record, audiences);
+    if (refusal) throw new errors.InvalidTarget(refusal);
+  }
+
   function rarForAudience(ctx: unknown, resourceServer: { audience?: unknown } | undefined, rar: unknown): unknown {
     const grantId = (ctx as { oidc: { grant?: { jti?: string } } }).oidc.grant?.jti;
     const target = grantId ? missionGateTarget(grantId) : undefined;
@@ -2253,13 +2891,20 @@ export function buildProvider(opts: AdapterOptions): Provider {
    * registered Mission-governed is refused invalid_request when its
    * authorization request carries authorization_details without
    * mission_intent.
+   * @spec mission#mission-governed, mission-base#requesting (#2095, D1415):
+   * a base-only Mission request is no exception. A governed client's
+   * request lacking `mission_intent` is refused under every configuration,
+   * so a configuration that accepts base-only requests never lets a governed
+   * client drop its Intent; and the base-only configuration, which ignores
+   * `mission_intent`, refuses every such request of a governed client, since
+   * it cannot bind the Intent that client must carry.
    */
   function refuseGovernedWithoutIntent(ctx: unknown, client: unknown): void {
     const oidc = (ctx as unknown as { oidc: { params: Record<string, unknown>; route?: string } }).oidc;
     const governed = (client as unknown as { mission_governed?: unknown }).mission_governed === true;
     const authorizationRoute =
       oidc.route === "pushed_authorization_request" || oidc.route === "authorization" || oidc.route === "resume";
-    if (governed && authorizationRoute && oidc.params.mission_intent === undefined) {
+    if (governed && authorizationRoute && (oidc.params.mission_intent === undefined || !implementsLayers(layersOf(opts)))) {
       throw new errors.InvalidRequest(
         "client is Mission-governed: authorization_details is accepted only as a proposal alongside mission_intent",
       );
@@ -2291,14 +2936,20 @@ export function buildProvider(opts: AdapterOptions): Provider {
     // in-memory storage for every model, its authorization codes fenced so a
     // held approval commits when, and only when, its code is stored
     // (approval-hold.ts).
-    adapter: missionProviderAdapter({
-      kernel,
-      holds: approvalHolds,
-      provider: () => {
-        if (!built) throw new Error("the provider is not built yet");
-        return built;
-      },
-    }),
+    // @spec mission-base#approval (#2095): an interaction the resume consumed
+    // is never stored again (decision-outcome.ts).
+    adapter: consumedInteractionGuard(
+      missionProviderAdapter({
+        rotations,
+        credentials: endedCredentials,
+        kernel,
+        holds: approvalHolds,
+        provider: () => {
+          if (!built) throw new Error("the provider is not built yet");
+          return built;
+        },
+      }),
+    ),
     clients: clients as never,
     jwks: opts.jwks as never,
     // @spec mission#scope-projection — the OIDC vocabulary only (the prior
@@ -2311,7 +2962,21 @@ export function buildProvider(opts: AdapterOptions): Provider {
     claims: { profile: ["name", "preferred_username"], email: ["email"] },
     conformIdTokenClaims: false,
     issueRefreshToken: async (ctx, client, source) => {
-      if (!client.grantTypeAllowed("refresh_token")) return false;
+      // @spec mission-base#token-response, mission-base#lineage (#2095,
+      // D1409): under a Mission the form recorded at its creation decides,
+      // never the client's current registration. A `refresh` Mission's first
+      // response carries a refresh token; a Mission of any other form gets
+      // none. A grant that resolves no Mission keeps the registration's rule.
+      const grantId = (source as { grantId?: unknown }).grantId;
+      let missionId: string | undefined;
+      try {
+        missionId = typeof grantId === "string" ? missionGateTarget(grantId)?.record.id : undefined;
+      } catch {
+        return false;
+      }
+      if (missionId !== undefined ? kernel.renewalOf(missionId)?.form !== "refresh" : !client.grantTypeAllowed("refresh_token")) {
+        return false;
+      }
       // @spec mission#scope-projection — the refresh token records the scope
       // actually granted (the code's OIDC values plus the projected ones), so
       // a later refresh naming a subset is checked against it, and one
@@ -2329,11 +2994,19 @@ export function buildProvider(opts: AdapterOptions): Provider {
     // @spec mission#approval-authentication (#826): a headless approval's
     // code has no End-User session to bind to (its resume session is torn
     // down, see the headless-resume middleware), so it and the tokens it
-    // yields are not session-bound. Otherwise oidc-provider's default.
-    expiresWithSession: async (ctx, code) =>
-      (ctx.oidc.result as Record<string, unknown> | undefined)?.[HEADLESS_APPROVAL_RESULT] === true
-        ? false
-        : !code.scopes.has("offline_access"),
+    // yields are not session-bound. Owner ruling D1379 (4): a Mission is an
+    // approval independent of the browser session, so a code or device code
+    // on a Mission-bound grant is not session-bound either. oidc-provider
+    // then marks the session's authorization for the client `persistsLogout`
+    // (helpers/process_response_types.js, device_user_flow_response.js,
+    // 9.10.0), and logout neither expires the Mission's tokens nor revokes
+    // its grant. Otherwise oidc-provider's default.
+    expiresWithSession: async (ctx, code) => {
+      if ((ctx.oidc.result as Record<string, unknown> | undefined)?.[HEADLESS_APPROVAL_RESULT] === true) return false;
+      const grantId = (code as { grantId?: unknown }).grantId;
+      if (typeof grantId === "string" && knownMissionBound(grantId)) return false;
+      return !code.scopes.has("offline_access");
+    },
     pkce: { required: () => true },
     // @spec mission#submission-via-par (#1503): the one Request Object
     // signing algorithm (features.requestObjects below); every other
@@ -2342,17 +3015,25 @@ export function buildProvider(opts: AdapterOptions): Provider {
     // ID Token or other JWT under another role's key, and a client registered
     // for another algorithm is refused.
     enabledJWA: { requestObjectSigningAlgValues: ["ES256"] },
+    // @spec mission-base#approval, commitments#approval-event (#2095): every
+    // provider cookie is signed and verified under the deployment's keys
+    // (AdapterOptions.cookieKeys) or this build's own.
+    cookies: {
+      keys: cookieKeys(opts.cookieKeys),
+      short: { ...SIGNED_COOKIE_OPTIONS },
+      long: { ...SIGNED_COOKIE_OPTIONS },
+    },
     interactions: {
       url: (_ctx, interaction) => `/interaction/${interaction.uid}`,
       // @spec mission#approval-event (#1247), device-authorization#approval
       // (#1202): a Mission submission always reaches its own approval
       // interaction, whatever Grant the session already holds, on the
       // authorization-code flow and the device flow alike.
-      policy: missionInteractionPolicy(),
+      policy: missionInteractionPolicy(layersOf(opts)),
     },
     // @spec mission#grant-binding-resolution (#1259): a request carrying no
     // `mission_intent` never reuses a Mission-bound grant.
-    loadExistingGrant: (ctx) => loadReusableGrant(ctx, knownMissionBound),
+    loadExistingGrant: (ctx) => loadReusableGrant(ctx, knownMissionBound, layersOf(opts)),
     // @spec mission#downgrade-by-omission — the per-client Mission-governance
     // flag (a deployment MAY register a client as Mission-governed). Declared so
     // oidc-provider retains it on the client registration; read by the RAR
@@ -2384,6 +3065,9 @@ export function buildProvider(opts: AdapterOptions): Provider {
       requestObjects: {
         enabled: true,
         requireSignedRequestObject: false,
+        // @spec mission-base#requesting (#2095, D1415): where no Mission
+        // Intent is implemented the hook ignores the `mission_intent` claim,
+        // as the validator below ignores the form's value.
         assertJwtClaimsAndHeader: requestObjectIntake((submission) => {
           try {
             kernel.validateSubmission(submission, undefined, { deferEvidenceDispatch: true });
@@ -2391,7 +3075,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
             if (e instanceof IntentError) throw intentErrorToOidc(e);
             throw e;
           }
-        }),
+        }, implementsLayers(layersOf(opts))),
       },
       richAuthorizationRequests: {
         enabled: true,
@@ -2406,8 +3090,19 @@ export function buildProvider(opts: AdapterOptions): Provider {
         // limit it to the entries approved for the token's audience
         // (oidc-provider passes the access token's resource server), so the
         // token, the response and the issuance record carry the same set.
-        rarForCodeResponse: (ctx: { oidc: { grant?: { jti?: string; rar?: unknown } } }, resourceServer?: { audience?: unknown }) =>
-          rarForAudience(ctx, resourceServer, narrowToRequestedRar(ctx, rarThroughEffectiveSet(ctx.oidc.grant))) as never,
+        // @spec mission-base#gating (#2095): a first code whose authority is
+        // fully contained refuses the request, never the code.
+        // @spec intent#ceiling (Audiences): the Intent's audience bound comes
+        // first, with the audience checks, so a request outside both it and
+        // the subset rule is refused invalid_target and the code stays usable.
+        rarForCodeResponse: (ctx: { oidc: { grant?: { jti?: string; rar?: unknown } } }, resourceServer?: { audience?: unknown }) => {
+          refuseOutsideIntentAudience(ctx.oidc.grant?.jti, resourceServer);
+          return rarForAudience(
+            ctx,
+            resourceServer,
+            narrowToRequestedRar(ctx, rarThroughEffectiveSet(ctx.oidc.grant, (m) => requestLevelAuthorityRefusal(ctx, m))),
+          ) as never;
+        },
         rarForRefreshTokenResponse: (
           ctx: { oidc: { grant?: { jti?: string; rar?: unknown } } },
           resourceServer?: { audience?: unknown },
@@ -2459,6 +3154,18 @@ export function buildProvider(opts: AdapterOptions): Provider {
               if (schemaError) {
                 throw new InvalidAuthorizationDetails(schemaError);
               }
+              // @spec resource-access#entry-validation, child-delegation#fanout
+              // (#2096, D1404): the hook reads each value as JSON.parse left it,
+              // so a delegation limit the client wrote as a fraction binary64
+              // reads as an integer (1.0000000000000001) is refused from the
+              // request's text: at PAR, and at the token endpoint's subset
+              // request on the authorization_code and refresh_token grants.
+              const rounded = roundedLimitRefusal((ctx as { oidc: { params: Record<string, unknown> } }).oidc.params.authorization_details);
+              if (rounded) {
+                throw rounded.error === "invalid_request"
+                  ? new errors.InvalidRequest(rounded.description)
+                  : new InvalidAuthorizationDetails(rounded.description);
+              }
             },
           },
           ...deploymentRarTypes,
@@ -2468,12 +3175,12 @@ export function buildProvider(opts: AdapterOptions): Provider {
       // TEST-ONLY (#1531, D741): the reference implements no client
       // credentials issuance; a test enables the grant to exercise the
       // governed-resource rule on it.
-      clientCredentials: { enabled: opts.testClientCredentials === true },
+      clientCredentials: { enabled: !!opts.missionRecords || opts.testClientCredentials === true },
       // @spec device-authorization (#1202): the RFC 8628 device flow carries
       // a Mission Intent only (the `mission_intent` validator below refuses
       // any other device request), and only where the opt-in capability is on.
       deviceFlow: deviceFlowFeature(enabled("device-authorization")),
-      revocation: { enabled: enabled("token-revocation") },
+      revocation: { enabled: !!opts.missionRecords || enabled("token-revocation") },
       // With OIDC off, no grant can carry `openid`; userinfo and RP-initiated
       // logout are removed too, so their routes answer 404.
       userinfo: { enabled: enabled("oidc") },
@@ -2496,6 +3203,21 @@ export function buildProvider(opts: AdapterOptions): Provider {
           const oidc = (ctx as unknown as {
             oidc?: { route?: string; params?: { grant_type?: unknown }; entities?: { Grant?: { jti?: string } } };
           }).oidc;
+          if (opts.missionRecords && resourceIndicator === `${opts.issuer}/missions`) {
+            const id = ctx.oidc.client?.clientId;
+            const grant = opts.missionRecords.clients.find((c) => c.id === id);
+            // @spec mission-base#lifecycle, mission-base#management (#2095,
+            // D1411): only the record policy gives an endpoint token and its
+            // scope values. Creating a Mission gives neither, whatever its
+            // renewal form.
+            if (!grant || oidc?.params?.grant_type !== "client_credentials") throw new errors.InvalidTarget();
+            // This local resource accepts opaque bearer tokens only.
+            if (ctx.get("dpop")) throw new errors.InvalidRequest("record tokens use bearer authentication");
+            return { audience: resourceIndicator, scope: grant.scopes.join(" "), accessTokenTTL: 300, accessTokenFormat: "opaque" } as ResourceServer;
+          }
+          if (opts.missionRecords && oidc?.params?.grant_type === "client_credentials" && !opts.testClientCredentials) {
+            throw new errors.InvalidTarget();
+          }
           if (oidc?.route === "token") refuseGovernedOutsideMission([resourceIndicator], oidc.entities?.Grant?.jti);
           const info = resourceServerInfoFor(resourceIndicator, opts.accessTokenTTL ?? 300);
           // The test-only client_credentials grant reads the resource
@@ -2522,6 +3244,8 @@ export function buildProvider(opts: AdapterOptions): Provider {
       // pushed alongside mission_intent (@spec mission#authority-proposal);
       // the Intent itself carries no authority members (an Intent with the
       // retired proposed_authority member fails the closed-top-level rule).
+      // Validate the pair together, after lifting the signed submission.
+      mission_expires_in() {},
       async mission_intent(ctx, value) {
         const oidc = (ctx as {
           oidc: { params: Record<string, unknown>; client?: { clientId: string } };
@@ -2574,12 +3298,94 @@ export function buildProvider(opts: AdapterOptions): Provider {
         // reads it from the interaction as it reads a form value. A form
         // value is that serialization already.
         const requestObject = takeRequestObjectIntake((ctx as { req: IncomingMessage }).req);
-        const submitted = requestObject !== undefined ? requestObject.submission : value;
-        if (requestObject !== undefined) params.mission_intent = submitted;
+        // @spec mission-base#requesting, intent#confirming (#2095, D1415):
+        // the base-only configuration implements no Mission Intent, so it
+        // ignores `mission_intent`, from the form or a Request Object, as an
+        // unrecognized parameter (RFC 6749 Section 3.1): nothing reads,
+        // validates or records it, and the client learns from the absent
+        // `mission_intent_hash` that no Intent was bound.
+        const layers = layersOf(opts);
+        const submitted = !implementsLayers(layers) ? undefined : requestObject !== undefined ? requestObject.submission : value;
+        if (requestObject !== undefined || !implementsLayers(layers)) params.mission_intent = submitted;
+        if (requestObject?.lifetime !== undefined) params.mission_expires_in = String(requestObject.lifetime);
+        const seconds = params.mission_expires_in;
+        const wellFormedLifetime =
+          typeof seconds === "string" && /^[1-9][0-9]*$/.test(seconds) && Number.isSafeInteger(Number(seconds));
+        // @spec mission-base#requesting, binding-profile#conformance (#2095,
+        // D1415): where a Mission Intent is required for every Mission, a
+        // request without one is refused as it always was.
+        if (!acceptsBaseOnly(layers) && seconds !== undefined && (submitted === undefined || !wellFormedLifetime)) {
+          throw new errors.InvalidRequest("mission_expires_in requires a positive integer and a Mission Intent");
+        }
+        if (acceptsBaseOnly(layers) && seconds !== undefined && !wellFormedLifetime) {
+          throw new errors.InvalidRequest("mission_expires_in must be a positive integer");
+        }
+        if (opts.missionRecords && !device && submitted !== undefined && seconds === undefined) {
+          throw new errors.InvalidRequest("a Mission request requires mission_expires_in");
+        }
+        // @spec mission#scope-projection, mission#error-mapping — the early
+        // requested-scope check (same error class as the issuance): under a
+        // trusted mapping, a resource value for an `authorization_details`
+        // target, or one a `scope`-only target's mapping does not name, can
+        // never be granted. Values that depend on the derived authority are
+        // checked at the decision; an unknown mapping at the token endpoint.
+        const refuseEarlyScope = () => {
+          const requested = splitScope(params.scope).resource;
+          const resourceParam = params.resource;
+          const audiences =
+            typeof resourceParam === "string"
+              ? [resourceParam]
+              : Array.isArray(resourceParam)
+                ? (resourceParam as string[])
+                : [];
+          const early = earlyScopeRefusal(opts.scopeProjection, audiences, requested);
+          if (early) throw new errors.InvalidScope(early, requested.join(" "));
+        };
         if (submitted === undefined) {
           if (lifted) {
             params.authorization_details = lifted.proposal;
             checkPushedRar(ctx, params, oidc.client as { authorizationDetailsTypes?: string[] } | undefined);
+          }
+          // @spec mission-base#requesting (#2095, D1415): a base-only Mission
+          // request, where the configuration accepts one. The proposal gets
+          // the intake checks a Submission's does, without an Intent to bound
+          // its resources; the base-only configuration implements no
+          // derivation specification, so it refuses a request without
+          // `authorization_details`. Nothing stands in for an Intent.
+          if (seconds !== undefined) {
+            const clientId = oidc.client?.clientId ?? String(params.client_id ?? "");
+            try {
+              const proposalRaw = requestObject?.proposal ?? params.authorization_details;
+              if (typeof proposalRaw === "string") {
+                kernel.validateProposal(proposalRaw, undefined);
+              } else if (!implementsLayers(layers)) {
+                throw new errors.InvalidRequest("a Mission request requires authorization_details");
+              }
+            } catch (e) {
+              if (e instanceof IntentError) throw intentErrorToOidc(e);
+              throw e;
+            }
+            refuseEarlyScope();
+            // @spec mission#mission-governed (#2095, D1415): a client
+            // registered Mission-governed carries its Intent on every Mission
+            // request, so a base-only one is refused even where it carries no
+            // `authorization_details` for the type hook to refuse.
+            if ((oidc.client as { mission_governed?: unknown } | undefined)?.mission_governed === true) {
+              throw new errors.InvalidRequest("client is Mission-governed: a Mission request carries mission_intent");
+            }
+            // Evidence and deferred completion each ride a Submission envelope.
+            if (requiredEvidenceTypesFor(opts, oidc.client).length > 0) {
+              throw new errors.InvalidRequest("this client's Mission requests carry Intent Submission Evidence, which needs a Mission Intent");
+            }
+            if (requestsDeferral(params.completion_mode)) {
+              throw new errors.InvalidRequest("deferred completion requires a Mission Intent");
+            }
+            // @spec mission-base#lineage, mission-base#lifecycle: as for a Submission below.
+            if (!kernel.renewalFor(clientId)) {
+              throw new errors.UnauthorizedClient(
+                "this client receives no refresh token and cannot end a Mission at the Mission Record endpoint",
+              );
+            }
           }
           return;
         }
@@ -2596,7 +3402,8 @@ export function buildProvider(opts: AdapterOptions): Provider {
           // (duplicate member names rejected before canonicalization), and each
           // entry is of an advertised type + schema-valid (the per-entry RAR
           // validate hook above also enforces the latter two).
-          const proposalRaw = params.authorization_details;
+          // A Request Object's claim keeps a rounded integer's text (#2096).
+          const proposalRaw = requestObject?.proposal ?? params.authorization_details;
           if (typeof proposalRaw === "string") {
             const proposed = kernel.validateProposal(proposalRaw, intent.target_resources);
             // @spec device-authorization#request (#1202): the provider's RAR
@@ -2610,22 +3417,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
               throw new InvalidAuthorizationDetails(`authorization details type '${refused.type}' is not allowed for this client`);
             }
           }
-          // @spec mission#scope-projection, mission#error-mapping — the early
-          // requested-scope check (same error class as the issuance): under a
-          // trusted mapping, a resource value for an `authorization_details`
-          // target, or one a `scope`-only target's mapping does not name, can
-          // never be granted. Values that depend on the derived authority are
-          // checked at the decision; an unknown mapping at the token endpoint.
-          const requested = splitScope(params.scope).resource;
-          const resourceParam = params.resource;
-          const audiences =
-            typeof resourceParam === "string"
-              ? [resourceParam]
-              : Array.isArray(resourceParam)
-                ? (resourceParam as string[])
-                : [];
-          const early = earlyScopeRefusal(opts.scopeProjection, audiences, requested);
-          if (early) throw new errors.InvalidScope(early, requested.join(" "));
+          refuseEarlyScope();
           // @spec mission#intent-submission-evidence — STAGE-2 verification at
           // submission time (required types resolved BEFORE derivation; the
           // presenter is the PAR-authenticated client, no cnf at this carrier).
@@ -2661,6 +3453,19 @@ export function buildProvider(opts: AdapterOptions): Provider {
             ...(admission ? { admission } : {}),
             ...(typeof pushedJti === "string" ? { accepted: { ref: `par:${pushedJti}` } } : {}),
           });
+          // @spec mission-base#lineage, mission-base#lifecycle (#2095,
+          // D1409, D1411): a client this server issues no refresh tokens and
+          // that the Mission Record policy does not let end its own Missions
+          // gets no Mission. The request is refused here, at PAR and at the
+          // authorization endpoint, after every check of its content and
+          // before any approval: `unauthorized_client`, since the client is
+          // not authorized to obtain a Mission by this grant (RFC 6749
+          // Sections 4.1.2.1 and 5.2).
+          if (!kernel.renewalFor(clientId)) {
+            throw new errors.UnauthorizedClient(
+              "this client receives no refresh token and cannot end a Mission at the Mission Record endpoint",
+            );
+          }
         } catch (e) {
           if (e instanceof IntentError) {
             throw intentErrorToOidc(e);
@@ -2696,6 +3501,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
       if (delegationClaims) {
         if (!target) throw new errors.InvalidGrant("delegation mint whose grant resolves no Mission");
         projectMissionBoundScope(_ctx, token as Parameters<typeof projectMissionBoundScope>[1], target.record);
+        markGateRan(_ctx);
         try {
           const gated = kernel.gateActive(target.record.id);
           const claim = gated.parent
@@ -2728,54 +3534,47 @@ export function buildProvider(opts: AdapterOptions): Provider {
         minted.rar = audienceCarriedEntries(
           target.record,
           typeof deviceAud === "string" ? [deviceAud] : Array.isArray(deviceAud) ? (deviceAud as string[]) : [],
-          (rarThroughEffectiveSet(grant) as unknown[] | undefined) ?? [],
+          (rarThroughEffectiveSet(grant, (m) => requestLevelAuthorityRefusal(_ctx, m)) as unknown[] | undefined) ?? [],
         );
       }
       if (!target.counted) {
-        // @spec async-delegation — per-delegation family fallback. The grant is NOT
-        // a Mission approval grant (findByGrant missed), so it may be a
-        // per-delegation family grant. resolve() returns undefined for an unknown OR
-        // a terminal family; on a hit, re-gate ACTIVE state WITHOUT consuming a
-        // derivation (gateActive, not gateDerivation) — the SINGLE family count was
-        // spent once at issuance (handleAsyncDelegationExchange step 4). A terminal
-        // family never reaches here in practice: its grant is destroyed on the
-        // terminal lifecycle commit, so refresh fails structurally first. The
-        // gateActive map (GateError -> InvalidGrant) is identical to the branch below.
         // @spec issuance-grant#effective-set-projection (#617 review 3) — the
         // durable index as the LAST resolution step, then the discriminator.
         // `{}` is an access token with NO `mission` claim: for an ordinary
         // OAuth grant that is correct (index miss), for a Mission-bound grant
         // it silently strips the binding at exactly the moment the state gate
-        // could not be evaluated. So an index hit whose Mission resolves is
-        // GATED here (a family row invalidated on a terminal Mission, or a
-        // Mission whose own `grant_id` column has moved on), and an index hit
-        // with no Mission at all refuses (missionForBoundGrant throws).
-        const famRecord = target.record;
-        projectMissionBoundScope(_ctx, token as Parameters<typeof projectMissionBoundScope>[1], famRecord);
+        // could not be evaluated. So an uncounted index hit whose Mission
+        // resolves (a Dispatch handoff grant) is GATED here, and an index hit
+        // with no Mission, or of a retired delegation kind, refuses
+        // (missionForBoundGrant throws).
+        const boundRecord = target.record;
+        projectMissionBoundScope(_ctx, token as Parameters<typeof projectMissionBoundScope>[1], boundRecord);
+        markGateRan(_ctx);
         try {
-          // gateActive, never gateDerivation: the SINGLE count of a family (or
-          // of the Mission's original issuance) was spent once at issuance
-          // (handleAsyncDelegationExchange step 4), so re-gating here checks
-          // live state without recounting.
+          // gateActive, never gateDerivation: the grant's single count was
+          // spent once where it was minted (the Dispatch handoff's
+          // redemption), so re-gating here checks live state without
+          // recounting.
           missionGate(target, "issue");
           // @spec child-delegation#parent-member + expansion#predecessor-member —
-          // the family fallback mirrors the gateDerivation dispatch below: a
-          // family rooted at a Child or Successor Mission's own access token
-          // (async-delegation `subject_token`) still projects that Mission's
-          // lineage member on every token the family issues, initial mint and
-          // refresh alike, not just the base claim (#651).
-          const claim = famRecord.parent
-            ? childMissionClaim(kernel, famRecord)
-            : famRecord.predecessor
-              ? successorMissionClaim(kernel, famRecord)
-              : kernel.missionClaim(famRecord);
+          // as the gateDerivation dispatch below: a Child or Successor
+          // Mission's token still carries that Mission's lineage member, not
+          // just the base claim (#651).
+          const claim = boundRecord.parent
+            ? childMissionClaim(kernel, boundRecord)
+            : boundRecord.predecessor
+              ? successorMissionClaim(kernel, boundRecord)
+              : kernel.missionClaim(boundRecord);
           return { mission: claim };
         } catch (e) {
-          throw missionGateRefusal(e, famRecord.id, _ctx);
+          throw missionGateRefusal(e, boundRecord.id, _ctx);
         }
       }
       const record = target.record;
       projectMissionBoundScope(_ctx, token as Parameters<typeof projectMissionBoundScope>[1], record);
+      // @spec mission-base#gating (#2095): the scope projection above is
+      // decided before the gate, and a refusal there keeps a first code.
+      markGateRan(_ctx);
       try {
         // @spec control-plane#serialization — THE UNCOUPLED COUNTER. This hook
         // is synchronous and runs inside oidc-provider's own token `save()`,
@@ -2788,7 +3587,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
         // which this slice does not build. A failure this request observes
         // before the token leaves returns the count (#935, D772); a crash or
         // a lost response does not, and stays counted.
-        const gated = missionGate(target, "issue");
+        const gated = missionGate(target, "issue", token);
         noteCountedDerivation(_ctx, record.id);
         // @spec child-delegation#parent-member + expansion#predecessor-member — a
         // Child Mission projects the `parent` lineage member; a successor Mission
@@ -2810,12 +3609,10 @@ export function buildProvider(opts: AdapterOptions): Provider {
         throw missionGateRefusal(e, record.id, _ctx);
       }
     },
-    // @spec async-delegation — MANDATORY family rotation. A per-delegation family
-    // refresh token is rotated on EVERY refresh so a consumed-RT replay trips
-    // oidc-provider's reuse detection, whose revoke is scoped to the RT's grantId —
-    // it wipes ONLY this per-delegation grant, never the Mission approval grant. For
-    // any other grant this defers to the oidc-provider default behaviour (inlined
-    // below, because supplying this option replaces the default entirely).
+    // The refresh pre-checks, decided before oidc-provider consumes or rotates
+    // anything; the rotation decision itself is the oidc-provider default
+    // (inlined below, because supplying this option replaces the default
+    // entirely).
     rotateRefreshToken(ctx) {
       const rt = (ctx.oidc.entities as {
         RefreshToken?: {
@@ -2825,18 +3622,30 @@ export function buildProvider(opts: AdapterOptions): Provider {
           ttlPercentagePassed(): number;
         };
       }).RefreshToken;
-      // @spec issuance-grant#effective-set-projection (#617 review 1) — the
-      // PRE-CONSUMPTION authority-source resolution, and the ONLY seam where a
-      // transient failure can refuse a refresh without spending the presented
-      // credential. oidc-provider's refresh_token grant awaits this hook
-      // (lib/actions/grants/refresh_token.js 9.10.0 L133-135) BEFORE
-      // refreshToken.consume() (L137) and long before the rar hook (L212) and
-      // at.save() -> extraTokenClaims (L216); a throw from either of those
-      // lands after the presented token is already consumed and a rotated one
-      // saved, which is exactly the "MUST NOT consume or rotate the presented
-      // refresh token" the profile forbids. Resolving here makes the 503 land
-      // at L135 instead, leaving the client's refresh token usable for a retry.
+      // @spec mission-base#gating (#2095, D1378 (1)): a refresh token of the
+      // retired async delegation family belongs to no Mission's grant
+      // lineage. It is refused `invalid_grant` with neither Mission member
+      // before any rotation, any check of the request's authority and any
+      // gate.
+      const bound = rt?.grantId ? kernel.missionBoundGrants.resolve(rt.grantId) : undefined;
+      if (bound && RETIRED_DELEGATION_KINDS.has(bound.kind)) {
+        throw new errors.InvalidGrant("the refresh token belongs to no Mission grant lineage");
+      }
+      // Resolve the local approval grant's authority source before attempting
+      // any rotation.
       probeAuthoritySource(rt?.grantId);
+      // @spec intent#ceiling (Audiences): at refresh the Intent's audience
+      // bound follows issuance gating, so an ended Mission is refused by the
+      // gate first, and precedes the subset rule's conditions, so a request
+      // outside both is refused invalid_target. Decided before consumption.
+      const intentTarget = rt?.grantId ? missionGateTarget(rt.grantId) : undefined;
+      const outsideIntent = intentTarget
+        ? intentAudienceRefusal(intentTarget.record, refreshAudiences(ctx, rt as { resource?: unknown } | undefined))
+        : undefined;
+      if (outsideIntent !== undefined) {
+        preCheckRefreshMissionState(rt?.grantId, ctx);
+        throw new errors.InvalidTarget(outsideIntent);
+      }
       // @spec mission#subset, mission#error-mapping (#1303) — a requested
       // authorization_details is validated and decided before consumption.
       const decided = preCheckRefreshRar(ctx);
@@ -2844,15 +3653,13 @@ export function buildProvider(opts: AdapterOptions): Provider {
       // set the access token will carry.
       if (decided) preCheckRefreshProjection(ctx, decided.issued);
       // @spec mission#issuance-gating (#914) — the Mission state, lineage,
-      // effective-set and cap refusals, before consumption too. Partial: see
-      // preCheckRefreshMissionState.
-      preCheckRefreshMissionState(rt?.grantId);
+      // effective-set and cap refusals, before staging the replacement.
+      preCheckRefreshMissionState(rt?.grantId, ctx);
       // @spec mission#authority-proposal (#1531, D741): the governed-resource
       // refusal, decided before consumption over every audience the refresh
       // would issue for. getResourceServerInfo applies the same rule only
       // after the refresh token is consumed.
       refuseGovernedOutsideMission(refreshAudiences(ctx, rt as { resource?: unknown } | undefined), rt?.grantId);
-      if (rt?.grantId && opts.familyStore?.resolve(rt.grantId)) return true;
       // Default: lib/helpers/defaults.js rotateRefreshToken (oidc-provider 9.10.0,
       // L528-546) — cap rotation at 1 year, rotate non-sender-constrained public
       // clients, else rotate once past 70% of lifetime.
@@ -2918,10 +3725,11 @@ export function buildProvider(opts: AdapterOptions): Provider {
     // unchanged. A partial ttl override deep-merges with the defaults. Regular
     // functions (not arrows) satisfy checkTTL.
     ttl: {
+      ...(opts.missionRecords ? { ClientCredentials: 300 } : {}),
       // The resource server's lifetime (resourceServerInfoFor), or 1 hour.
       AccessToken: function AccessTokenTTL(_ctx, token) {
         const t = token as { grantId?: string; resourceServer?: { accessTokenTTL?: number } };
-        return clampToMission(t.resourceServer?.accessTokenTTL || 60 * 60, t.grantId, mintSurface(_ctx));
+        return clampToMission(t.resourceServer?.accessTokenTTL || 60 * 60, t.grantId, mintSurface(_ctx), _ctx);
       },
       // Minted at the authorization endpoint's resume: its refusal is an
       // authorization-response error, never invalid_grant.
@@ -2934,20 +3742,16 @@ export function buildProvider(opts: AdapterOptions): Provider {
       IdToken: function IdTokenTTL(ctx) {
         const at = (ctx as { oidc?: { entities?: { AccessToken?: { grantId?: string } } } } | undefined)?.oidc
           ?.entities?.AccessToken;
-        return clampToMission(60 * 60, at?.grantId, mintSurface(ctx));
+        return clampToMission(60 * 60, at?.grantId, mintSurface(ctx), ctx);
       },
-      // @spec async-delegation — absolute-lifetime clamp. A per-delegation family
-      // refresh token lives exactly until its Mission's expires_at (no
-      // configured cap), through the same clamp and refusal as every other
-      // credential: no 1 s floor, so under one second left it is refused.
-      // Any other refresh token is oidc-provider's 14 days, clamped.
+      // @spec mission-base#lineage, mission#mission-bound-tokens (#2095,
+      // D1384): a refresh token of a Mission's grant lineage lives to the
+      // Mission's `expires_at`, through the same clamp and refusal as every
+      // other credential, so the client can refresh under, and end, an active
+      // Mission of any length. A non-Mission grant keeps oidc-provider's 14 days.
       RefreshToken: function RefreshTokenTTL(_ctx, token) {
         const grantId = (token as { grantId?: string }).grantId;
-        const fam = grantId ? opts.familyStore?.resolve(grantId) : undefined;
-        // Uncapped only when the family's Mission resolves, so the clamp always
-        // bounds it; otherwise the ordinary 14-day value applies.
-        const familyBound = fam !== undefined && kernel.get(fam.missionId) !== undefined;
-        return clampToMission(familyBound ? Number.POSITIVE_INFINITY : 14 * 24 * 60 * 60, grantId, mintSurface(_ctx));
+        return clampToMission(14 * 24 * 60 * 60, grantId, mintSurface(_ctx), _ctx, true);
       },
       // The interaction's lifetime bounds every decision on it, so the kernel
       // prunes approval reservations past it (#1922): one value for both.
@@ -2958,14 +3762,16 @@ export function buildProvider(opts: AdapterOptions): Provider {
   const provider = new Provider(opts.issuer, configuration);
   built = provider;
   registerApprovalHolds(provider, approvalHolds);
+  const resumes = new ResumeTracker();
+  registerResumeTracker(provider, resumes);
 
   // @spec mission#introspection (issue #541 P1-2) — record EVERY minted access
   // token's issuance binding: (iss, jti) -> the grantId it was ACTUALLY minted
   // under. A provider-level hook (not a per-callsite edit at each `new
   // provider.AccessToken(...)`) so it covers every mint path uniformly — the
   // standard authorization_code/refresh_token grant (oidc-provider mints these
-  // internally, never through a call site this package controls), async-
-  // delegation, deferred, child-redemption, and mission-dispatch/expansion —
+  // internally, never through a call site this package controls), the token
+  // exchanges, deferred, child-redemption, and mission-dispatch/expansion —
   // and any future one, without per-callsite wiring. oidc-provider's base
   // token model emits `${kind}.saved` when the adapter persists a payload and
   // `${kind}.issued` when it does not (a signed-only JWT access token, this
@@ -3014,8 +3820,37 @@ export function buildProvider(opts: AdapterOptions): Provider {
         err.missionError &&
         body?.error === (err instanceof MissionExchangeError ? "invalid_request" : "invalid_grant")
       ) {
-        body.mission_error = err.missionError;
+        const grant = (ctx as { oidc?: { params?: { grant_type?: string } } }).oidc?.params?.grant_type;
+        Object.assign(body, refusalMembers(err.missionError, grant));
       }
+    },
+  );
+
+  // @spec mission-base#gating, mission-base#lifecycle (#2095): revoking the
+  // lineage ends the Mission `revoked`. oidc-provider emits `grant.revoked`
+  // once it has destroyed a Grant: on the token route when it detects a
+  // replayed code or a presented replaced refresh token, and on the
+  // revocation route when the client revokes a refresh token (RFC 7009).
+  // Only the Mission's own approval grant ends it, so the grant resolves by
+  // `grant_id` (`kernel.findByGrant`), never through the bound-grant index
+  // the save-time gate also reads. A Mission whose stored state is
+  // terminated keeps its recorded reason. The replay refusal stays the
+  // provider's own `invalid_grant`, which carries no Mission member.
+  // @spec mission-base#lifecycle (#2095, D1383 P0): the revocation is
+  // recorded before its transition, so the end holds when the transition
+  // cannot commit: every later read observes the Mission `revoked` and
+  // commits it then (`kernel.applyExpiry`). A request the AS cannot record
+  // throws, and the revocation is not answered as done. Logout
+  // (end_session) revokes only a session's grants that do not persist
+  // logout, and a Mission's grant persists it (`expiresWithSession` above,
+  // owner ruling D1379 (4)); a logout revocation is never a lineage
+  // revocation here.
+  (provider as unknown as { on(event: string, listener: (...args: unknown[]) => void): void }).on(
+    "grant.revoked",
+    (ctx: unknown, grantId: unknown) => {
+      const route = (ctx as { oidc?: { route?: string } }).oidc?.route;
+      if ((route !== "token" && route !== "revocation") || typeof grantId !== "string") return;
+      revokeLineage(grantId);
     },
   );
 
@@ -3098,8 +3933,14 @@ export function buildProvider(opts: AdapterOptions): Provider {
       ctx.body = {
         error: err.error,
         ...(err.error_description !== undefined ? { error_description: err.error_description } : {}),
-        ...(err.missionError ? { mission_error: err.missionError } : {}),
+        ...(err.missionError ? refusalMembers(err.missionError, ctx.oidc.params?.grant_type) : {}),
       };
+      // @spec mission-base#gating (#2095): a transient refusal counts nothing,
+      // and carries the Retry-After the inner wrapper cannot add after the fence.
+      if (err.statusCode === 503) {
+        refundUndelivered(kernel, ctx);
+        ctx.set("Retry-After", String(opts.stateRecoveryRetryAfter ?? 5));
+      }
     }
     ctx.set("cache-control", "no-store");
   }
@@ -3132,12 +3973,45 @@ export function buildProvider(opts: AdapterOptions): Provider {
   // a Mission this AS issues: every grant on the token route and the
   // transaction endpoint, a stored result served again included.
   provider.use(async (ctx, next) => {
-    await next();
-    fenceRelease(ctx);
-    // @spec control-plane#rollback (#250 step 3): uncertainty that began while
-    // this request was in flight (a write elsewhere, the request-path drain)
-    // still refuses its response, here where nothing awaits after.
-    refuseWhileUncertain(ctx);
+    // @spec device-authorization#issuance (#2095): the device code a request
+    // presents is consumed only once its response is decided.
+    const redemption = new DeviceRedemption();
+    try {
+      const settled = await rotations.run(() => redemption.run(next), () => {
+        // A termination can destroy the family during the request drain.
+        // Give it precedence over a missing refresh row, then check again
+        // after the adapter finishes and before the response leaves.
+        fenceRelease(ctx);
+        if (refuseWhileUncertain(ctx)) return false;
+        const body = ctx.body as { access_token?: unknown; refresh_token?: unknown } | undefined;
+        return ctx.status === 200 && typeof body?.access_token === "string" && typeof body.refresh_token === "string";
+      });
+      if (!settled) {
+        // @spec mission-base#gating (#2095): a rotation lost after the 200
+        // delivers nothing. The fence decides on current state first, so a
+        // Mission that ended meanwhile is refused with its mission_error and
+        // keeps its count (D771); otherwise the count is returned.
+        fenceRelease(ctx);
+        if (ctx.status === 200) {
+          refundUndelivered(kernel, ctx);
+          ctx.status = 400;
+          ctx.body = { error: "invalid_grant" };
+          ctx.set("cache-control", "no-store");
+        }
+      }
+      // @spec mission-base#gating (#2095): the fence decides before a held
+      // code settles, so a transient refusal at release keeps the code; the
+      // check after the settle stays the last one before the response.
+      fenceRelease(ctx);
+      await redemption.settle(leavesGrantUsable(ctx));
+      fenceRelease(ctx);
+      // @spec control-plane#rollback (#250 step 3): uncertainty that began while
+      // this request was in flight (a write elsewhere, the request-path drain)
+      // still refuses its response, here where nothing awaits after.
+      refuseWhileUncertain(ctx);
+    } finally {
+      redemption.release();
+    }
   });
   // RFC 8628 Section 5.1 (#1202, D1121): the verification page refuses a user
   // agent's entries, before any code lookup, once its codes that matched no
@@ -3237,7 +4111,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
   provider.use(pushedRequestAdmission);
   // @spec mission#submission-processing (#1411): the PAR intake, before the
   // provider's own RAR check (par-intake.ts).
-  provider.use(pushedRequestIntake);
+  provider.use(implementsLayers(layersOf(opts)) ? pushedRequestIntake : pushedRequestIntakeWithoutIntent);
 
   // @spec DTR (draft-gerber-oauth-deferred-token-response-00): the deferred
   // grant on the REAL /token endpoint, for an AROP deferral (capability
@@ -3342,9 +4216,10 @@ export function buildProvider(opts: AdapterOptions): Provider {
         // kept as the agent's claim, never identity.
         "encountered_resource",
         "resource_declaration_digest",
-        // @spec async-delegation — the async-delegation discriminator. Declared here
-        // or the token endpoint strips it (the file documents `resource` was
-        // empirically stripped for this custom grant); a test asserts its survival.
+        // @spec mission-base#exchange (#2095, D1378 ruling 1): declared so the
+        // token exchange can refuse it `invalid_request` (an exchange issues no
+        // refresh token); undeclared, the token endpoint would strip it and the
+        // request would pass as if it had not been sent.
         "request_refresh_token",
         // @spec expansion / child-delegation — the possession-fixed delegation
         // exchanges read these; each MUST be declared here or stripGrantIrrelevantParams
@@ -3373,8 +4248,6 @@ export function buildProvider(opts: AdapterOptions): Provider {
         // @spec mission#scope-projection — declared so an exchange's requested
         // `scope` is honored or refused, never stripped unseen.
         "scope",
-        // @spec mission-template#dispatch-handoff: the handoff selector.
-        "mission_dispatch_handoff",
       ]),
       // @spec id-continuation-assertion — the ICA continuation exchange takes
       // zero or more `resource` (ICA -02 5.5.3 rule 1), so it is the one
@@ -3455,6 +4328,10 @@ export function buildProvider(opts: AdapterOptions): Provider {
     // effective expiry is read back from the record, never recomputed while
     // rendering, so a replayed or recovered completion returns the same string.
     body.mission_expires_at = record.expires_at;
+    // @spec mission-intent#confirming, mission-approval-ceremony#confirming
+    // @spec mission-base#token-response (#2095, D1415): only the layers this
+    // configuration implements, so a base-only configuration adds none.
+    Object.assign(body, firstIssuanceConfirmations(record, implementsLayers(layersOf(opts))));
   });
 
   // @spec control-plane#fanout — the request-path drain. Durable subscriber
@@ -3471,6 +4348,23 @@ export function buildProvider(opts: AdapterOptions): Provider {
   provider.use(async (ctx, next) => {
     await next();
     await opts.kernel.drainLifecycleOutbox();
+  });
+
+  // @spec mission-base#approval, commitments#approval-event (#2095): the
+  // resume that answers a decision records the authorization response it
+  // gives the client, so a retried or duplicate delivery of that decision
+  // receives the same response or the same refusal (decision-outcome.ts).
+  // Registered from the resume cookie before anything is awaited, so a
+  // decision that finds the interaction consumed waits for this record. The
+  // resume is recognized by its cookie, as the middleware below recognizes it.
+  // A decision request, which waits for the resumes, is never one itself.
+  provider.use(async (ctx, next) => {
+    const resumeId = interactionCookieValue(provider, ctx.cookies, "resume");
+    if (!resumeId || (ctx.method === "POST" && /^\/interaction\/[^/]+\/decide$/.test(ctx.path))) return next();
+    await resumes.track(resumeId, async () => {
+      await next();
+      recordResumeOutcome(opts.kernel, (uid) => `apev_${uid}`, ctx as never);
+    });
   });
 
   // @spec mission#approval-authentication (#826): a headless approval, and a
@@ -3493,12 +4387,9 @@ export function buildProvider(opts: AdapterOptions): Provider {
   // route. A client that owns the user agent controls all of these, so any
   // request whose resume cookie names a headless interaction gets this
   // treatment. The cookie is read exactly as the resume action reads it
-  // (same name, the provider's default signing).
+  // (same name, signed, interactionCookieValue).
   provider.use(async (ctx, next) => {
-    // `cookieName` is the provider's own resolver (configured names
-    // included); oidc-provider's types omit it.
-    const resumeCookie = (provider as unknown as { cookieName(type: "resume"): string }).cookieName("resume");
-    const resumeId = ctx.cookies.get(resumeCookie);
+    const resumeId = interactionCookieValue(provider, ctx.cookies, "resume");
     const interaction = resumeId ? await provider.Interaction.find(resumeId) : undefined;
     const result = interaction?.result as Record<string, unknown> | undefined;
     if (result?.[HEADLESS_APPROVAL_RESULT] !== true) return next();
@@ -3526,6 +4417,11 @@ export function buildProvider(opts: AdapterOptions): Provider {
   });
 
   provider.use(makeRoutes(provider, opts));
+  // @spec mission-base#gating (#2095): the refresh_token and
+  // authorization_code handlers, wrapped after every registration of either
+  // grant type, so a credential of an ended Mission is refused with its
+  // `mission_error` once its presenter passes the checks before the gate.
+  endedCredentials.install(provider, endedMissionRefusal as EndedMissionRefusal, lineageReuse);
   return provider;
 }
 
@@ -3537,13 +4433,13 @@ export function buildProvider(opts: AdapterOptions): Provider {
 export const SCOPE_DECIDED_AT_SAVE = "";
 
 /**
- * @spec continuation#transport-async (#1157, D358): the delegation handles
- * this AS mints (the handle exchange and the Dispatch Handoff redemption): an
- * access token audienced to the acting client itself, which presents it back
- * to this AS's async-delegation exchange. That exchange consumes the handle's
- * `authorization_details`, so the scope projection omits `scope` for it (core
- * scope-projection step 4) instead of seeking a resource mapping for a client
- * audience. Only AS code marks a token; nothing a client sends can.
+ * @spec mission#designation, core scope-projection step 4 (#1157): the
+ * tokens this AS mints for a client audience, which only the designation
+ * mints: an access token audienced to the designated client, which presents
+ * it back to this AS's delegated exchange. That exchange consumes the
+ * token's `authorization_details`, so the scope projection omits `scope` for
+ * it instead of seeking a resource mapping for a client audience. Only AS
+ * code marks a token; nothing a client sends can.
  */
 const delegationHandles = new WeakSet<object>();
 
@@ -3559,6 +4455,18 @@ export function markDelegationHandle(token: object): void {
  * them without counting. Only AS code marks a token; nothing a client sends can.
  */
 const delegationMints = new WeakMap<object, Record<string, unknown>>();
+
+/**
+ * @spec mission-base#lineage (#2095, D1411): an unsaved access token whose
+ * save-time count is fenced on a claim on a `none` Mission's first response
+ * ({@link MissionKernel.fenceFirstDelivery}); see {@link markFirstDeliveryFence}.
+ */
+const firstDeliveryFences = new WeakMap<object, { missionId: string; channel: FirstDeliveryChannel; claim: string }>();
+
+/** Fence the count of `token` (an unsaved AccessToken) on the first-response claim `fence`. */
+export function markFirstDeliveryFence(token: object, fence: { missionId: string; channel: FirstDeliveryChannel; claim: string }): void {
+  firstDeliveryFences.set(token, fence);
+}
 
 /** Mark `token` (an unsaved AccessToken) as a delegation mint carrying `claims`; see {@link delegationMints}. */
 export function markDelegationMint(token: object, claims: Record<string, unknown>): void {
@@ -3590,11 +4498,15 @@ export function markDelegationMint(token: object, claims: Record<string, unknown
  * record carry the same set; the save-time check is the backstop.
  */
 export function audienceCarriedEntries(
-  record: Pick<MissionRecord, "authority_set" | "approved_audiences">,
+  record: Pick<MissionRecord, "authority_set" | "approved_audiences"> & { intent?: MissionRecord["intent"] | undefined },
   audiences: readonly string[],
   carried: readonly unknown[],
   explicit = false,
 ): AuthorityEntry[] {
+  // @spec intent#ceiling (Audiences): no resource token for an Intent-bound
+  // Mission outside the Intent's audience bound, on any mint path.
+  const outsideIntent = intentAudienceRefusal(record, audiences);
+  if (outsideIntent !== undefined) throw new errors.InvalidTarget(outsideIntent);
   const projected = audienceProjection(
     audienceReferences(record.authority_set, record.approved_audiences),
     audiences,
@@ -3733,7 +4645,20 @@ async function handleDeferredGrant(
         return;
       }
     }
-    const r = deferrals.redeem(params.deferral_code);
+    // @spec runtime#input-authority-dependency (#2095, D1378 ruling 5): the
+    // Mission's declared dependency is decided once the deferral resolves and
+    // before it is spent, so a refusal by its kind (503, or known state
+    // `invalid_grant`) leaves the deferral redeemable and a later poll
+    // delivers. A pending, denied or expired deferral keeps its own answer,
+    // and every other gate refusal is the save-time gate's.
+    const r = deferrals.redeem(params.deferral_code, (mission) => {
+      try {
+        opts.kernel.checkDerivation(mission.id);
+      } catch (e) {
+        const dependency = dependencyRefusal(e, ctx);
+        if (dependency) throw dependency;
+      }
+    });
     if ("error" in r) {
       switch (r.error) {
         case "authorization_pending":
@@ -3747,7 +4672,7 @@ async function handleDeferredGrant(
         case "mission_not_active":
           // @spec mission#issuance-gating: refused as any grant other than a
           // Token Exchange is, with the Mission's own mission_error.
-          throw new MissionGrantError("mission is not active", lifecycleMissionError(r.observed));
+          throw inactiveMissionRefusal("mission is not active", r.observed);
         default:
           throw new errors.InvalidGrant("unknown or already-redeemed deferral_code");
       }
@@ -3774,6 +4699,12 @@ async function handleDeferredGrant(
     if (typeof intent.mission_id !== "string" || !Array.isArray(intent.requested)) {
       throw new errors.InvalidRequest("deferred_authorization requires mission_id and requested[]");
     }
+    // @spec resource-access#entry-validation, child-delegation#fanout (#2096,
+    // D1404): per requested entry, the numbers the client wrote as fractions
+    // that binary64 read as integers; text the strict reader cannot read is
+    // refused as text that does not parse.
+    const roundedByEntry = roundedIntegersByEntry(raw, ["requested"]);
+    if (!roundedByEntry) throw new errors.InvalidRequest("deferred_authorization must be a JSON object");
     // @spec resource-access#entry-validation (#1278, D457): the requested
     // entries are minted onto the deferred token as submitted, and the subset
     // check below reads no `locations`, so an entry of this type carrying it
@@ -3823,6 +4754,15 @@ async function handleDeferredGrant(
         admit: (mission) => {
           const first = requested[0]?.resource;
           if (typeof first === "string") audienceCarriedEntries(mission, [first], requested, true);
+          // @spec resource-access#entry-validation, child-delegation#fanout
+          // (#2096, D1404): the deferred token carries the requested entries
+          // as submitted, so a requested delegation limit is the client's,
+          // read as at creation, once the Mission is active and the request
+          // within it.
+          for (const [i, entry] of requested.entries()) {
+            const refused = delegationLimitViolation(entry, roundedByEntry[i]);
+            if (refused) throw new InvalidAuthorizationDetails(refused);
+          }
         },
       });
     } catch (e) {
@@ -4029,7 +4969,6 @@ async function handleChildJwtBearerGrant(
   ) {
     throw new errors.InvalidGrant("child grant assertion does not match the mission record");
   }
-
   // 5. DPoP-bind — mirror mintDeferredToken EXACTLY. This proof is the CHILD's own
   //    key; its thumbprint becomes the token's cnf.jkt.
   const proofJws = ctx.get("DPoP");
@@ -4043,6 +4982,79 @@ async function handleChildJwtBearerGrant(
   }
   const { jkt } = verified.proof;
 
+  // @spec mission-base#lineage (#2095, D1411): a Child Mission that does not
+  // renew by refresh tokens renews by nothing. The child grant carries no
+  // single-use identifier, so its first response is claimed in the kernel,
+  // atomically: one presentation mints it; any other replays the delivered
+  // response while it is valid, under the key it is bound to, and only where
+  // it expires no later than the presented grant (D1415), or is refused.
+  // A first redemption that mints nothing releases the claim, and a lost
+  // first response is recovered by replay.
+  let claim: string | undefined;
+  if (kernel.renewalOf(record.id)?.form !== "refresh") {
+    const first = kernel.claimFirstDelivery(record.id);
+    if (first.kind !== "claimed") {
+      const current = kernel.get(record.id) ?? record;
+      const issuable = kernel.issuableAuthoritySet(current);
+      const audience = issuable[0]?.resource ?? opts.issuer;
+      const replayed = await replayFirstDelivery(
+        opts,
+        provider,
+        ctx,
+        record.id,
+        first,
+        {
+          jkt,
+          audience,
+          bounds: [
+            audienceCarriedEntries(current, [audience], issuable),
+            Array.isArray(claims.authorization_details) ? claims.authorization_details : [],
+          ],
+          exp: claims.exp as number,
+        },
+        (e) => tokenEndpointGateRefusal(e.reason, e.message, gateErrorToMissionError(e.reason, kernel.observedRecord(record.id)), false),
+      );
+      if (replayed) return;
+      throw new errors.InvalidGrant(firstResponseRefusal("the Child Mission", first));
+    }
+    claim = first.claim;
+  }
+  try {
+    const body = await mintChildRedemption(opts, provider, ctx, record, client, jkt, claim, claim ? (claims.exp as number) : undefined);
+    if (claim) {
+      kernel.recordFirstDelivery(record.id, "client", claim, {
+        response: body,
+        jkt,
+        exp: decodeJwt(body.access_token as string).exp as number,
+      });
+    }
+    ctx.status = 200;
+    ctx.body = body;
+    ctx.set("cache-control", "no-store");
+  } catch (e) {
+    if (claim) kernel.releaseFirstDelivery(record.id, "client", claim);
+    throw e;
+  }
+}
+
+/**
+ * Steps 6 to 10 of a child grant's redemption: the Child Mission's token
+ * response, minted and counted, under the child's key `jkt`. For a Child
+ * Mission that does not renew by refresh tokens, `claim` is the first-response
+ * claim its count is fenced on, and `grantExp`, the child grant's expiry,
+ * bounds the token it issues.
+ */
+async function mintChildRedemption(
+  opts: AdapterOptions,
+  provider: Provider,
+  ctx: KoaContextWithOIDC,
+  record: MissionRecord,
+  client: NonNullable<KoaContextWithOIDC["oidc"]["client"]>,
+  jkt: string,
+  claim: string | undefined,
+  grantExp: number | undefined,
+): Promise<Record<string, unknown>> {
+  const { kernel } = opts;
   // 6. Bind an oidc Grant to the child LAZILY (mirror the `decide` path). Do NOT
   //    call gateDerivation here: extraTokenClaims runs it during save() and a
   //    second call would double-increment derivation_count. Binding the grant is
@@ -4060,7 +5072,11 @@ async function handleChildJwtBearerGrant(
   if (record.grant_id) {
     grantId = record.grant_id;
   } else {
-    const grant = new provider.Grant({ accountId: record.subject.sub, clientId: record.client_id });
+    const grant = new provider.Grant({
+      accountId: record.subject.sub,
+      clientId: record.client_id,
+      exp: missionGrantExp(record.expires_at),
+    } as never);
     for (const entry of effective) {
       (grant as unknown as { addRar: (d: unknown) => void }).addRar(entry);
     }
@@ -4069,10 +5085,13 @@ async function handleChildJwtBearerGrant(
 
   // 7. Resource + TTL — mirror mintDeferredToken; clamp the TTL to the child's
   //    expires_at so the child token never outlives the Child Mission.
+  // @spec mission-base#another-client (#2095, D1411): under the `none` form
+  //    the token also expires no later than the child grant it redeems.
   const info = resourceServerInfoFor(resource, opts.accessTokenTTL ?? 300);
   info.accessTokenTTL = Math.min(
     info.accessTokenTTL,
     Math.max(1, Math.floor((Date.parse(record.expires_at) - Date.now()) / 1000)),
+    ...(grantExp !== undefined ? [Math.max(1, grantExp - Math.floor(Date.now() / 1000))] : []),
   );
 
   // 8. Mint — mirror mintDeferredToken. save() fires extraTokenClaims, which gates
@@ -4090,61 +5109,75 @@ async function handleChildJwtBearerGrant(
   });
   at.resourceServer = newResourceServer(provider, resource, info);
   at.jkt = jkt; // sender-constrain to the child DPoP key (tokenType -> DPoP)
+  if (claim) markFirstDeliveryFence(at, { missionId: record.id, channel: "client", claim });
   ctx.oidc.entity("AccessToken", at);
   const jwt = await at.save();
 
-  // 9. Response — mirror mintDeferredToken.
-  ctx.status = 200;
-  ctx.body = {
+  // 9. The lineage's refresh token, after the gated and counted access token
+  // is saved: @spec child-delegation#grant-type, mission-base#token-response
+  // (#2095, owner ruling D1379 (1)), on every redemption that answers.
+  const refreshToken = await mintLineageRefreshToken(opts, provider, ctx, {
+    record,
+    grantId,
+    jkt,
+    gty: CHILD_JWT_BEARER_GRANT_TYPE,
+    ...(at.scope ? { scope: at.scope } : {}),
+  });
+
+  // 10. Response — mirror mintDeferredToken.
+  return {
     access_token: jwt,
     token_type: "DPoP",
     expires_in: at.expiration,
+    ...(refreshToken ? { refresh_token: refreshToken } : {}),
     // @spec mission#scope-projection — the projected value save() decided.
     ...(at.scope ? { scope: at.scope } : {}),
     authorization_details: carried,
+    // @spec mission-base#token-response: the committed record values.
+    mission_id: record.id,
+    mission_expires_at: record.expires_at,
+    // @spec child-delegation#child-client-identity, mission-intent#confirming
+    // (#2095, D1383 D): every redemption confirms the Child Mission's Intent
+    // and Subject, so a child that missed an earlier response confirms both
+    // from a later one.
+    ...firstIssuanceConfirmations(record),
   };
-  ctx.set("cache-control", "no-store");
 }
 
 /**
- * @spec mission#introspection (issue #541 P1-2) — liveness of the grant/family
- * that ACTUALLY minted a credential (never `record.grant_id`, the Mission's
- * own approval grant, which stays live independent of any per-delegation
- * family sharing the Mission). `wasEverFamily` disambiguates a recognized-but-
- * now-terminal family (liveness IS the family store's own terminal flag,
- * regardless of the underlying oidc-provider Grant's existence — an
- * `invalidate()` call never touches the Grant store) from an ordinary
- * approval-grant id (liveness is the oidc-provider Grant's own existence).
+ * @spec mission#introspection (issue #541 P1-2) — liveness of the grant that
+ * ACTUALLY minted a credential (never `record.grant_id` by default): the
+ * oidc-provider Grant's own existence. RFC 7009 revocation of a lineage's
+ * refresh token destroys its Grant, so every credential minted under it is
+ * no longer live.
  *
- * A family is live only while BOTH hold (#1279 review): its row is live, and
- * its oidc-provider Grant still exists. RFC 7009 revocation of the family's
- * refresh token destroys that Grant but leaves the row, so the row alone
- * would keep the family's tokens, and the delegations derived from them,
- * active after revocation.
- *
- * @spec mission#grant-binding-related, mission#delegated-exchange (#1503
- * finding 11, D620): a grant with a recorded backing grant (a delegation
- * handle's, minted by an exchange that establishes no new grant lineage) is
- * live only while its backing grant is live too. A grant records its backing
- * grant once, at its own mint, from a grant that already exists, so the chain
- * is acyclic; one that revisits a grant is corrupt state and fails closed.
- * Every link is a self-exchange the Mission counts as a derivation, so the
- * Mission's derivation accounting bounds the chain the issuer mints, and a
- * handle minted at any depth stays usable (#1601 review).
+ * @spec mission-base#gating (#2095, D1378 (1)): a grant the retired async
+ * delegation family or its delegation handle bound is never live, whether or
+ * not its Grant still exists: introspection answers inactive, and an
+ * exchange refuses its tokens as subjects.
  */
 export async function isGrantLive(opts: AdapterOptions, provider: Provider, grantId: string): Promise<boolean> {
-  const seen = new Set<string>();
-  for (let current: string | undefined = grantId; current !== undefined; ) {
-    if (seen.has(current)) return false;
-    seen.add(current);
-    const grantExists = !!(await provider.Grant.find(current).catch(() => undefined));
-    const live = opts.familyStore?.wasEverFamily(current)
-      ? opts.familyStore.resolve(current) !== undefined && grantExists
-      : grantExists;
-    if (!live) return false;
-    current = opts.kernel.missionBoundGrants.resolve(current)?.backingGrantId;
-  }
-  return true;
+  const bound = opts.kernel.missionBoundGrants.resolve(grantId);
+  if (bound && RETIRED_DELEGATION_KINDS.has(bound.kind)) return false;
+  return !!(await provider.Grant.find(grantId).catch(() => undefined));
+}
+
+/**
+ * @spec mission-base#gating (#2095, D1383 P0): whether `grantId`, the grant a
+ * request for `record` presents a token of or issues under, is no longer
+ * live while the Mission reads active. The Mission's own gate comes first: a
+ * Mission that does not read active is refused by that gate, with its
+ * `mission_error`, so this answers only for a grant revoked or lost under an
+ * active Mission.
+ */
+export async function grantEndedUnderActiveMission(
+  opts: AdapterOptions,
+  provider: Provider,
+  record: MissionRecord,
+  grantId: string,
+): Promise<boolean> {
+  if (opts.kernel.observedRecord(record.id)?.state !== "active") return false;
+  return !(await isGrantLive(opts, provider, grantId));
 }
 
 /**
@@ -4320,7 +5353,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
     ctx: KoaCtx,
     key: string,
     csrf: string = ctx.get("x-csrf-token"),
-  ): { principal: ApprovalPrincipal; interactive: boolean } | undefined => {
+  ): { principal: ApprovalPrincipal; interactive: boolean; service?: string } | undefined => {
     const origin = ctx.get("origin");
     const browser = (!origin || origin === new URL(opts.issuer).origin)
       ? opts.approvalSessions?.resolve(ctx.get("cookie"), csrf, key)
@@ -4336,7 +5369,10 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
     const selected = ctx.get(APPROVAL_SUBJECT_HEADER);
     const principal = browser ?? (headless ? { ...headless, ...(selected ? { subject: selected } : {}) } : undefined);
     if (!principal || principal.auth_time > Math.floor(opts.kernel.nowDate().getTime() / 1000)) return undefined;
-    return { principal, interactive: browser !== undefined };
+    // @spec mission-base#approval (#2095): a headless decision is made by the
+    // service the token authenticates, which the Mission keeps apart from
+    // its record (kernel.approvalDecisionProvenance).
+    return { principal, interactive: browser !== undefined, ...(!browser && service ? { service: service.principal_id } : {}) };
   };
 
   /**
@@ -4441,13 +5477,12 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
   /**
    * @spec derivation-limits#approval-rendering (#2040): what the deferral
    * page's per-child disclosure reads beside the review: whether the
-   * deployment implements Derivation Limits, the activation policies it
-   * holds, and whether it supports the async delegation transport.
+   * deployment implements Derivation Limits, and the activation policies it
+   * holds.
    */
   const deferralChildGrantInputs = () => ({
     derivationLimits: enabled("derivation-limits"),
     held: (ref: ActivationPolicyRef) => verifiedActivationPolicy(opts.issuer, kernel.activationPolicies(), ref),
-    asyncDelegation: opts.familyStore !== undefined,
   });
 
   /** @spec mission-template#template-consent: template proposals and their decisions. */
@@ -4462,7 +5497,6 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
     const { capabilityResolver } = kernel.authoritySourceOptions();
     return templateConsentDisclosure(proposal, opts.dispatchPolicies, {
       issuer: opts.issuer,
-      asyncDelegation: opts.familyStore !== undefined,
       derivationLimits: enabled("derivation-limits"),
       ...(capabilityResolver ? { capabilityResolver } : {}),
       ...(standingPaymentOn ? { standingPayment: true } : {}),
@@ -4543,7 +5577,12 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
    * join enrollment confer none. An own property lookup, so no inherited name
    * resolves a client.
    */
+  // @spec mission-base#disclosure (#2095, D1415): the members the privilege
+  // discloses (`authority_hash` among them) are Commitments', so the
+  // base-only configuration, which implements no layer, discloses none of
+  // them on any Status or Lifecycle response, as at introspection.
   const discloseProvenance = (principal: ServiceTokenPrincipal): boolean =>
+    implementsLayers(layersOf(opts)) &&
     Object.hasOwn(lifecycleClientGrants, principal.principal_id) &&
     lifecycleDisclosures(lifecycleClientGrants[principal.principal_id]).includes("provenance");
 
@@ -4626,9 +5665,15 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
    * is served, and advertised, exactly where the deployment enables one of its
    * operations (adapters/capabilities.ts).
    */
-  const lifecycleServed = Object.values(LIFECYCLE_OPERATION_CAPABILITY).some(enabled);
+  const lifecycleServed = Object.values(LIFECYCLE_OPERATION_CAPABILITY).some((cap) => enabled(cap) && !(opts.missionRecords && cap === "lifecycle-revoke"));
 
   return async (ctx: KoaCtx, next: () => Promise<void>) => {
+    if (opts.missionRecords && ctx.method === "GET" && ctx.path === "/.well-known/oauth-protected-resource/missions") {
+      ctx.status = 200;
+      ctx.body = { resource: `${opts.issuer}/missions`, authorization_servers: [opts.issuer],
+        scopes_supported: ["mission:read", "mission:end"], bearer_methods_supported: ["header"] };
+      return;
+    }
     // --- Approval interaction (minimal approver surface + headless path) ---
     const interactionMatch = ctx.path.match(/^\/interaction\/([^/]+)$/);
     if (interactionMatch && ctx.method === "GET") {
@@ -4638,7 +5683,9 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // only the Mission approval. An interaction for a request carrying no
       // `mission_intent` (a login, or consent no eligible grant supplies)
       // finishes refused, through the provider's authorization response.
-      if ((details as { deviceCode?: string }).deviceCode === undefined && params.mission_intent === undefined) {
+      // @spec mission-base#requesting (#2095, D1415): a base-only Mission
+      // request is a Mission request too, where the configuration accepts one.
+      if ((details as { deviceCode?: string }).deviceCode === undefined && !missionRequested(layersOf(opts), params)) {
         await provider.interactionFinished(ctx.req, ctx.res, ORDINARY_REQUEST_REFUSAL, { mergeWithLastSubmission: false });
         return;
       }
@@ -4768,11 +5815,31 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         ctx.body = { error: e.code, error_description: mayLearn(p, derived) ? e.message : REFUSAL_WITHHELD };
       };
       /**
+       * @spec approval-ceremony#errors (#2095): a source refusal no Approver
+       * can lift, found by step 3 for a principal who passed steps 1 and 2,
+       * completes the request `access_denied` through the authorization
+       * response or the device session, as the decision's refusal does. Its
+       * description follows the disclosure rule above.
+       */
+      let terminal: { error: string; error_description: string } | undefined;
+      const completeTerminal = async () => {
+        const result = terminal as { error: string; error_description: string };
+        if (deviceJti) {
+          await endDeviceSessionRefused(provider, ctx, details, deviceJti, result, false);
+          return;
+        }
+        const sessionAccount = details.session?.accountId;
+        const isolated = !rendering?.interactive || (sessionAccount !== undefined && sessionAccount !== rendering.sub);
+        await completeAuthorization(provider, ctx, details, isolated, result);
+      };
+      /**
        * Steps 1 to 3 for principal `p` over the derived set, in the order the
        * decision runs them; the established source on success. Otherwise the
        * page has answered: a step-up notice (401) or a refusal of this
        * Approver (403), each carrying nothing from the request and leaving the
-       * interaction pending, or a refusal no Approver can lift (400).
+       * interaction pending; a refusal no Approver can lift (400), leaving it
+       * pending too; or a source refusal no Approver can lift, which sets
+       * `terminal` for the caller to complete the request with.
        */
       const steps1to3 = (p: Principal, derived: readonly AuthorityEntry[]) => {
         // Step 1, continued (@spec mission#approval-authentication, #826,
@@ -4814,6 +5881,10 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
             notice(403, "access_denied", "This Approver may not activate the authority this request draws on.");
             return undefined;
           }
+          if (e instanceof DefinitiveSourceRefusalError) {
+            terminal = { error: "access_denied", error_description: mayLearn(p, derived) ? e.message : REFUSAL_WITHHELD };
+            return undefined;
+          }
           if (e instanceof IntentError) {
             refuse(p, e, derived);
             return undefined;
@@ -4834,13 +5905,13 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // current): a refusal, mapped like the derivation refusal below, never a
       // 500.
       const proposalRaw = clientProposalParam(params);
-      let submission: ReturnType<typeof kernel.validateSubmission>;
+      let submission: MissionRequestContent;
       let proposal: AuthorityEntry[] | undefined;
       try {
-        submission = kernel.validateSubmission(String(params.mission_intent));
+        submission = readMissionRequest(kernel, layersOf(opts), params);
         proposal =
           proposalRaw !== undefined
-            ? kernel.validateProposal(proposalRaw, submission.intent.target_resources)
+            ? kernel.validateProposal(proposalRaw, submission.intent?.target_resources)
             : undefined;
       } catch (e) {
         if (e instanceof IntentError) {
@@ -4861,9 +5932,12 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // binding means. A binding that cannot be resolved is refused against
       // the derived set it was binding (#1802), so the disclosure checks still
       // see that set's authority.
+      // @spec approval-ceremony#presentation (#2095): the entries the client
+      // requested, compared with the derived set to state any narrowing.
+      const scopeRequested = requestedScopeKey(opts.scopeProjection, params, intent);
       let derived: AuthorityEntry[];
       try {
-        derived = kernel.derive(intent, proposal, requestedScopeKey(opts.scopeProjection, params, intent));
+        derived = kernel.derive(intent, proposal, scopeRequested);
       } catch (e) {
         if (e instanceof IntentError) {
           refuse(rendering, e);
@@ -4883,7 +5957,10 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         }
         throw e;
       }
-      if (!steps1to3(rendering, authority)) return;
+      if (!steps1to3(rendering, authority)) {
+        if (terminal) await completeTerminal();
+        return;
+      }
       // @spec mission#intent-submission-evidence — MATERIAL verified
       // provenance is INPUT to the approval rendering: the Approver sees the
       // normalized verified facts (never the raw artifacts), re-verified from
@@ -4891,23 +5968,27 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // LAPSED since the push (freshness/status) refuses here, before render.
       let provenance: Awaited<ReturnType<typeof kernel.verifySubmissionEvidence>> = [];
       let evidenceRefusal: IntentError | undefined;
-      try {
-        provenance = await kernel.verifySubmissionEvidence({
-          intent,
-          ...(submission.evidence ? { evidence: submission.evidence } : {}),
-          presenter: { clientId: String(params.client_id ?? "") },
-          required: requiredEvidenceTypesFor(
-            opts,
-            opts.clients.find((c) => c.client_id === params.client_id),
-          ),
-          requestContext: { carrier: deviceJti ? "device-authorization" : "par" },
-          // @spec request-provenance#replay (#939 slice 2a-2): a later step
-          // of the pushed submission this interaction began from.
-          ...acceptedPushedSubmission(details),
-        });
-      } catch (e) {
-        if (!(e instanceof IntentError)) throw e;
-        evidenceRefusal = e;
+      // @spec mission-base#requesting (#2095, D1415): evidence rides a
+      // Submission envelope, so a base-only request has none to verify.
+      if (intent !== undefined) {
+        try {
+          provenance = await kernel.verifySubmissionEvidence({
+            intent,
+            ...(submission.evidence ? { evidence: submission.evidence } : {}),
+            presenter: { clientId: String(params.client_id ?? "") },
+            required: requiredEvidenceTypesFor(
+              opts,
+              opts.clients.find((c) => c.client_id === params.client_id),
+            ),
+            requestContext: { carrier: deviceJti ? "device-authorization" : "par" },
+            // @spec request-provenance#replay (#939 slice 2a-2): a later step
+            // of the pushed submission this interaction began from.
+            ...acceptedPushedSubmission(details),
+          });
+        } catch (e) {
+          if (!(e instanceof IntentError)) throw e;
+          evidenceRefusal = e;
+        }
       }
       // @spec mission#approval-event (step 5, #1503): the rendering identifies
       // the OAuth client that receives the authority from this AS's
@@ -4929,7 +6010,10 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         return;
       }
       const established = steps1to3(current, authority);
-      if (!established) return;
+      if (!established) {
+        if (terminal) await completeTerminal();
+        return;
+      }
       if (evidenceRefusal) {
         ctx.status = 400;
         ctx.body = { error: evidenceRefusal.code, error_description: evidenceRefusal.message };
@@ -4957,7 +6041,10 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // assembled from configuration before the floor classifies it and the
       // page renders it; an offer configuration cannot assemble is not offered.
       const deploymentOffer = assembledCeilingOffer(
-        !deviceJti && opts.progressive?.ceilingOffer
+        // @spec progressive#progressive-authorization: the deployment's
+        // offer is keyed on the request's Mission Intent, so a base-only
+        // request is offered none.
+        !deviceJti && intent !== undefined && opts.progressive?.ceilingOffer
           ? opts.progressive.ceilingOffer({ clientId: String(params.client_id), intent })
           : undefined,
         kernel.resourceContracts(),
@@ -4997,11 +6084,10 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // same derivation policy content.
       const derivation = approvalDerivationRendering({
         derivationLimits: enabled("derivation-limits"),
-        limit: kernel.resolveDerivationLimit(intent.requested_derivation_limit),
+        limit: kernel.resolveDerivationLimit(intent?.requested_derivation_limit),
         deploymentCeiling: kernel.resolveDerivationLimit(undefined),
         authority,
         held: (ref) => verifiedActivationPolicy(opts.issuer, kernel.activationPolicies(), ref),
-        asyncDelegation: opts.familyStore !== undefined,
         progressive: opts.progressive !== undefined,
         ...(ceilingOffer ? { ceiling: ceilingOffer.authority_ceiling } : {}),
       });
@@ -5014,13 +6100,28 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // rendered to, superseding that principal's earlier rendering. The page
       // shows the effective `expires_at` an approval now commits, the one a
       // decision on this revision commits.
-      const expiresAt = kernel.resolveEffectiveExpiry({ requested: intent.expires_at, createdAt: kernel.nowDate().toISOString() });
+      // @spec approval-ceremony#presentation (#2095): one clock read, so the
+      // requested lifetime is measured from the instant the expiry is.
+      const renderedAt = kernel.nowDate();
+      const lifetime = lifetimeCeiling(params);
+      const expiresAt = kernel.resolveEffectiveExpiry({
+        ...(intent !== undefined ? { requested: intent.expires_at } : {}),
+        createdAt: renderedAt.toISOString(),
+        ceilings: lifetime,
+      });
+      const requestedExpiry = laterRequestedExpiry(expiresAt, renderedAt, {
+        ...(intent !== undefined ? { deadline: intent.expires_at } : {}),
+        lifetimeS: lifetime.requestedLifetimeS,
+      });
+      const requestedEntries = proposal ?? scopeRequested;
+      const narrowed = requestedEntries !== undefined && requestNarrowed(opts.issuer, requestedEntries, authority);
+      const requestedScope = proposal ? [] : splitScope(params.scope).resource;
       let rendered: ReturnType<typeof approvalContext>;
       try {
         rendered = approvalContext({
           kernel,
           issuer: opts.issuer,
-          intent,
+          ...(intent !== undefined ? { intent } : {}),
           proposal,
           authority,
           clientId: String(params.client_id),
@@ -5066,7 +6167,16 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           : undefined,
         derivation,
         ceilingOffer,
-        { revision, changed: ctx.query.changed === "1", expiresAt, bindings, ...(subject !== approver ? { subject } : {}) },
+        {
+          revision,
+          changed: ctx.query.changed === "1",
+          expiresAt,
+          bindings,
+          ...(subject !== approver ? { subject } : {}),
+          requestedExpiry,
+          requestedScope,
+          narrowed,
+        },
       );
       return;
     }
@@ -5144,7 +6254,47 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       const principalKey = resolved.interactive
         ? opts.approvalSessions?.sessionKey(ctx.get("cookie"), uid)
         : serviceRenderKey(ctx.get("x-service-token"), resolved.principal.sub, resolved.principal.subject ?? resolved.principal.sub);
-      await decide(provider, opts, ctx, body, resolved.principal, resolved.interactive, principalKey);
+      try {
+        await decide(provider, opts, ctx, body, resolved.principal, resolved.interactive, principalKey, resolved.service);
+      } catch (e) {
+        // @spec mission-base#approval, commitments#approval-event (#2095): a
+        // decision that finds its interaction consumed, here or while it
+        // runs, receives the authorization response the first decision
+        // produced (the same Location, or the same form_post page), for the
+        // same decision by the same Approver and Subject, authenticated on
+        // the same channel, on this interaction (its cookie and its uid).
+        // Anything else is refused as an unknown interaction is, with the
+        // same error. Nothing is written.
+        if (!(e instanceof errors.SessionNotFound)) throw e;
+        const recovered = await recoveredOutcome({
+          kernel: opts.kernel,
+          resumes: resumeTrackerOf(provider),
+          uid,
+          approvalEventId: `apev_${uid}`,
+          // Read as oidc-provider reads it (same name, signed): a cookie
+          // without the provider's signature names no interaction.
+          interactionCookie: interactionCookieValue(
+            provider,
+            (ctx as unknown as { cookies: Parameters<typeof interactionCookieValue>[1] }).cookies,
+            "interaction",
+          ),
+          decision: body.decision,
+          approver: { iss: opts.issuer, sub: resolved.principal.sub },
+          subject: { iss: opts.issuer, sub: resolved.principal.subject ?? resolved.principal.sub },
+          channel: resolved.interactive ? "interactive" : "service",
+        });
+        if (recovered === undefined) throw e;
+        ctx.status = recovered.status;
+        ctx.set("cache-control", "no-store");
+        if ("location" in recovered) {
+          ctx.set("location", recovered.location);
+          ctx.body = "";
+        } else {
+          ctx.set("content-type", "text/html; charset=utf-8");
+          if (recovered.contentSecurityPolicy) ctx.set("content-security-policy", recovered.contentSecurityPolicy);
+          ctx.body = recovered.html;
+        }
+      }
       return;
     }
 
@@ -5168,8 +6318,16 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       };
       return true;
     };
+    const recordPath = ctx.path.match(/^\/missions\/([^/]+)$/);
+    if (opts.missionRecords && recordPath?.[1] && (ctx.method === "GET" || ctx.method === "DELETE")) {
+      return serveRecord(ctx, recordPath[1], opts.missionRecords, provider, kernel, opts.issuer,
+        enabled("status") ? MISSION_STATUS_RESPONSE_MEDIA_TYPE : undefined, statusRateLimited,
+        // @spec mission-base#disclosure (#2095, D1417 call 2): Commitments'
+        // member only where Commitments is implemented.
+        { commitments: implementsLayers(layersOf(opts)) });
+    }
     const statusMatch = ctx.path.match(/^\/missions\/([^/]+)\/status$/);
-    if (statusMatch && ctx.method === "GET" && enabled("status")) {
+    if (!opts.missionRecords && statusMatch && ctx.method === "GET" && enabled("status")) {
       const principal = authenticateService(ctx);
       if (!principal) return;
       const statusNonce = str(ctx.query.nonce);
@@ -5231,7 +6389,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
     // `mission_status` grant the deployment binds to that client. The
     // `GET /missions/{id}/status` route above is a development convenience
     // over the service-token stand-in, not advertised.
-    if (ctx.path === STATUS_ENDPOINT_PATH && ctx.method === "POST" && enabled("status")) {
+    if (!opts.missionRecords && ctx.path === STATUS_ENDPOINT_PATH && ctx.method === "POST" && enabled("status")) {
       const refuse = (status: number, error: string, description: string, nonce: string | undefined) => {
         ctx.status = status;
         ctx.set("cache-control", "no-store");
@@ -5622,7 +6780,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       const operationCapability = Object.hasOwn(LIFECYCLE_OPERATION_CAPABILITY, operation)
         ? LIFECYCLE_OPERATION_CAPABILITY[operation]
         : undefined;
-      if (operationCapability === undefined) {
+      if (operationCapability === undefined || (opts.missionRecords && operation === "revoke")) {
         refuseInvalidRequest(`operation ${operation} is not supported`);
         return;
       }
@@ -6145,7 +7303,15 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       }
       ctx.status = 200;
       const inactive = { active: false };
-      const caller = { disclose: new Set<string>(principal.disclose) };
+      // @spec mission-base#disclosure (#2095, D1415): every member the
+      // `provenance` privilege discloses (the anchors, `approval_basis`,
+      // `authority_source`) is a layer's, so a base-only configuration, which
+      // implements none of them, discloses none.
+      const caller = {
+        disclose: new Set<string>(
+          implementsLayers(layersOf(opts)) ? principal.disclose : principal.disclose.filter((p) => p !== "provenance"),
+        ),
+      };
 
       // A Mission-bound refresh token is an opaque value (no JWS segments) and
       // introspects under the SAME composite rule (@spec mission#composite-active).
@@ -6169,8 +7335,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           ctx.body = inactive;
           return;
         }
-        const fam = opts.familyStore?.resolve(rt.grantId);
-        const record = kernel.findByGrant(rt.grantId) ?? (fam ? kernel.get(fam.missionId) : undefined);
+        const record = kernel.findByGrant(rt.grantId);
         if (!record) {
           ctx.body = inactive;
           return;
@@ -6198,12 +7363,11 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           return;
         }
         // Individual revocation (@spec mission#introspection — issue #541
-        // P1-2): the grant/family that issued THIS refresh token. Unlike the
+        // P1-2): the grant that issued THIS refresh token. Unlike the
         // stateless access-token branch below, a refresh token is a STORED
         // object, so `rt.grantId` is already the token's own actual minting
-        // grant (no issuance-index lookup needed) — but liveness itself must
-        // still be family-aware: an invalidated (not merely destroyed)
-        // delegation family leaves the underlying oidc-provider Grant intact.
+        // grant (no issuance-index lookup needed), and its liveness is
+        // isGrantLive's answer.
         if (!(await isGrantLive(opts, provider, rt.grantId))) {
           ctx.body = inactive;
           return;
@@ -6344,11 +7508,12 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           return;
         }
         // Individual revocation (@spec mission#introspection — issue #541
-        // P1-2): resolve the grant/family that ACTUALLY minted THIS token
-        // via the issuance index — never `record.grant_id` (the Mission's
-        // own approval grant), which stays live independent of a
-        // per-delegation family sharing the Mission. Destroying or
-        // invalidating that family must not leave its already-issued tokens
+        // P1-2): resolve the grant that ACTUALLY minted THIS token via the
+        // issuance index — never `record.grant_id` (the Mission's own
+        // approval grant), which stays live independent of another grant
+        // minting under the same Mission (a Dispatch handoff or delivery
+        // grant). Destroying that grant, or its being of a retired
+        // delegation kind, must not leave its already-issued tokens
         // introspecting active. A token this AS has no issuance record for
         // was already answered as NOT VERIFIED above (the stateless-JWT
         // forgery/rogue-mint surface this index closes).
@@ -6409,8 +7574,8 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           dpopProofReplay: opts.dpopProofReplay as DpopProofReplay,
           // @spec txn-authorization#challenge-redemption — the SAME liveness
           // path introspection answers from: the issuance index resolves the
-          // grant/family that actually minted this credential, and that
-          // family's fate is what makes it live or not.
+          // grant that actually minted this credential, and that grant's
+          // fate is what makes it live or not.
           subjectTokenLive: async (jti: string) => {
             const issuance = opts.tokenIssuanceStore?.resolve(opts.issuer, jti);
             return !!issuance && (await isGrantLive(opts, provider, issuance.grantId));
@@ -6487,9 +7652,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
             // #2018: rendered only where the deployment implements Derivation Limits.
             ...(enabled("derivation-limits")
               ? {
-                  derivation_limit: standingConsentLines(maximum, "dispatched instance", {
-                    asyncDelegation: opts.familyStore !== undefined,
-                  }),
+                  derivation_limit: standingConsentLines(maximum, "dispatched instance"),
                 }
               : {}),
             // @spec derivation-limits#approval-rendering (#2040): each delegable
@@ -6499,7 +7662,6 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
                 ...(enabled("derivation-limits") ? {} : { derivationLimits: false }),
                 figures: template.ceiling_child_derivation_maxima ?? [],
                 held: (ref) => verifiedActivationPolicy(opts.issuer, kernel.activationPolicies(), ref),
-                asyncDelegation: opts.familyStore !== undefined,
               });
               return grants.length ? { child_grants: grants.map(({ label, lines }) => ({ label, lines })) } : {};
             })(),
@@ -6559,7 +7721,6 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           const undisclosed = childGrantDisclosures(ceiling, {
             figures: [],
             held: (ref) => verifiedActivationPolicy(opts.issuer, kernel.activationPolicies(), ref),
-            asyncDelegation: opts.familyStore !== undefined,
           }).find((g) => g.undisclosed)?.undisclosed;
           if (undisclosed) {
             ctx.status = 400;
@@ -7212,9 +8373,10 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
     await next();
 
     // --- AS metadata flags (@spec mission#as-metadata) ---
-    if (ctx.path === "/.well-known/openid-configuration" && ctx.status === 200) {
+    if ((ctx.path === "/.well-known/openid-configuration" ||
+        (opts.missionRecords && ctx.path === "/.well-known/oauth-authorization-server")) && ctx.status === 200) {
       const meta = ctx.body as Record<string, unknown>;
-      meta.mission_bound_authorization_supported = true;
+      if (!opts.missionRecords) meta.mission_bound_authorization_supported = true;
       // @spec status#as-metadata, status#status-operational — issuer ceiling
       // shared with the runtime's published, enforced per-class bounds.
       // @spec status#revocation-enforcement-classes, status#conformance
@@ -7242,10 +8404,6 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         meta.identity_continuation_supported = true;
         meta.identity_chaining_requested_token_types_supported = [ID_JAG_TOKEN_TYPE];
       }
-      // @spec async-delegation#discovery: this AS runs the async-delegation
-      // continuation transport (RFC 8693 token exchange with request_refresh_token
-      // -> a per-delegation grant with a rotated, sender-constrained refresh token).
-      if (enabled("async-delegation")) meta.delegated_refresh_token_profile_supported = true;
       // @spec device-authorization#discovery (#1202): this AS accepts a Mission
       // Intent at its device authorization endpoint. Generic device-grant
       // metadata (device_authorization_endpoint) never implies it.
@@ -7291,7 +8449,87 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // @spec authority-server#discovery (#1454): `mission_join_assertion_endpoint`,
       // "Present when the MAS mints Mission Join Assertions".
       if (opts.joinAssertionService) meta.mission_join_assertion_endpoint = `${opts.issuer}${JOIN_ASSERTION_ENDPOINT_PATH}`;
-      if (enabled("status")) {
+      if (opts.missionRecords) {
+        meta.mission_record_endpoint = `${opts.issuer}/missions`;
+        // @spec mission-base#metadata (#2095): the base and every layer and
+        // profile member, each only where its rows are verified: every
+        // enabled capability is one of MISSION_BASE_VERIFIED_CAPABILITIES,
+        // so the authorization-code approval is the only creation path; the
+        // approval page offers no Progressive ceiling; and no declared
+        // authority dependency is configured. Each further capability
+        // widens this one at a time. The record endpoint is
+        // served on every Mission Record assembly and is advertised wherever
+        // it is. And the kernel is not kept across restarts: a kept kernel
+        // keeps each decision's response until its interaction's original
+        // deadline, and after a restart a decision delivered again receives
+        // that response with a code the restarted provider never held. That
+        // is a limit of the provider's state, not of the outcome; until the
+        // provider's state is durable, the base and every layer are withheld
+        // there.
+        const verifiedConfiguration =
+          !opts.progressive &&
+          opts.authorityDependencyDeclared !== true &&
+          !opts.kernel.keptAcrossRestarts &&
+          // @spec mission-base#lineage, mission-base#lifecycle (#2095,
+          // D1409, D1411): and no registered client receives the `none` form,
+          // decided from the same registrations and record policy as each
+          // creation. The rows that form brings into play are not all
+          // verified on this server (the ending authorization's
+          // resource-owner limit is witnessed on the independent fixture
+          // only), so a configuration that can create a `none` Mission
+          // withholds the base.
+          !renewalNoneReachable(opts.clients, opts.missionRecords) &&
+          [...ALL_PROVIDER_CAPABILITIES, ...OPT_IN_PROVIDER_CAPABILITIES].every(
+            (capability) => !enabled(capability) || MISSION_BASE_VERIFIED_CAPABILITIES.includes(capability),
+          );
+        // @spec mission-base#metadata, mission-base#requesting (#2095,
+        // D1415): each member declares its own document, independently of
+        // the others, and only where the configuration implements it.
+        // `mission_supported` declares that a base-only Mission request is
+        // accepted, so a configuration that requires a Mission Intent for
+        // every Mission withholds it while still advertising the layers it
+        // implements; the record endpoint above is advertised wherever any
+        // of them is.
+        const layers = layersOf(opts);
+        if (verifiedConfiguration) {
+          if (acceptsBaseOnly(layers)) meta.mission_supported = true;
+          if (implementsLayers(layers)) {
+            meta.mission_derivation_supported = true;
+            // @spec intent#metadata, intent#other-paths (#2095): Mission Intent,
+            // wherever no other creation path accepts a Submission envelope.
+            if (!INTENT_DIRECT_SUBMISSION_CAPABILITIES.some(enabled)) meta.mission_intent_supported = true;
+            // @spec approval-ceremony#metadata (#2095): the Approval Ceremony,
+            // where in addition no headless approval service decides. A
+            // headless service's acr and auth_time are its registration's, not
+            // the Approver's achieved authentication.
+            if (!opts.allowHeadlessAdjudication) meta.mission_approval_ceremony_supported = true;
+            // @spec commitments#metadata (#2095): Commitments, under the same
+            // creation-path condition.
+            meta.mission_commitments_supported = true;
+          }
+        }
+        // @spec binding-profile#conformance (#2095, D1415): the member
+        // declares the whole document, which requires Mission Intent, the
+        // Approval Ceremony and Commitments (Derivation stays optional) for
+        // every Mission, together with its own issuer-wide choices. Advertised
+        // exactly where the configuration requires a Mission Intent for every
+        // Mission and each of those three is advertised: there the
+        // authorization-code approval is the only creation path, it applies
+        // the profile's choices to every Mission, and no headless service
+        // decides. A profile server refuses a request without a Mission
+        // Intent, so it never advertises `mission_supported`. Anywhere else
+        // the server does not apply the profile to every Mission, or does not
+        // verify it, so it withholds it.
+        if (
+          !acceptsBaseOnly(layers) &&
+          meta.mission_intent_supported === true &&
+          meta.mission_approval_ceremony_supported === true &&
+          meta.mission_commitments_supported === true
+        ) {
+          meta.mission_binding_profile_supported = true;
+        }
+        if (enabled("status")) meta.mission_status_supported = true;
+      } else if (enabled("status")) {
         meta.mission_status_endpoint = `${opts.issuer}${STATUS_ENDPOINT_PATH}`;
         meta.mission_status_endpoint_auth_methods_supported = [...STATUS_ENDPOINT_AUTH_METHODS];
         meta.mission_status_endpoint_auth_signing_alg_values_supported = [...LIFECYCLE_CLIENT_ASSERTION_ALGS];
@@ -7552,7 +8790,13 @@ async function handleMissionDispatchGrant(
   // establishes it. The template carries the consenting human (approver); the
   // subject is established from it (decide() defaults subject to approver, and
   // read-only missions may self-approve, D37). Recipient comes from the template.
+  // Scope-token grammar from RFC 6749 Section 3.3. Empty means omitted.
+  const requestedScope = params.scope;
+  if (requestedScope && (typeof requestedScope !== "string" || !/^[\x21\x23-\x5b\x5d-\x7e]+(?: [\x21\x23-\x5b\x5d-\x7e]+)*$/.test(requestedScope))) {
+    throw new errors.InvalidScope("invalid Dispatch scope", String(requestedScope));
+  }
   const dispatchInput: DispatchInput = {
+    ...(typeof requestedScope === "string" && requestedScope ? { requestedScope } : {}),
     templateId,
     dispatchEventId,
     dispatcher: client.clientId,
@@ -7663,67 +8907,197 @@ async function handleMissionDispatchGrant(
   // gated mint below: an inactive instance is refused by its own gate, and an
   // expired or narrowed delivery is re-minted as a delivery event, never as a
   // second Dispatch.
-  if (recovery && replayDispatchDelivery(ctx, kernel, record, recovery.delivery, audienceCarriedEntries(record, [resource], effective))) {
+  // @spec mission-template#dispatcher-as-agent (#2095, owner ruling D1379
+  // (1)): a Dispatcher that is the instance's selected Agent is the
+  // instance's client, so its Dispatch starts the instance's grant lineage.
+  const selfDispatch = record.client_id === client.clientId;
+  const lineage = selfDispatch ? record.grant_id : undefined;
+  // @spec mission-base#gating (#2095, D1383 P0): an instance whose grant
+  // lineage was revoked or lost delivers nothing further under it.
+  if (lineage && (await grantEndedUnderActiveMission(opts, provider, record, lineage))) {
+    ctx.status = 400;
+    ctx.body = { error: "invalid_grant", error_description: "the instance's grant is no longer valid" };
+    ctx.set("cache-control", "no-store");
     return;
   }
-  let grantId: string;
-  if (record.grant_id) {
-    grantId = record.grant_id;
-  } else {
-    const grant = new provider.Grant({ accountId: record.subject.sub, clientId: client.clientId });
-    for (const entry of effective) {
-      (grant as unknown as { addRar: (d: unknown) => void }).addRar(entry);
+  if (recovery) {
+    const replayed = await replayDispatchDelivery(
+      ctx,
+      kernel,
+      record,
+      recovery.delivery,
+      audienceCarriedEntries(record, [resource], effective),
+      // @spec mission-template#dispatch (#2095): a recovered delivery to a
+      // Dispatcher that is the selected Agent carries a fresh refresh token
+      // of the lineage; none is stored with the delivery.
+      lineage
+        ? (scope) =>
+            mintLineageRefreshToken(opts, provider, ctx, {
+              record,
+              grantId: lineage,
+              jkt,
+              gty: MISSION_DISPATCH_GRANT_TYPE,
+              ...(scope ? { scope } : {}),
+            })
+        : undefined,
+    );
+    if (replayed) return;
+    // @spec mission-base#lineage (#2095, D1411): an instance that does not
+    // renew by refresh tokens renews by nothing. A retry whose recorded
+    // delivery no longer replays issues no fresh token, to the Agent or to a
+    // Dispatcher: refused as a delivery that is no longer valid.
+    if (recovery.delivery !== undefined && kernel.renewalOf(record.id)?.form !== "refresh") {
+      ctx.status = 400;
+      ctx.body = { error: "invalid_grant", error_description: "the instance renews by nothing: its delivered token no longer replays" };
+      ctx.set("cache-control", "no-store");
+      return;
     }
-    grantId = kernel.bindFirstGrant(record.id, await grant.save());
   }
+  // @spec mission-base#lineage (#2095, D1411): an instance that does not
+  // renew by refresh tokens has one first delivery to whoever dispatched it,
+  // claimed in the kernel atomically and fenced at its count: a duplicate
+  // Dispatch that completed creation recovery before the first one recorded
+  // its delivery mints nothing. A Dispatcher that is the selected Agent
+  // receives the instance's first response; any other Dispatcher receives a
+  // delivery of its own, apart from the Agent's first response at handoff.
+  const deliveryChannel: FirstDeliveryChannel = selfDispatch ? "client" : "dispatcher";
+  let firstClaim: string | undefined;
+  if (kernel.renewalOf(record.id)?.form !== "refresh") {
+    const first = kernel.claimFirstDelivery(record.id, deliveryChannel);
+    if (first.kind !== "claimed") {
+      ctx.status = 400;
+      ctx.body = { error: "invalid_grant", error_description: firstResponseRefusal("the instance", first) };
+      ctx.set("cache-control", "no-store");
+      return;
+    }
+    firstClaim = first.claim;
+  }
+  let minted = false;
+  try {
+    let grantId: string;
+    if (selfDispatch) {
+      if (record.grant_id) {
+        grantId = record.grant_id;
+      } else {
+        const grant = new provider.Grant({
+          accountId: record.subject.sub,
+          clientId: client.clientId,
+          exp: missionGrantExp(record.expires_at),
+        } as never);
+        for (const entry of effective) {
+          (grant as unknown as { addRar: (d: unknown) => void }).addRar(entry);
+        }
+        grantId = kernel.bindFirstGrant(record.id, await grant.save());
+      }
+    } else {
+      // @spec mission-template#grant-type (#2095, owner ruling D1379 (1)): a
+      // Dispatcher that is not the selected Agent receives the instance's token
+      // under a grant of its own, recorded as the Dispatch's delivery grant and
+      // counted as the Dispatch. The instance's grant lineage, whose client is
+      // the Agent, starts at the Agent's redemption, so the Dispatch binds no
+      // grant to the instance. A re-mint reuses the delivery grant while it
+      // exists, never the instance's lineage grant.
+      const stored = recovery?.delivery?.grant_id;
+      const indexed = typeof stored === "string" ? kernel.missionBoundGrants.resolve(stored) : undefined;
+      if (
+        typeof stored === "string" &&
+        indexed?.missionId === record.id &&
+        indexed.kind === "dispatch-delivery" &&
+        (await provider.Grant.find(stored))
+      ) {
+        grantId = stored;
+      } else {
+        const grant = new provider.Grant({
+          accountId: record.subject.sub,
+          clientId: client.clientId,
+          exp: missionGrantExp(record.expires_at),
+        } as never);
+        for (const entry of effective) {
+          (grant as unknown as { addRar: (d: unknown) => void }).addRar(entry);
+        }
+        grantId = await grant.save();
+        kernel.missionBoundGrants.record({ grantId, missionId: record.id, kind: "dispatch-delivery" });
+      }
+    }
 
-  // Resource + TTL — mirror mintDeferredToken; clamp the TTL to the instance's
-  // expires_at so the mission-bound token never outlives the dispatched instance.
-  const info = resourceServerInfoFor(resource, opts.accessTokenTTL ?? 300);
-  info.accessTokenTTL = Math.min(
-    info.accessTokenTTL,
-    Math.max(1, Math.floor((Date.parse(record.expires_at) - Date.now()) / 1000)),
-  );
+    // Resource + TTL — mirror mintDeferredToken; clamp the TTL to the instance's
+    // expires_at so the mission-bound token never outlives the dispatched instance.
+    const info = resourceServerInfoFor(resource, opts.accessTokenTTL ?? 300);
+    info.accessTokenTTL = Math.min(
+      info.accessTokenTTL,
+      Math.max(1, Math.floor((Date.parse(record.expires_at) - Date.now()) / 1000)),
+    );
 
-  // Mint — mirror mintDeferredToken. save() fires extraTokenClaims, which gates
-  // the derivation and attaches the mission `mission` claim exactly once.
-  // @spec mission#token-response (#1503 finding 7, D733 ruling 1): only the
-  // entries approved for the token's audience.
-  const carried = audienceCarriedEntries(record, [resource], effective);
-  const at = new provider.AccessToken({
-    accountId: record.subject.sub,
-    client,
-    grantId,
-    gty: MISSION_DISPATCH_GRANT_TYPE,
-    rar: carried,
-    scope: SCOPE_DECIDED_AT_SAVE,
-  });
-  at.resourceServer = newResourceServer(provider, resource, info);
-  at.jkt = jkt; // sender-constrain to the dispatcher's DPoP key (tokenType -> DPoP)
-  ctx.oidc.entity("AccessToken", at);
-  const jwt = await at.save();
-  // @spec mission-template#grant-type: recorded under the reservation key, so
-  // a lost-response retry recovers this token rather than deriving again.
-  recordDispatchDelivery(kernel, dispatchInput, {
-    access_token: jwt,
-    exp: decodeJwt(jwt).exp,
-    authorization_details: carried,
-  });
+    // Mint — mirror mintDeferredToken. save() fires extraTokenClaims, which gates
+    // the derivation and attaches the mission `mission` claim exactly once.
+    // @spec mission#token-response (#1503 finding 7, D733 ruling 1): only the
+    // entries approved for the token's audience.
+    const carried = audienceCarriedEntries(record, [resource], effective);
+    const at = new provider.AccessToken({
+      accountId: record.subject.sub,
+      client,
+      grantId,
+      gty: MISSION_DISPATCH_GRANT_TYPE,
+      rar: carried,
+      scope: SCOPE_DECIDED_AT_SAVE,
+    });
+    at.resourceServer = newResourceServer(provider, resource, info);
+    at.jkt = jkt; // sender-constrain to the dispatcher's DPoP key (tokenType -> DPoP)
+    if (firstClaim) markFirstDeliveryFence(at, { missionId: record.id, channel: deliveryChannel, claim: firstClaim });
+    ctx.oidc.entity("AccessToken", at);
+    const jwt = await at.save();
+    // @spec mission-template#grant-type: recorded under the reservation key, so
+    // a lost-response retry recovers this token rather than deriving again.
+    recordDispatchDelivery(kernel, dispatchInput, {
+      access_token: jwt,
+      exp: decodeJwt(jwt).exp,
+      authorization_details: carried,
+      ...(selfDispatch ? {} : { grant_id: grantId }),
+    });
+    // @spec mission-template#dispatcher-as-agent, mission-base#token-response
+    // (#2095, owner ruling D1379 (1)): the first refresh token of the
+    // instance's grant lineage, only when the Dispatcher is the selected Agent.
+    const refreshToken = selfDispatch
+      ? await mintLineageRefreshToken(opts, provider, ctx, {
+          record,
+          grantId,
+          jkt,
+          gty: MISSION_DISPATCH_GRANT_TYPE,
+          ...(at.scope ? { scope: at.scope } : {}),
+        })
+      : undefined;
 
-  ctx.status = 200;
-  ctx.body = {
-    access_token: jwt,
-    token_type: "DPoP",
-    expires_in: at.expiration,
-    // @spec mission#scope-projection — the projected value save() decided.
-    ...(at.scope ? { scope: at.scope } : {}),
-    mission_id: record.id,
-    // @spec mission#grant-binding — the dispatched instance's COMMITTED
-    // effective expiry, verbatim from the record, never recomputed here.
-    mission_expires_at: record.expires_at,
-    authorization_details: carried,
-  };
-  ctx.set("cache-control", "no-store");
+    ctx.status = 200;
+    ctx.body = {
+      access_token: jwt,
+      token_type: "DPoP",
+      expires_in: at.expiration,
+      ...(refreshToken ? { refresh_token: refreshToken } : {}),
+      // @spec mission#scope-projection — the projected value save() decided.
+      ...(at.scope ? { scope: at.scope } : {}),
+      mission_id: record.id,
+      // @spec mission#grant-binding — the dispatched instance's COMMITTED
+      // effective expiry, verbatim from the record, never recomputed here.
+      mission_expires_at: record.expires_at,
+      authorization_details: carried,
+      ...firstIssuanceConfirmations(record),
+    };
+    ctx.set("cache-control", "no-store");
+    minted = true;
+  } finally {
+    if (firstClaim) {
+      const delivered = ctx.body as Record<string, unknown>;
+      if (minted) {
+        kernel.recordFirstDelivery(record.id, deliveryChannel, firstClaim, {
+          response: delivered,
+          jkt,
+          exp: decodeJwt(delivered.access_token as string).exp as number,
+        });
+      } else {
+        kernel.releaseFirstDelivery(record.id, deliveryChannel, firstClaim);
+      }
+    }
+  }
 }
 
 /**
@@ -7732,14 +9106,18 @@ async function handleMissionDispatchGrant(
  * when it answered; false when the retry must mint instead: no delivery is
  * recorded, the token has expired, the instance is no longer active, or the
  * token carries other authority than the instance's token would carry now.
+ * `lineageRefreshToken`, given only when the Dispatcher is the selected
+ * Agent, mints the fresh refresh token the answer carries (#2095), where the
+ * instance renews by refresh tokens (D1411).
  */
-function replayDispatchDelivery(
+async function replayDispatchDelivery(
   ctx: KoaContextWithOIDC,
   kernel: MissionKernel,
   record: MissionRecord,
   stored: Record<string, unknown> | undefined,
   carriedNow: unknown[],
-): boolean {
+  lineageRefreshToken?: (scope: string | undefined) => Promise<string | undefined>,
+): Promise<boolean> {
   const token = stored?.access_token;
   const exp = stored?.exp;
   if (typeof token !== "string" || typeof exp !== "number") return false;
@@ -7748,17 +9126,21 @@ function replayDispatchDelivery(
   if (kernel.applyExpiry(record).state !== "active") return false;
   if (JSON.stringify(stored?.authorization_details) !== JSON.stringify(carriedNow)) return false;
   const scope = decodeJwt(token).scope;
+  const refreshToken = lineageRefreshToken ? await lineageRefreshToken(typeof scope === "string" ? scope : undefined) : undefined;
   ctx.status = 200;
   ctx.body = {
     access_token: token,
     token_type: "DPoP",
     expires_in: exp - nowS,
+    ...(refreshToken ? { refresh_token: refreshToken } : {}),
     // @spec mission#scope-projection: the stored token's own projected scope.
     ...(typeof scope === "string" ? { scope } : {}),
     mission_id: record.id,
     // @spec mission#grant-binding: the committed effective expiry, verbatim.
     mission_expires_at: record.expires_at,
     authorization_details: carriedNow,
+    // The first delivery's confirmations, as that response carried them.
+    ...firstIssuanceConfirmations(record),
   };
   ctx.set("cache-control", "no-store");
   return true;
@@ -7839,6 +9221,78 @@ export function acceptedPushedSubmission(details: {
     : {};
 }
 
+/**
+ * @spec device-authorization#outcomes: the `denied` outcome. The next poll
+ * receives `access_denied`, or `invalid_scope` where the OAuth binding
+ * assigns it (an `openid` request whose Approver is not the Subject). The
+ * session is claimed for the write, so it never races a committing approval;
+ * `claimed` says the caller already holds that claim. The claim is released
+ * either way.
+ */
+async function endDeviceSessionRefused(
+  provider: Provider,
+  ctx: KoaCtx,
+  details: Awaited<ReturnType<Provider["interactionDetails"]>>,
+  jti: string,
+  result: Record<string, unknown>,
+  claimed: boolean,
+): Promise<void> {
+  const notPending = () => {
+    ctx.status = 400;
+    ctx.body = { error: "invalid_request", error_description: "the device authorization session is no longer pending" };
+  };
+  if (!claimed && !claimDeviceDecision(jti)) {
+    notPending();
+    return;
+  }
+  try {
+    const current = await loadDeviceSession(provider, jti);
+    if (!devicePending(current)) {
+      notPending();
+      return;
+    }
+    current.error = result.error === "invalid_scope" ? "invalid_scope" : "access_denied";
+    current.errorDescription = typeof result.error_description === "string" ? result.error_description : undefined;
+    await current.save();
+    await details.destroy();
+    ctx.status = 200;
+    ctx.set("content-type", "text/html; charset=utf-8");
+    ctx.body = deviceDecisionPage("denied");
+  } finally {
+    releaseDeviceDecision(jti);
+  }
+}
+
+/**
+ * @spec mission#approval-authentication (#826): completes the authorization
+ * request with `result`. An `isolated` completion, a refusal or a denial as
+ * much as a success, is marked for the isolated-resume middleware and detached
+ * from the session this user agent held when the interaction began, so its
+ * resume neither reads nor refreshes that session. The detachment is needed
+ * because oidc-provider's resume compares the interaction's session with its
+ * own before it handles an error result, and this resume runs without the
+ * user agent's session.
+ *
+ * @spec mission-base#approval (#2095): a completion `decide()` makes carries
+ * the `decision` it completes, so the resume records the authorization
+ * response for a repeat of that decision (decision-outcome.ts).
+ */
+async function completeAuthorization(
+  provider: Provider,
+  ctx: KoaCtx,
+  details: Awaited<ReturnType<Provider["interactionDetails"]>>,
+  isolated: boolean,
+  result: Record<string, unknown>,
+  decision?: DecisionRecord,
+): Promise<void> {
+  if (isolated && details.session?.uid) {
+    delete (details.session as { uid?: string }).uid;
+    await details.save(Math.max(1, (details.exp ?? 0) - Math.floor(Date.now() / 1000)));
+  }
+  const decided = decision ? { ...result, [DECISION_RESULT]: decision } : result;
+  await provider.interactionFinished(ctx.req, ctx.res, isolated ? { ...decided, [HEADLESS_APPROVAL_RESULT]: true } : decided);
+}
+
 async function decide(
   provider: Provider,
   opts: AdapterOptions,
@@ -7850,6 +9304,8 @@ async function decide(
   interactive: boolean,
   /** @spec mission#approval-context-changes (#1446): the principal key its rendering was bound to. */
   principalKey: string | undefined,
+  /** @spec mission-base#approval (#2095): the headless approval service that authenticated this decision. */
+  service?: string,
 ) {
   const details = await provider.interactionDetails(ctx.req, ctx.res);
   if (details.uid !== ctx.path.split("/")[2]) {
@@ -7909,26 +9365,9 @@ async function decide(
   // assigns it (an `openid` request whose Approver is not the Subject). The
   // session is claimed for the write, so it never races a committing approval.
   const finishDevice = async (jti: string, result: Record<string, unknown>) => {
-    if (!deviceClaimed && !claimDeviceDecision(jti)) {
-      devicePendingRefusal();
-      return;
-    }
-    deviceClaimed = true;
     try {
-      const current = await loadDeviceSession(provider, jti);
-      if (!devicePending(current)) {
-        devicePendingRefusal();
-        return;
-      }
-      current.error = result.error === "invalid_scope" ? "invalid_scope" : "access_denied";
-      current.errorDescription = typeof result.error_description === "string" ? result.error_description : undefined;
-      await current.save();
-      await details.destroy();
-      ctx.status = 200;
-      ctx.set("content-type", "text/html; charset=utf-8");
-      ctx.body = deviceDecisionPage("denied");
+      await endDeviceSessionRefused(provider, ctx, details, jti, result, deviceClaimed);
     } finally {
-      releaseDeviceDecision(jti);
       deviceClaimed = false;
     }
   };
@@ -7948,25 +9387,77 @@ async function decide(
   // oidc-provider's resume compares the interaction's session with its own
   // before it handles an error result, and this resume runs without the user
   // agent's session.
-  const finish = async (result: Record<string, unknown>) => {
+  // @spec mission-base#approval (#2095): the decision this request makes,
+  // the Approver and Subject it is made by, and the channel the Approver
+  // authenticated on, as the resume records them.
+  const decisionRecord: DecisionRecord = {
+    decision: body.decision === "approve" ? "approve" : "deny",
+    approver: { iss: opts.issuer, sub: principal.sub },
+    subject: { iss: opts.issuer, sub: principal.subject ?? principal.sub },
+    channel: interactive ? "interactive" : "service",
+  };
+  // @spec mission-base#approval, commitments#approval-event (#2095): the
+  // first decision on an interaction is final (decisionStanding). It is
+  // checked on the interaction as this decision read it, and read again
+  // before this decision's first write: before its reservation, and in the
+  // interaction's section (withinInteractionSection) that writes the
+  // interaction result. A contrary or mismatched decision is refused as an
+  // unknown interaction is: the route's recovery answers it 400
+  // `invalid_request`, as after the resume, a resume landing meanwhile
+  // included. A repeat of a decision completed as a refusal decides nothing
+  // again and writes nothing: it receives the redirect to the resume the
+  // first received. A held approval's retry proceeds. The device path keeps
+  // its own pending-session check.
+  const standing = (interaction: { result?: unknown } | undefined) =>
+    deviceJti ? "open" : decisionStanding(interaction, decisionRecord);
+  const unknownInteraction = () => new errors.SessionNotFound("interaction session not found");
+  /** The redirect to the resume, as oidc-provider's interactionFinished answers it. */
+  const answerAsFirst = (interaction: { returnTo: string }) => {
+    ctx.res.statusCode = 303;
+    ctx.res.setHeader("Location", interaction.returnTo);
+    ctx.res.setHeader("Content-Length", "0");
+    ctx.res.end();
+  };
+  const asRead = standing(details);
+  if (asRead === "refused") throw unknownInteraction();
+  if (asRead === "answered") {
+    answerAsFirst(details);
+    return;
+  }
+  /**
+   * Complete the interaction with `result`, in its section, on the
+   * interaction as stored now: `derivedDetails` (an Intent-only approval's
+   * marked authorization_details) are saved onto it there, never onto the
+   * interaction as this decision first read it.
+   */
+  const finish = async (result: Record<string, unknown>, derivedDetails?: string) => {
     if (deviceJti) {
       await finishDevice(deviceJti, result);
       return;
     }
-    if (isolated && details.session?.uid) {
-      delete (details.session as { uid?: string }).uid;
-      await details.save(Math.max(1, (details.exp ?? 0) - Math.floor(Date.now() / 1000)));
-    }
-    await provider.interactionFinished(
-      ctx.req,
-      ctx.res,
-      isolated ? { ...result, [HEADLESS_APPROVAL_RESULT]: true } : result,
-    );
+    await withinInteractionSection(provider, details.uid, async () => {
+      const current = await provider.Interaction.find(details.uid);
+      if (!current) throw unknownInteraction();
+      const now = standing(current);
+      if (now === "refused") throw unknownInteraction();
+      if (now === "answered") {
+        answerAsFirst(current);
+        return;
+      }
+      if (derivedDetails !== undefined) {
+        current.params.authorization_details = derivedDetails;
+        current.params[DERIVED_AUTHORIZATION_DETAILS_MARKER] = true;
+        await current.save(Math.max(1, (current.exp ?? 0) - Math.floor(Date.now() / 1000)));
+      }
+      await completeAuthorization(provider, ctx, current, isolated, result, decisionRecord);
+    });
   };
   // @spec mission#grant-binding-resolution (#1259): no Mission approval is
   // pending on an interaction for a request carrying no `mission_intent`, so a
   // decision on it finishes refused, as its render does.
-  if (params.mission_intent === undefined) {
+  // @spec mission-base#requesting (#2095, D1415): nor `mission_expires_in`,
+  // where the configuration accepts a base-only Mission request.
+  if (!missionRequested(layersOf(opts), params)) {
     await finish(ORDINARY_REQUEST_REFUSAL);
     return;
   }
@@ -7977,9 +9468,9 @@ async function decide(
   // request with its refusal, as the commit's own expiry check does when it
   // passes during the commit, before anything is written and never a 500.
   // Both complete `access_denied` (@spec mission#approval-commit, #1721).
-  let submission: ReturnType<typeof opts.kernel.validateSubmission>;
+  let submission: MissionRequestContent;
   try {
-    submission = opts.kernel.validateSubmission(String(params.mission_intent));
+    submission = readMissionRequest(opts.kernel, layersOf(opts), params);
   } catch (e) {
     if (e instanceof IntentError) {
       await finish(decisionRefusal(e));
@@ -7995,7 +9486,10 @@ async function decide(
   // evidence that expired between rendering and decision refuses here.
   let submissionEvidence: Awaited<ReturnType<typeof opts.kernel.verifySubmissionEvidence>>;
   try {
-    submissionEvidence = await opts.kernel.verifySubmissionEvidence({
+    // @spec mission-base#requesting (#2095, D1415): a base-only request has no
+    // Submission envelope, so no evidence; its intake refused a client that
+    // requires evidence.
+    submissionEvidence = intent === undefined ? [] : await opts.kernel.verifySubmissionEvidence({
       intent,
       ...(submission.evidence ? { evidence: submission.evidence } : {}),
       presenter: { clientId: String(params.client_id ?? "") },
@@ -8031,7 +9525,7 @@ async function decide(
   try {
     proposedAuthority =
       proposalRaw !== undefined
-        ? opts.kernel.validateProposal(proposalRaw, intent.target_resources)
+        ? opts.kernel.validateProposal(proposalRaw, intent?.target_resources)
         : undefined;
   } catch (e) {
     if (e instanceof IntentError) {
@@ -8045,11 +9539,17 @@ async function decide(
   // selected, or the Approver for a self-approval; never `login_hint`, which
   // concerns the Approver. An approval for another principal still needs the
   // Approver's local approve-for authorization.
+  // @spec approval-ceremony#principals, approval-ceremony#errors (#2095): a
+  // decision by an Approver not authorized for the Subject is refused. The
+  // refusal completes the authorization request `access_denied`, as a
+  // decline does, and creates no Mission, code or grant.
   const approver = principal.sub;
   const subject = principal.subject ?? approver;
   if (!opts.knownSubjects.has(subject) || (subject !== approver && !opts.approverApprovesFor.get(approver)?.has(subject))) {
-    ctx.status = 403;
-    ctx.body = { error: "approval_forbidden" };
+    await finish({
+      error: "access_denied",
+      error_description: "the Approver is not authorized to approve for the selected Subject",
+    });
     return;
   }
 
@@ -8153,10 +9653,12 @@ async function decide(
   }
   // Governance (D37): write-bearing missions require subject != approver
   // with the approver role; read-only may self-approve.
+  // @spec approval-ceremony#principals, approval-ceremony#errors (#2095): an
+  // Approver this policy does not authorize is refused `access_denied`
+  // through the authorization response, and nothing is created.
   const writeBearing = authority.some((e) => e.actions.some((a) => WRITE_ACTIONS.has(a)));
   if (writeBearing && (approver === subject || !opts.approverRoleSubs.has(approver))) {
-    ctx.status = 403;
-    ctx.body = { error: "approval_forbidden", error_description: "write-bearing missions require a distinct approver" };
+    await finish({ error: "access_denied", error_description: "write-bearing missions require a distinct approver" });
     return;
   }
 
@@ -8324,13 +9826,13 @@ async function decide(
     approvalContext({
       kernel: opts.kernel,
       issuer: opts.issuer,
-      intent: intent as MissionIntent,
+      ...(intent !== undefined ? { intent } : {}),
       proposal: proposedAuthority,
       authority: derived,
       clientId: String(params.client_id),
       subject,
       scopeProjection: opts.scopeProjection,
-      expiresAt: decisionExpiry(opts.kernel, (intent as MissionIntent).expires_at, held.context.expires_at),
+      expiresAt: decisionExpiry(opts.kernel, intent?.expires_at, held.context.expires_at, lifetimeCeiling(params)),
       ...(submissionEvidence ? { submissionEvidence } : {}),
     });
   let rendered: RenderRevision | undefined;
@@ -8365,9 +9867,23 @@ async function decide(
       return;
     }
   }
+  // @spec mission-base#lineage, mission-base#lifecycle (#2095, D1409,
+  // D1411): a client that can be given no renewal form gets no Mission. The
+  // commit decides the form again, from the same registrations and policy
+  // (kernel.approve), and records it with the Mission; it is never read from
+  // a registration again.
+  if (!opts.kernel.renewalFor(String(params.client_id)) && !committedEarlier) {
+    await finish({
+      error: "unauthorized_client",
+      error_description: "this client receives no refresh token and cannot end a Mission at the Mission Record endpoint",
+    });
+    return;
+  }
   const grantId = approvalGrantId(details.uid);
   const approveInput: ApproveInput = {
-    intent: intent as MissionIntent,
+    // @spec intent#record (#2095, D1415): the submitted Intent only; a
+    // base-only request supplies none, and nothing builds one for it.
+    ...(intent !== undefined ? { intent } : {}),
     ...(proposedAuthority ? { proposedAuthority } : {}),
     ...(scopeKey ? { requestedScope: scopeKey } : {}),
     ...(ceiling ? { ceiling } : {}),
@@ -8381,8 +9897,12 @@ async function decide(
     // surface's verified authentication, read where direct approvals are
     // recorded; never the request's acr_values or max_age.
     authentication: { acr: principal.acr, auth_time: principal.auth_time, interactive },
+    // @spec mission-base#approval (#2095): what decided a headless approval,
+    // kept with the Mission; the record names only the Approver and Subject.
+    ...(interactive || service === undefined ? {} : { decisionService: service }),
     clientId: String(params.client_id),
     approvalEventId,
+    ...lifetimeCeiling(params),
     ...(rendered ? { renderedExpiresAt: rendered.context.expires_at } : {}),
   };
 
@@ -8450,6 +9970,15 @@ async function decide(
   const commitApproval = (mode: "commit" | "hold"): Promise<
     { record: MissionRecord | undefined; effective: ReturnType<typeof opts.kernel.effectiveAuthoritySet> } | undefined
   > => serializeApprovalEvent(provider, approvalEventId, async () => {
+    if (!deviceJti) {
+      const fresh = await withinInteractionSection(provider, details.uid, () => provider.Interaction.find(details.uid));
+      const now = standing(fresh);
+      if (now === "refused") throw unknownInteraction();
+      if (now === "answered" && fresh) {
+        answerAsFirst(fresh);
+        return undefined;
+      }
+    }
     const existing = opts.kernel.findByApprovalEvent(approvalEventId);
     // A retry recovers the committed approval only when it is the same decision:
     // the same Approver, Subject and client as the committed record. Anything
@@ -8525,10 +10054,38 @@ async function decide(
     if (mode === "hold" && !existing) {
       opts.kernel.missionBoundGrants.recordHeldApproval({ grantId, approvalEventId });
     }
+    // @spec mission#mission-bound-tokens (#2095): the grant lives as long as
+    // the Mission (missionGrantExp). A retry's Mission is committed; a
+    // new decision's commits at the latest when this interaction ends (a
+    // hold lasts no longer), so the expiry resolved as of then is no earlier
+    // than the one the commit establishes.
+    const grantExpiresAt =
+      existing?.expires_at ??
+      opts.kernel.resolveEffectiveExpiry({
+        ...(approveInput.intent !== undefined ? { requested: approveInput.intent.expires_at } : {}),
+        createdAt: new Date((details.exp ?? Math.floor(Date.now() / 1000) + INTERACTION_TTL_S) * 1000).toISOString(),
+        // @spec mission-base#record (#2095, D1415): a base-only request's
+        // lifetime, measured from the interaction's end, bounds it instead.
+        ...(approveInput.renderedExpiresAt || approveInput.intent === undefined
+          ? {
+              ceilings: {
+                ...(approveInput.renderedExpiresAt ? { rendered: approveInput.renderedExpiresAt } : {}),
+                ...(approveInput.intent === undefined && approveInput.requestedLifetimeS !== undefined
+                  ? { requestedLifetimeS: approveInput.requestedLifetimeS }
+                  : {}),
+              },
+            }
+          : {}),
+      });
     // @spec mission#approval-authentication (#826): the provider account is the
     // authenticated Approver; the Mission records the Subject, and every
     // Mission-bound token projects it (the JWT customizer).
-    const grant = new provider.Grant({ jti: grantId, accountId: approver, clientId: String(params.client_id) } as never);
+    const grant = new provider.Grant({
+      jti: grantId,
+      accountId: approver,
+      clientId: String(params.client_id),
+      exp: missionGrantExp(grantExpiresAt),
+    } as never);
     // @spec mission#scope-projection — the grant holds exactly what the
     // request named: its OIDC values (openid enables an id_token), and any
     // resource values the check above let through, so the authorization code
@@ -8690,11 +10247,12 @@ async function decide(
   // reader of the stored parameters as a client proposal (the approval render
   // and a repeated decision on this interaction) treats it as absent, and the
   // anchors never commit a proposal the client did not send.
-  if (typeof params.authorization_details !== "string" || params[DERIVED_AUTHORIZATION_DETAILS_MARKER] === true) {
-    params.authorization_details = JSON.stringify(withoutCapabilitySources(effective));
-    params[DERIVED_AUTHORIZATION_DETAILS_MARKER] = true;
-    await details.save(Math.max(1, (details.exp ?? 0) - Math.floor(Date.now() / 1000)));
-  }
+  // @spec mission-base#approval (#2095): saved in the interaction's section,
+  // onto the interaction as stored then (`finish`).
+  const derivedDetails =
+    typeof params.authorization_details !== "string" || params[DERIVED_AUTHORIZATION_DETAILS_MARKER] === true
+      ? JSON.stringify(withoutCapabilitySources(effective))
+      : undefined;
 
   // @spec mission#approval-authentication (#826): the login is the
   // Approver's own, with its achieved `acr` and authentication time, never a
@@ -8703,10 +10261,13 @@ async function decide(
   // a login, which on an isolated approval is the code's account and nothing
   // more: the resume leaves this user agent the session it held, and no
   // other (`finish` and the isolated-resume middleware).
-  await finish({
-    login: { accountId: approver, acr: principal.acr, ts: principal.auth_time, remember: interactive },
-    consent: { grantId },
-  });
+  await finish(
+    {
+      login: { accountId: approver, acr: principal.acr, ts: principal.auth_time, remember: interactive },
+      consent: { grantId },
+    },
+    derivedDetails,
+  );
 }
 
 /**
@@ -8754,7 +10315,6 @@ export function approvalDerivationRendering(input: {
   deploymentCeiling: number | null;
   authority: readonly AuthorityEntry[];
   held: Parameters<typeof committedPerChildMaximum>[1];
-  asyncDelegation: boolean;
   progressive: boolean;
   /**
    * @spec derivation-limits#approval-rendering, progressive#progressive-authorization
@@ -8771,14 +10331,13 @@ export function approvalDerivationRendering(input: {
       ...(input.derivationLimits === false ? { derivationLimits: false } : {}),
       figures: renderedChildMaxima(entries, input.deploymentCeiling),
       held: input.held,
-      asyncDelegation: input.asyncDelegation,
     }).map(({ label, lines }) => ({ label, lines }));
   const children = shown(input.authority);
   const ceilingChildren = input.ceiling ? shown(input.ceiling) : [];
   const ceiling = ceilingChildren.length ? { ceilingChildren } : {};
   if (input.derivationLimits === false) return { established: [], children, ...ceiling };
   return {
-    established: establishedLimitLines(input.limit, { asyncDelegation: input.asyncDelegation }),
+    established: establishedLimitLines(input.limit),
     children,
     ...ceiling,
     ...(input.progressive ? { progressive: progressiveInheritanceLine(input.limit) } : {}),
@@ -8790,7 +10349,7 @@ function undisclosedChildGrant(
   authority: readonly AuthorityEntry[],
   held: Parameters<typeof committedPerChildMaximum>[1],
 ): string | undefined {
-  return childGrantDisclosures(authority, { figures: [], held, asyncDelegation: false }).find((d) => d.undisclosed)?.undisclosed;
+  return childGrantDisclosures(authority, { figures: [], held }).find((d) => d.undisclosed)?.undisclosed;
 }
 
 /**
@@ -8851,6 +10410,173 @@ function renderSuppliedBy(clientId: string): string {
 }
 
 /**
+ * @spec mission-intent#approval: the Unicode bidirectional embedding,
+ * override and isolate controls, U+202A to U+202E and U+2066 to U+2069.
+ */
+const BIDI_CONTROLS = /[\u202A-\u202E\u2066-\u2069]/g;
+
+/**
+ * @spec mission-intent#approval: one client-supplied string as inert text.
+ * It is escaped, so it is never interpreted as markup, and each
+ * bidirectional control in it is shown as its code point instead of applied.
+ * Confusable characters are shown as they are.
+ */
+function inertClientText(s: string): string {
+  return escapeHtml(s).replace(
+    BIDI_CONTROLS,
+    (c) => `<span class="bidi-control">[U+${(c.codePointAt(0) as number).toString(16).toUpperCase()}]</span>`,
+  );
+}
+
+/** @spec mission-intent#approval: `goal_lang` as the `lang` of the client's prose. */
+function langAttribute(tag: string | undefined): string {
+  return tag === undefined ? "" : ` lang="${escapeHtml(tag).replace(/"/g, "&quot;")}"`;
+}
+
+/**
+ * @spec mission-intent#approval, mission-intent#ceiling: the Intent's
+ * `target_resources`, presented with the authority as the limit on the
+ * resources it can name. Each value is inert text.
+ */
+function renderTargetResources(targets: readonly string[]): string {
+  return `<section class="intent-target-resources"><h3>Target resources (the Intent's limit on the resources this authority can name)</h3>
+<ul>${targets.map((r) => `<li><code>${inertClientText(r)}</code></li>`).join("")}</ul></section>
+`;
+}
+
+/**
+ * @spec mission-intent#approval: the Intent's `goal` and `task_bounds` as
+ * text the client supplied, in their own element apart from the authority and
+ * attributed to the client. Each string is inert, isolated by `dir="auto"`,
+ * and carries `goal_lang` as its language. `task_bounds` is labelled as the
+ * client's description, which no party enforces. The members the page
+ * presents elsewhere are left out of the listing of the others.
+ */
+function renderIntentClientText(intent: MissionIntent, clientId: string): string {
+  const { goal, goal_lang, task_bounds, target_resources: _targets, ...others } = intent;
+  const lang = langAttribute(goal_lang);
+  const bounds = task_bounds?.length
+    ? `<h3>Task bounds (the client's description of limits on the task; no party enforces them)</h3>
+<ul class="intent-task-bounds"${lang}>${task_bounds.map((b) => `<li dir="auto">${inertClientText(b)}</li>`).join("")}</ul>
+`
+    : "";
+  const rest = Object.keys(others).length
+    ? `<h3>Other Intent members (as submitted)</h3><pre class="intent-other-members">${inertClientText(JSON.stringify(others, null, 2))}</pre>
+`
+    : "";
+  return `<section class="intent-client-text"><h2>Intent (task context, untrusted)</h2>${renderSuppliedBy(clientId)}<h3>Goal (the client's description of the task)</h3>
+<p class="intent-goal"${lang} dir="auto">${inertClientText(goal)}</p>
+${bounds}${rest}</section>
+`;
+}
+
+/**
+ * @spec approval-ceremony#presentation (#2095): the client's requested
+ * ceiling on the Mission's expiry, each part shown only when it is later than
+ * the Approved expiry. `deadline` is the Intent's `expires_at`; `lifetimeS`
+ * is the `mission_expires_in` lifetime, measured from the rendering instant.
+ */
+interface RequestedExpiry {
+  deadline?: string;
+  lifetimeS?: number;
+}
+
+/**
+ * @spec approval-ceremony#presentation (#2095): the requested parts of the
+ * expiry that are later than `approved`, the effective expiry resolved at
+ * `renderedAt` from the same request. A part equal to or earlier than
+ * `approved` is left out.
+ */
+function laterRequestedExpiry(
+  approved: string,
+  renderedAt: Date,
+  requested: { deadline?: string | undefined; lifetimeS?: number | undefined },
+): RequestedExpiry {
+  const approvedMs = Date.parse(approved);
+  const lifetimeS = requested.lifetimeS;
+  return {
+    ...(requested.deadline !== undefined && Date.parse(requested.deadline) > approvedMs ? { deadline: requested.deadline } : {}),
+    ...(lifetimeS !== undefined && renderedAt.getTime() + lifetimeS * 1000 > approvedMs ? { lifetimeS } : {}),
+  };
+}
+
+/** An entry with the members the authorization server attaches from configuration set aside. */
+function withoutAttachedMembers(entry: AuthorityEntry): AuthorityEntry {
+  const { resource_contract: _contract, capability_sources: _sources, ...rest } = entry;
+  return rest as AuthorityEntry;
+}
+
+/**
+ * @spec approval-ceremony#presentation (#2095): whether the derived authority
+ * narrows what the client requested. Each requested action is compared on its
+ * own, so an entry derived across several ceiling entries is compared per
+ * fragment: the request is narrowed when one of its actions, with its
+ * resource, constraints and delegation, is not within a derived entry. An
+ * entry of a deployment-defined type is compared by equality. A
+ * `resource_contract` assembled from configuration, a capability binding and
+ * a `delegation` grant inherited from the ceiling narrow nothing.
+ */
+function requestNarrowed(
+  issuer: string,
+  requested: readonly AuthorityEntry[],
+  derived: readonly AuthorityEntry[],
+): boolean {
+  const builtIn = derived.filter((d) => d.type === "mission_resource_access").map(withoutAttachedMembers);
+  return requested.some((entry) => {
+    if (entry.type !== "mission_resource_access" || !Array.isArray(entry.actions)) {
+      const same = candidateHash(issuer, [entry]);
+      return !derived.some((d) => candidateHash(issuer, [d]) === same);
+    }
+    const asked = withoutAttachedMembers(entry);
+    return asked.actions.some(
+      (action) => !builtIn.some((d) => isSubsetEntry({ ...asked, actions: [action] }, d)),
+    );
+  });
+}
+
+/**
+ * @spec approval-ceremony#presentation (#2095): the statement that this
+ * authorization server narrowed the client's request, shown after the
+ * derived authority.
+ */
+const NARROWING_NOTICE =
+  "This authorization server narrowed the client's request. Approval grants the derived authority above, not the authority the client requested.";
+
+/**
+ * @spec approval-ceremony#presentation (#2095): the `scope` values a request
+ * with no authority proposal names, as the client's request, attributed to
+ * the client. Each value is inert text.
+ */
+function renderRequestedScope(values: readonly string[], clientId: string): string {
+  return `<h2>Requested scope (submitted, untrusted)</h2>${renderSuppliedBy(clientId)}<ul class="requested-scope">${values
+    .map((v) => `<li><code>${inertClientText(v)}</code></li>`)
+    .join("")}</ul>`;
+}
+
+/**
+ * @spec approval-ceremony#presentation (#2095): the Mission's expiry, labelled
+ * Approved expiry, and the client's requested ceiling where it is later:
+ * Requested deadline and Requested lifetime. The requested values are the
+ * client's request, attributed to it, and never presented as the enforced
+ * bound.
+ */
+function renderExpiry(expiresAt: string, requested: RequestedExpiry, clientId: string): string {
+  const approved = `<h2>Mission expiry (when the approved authority ends)</h2><p>Approved expiry: <time class="mission-expires-at" datetime="${escapeHtml(expiresAt)}">${escapeHtml(expiresAt)}</time></p>\n`;
+  if (requested.deadline === undefined && requested.lifetimeS === undefined) return approved;
+  const deadline =
+    requested.deadline !== undefined
+      ? `<p>Requested deadline: <time class="requested-deadline" datetime="${escapeHtml(requested.deadline)}">${escapeHtml(requested.deadline)}</time></p>\n`
+      : "";
+  const lifetime =
+    requested.lifetimeS !== undefined
+      ? `<p>Requested lifetime: <data class="requested-lifetime" value="${requested.lifetimeS}">${requested.lifetimeS} seconds</data></p>\n`
+      : "";
+  return `${approved}<div class="requested-expiry"><p class="requested-by">Requested by the client <code class="requested-by-client">${escapeHtml(clientId)}</code>, as this authorization server identifies it. No party enforces this request; the Approved expiry is the bound this authorization server enforces.</p>
+${deadline}${lifetime}</div>
+`;
+}
+
+/**
  * @spec mission#approval-preparation (#1802): the description a refusal of the
  * approval page carries to a principal who has not passed steps 1 to 3 for the
  * request: nothing from the request. The error code still names the class.
@@ -8869,7 +10595,8 @@ function approvalNoticePage(error: string, message: string, loginHref?: string):
 
 function renderApprovalPage(
   uid: string,
-  intent: unknown,
+  /** @spec mission-base#approval (#2095, D1415): absent for a base-only request, whose page shows no Intent. */
+  intent: MissionIntent | undefined,
   authority: readonly AuthorityEntry[],
   /** @spec mission#approval-event (step 5): the receiving client, from the AS's registration. */
   client: { clientId: string; clientName?: string | undefined },
@@ -8886,15 +10613,35 @@ function renderApprovalPage(
    * whether the request changed since the last, and the effective `expires_at`
    * an approval on it commits. `subject` is the Subject step 2 established,
    * given when it is not the Approver (#1802).
+   * @spec approval-ceremony#presentation (#2095): `requestedExpiry` is the
+   * client's requested ceiling where it is later than `expiresAt`;
+   * `requestedScope` is the `scope` values a request with no proposal names;
+   * `narrowed` says the derived authority narrows the client's request.
    */
-  render: { revision?: string; changed?: boolean; expiresAt?: string; bindings?: string; subject?: string } = {},
+  render: {
+    revision?: string;
+    changed?: boolean;
+    expiresAt?: string;
+    bindings?: string;
+    subject?: string;
+    requestedExpiry?: RequestedExpiry;
+    requestedScope?: readonly string[];
+    narrowed?: boolean;
+  } = {},
 ): string {
   // @spec mission#approval-event — the rendering distinguishes the submitted
   // proposal (untrusted client input) from the derived Authority Set (what
   // approval grants); the proposal section appears only when one was submitted.
+  // @spec approval-ceremony#presentation (#2095): with no proposal, the
+  // `scope` values the client requested, attributed to the client.
   const proposalSection = proposal
     ? `<h2>Proposed authority (submitted, untrusted)</h2>${renderSuppliedBy(client.clientId)}<pre>${escapeHtml(JSON.stringify(proposal, null, 2))}</pre>`
-    : "";
+    : render.requestedScope?.length
+      ? renderRequestedScope(render.requestedScope, client.clientId)
+      : "";
+  // @spec approval-ceremony#presentation (#2095): the statement that this
+  // authorization server narrowed the client's request.
+  const narrowingNotice = render.narrowed ? `<p class="narrowing-notice">${escapeHtml(NARROWING_NOTICE)}</p>\n` : "";
   // @spec mission#intent-submission-evidence — MATERIAL verified provenance is
   // rendered to the Approver as normalized FACTS (never raw artifacts); the
   // section appears only when evidence verified.
@@ -8995,12 +10742,11 @@ ${ceilingChildren}${inheritance}`
       : "";
   return `<!doctype html><title>Mission approval</title>
 <h1>Approve mission?</h1>
-${deviceSection}${clientSection}<h2>Intent (task context, untrusted)</h2>${renderSuppliedBy(client.clientId)}<pre>${escapeHtml(JSON.stringify(intent, null, 2))}</pre>
-${sourceSection}
+${deviceSection}${clientSection}${sourceSection}
 ${proposalSection}
 ${provenanceSection}
-<h2>Derived authority (what approval grants)</h2><pre>${escapeHtml(JSON.stringify(authority, null, 2))}</pre>
-${render.bindings ? `${render.bindings}\n` : ""}${render.expiresAt ? `<h2>Mission expiry (when the approved authority ends)</h2><p><time class="mission-expires-at" datetime="${escapeHtml(render.expiresAt)}">${escapeHtml(render.expiresAt)}</time></p>\n` : ""}${render.changed ? "<p><strong>The request changed since you last reviewed it. Review it again before deciding.</strong></p>\n" : ""}${limitNotice}${derivationSection}${ceilingSection}<form method="post" action="/interaction/${uid}/decide" enctype="application/json">
+${intent !== undefined ? renderIntentClientText(intent, client.clientId) : ""}<h2>Derived authority (what approval grants)</h2><pre>${escapeHtml(JSON.stringify(authority, null, 2))}</pre>
+${intent !== undefined ? renderTargetResources(intent.target_resources) : ""}${narrowingNotice}${render.bindings ? `${render.bindings}\n` : ""}${render.expiresAt ? renderExpiry(render.expiresAt, render.requestedExpiry ?? {}, client.clientId) : ""}${render.changed ? "<p><strong>The request changed since you last reviewed it. Review it again before deciding.</strong></p>\n" : ""}${limitNotice}${derivationSection}${ceilingSection}<form method="post" action="/interaction/${uid}/decide" enctype="application/json">
 ${render.revision ? `<input type="hidden" name="render_revision" value="${escapeHtml(render.revision)}">\n` : ""}${deviceConfirmations}<button name="decision" value="approve">Approve</button>
 <button name="decision" value="deny">Deny</button></form>`;
 }

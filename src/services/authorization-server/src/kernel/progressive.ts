@@ -63,7 +63,7 @@ import {
   parseRetainedChildMaxima,
   type RetainedChildMaximum,
 } from "./standing-consent-limit.js";
-import { IntentError, validateAuthorityProposal } from "./intent.js";
+import { IntentError, refuseProposalNotIJson, validateAuthorityProposal } from "./intent.js";
 import type { MissionKernel } from "./kernel.js";
 import { newMissionId } from "./mission-id.js";
 import { assembleResourceContracts, assertCarriedContractsResolvable, inheritResourceContract } from "./resource-contract.js";
@@ -191,8 +191,11 @@ export interface MissionCeiling {
 /**
  * @spec progressive#progressive-authorization: the consented ceiling's
  * entries, each with an Authority Set entry's shape. A malformed ceiling is
- * refused `invalid_request`. The approval decision reads them before any
- * write, to hold the ceiling to the approval-authentication floor
+ * refused `invalid_request`, and an entry that fails validation as a
+ * proposal's does, `invalid_authorization_details` for one that is not I-JSON.
+ * Both the offered and the consented ceiling are read here, before either is
+ * rendered, retained or committed. The approval decision reads them before
+ * any write, to hold the ceiling to the approval-authentication floor
  * (mission#approval-authentication, #1255).
  */
 export function consentedCeilingEntries(consent: CeilingConsent): AuthorityEntry[] {
@@ -209,6 +212,10 @@ export function consentedCeilingEntries(consent: CeilingConsent): AuthorityEntry
     }
     resources.push(resource);
   }
+  // @spec commitments#authority-commitment (#2096): the entries are refused as
+  // a proposal's text is, before the re-serialization below could write a
+  // number beyond the binary64 range as null and commit that instead.
+  refuseProposalNotIJson(entries as JsonValue);
   return validateAuthorityProposal(JSON.stringify(entries), resources);
 }
 
@@ -1600,6 +1607,11 @@ export function createCeilingDrawdownInCallerTx(kernel: MissionKernel, input: Ce
   if (!predecessor.authority_ceiling || !predecessor.ceiling_hash || !predecessor.ceiling_consented_at) {
     throw new Error("a ceiling drawdown requires a predecessor that carries a consented ceiling");
   }
+  // @spec mission-base#creation-paths, mission-base#lineage (#2095, D1411):
+  // the drawdown successor's own renewal form, decided for its client now,
+  // before anything is written, keeping the predecessor's renewal
+  // constraints: never `refresh` after a `none` predecessor.
+  const renewal = kernel.renewalForCreation(predecessor.client_id, predecessor.id);
   // @spec metering#bounds (#813, ruling 2): a drawdown successor of a
   // standing-payment lineage keeps the instance's max_budget, as an
   // expansion successor does.
@@ -1816,6 +1828,7 @@ export function createCeilingDrawdownInCallerTx(kernel: MissionKernel, input: Ce
     // adjudication verified, retained for the successor's audit horizon.
     activationPolicies: [{ ref: input.policy.ref, snapshot: input.policy.snapshot }],
     audiences: { inherited: successorAudiences },
+    renewal,
   });
   if (!kernel.supersedeInCallerTx(id)) {
     throw new Error("ceiling drawdown predecessor supersession failed inside the creation transaction");

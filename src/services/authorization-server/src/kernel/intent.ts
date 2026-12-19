@@ -25,13 +25,20 @@ import {
   isAbsoluteUri,
   isCurrencyCode,
   isValidAmount,
+  type JsonPathSegment,
+  jsonPointer,
   type JsonValue,
   MISSION_INTENT_EVIDENCE_TYP,
+  parseJsonLocatingDuplicates,
   parseStrictJson,
+  type RoundedInteger,
 } from "@mission/core";
 import { type AmountBindingCandidate, amountBearingBindingError } from "@mission/demo-data";
 import {
   type DeploymentDefinedTypes,
+  delegationLimitViolation,
+  isExactLimit,
+  MISSION_RESOURCE_ACCESS_TYPE,
   SUPPORTED_AUTHORIZATION_DETAILS_TYPES,
   validateMissionResourceAccessSchema,
 } from "./authorization-details-metadata.js";
@@ -147,6 +154,99 @@ function isWellFormedBcp47(tag: string): boolean {
     i = subs.length;
   }
   return i === subs.length;
+}
+
+/**
+ * @spec intent#intent-hash, intent#processing (step 1), commitments#algorithm
+ * (#2096): why a parsed Submission envelope or proposal is not I-JSON (RFC
+ * 7493 Section 2.1), or undefined. A member name or string value that holds
+ * an unpaired surrogate or a Unicode noncharacter is refused, never adapted,
+ * and so is a number beyond the binary64 range, such as 1e400, which parses
+ * to an infinity that canonicalization cannot serialize (RFC 8785 Section
+ * 3.2.2.3) and re-serialization would turn into null. A finite number with
+ * more precision than binary64 is rounded on parse and accepted, subject to
+ * its member's own check: the construction is over the parsed data.
+ */
+function iJsonViolation(value: JsonValue): string | undefined {
+  const pending: JsonValue[] = [value];
+  while (pending.length > 0) {
+    const v = pending.pop() as JsonValue;
+    if (typeof v === "string") {
+      const fault = textFault(v);
+      if (fault) return `a string value ${fault}`;
+    } else if (typeof v === "number") {
+      if (!Number.isFinite(v)) return "a number is beyond the binary64 range";
+    } else if (Array.isArray(v)) {
+      for (const item of v) pending.push(item);
+    } else if (v !== null && typeof v === "object") {
+      for (const [name, member] of Object.entries(v)) {
+        const fault = textFault(name);
+        if (fault) return `a member name ${fault}`;
+        pending.push(member);
+      }
+    }
+  }
+  return undefined;
+}
+
+/** Why `s` is not I-JSON text: an unpaired surrogate, or a noncharacter (U+FDD0 to U+FDEF, U+nFFFE, U+nFFFF). */
+function textFault(s: string): string | undefined {
+  for (let i = 0; i < s.length; i += 1) {
+    const unit = s.charCodeAt(i);
+    let cp = unit;
+    if (unit >= 0xd800 && unit <= 0xdbff) {
+      const next = s.charCodeAt(i + 1);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) return "holds an unpaired surrogate";
+      cp = 0x10000 + ((unit - 0xd800) << 10) + (next - 0xdc00);
+      i += 1;
+    } else if (unit >= 0xdc00 && unit <= 0xdfff) {
+      return "holds an unpaired surrogate";
+    }
+    if ((cp >= 0xfdd0 && cp <= 0xfdef) || (cp & 0xfffe) === 0xfffe) {
+      return `holds the noncharacter U+${cp.toString(16).toUpperCase().padStart(4, "0")}`;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * @spec intent#envelope (`expires_at`): an RFC 3339 Section 5.6 `date-time`.
+ * `T` and `Z` match case-insensitively; the fraction is optional and of any
+ * length; the offset is `Z` or `+hh:mm` / `-hh:mm`.
+ */
+const RFC3339_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:[Zz]|[+-](\d{2}):(\d{2}))$/;
+
+/**
+ * Whether `value` is an RFC 3339 `date-time` naming a real calendar date and
+ * time. A leap second (second 60) is refused: this server's clock and its
+ * Date arithmetic cannot represent one.
+ */
+function isRfc3339DateTime(value: string): boolean {
+  const m = RFC3339_DATE_TIME.exec(value);
+  if (m === null) return false;
+  const [year, month, day, hour, minute, second] = m.slice(1, 7).map(Number) as [number, number, number, number, number, number];
+  const offsetHour = m[7] === undefined ? 0 : Number(m[7]);
+  const offsetMinute = m[8] === undefined ? 0 : Number(m[8]);
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const monthDays = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return (
+    month >= 1 &&
+    month <= 12 &&
+    day >= 1 &&
+    day <= (monthDays[month - 1] as number) &&
+    hour <= 23 &&
+    minute <= 59 &&
+    second <= 59 &&
+    offsetHour <= 23 &&
+    offsetMinute <= 59
+  );
+}
+
+/** The number of Unicode code points in `s`. */
+function codePointLength(s: string): number {
+  let n = 0;
+  for (const _ of s) n += 1;
+  return n;
 }
 
 /** @spec mission#submission-via-par — the envelope's own closed top level. */
@@ -471,7 +571,11 @@ export class IntentError extends Error {
       // the AS's own policy simply derives nothing for it. Distinct from
       // `invalid_authorization_details`, which requires an actual submitted
       // proposal to be invalid against.
-      | "access_denied",
+      | "access_denied"
+      // @spec mission-base#lineage, mission-base#lifecycle (#2095, D1411): a
+      // Mission whose client can be given no renewal form is not created; the
+      // client is not authorized to obtain one by this path.
+      | "unauthorized_client",
     message: string,
   ) {
     super(message);
@@ -511,8 +615,9 @@ export function validateMissionIntentSubmission(
     throw new IntentError("invalid_request", "mission_intent exceeds size bound");
   }
   let parsed: JsonValue;
+  const rounded: RoundedInteger[] = [];
   try {
-    parsed = parseStrictJson(raw);
+    parsed = parseStrictJson(raw, rounded);
   } catch (e) {
     if (e instanceof DuplicateMemberError) {
       throw new IntentError("invalid_request", e.message);
@@ -521,6 +626,14 @@ export function validateMissionIntentSubmission(
   }
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new IntentError("invalid_request", "mission_intent must be a JSON object");
+  }
+  // @spec intent#intent-hash, intent#processing (step 1): an envelope that is
+  // not I-JSON is refused rather than adapted, so what is recorded can be
+  // committed. Both carriages reach this check: a Request Object claim is
+  // re-serialized, and an unpaired surrogate survives as its escape.
+  const notIJson = iJsonViolation(parsed);
+  if (notIJson) {
+    throw new IntentError("invalid_request", `mission_intent is not I-JSON: ${notIJson}`);
   }
   const obj = parsed as Record<string, JsonValue>;
 
@@ -542,7 +655,7 @@ export function validateMissionIntentSubmission(
   if (obj.intent === null || typeof obj.intent !== "object" || Array.isArray(obj.intent)) {
     throw new IntentError("invalid_request", "intent must be a JSON object");
   }
-  const intent = validateMissionIntentObject(obj.intent as Record<string, JsonValue>, opts);
+  const intent = validateMissionIntentObject(obj.intent as Record<string, JsonValue>, opts, roundedUnder(rounded, ["intent"]));
   // @spec mission#submission-processing (#1503 finding 12): the evidence
   // array's shape, its bounds and each entry's structure are step 1 checks
   // on every carrier. They run after the Intent's step 2 checks here, which
@@ -928,8 +1041,9 @@ export function validateMissionIntent(raw: string, opts: IntentIntakeOptions = {
     throw new IntentError("invalid_request", "mission_intent exceeds size bound");
   }
   let parsed: JsonValue;
+  const rounded: RoundedInteger[] = [];
   try {
-    parsed = parseStrictJson(raw);
+    parsed = parseStrictJson(raw, rounded);
   } catch (e) {
     if (e instanceof DuplicateMemberError) {
       throw new IntentError("invalid_request", e.message);
@@ -939,7 +1053,7 @@ export function validateMissionIntent(raw: string, opts: IntentIntakeOptions = {
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new IntentError("invalid_request", "mission_intent must be a JSON object");
   }
-  return validateMissionIntentObject(parsed as Record<string, JsonValue>, opts);
+  return validateMissionIntentObject(parsed as Record<string, JsonValue>, opts, roundedUnder(rounded, []));
 }
 
 /**
@@ -975,6 +1089,7 @@ export interface IntentIntakeOptions {
 function validateMissionIntentObject(
   obj: Record<string, JsonValue>,
   opts: IntentIntakeOptions = {},
+  roundedIntegers: ReadonlySet<string> = new Set(),
 ): MissionIntent {
   // Closed top level (@spec mission#submission-via-par). The members a
   // companion defines are known only where the AS implements that companion
@@ -1003,8 +1118,9 @@ function validateMissionIntentObject(
     }
   }
 
+  // @spec intent#envelope: at most 4096 characters, counted as code points.
   const goal = obj.goal;
-  if (typeof goal !== "string" || goal.length === 0 || goal.length > MAX_GOAL_CHARS) {
+  if (typeof goal !== "string" || goal.length === 0 || codePointLength(goal) > MAX_GOAL_CHARS) {
     throw new IntentError("invalid_request", "goal is required (string, <= 4096 chars)");
   }
   // @spec mission#mission-intent — a malformed `goal_lang` is refused
@@ -1025,8 +1141,11 @@ function validateMissionIntentObject(
   for (const r of targetResources) {
     if (!isAbsoluteUri(r)) throw new IntentError("invalid_request", `resource is not an absolute URI: ${r}`);
   }
+  // @spec intent#envelope, intent#processing (step 2): an RFC 3339
+  // `date-time`, not whatever Date.parse accepts (a bare date, a space for
+  // `T`, a missing offset, or a day the month does not have).
   const expiresAt = obj.expires_at;
-  if (typeof expiresAt !== "string" || Number.isNaN(Date.parse(expiresAt))) {
+  if (typeof expiresAt !== "string" || !isRfc3339DateTime(expiresAt) || Number.isNaN(Date.parse(expiresAt))) {
     throw new IntentError("invalid_request", "expires_at is required (RFC 3339 date-time)");
   }
   // @spec mission#mission-intent — at submission acceptance the AS MUST refuse
@@ -1047,19 +1166,21 @@ function validateMissionIntentObject(
   ) {
     throw new IntentError("invalid_request", "task_bounds must be a string array");
   }
-  if (obj.purpose !== undefined && typeof obj.purpose !== "string") {
-    throw new IntentError("invalid_request", "purpose must be a string");
+  // @spec intent#envelope: `purpose` is a URI, held to the absolute-URI check
+  // `target_resources` uses.
+  if (obj.purpose !== undefined && !isAbsoluteUri(obj.purpose)) {
+    throw new IntentError("invalid_request", "purpose must be an absolute URI");
   }
 
   // @spec mission#derivation-issuance-policy — the client-requested ceiling
   // (@spec mission#mission-intent's `requested_derivation_limit`). A request
   // only: the effective, AS-clamped `derivation_limit` is established at the
   // approval event, never copied verbatim (@spec mission#derivation-issuance-policy).
+  // An exact limit (#2096): a safe integer, written as an integer.
   const requestedDerivationLimit = obj.requested_derivation_limit;
   if (
     requestedDerivationLimit !== undefined &&
-    (typeof requestedDerivationLimit !== "number" ||
-      !Number.isInteger(requestedDerivationLimit) ||
+    (!isExactLimit(requestedDerivationLimit, "/requested_derivation_limit", roundedIntegers) ||
       requestedDerivationLimit < 1)
   ) {
     throw new IntentError("invalid_request", "requested_derivation_limit must be an integer >= 1");
@@ -1080,34 +1201,139 @@ function validateMissionIntentObject(
  * (refused `invalid_request`). An entry binding `max_amount` to an action the
  * deployment catalog marks not amount-bearing is refused
  * `invalid_authorization_details` (#743).
+ *
+ * `targetResources` absent: a base-only request, with no Mission Intent whose
+ * resources bound the proposal (@spec mission-base#requesting, #2095, D1415).
+ * Every other check applies unchanged.
  */
 export function validateAuthorityProposal(
   raw: string,
-  targetResources: string[],
+  targetResources: readonly string[] | undefined,
   deploymentTypes?: DeploymentDefinedTypes,
 ): AuthorityEntry[] {
   if (Buffer.byteLength(raw, "utf8") > MAX_INTENT_BYTES) {
     throw new IntentError("invalid_request", "authorization_details exceeds size bound");
   }
   let parsed: JsonValue;
+  const rounded: RoundedInteger[] = [];
   try {
-    parsed = parseStrictJson(raw);
+    parsed = parseStrictJson(raw, rounded);
   } catch (e) {
+    // @spec commitments#authority-commitment (#2095): a proposal with duplicate
+    // member names is refused invalid_authorization_details, never adapted.
     if (e instanceof DuplicateMemberError) {
-      throw new IntentError("invalid_request", e.message);
+      throw new IntentError("invalid_authorization_details", e.message);
     }
     throw new IntentError("invalid_request", "authorization_details must be valid JSON");
   }
+  // @spec commitments#authority-commitment (#2095): and one that is not I-JSON, so
+  // what the authorization server records can be committed.
+  refuseProposalNotIJson(parsed);
   if (!Array.isArray(parsed) || parsed.length > MAX_ARRAY_LEN) {
     throw new IntentError("invalid_request", "authorization_details must be a JSON array");
   }
-  for (const entry of parsed) {
-    validateProposedEntry(entry, targetResources, deploymentTypes);
+  for (const [i, entry] of parsed.entries()) {
+    validateProposedEntry(entry, targetResources, deploymentTypes, roundedUnder(rounded, [i]));
   }
   return parsed as unknown as AuthorityEntry[];
 }
 
-function validateProposedEntry(entry: JsonValue, targetResources: string[], deploymentTypes?: DeploymentDefinedTypes): void {
+/**
+ * @spec commitments#authority-commitment (#2095, #2096): refuses a proposal
+ * that is not I-JSON ({@link iJsonViolation}) with
+ * `invalid_authorization_details`, the refusal {@link validateAuthorityProposal}
+ * gives its text. A caller holding entries already parsed, such as a consented
+ * Progressive ceiling, calls it before re-serializing them, which would write
+ * a number beyond the binary64 range as null.
+ */
+export function refuseProposalNotIJson(value: JsonValue): void {
+  const notIJson = iJsonViolation(value);
+  if (notIJson) {
+    throw new IntentError("invalid_authorization_details", `authorization_details is not I-JSON: ${notIJson}`);
+  }
+}
+
+/**
+ * The JSON Pointers, from `prefix`, of the numbers under it that binary64
+ * read as integers though their text is not one (`RoundedInteger`), for an
+ * exact limit's check (#2096).
+ */
+function roundedUnder(rounded: readonly RoundedInteger[], prefix: readonly JsonPathSegment[]): ReadonlySet<string> {
+  return new Set(
+    rounded.filter((r) => prefix.every((s, i) => r.at[i] === s)).map((r) => jsonPointer(r.at.slice(prefix.length))),
+  );
+}
+
+/**
+ * @spec resource-access#entry-validation, child-delegation#fanout (#2096,
+ * D1404): for a route that reads a client's `authorization_details` text
+ * through `JSON.parse`, the JSON Pointers, per entry, of the numbers that
+ * binary64 read as integers though their text is not one, so an exact
+ * limit's check sees what the client wrote. `at` names where the entries sit
+ * when they are a member of a larger object. Text with no JSON array there
+ * yields none: the route's own parse refuses it. Text this reader cannot read
+ * though JSON.parse can (nesting past its stack) yields `undefined`, which the
+ * route refuses as text that does not parse, so no limit is read from
+ * JSON.parse's values alone.
+ */
+export function roundedIntegersByEntry(
+  text: string,
+  at: readonly JsonPathSegment[] = [],
+): ReadonlySet<string>[] | undefined {
+  let parsed: ReturnType<typeof parseJsonLocatingDuplicates>;
+  try {
+    parsed = parseJsonLocatingDuplicates(text);
+  } catch {
+    return undefined;
+  }
+  let entries: JsonValue | undefined = parsed.value;
+  for (const segment of at) {
+    entries =
+      entries !== null && typeof entries === "object"
+        ? (entries as Record<string | number, JsonValue | undefined>)[segment]
+        : undefined;
+  }
+  if (!Array.isArray(entries)) return [];
+  return entries.map((_, i) => roundedUnder(parsed.roundedIntegers, [...at, i]));
+}
+
+/**
+ * @spec resource-access#entry-validation, child-delegation#fanout (#2096,
+ * D1404): the refusal of a `mission_resource_access` entry's delegation limit
+ * in a client's `authorization_details` text, for a check that holds only the
+ * values JSON.parse left. Text that does not parse as an array is the
+ * caller's to refuse; text that only the strict reader cannot read is refused
+ * here as `invalid_request`.
+ */
+export function roundedLimitRefusal(
+  text: unknown,
+): { error: "invalid_request" | "invalid_authorization_details"; description: string } | undefined {
+  if (typeof text !== "string") return undefined;
+  let entries: unknown;
+  try {
+    entries = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (!Array.isArray(entries)) return undefined;
+  const rounded = roundedIntegersByEntry(text);
+  if (!rounded) {
+    return { error: "invalid_request", description: "could not parse the authorization_details parameter JSON" };
+  }
+  for (const [i, entry] of entries.entries()) {
+    if ((entry as { type?: unknown } | null)?.type !== MISSION_RESOURCE_ACCESS_TYPE) continue;
+    const refused = delegationLimitViolation(entry, rounded[i]);
+    if (refused) return { error: "invalid_authorization_details", description: refused };
+  }
+  return undefined;
+}
+
+function validateProposedEntry(
+  entry: JsonValue,
+  targetResources: readonly string[] | undefined,
+  deploymentTypes?: DeploymentDefinedTypes,
+  roundedIntegers?: ReadonlySet<string>,
+): void {
   if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
     throw new IntentError("invalid_request", "authorization_details entries must be objects");
   }
@@ -1134,8 +1360,27 @@ function validateProposedEntry(entry: JsonValue, targetResources: string[], depl
         `authorization_details entry fails the definition of its type: ${violation}`,
       );
     }
-    if (typeof e.resource === "string" && !targetResources.includes(e.resource)) {
-      throw new IntentError("invalid_request", `authorization_details resource not among Intent target_resources: ${e.resource}`);
+    // @spec intent#ceiling (Resources): the entry names a resource through
+    // each value of its `locations` member (RFC 9396 Section 2.2) and
+    // through `resource`. Each value is among `target_resources` by exact
+    // string equality, and an entry naming no resource cannot be bounded.
+    // Both refuse invalid_request.
+    const { locations, resource } = e;
+    if (locations !== undefined && !isStringArray(locations)) {
+      throw new IntentError("invalid_authorization_details", "authorization_details locations must be an array of strings");
+    }
+    if (resource !== undefined && typeof resource !== "string") {
+      throw new IntentError("invalid_request", "authorization_details entry names its resource by a value that is not a string, so it cannot be bounded");
+    }
+    const named = [...(locations ?? []), ...(resource === undefined ? [] : [resource])];
+    if (targetResources === undefined) return;
+    if (named.length === 0) {
+      throw new IntentError("invalid_request", "authorization_details entry names no resource, so the Intent's target_resources cannot bound it");
+    }
+    for (const r of named) {
+      if (!targetResources.includes(r)) {
+        throw new IntentError("invalid_request", `authorization_details resource not among Intent target_resources: ${r}`);
+      }
     }
     return;
   }
@@ -1147,7 +1392,7 @@ function validateProposedEntry(entry: JsonValue, targetResources: string[], depl
   // mission_resource_access is implemented (the type check above already
   // refused anything else); a failing entry is refused
   // invalid_authorization_details, never silently kept.
-  const schemaError = validateMissionResourceAccessSchema(e);
+  const schemaError = validateMissionResourceAccessSchema(e, roundedIntegers);
   if (schemaError) {
     throw new IntentError(
       "invalid_authorization_details",
@@ -1172,7 +1417,7 @@ function validateProposedEntry(entry: JsonValue, targetResources: string[], depl
   }
   // @spec mission#authority-proposal: each proposed entry carrying `resource`
   // MUST have it among the Intent's `target_resources`; violated -> invalid_request.
-  if (typeof e.resource === "string" && !targetResources.includes(e.resource)) {
+  if (targetResources !== undefined && typeof e.resource === "string" && !targetResources.includes(e.resource)) {
     throw new IntentError("invalid_request", `authorization_details resource not among Intent target_resources: ${e.resource}`);
   }
 }

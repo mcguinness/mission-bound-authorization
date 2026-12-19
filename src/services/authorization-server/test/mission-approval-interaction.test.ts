@@ -26,9 +26,9 @@ import { type Server } from "node:http";
 import { CANONICAL_RESOURCE, TOPOLOGY } from "@mission/demo-data";
 import { exportJWK, generateKeyPair, importJWK, SignJWT, type CryptoKey, type JWK } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
 import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs } from "../src/index.js";
 import { browserApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
-import { delegationHandleParams } from "./delegation-handle.helper.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const PORT = 14848;
@@ -423,21 +423,6 @@ describe("a request carrying no mission_intent never reuses a Mission-bound gran
     await expectRefusedWithoutEffect(async () => authorizeThrough(await push(undefined), earlier.jar), { error: "access_denied" }, earlier);
   });
 
-  it("a delegation-family grant is excluded, its family terminal and the bound-grant index silent: the family record alone suffices", async () => {
-    const earlier = await afterFirstApproval();
-    const family = await plainGrant();
-    as.delegationFamilyStore.record({ grantId: family, missionId: earlier.firstMission });
-    as.delegationFamilyStore.invalidate(family);
-    expect(as.delegationFamilyStore.resolve(family)).toBeUndefined();
-    expect(as.kernel.missionBoundGrants.resolve(family)).toBeUndefined();
-    await holdInSession(earlier.jar, family);
-    await expectRefusedWithoutEffect(async () => authorizeThrough(await push(undefined), earlier.jar), { error: "access_denied" }, {
-      ...earlier,
-      grantId: family,
-    });
-    expect(await sessionGrant(earlier.jar)).toBe(family);
-  });
-
   it("a grant the bound-grant index lists whose Mission no longer resolves is excluded and refused cleanly, never a server error", async () => {
     const earlier = await afterFirstApproval();
     const orphan = await plainGrant();
@@ -506,7 +491,17 @@ describe("a request carrying no mission_intent never reuses a Mission-bound gran
     expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200);
     expect(claimsOf(refreshed.body.access_token)?.mission).toMatchObject({ id: earlier.firstMission });
     expect(derivations(earlier.firstMission)).toBe(2);
-    const exchanged = await tokenRequest(delegationHandleParams(refreshed.body.access_token as string, "ap-agent"), earlier.keys);
+    // The narrowing exchange of its token (@spec mission-base#exchange, #2095).
+    const exchanged = await tokenRequest(
+      {
+        grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+        subject_token: refreshed.body.access_token as string,
+        subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+        requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+        resource: PLAIN,
+      },
+      earlier.keys,
+    );
     expect(exchanged.status, JSON.stringify(exchanged.body)).toBe(200);
     expect(claimsOf(exchanged.body.access_token)?.mission).toMatchObject({ id: earlier.firstMission });
     expect(derivations(earlier.firstMission)).toBe(3);

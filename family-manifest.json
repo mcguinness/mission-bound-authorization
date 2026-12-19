@@ -84,7 +84,7 @@
    "architecture_name": "High-assurance architecture"
   }
  },
- "count": 52,
+ "count": 58,
  "drafts": [
   {
    "file": "draft-mcguinness-mission-control-plane.md",
@@ -167,7 +167,6 @@
     "draft-mcguinness-oauth-mission-approval",
     "draft-mcguinness-oauth-mission-approval-revision",
     "draft-mcguinness-oauth-mission-containment",
-    "draft-mcguinness-oauth-mission-continuation",
     "draft-mcguinness-oauth-mission-expansion",
     "draft-mcguinness-oauth-mission-issuance-grant",
     "draft-mcguinness-oauth-mission-management",
@@ -202,7 +201,7 @@
     "draft-mcguinness-mission-authzen",
     "draft-mcguinness-mission-runtime",
     "draft-mcguinness-mission-substrate",
-    "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-status",
     "draft-mcguinness-oauth-mission-transaction-authorization"
    ]
@@ -312,17 +311,23 @@
     "draft-mcguinness-mission-uma",
     "draft-mcguinness-oauth-mission",
     "draft-mcguinness-oauth-mission-approval",
+    "draft-mcguinness-oauth-mission-approval-ceremony",
     "draft-mcguinness-oauth-mission-approved-set-verification",
     "draft-mcguinness-oauth-mission-attenuation",
+    "draft-mcguinness-oauth-mission-base",
+    "draft-mcguinness-oauth-mission-binding-profile",
     "draft-mcguinness-oauth-mission-child-delegation",
+    "draft-mcguinness-oauth-mission-commitments",
     "draft-mcguinness-oauth-mission-consent-evidence",
     "draft-mcguinness-oauth-mission-containment",
     "draft-mcguinness-oauth-mission-continuation",
     "draft-mcguinness-oauth-mission-cross-domain",
+    "draft-mcguinness-oauth-mission-derivation",
     "draft-mcguinness-oauth-mission-derivation-limits",
     "draft-mcguinness-oauth-mission-device-authorization",
     "draft-mcguinness-oauth-mission-discharge",
     "draft-mcguinness-oauth-mission-expansion",
+    "draft-mcguinness-oauth-mission-intent",
     "draft-mcguinness-oauth-mission-issuance-grant",
     "draft-mcguinness-oauth-mission-management",
     "draft-mcguinness-oauth-mission-progressive",
@@ -357,6 +362,7 @@
     "draft-mcguinness-mission-runtime-evidence",
     "draft-mcguinness-mission-substrate",
     "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-child-delegation",
     "draft-mcguinness-oauth-mission-consent-evidence",
     "draft-mcguinness-oauth-mission-signals"
@@ -441,6 +447,7 @@
     "draft-mcguinness-mission-shaping",
     "draft-mcguinness-mission-substrate",
     "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-child-delegation",
     "draft-mcguinness-oauth-mission-consent-evidence",
     "draft-mcguinness-oauth-mission-containment",
@@ -471,6 +478,7 @@
     "draft-mcguinness-mission-runtime-evidence",
     "draft-mcguinness-mission-substrate",
     "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-child-delegation",
     "draft-mcguinness-oauth-mission-expansion",
     "draft-mcguinness-oauth-mission-status",
@@ -529,6 +537,7 @@
     "draft-mcguinness-oauth-mission",
     "draft-mcguinness-oauth-mission-approval",
     "draft-mcguinness-oauth-mission-attenuation",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-child-delegation",
     "draft-mcguinness-oauth-mission-consent-evidence",
     "draft-mcguinness-oauth-mission-derivation-limits",
@@ -1168,6 +1177,7 @@
     "draft-mcguinness-mission-runtime",
     "draft-mcguinness-mission-substrate",
     "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-resource-access",
     "draft-mcguinness-oauth-mission-signals",
     "draft-mcguinness-oauth-mission-status",
@@ -1193,6 +1203,7 @@
     "draft-mcguinness-mission-substrate",
     "draft-mcguinness-oauth-mission",
     "draft-mcguinness-oauth-mission-approved-set-verification",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-containment",
     "draft-mcguinness-oauth-mission-cross-domain",
     "draft-mcguinness-oauth-mission-issuance-grant",
@@ -1621,6 +1632,7 @@
    "normative_references": [
     "draft-mcguinness-mission-runtime",
     "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-resource-access"
    ],
    "adoption_requires": [
@@ -1631,6 +1643,7 @@
     "draft-mcguinness-mission-harness",
     "draft-mcguinness-mission-runtime",
     "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-child-delegation",
     "draft-mcguinness-oauth-mission-containment",
     "draft-mcguinness-oauth-mission-cross-domain",
@@ -1656,6 +1669,7 @@
    "normative_references": [
     "draft-mcguinness-mission-approval-governance",
     "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-derivation-limits",
     "draft-mcguinness-oauth-mission-discharge",
     "draft-mcguinness-oauth-mission-expansion",
@@ -1715,8 +1729,8 @@
     "draft-mcguinness-oauth-mission-approval",
     "draft-mcguinness-oauth-mission-approved-set-verification",
     "draft-mcguinness-oauth-mission-attenuation",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-containment",
-    "draft-mcguinness-oauth-mission-continuation",
     "draft-mcguinness-oauth-mission-derivation-limits",
     "draft-mcguinness-oauth-mission-discharge",
     "draft-mcguinness-oauth-mission-expansion",
@@ -1850,19 +1864,11 @@
    "adoption_alias": "mission-continuation",
    "normative_references": [
     "draft-mcguinness-oauth-mission",
-    "draft-mcguinness-oauth-mission-cross-domain",
-    "draft-mcguinness-oauth-mission-expansion"
+    "draft-mcguinness-oauth-mission-base",
+    "draft-mcguinness-oauth-mission-cross-domain"
    ],
    "adoption_requires": [
     "draft-mcguinness-oauth-mission"
-   ],
-   "requires_when": [
-    {
-     "when": "the async-delegation transport creates refresh families",
-     "requires": [
-      "draft-mcguinness-oauth-mission-expansion"
-     ]
-    }
    ],
    "references": [
     "draft-mcguinness-mission-aauth",
@@ -1872,11 +1878,10 @@
     "draft-mcguinness-mission-runtime",
     "draft-mcguinness-mission-uma",
     "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-child-delegation",
     "draft-mcguinness-oauth-mission-cross-domain",
-    "draft-mcguinness-oauth-mission-derivation-limits",
-    "draft-mcguinness-oauth-mission-expansion",
-    "draft-mcguinness-oauth-mission-template"
+    "draft-mcguinness-oauth-mission-derivation-limits"
    ]
   },
   {
@@ -1895,6 +1900,7 @@
    "pull_when": "A Mission from one trust domain must be honored by an AS in another (also the floor's conditional dependency).",
    "normative_references": [
     "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-resource-access"
    ],
    "adoption_requires": [
@@ -1907,6 +1913,7 @@
     "draft-mcguinness-mission-runtime-evidence",
     "draft-mcguinness-mission-substrate",
     "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-child-delegation",
     "draft-mcguinness-oauth-mission-containment",
     "draft-mcguinness-oauth-mission-continuation",
@@ -1943,6 +1950,7 @@
     "draft-mcguinness-mission-substrate",
     "draft-mcguinness-oauth-mission",
     "draft-mcguinness-oauth-mission-attenuation",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-cross-domain",
     "draft-mcguinness-oauth-mission-status"
    ],
@@ -1968,6 +1976,7 @@
     "draft-mcguinness-mission-substrate",
     "draft-mcguinness-oauth-mission",
     "draft-mcguinness-oauth-mission-attenuation",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-child-delegation",
     "draft-mcguinness-oauth-mission-cross-domain",
     "draft-mcguinness-oauth-mission-expansion",
@@ -2002,6 +2011,7 @@
     "draft-mcguinness-mission-authzen",
     "draft-mcguinness-mission-runtime",
     "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-child-delegation",
     "draft-mcguinness-oauth-mission-expansion",
     "draft-mcguinness-oauth-mission-progressive",
@@ -2026,6 +2036,7 @@
    "pull_when": "Approved authority will predictably need to widen mid-task via fresh approval.",
    "normative_references": [
     "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-submission-evidence"
    ],
    "adoption_requires": [
@@ -2038,9 +2049,9 @@
     "draft-mcguinness-mission-runtime",
     "draft-mcguinness-oauth-mission",
     "draft-mcguinness-oauth-mission-approval",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-child-delegation",
     "draft-mcguinness-oauth-mission-containment",
-    "draft-mcguinness-oauth-mission-continuation",
     "draft-mcguinness-oauth-mission-discharge",
     "draft-mcguinness-oauth-mission-progressive",
     "draft-mcguinness-oauth-mission-signals",
@@ -2074,6 +2085,8 @@
    "normative_references": [
     "draft-mcguinness-mission-authority-server",
     "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
+    "draft-mcguinness-oauth-mission-cross-domain",
     "draft-mcguinness-oauth-mission-derivation-limits",
     "draft-mcguinness-oauth-mission-status"
    ],
@@ -2100,6 +2113,7 @@
     "draft-mcguinness-mission-mandate",
     "draft-mcguinness-mission-runtime",
     "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-containment",
     "draft-mcguinness-oauth-mission-cross-domain",
     "draft-mcguinness-oauth-mission-derivation-limits",
@@ -2124,6 +2138,7 @@
    "normative_references": [
     "draft-mcguinness-mission-authority-server",
     "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-child-delegation",
     "draft-mcguinness-oauth-mission-status"
    ],
@@ -2156,6 +2171,7 @@
     "draft-mcguinness-mission-authority-server",
     "draft-mcguinness-mission-security-model",
     "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-child-delegation",
     "draft-mcguinness-oauth-mission-expansion",
     "draft-mcguinness-oauth-mission-signals",
@@ -2180,6 +2196,7 @@
     "draft-mcguinness-mission-approval-governance",
     "draft-mcguinness-mission-runtime",
     "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-derivation-limits",
     "draft-mcguinness-oauth-mission-expansion"
    ],
@@ -2217,6 +2234,7 @@
     "draft-mcguinness-mission-security-model",
     "draft-mcguinness-mission-shaping",
     "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-child-delegation",
     "draft-mcguinness-oauth-mission-consent-evidence",
     "draft-mcguinness-oauth-mission-containment",
@@ -2322,13 +2340,15 @@
    "summary": "A `mission_id`-keyed status surface with signed responses, plus a lifecycle endpoint for explicit `revoke`, `suspend`, `resume`, and `complete` transitions and the `suspended` and `completed` states.",
    "pull_when": "You must observe or change Mission state beyond token expiry (revoke, suspend, complete).",
    "normative_references": [
-    "draft-mcguinness-oauth-mission"
+    "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base"
    ],
    "adoption_requires": [
     "draft-mcguinness-oauth-mission"
    ],
    "references": [
     "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-resource-access"
    ]
   },
@@ -2379,6 +2399,7 @@
     "draft-mcguinness-mission-metering",
     "draft-mcguinness-mission-runtime",
     "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-consent-evidence",
     "draft-mcguinness-oauth-mission-derivation-limits",
     "draft-mcguinness-oauth-mission-expansion",
@@ -2398,6 +2419,7 @@
     "draft-mcguinness-mission-runtime",
     "draft-mcguinness-mission-shaping",
     "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-child-delegation",
     "draft-mcguinness-oauth-mission-consent-evidence",
     "draft-mcguinness-oauth-mission-containment",
@@ -2471,8 +2493,22 @@
    "pull_when": "Start here for OAuth issuance: any agent's approval must bind durably to the tokens it later uses.",
    "datatracker_url": "https://datatracker.ietf.org/doc/draft-mcguinness-oauth-mission/",
    "adoption_alias": "core",
-   "normative_references": [],
-   "adoption_requires": [],
+   "normative_references": [
+    "draft-mcguinness-oauth-mission-approval-ceremony",
+    "draft-mcguinness-oauth-mission-base",
+    "draft-mcguinness-oauth-mission-binding-profile",
+    "draft-mcguinness-oauth-mission-commitments",
+    "draft-mcguinness-oauth-mission-derivation",
+    "draft-mcguinness-oauth-mission-intent"
+   ],
+   "adoption_requires": [
+    "draft-mcguinness-oauth-mission-approval-ceremony",
+    "draft-mcguinness-oauth-mission-base",
+    "draft-mcguinness-oauth-mission-binding-profile",
+    "draft-mcguinness-oauth-mission-commitments",
+    "draft-mcguinness-oauth-mission-derivation",
+    "draft-mcguinness-oauth-mission-intent"
+   ],
    "references": [
     "draft-mcguinness-mission-approval-governance",
     "draft-mcguinness-mission-architecture",
@@ -2483,8 +2519,14 @@
     "draft-mcguinness-mission-shaping",
     "draft-mcguinness-mission-substrate",
     "draft-mcguinness-oauth-mission-approval",
+    "draft-mcguinness-oauth-mission-approval-ceremony",
     "draft-mcguinness-oauth-mission-approved-set-verification",
+    "draft-mcguinness-oauth-mission-base",
+    "draft-mcguinness-oauth-mission-binding-profile",
+    "draft-mcguinness-oauth-mission-commitments",
     "draft-mcguinness-oauth-mission-cross-domain",
+    "draft-mcguinness-oauth-mission-derivation",
+    "draft-mcguinness-oauth-mission-intent",
     "draft-mcguinness-oauth-mission-resource-access",
     "draft-mcguinness-oauth-mission-status",
     "draft-mcguinness-oauth-mission-submission-evidence"
@@ -2502,11 +2544,12 @@
    "verbs": [
     "govern"
    ],
-   "summary": "Bounds how many derivations the issuer performs under a Mission: an optional requested ceiling, an AS-established effective limit, atomic counting across code exchange, refresh, and Token Exchange (the refreshes of an async delegation family are not counted), refusal at the cap, and remaining-count disclosure through introspection.",
-   "pull_when": "A deployment wants a cap on counted derivations under one Mission, independent of authority and lifetime; the refreshes of an async delegation family are not counted.",
+   "summary": "Bounds how many derivations the issuer performs under a Mission: an optional requested ceiling, an AS-established effective limit, atomic counting across code exchange, refresh, and Token Exchange, refusal at the cap, and remaining-count disclosure through introspection.",
+   "pull_when": "A deployment wants a cap on counted derivations under one Mission, independent of authority and lifetime.",
    "normative_references": [
     "draft-mcguinness-mission-approval-governance",
     "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-consent-evidence"
    ],
    "adoption_requires": [
@@ -2531,9 +2574,9 @@
     "draft-mcguinness-mission-metering",
     "draft-mcguinness-mission-security-model",
     "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-child-delegation",
     "draft-mcguinness-oauth-mission-consent-evidence",
-    "draft-mcguinness-oauth-mission-continuation",
     "draft-mcguinness-oauth-mission-cross-domain",
     "draft-mcguinness-oauth-mission-expansion",
     "draft-mcguinness-oauth-mission-issuance-grant",
@@ -2567,7 +2610,8 @@
     "draft-mcguinness-oauth-mission",
     "draft-mcguinness-oauth-mission-approval-revision",
     "draft-mcguinness-oauth-mission-child-delegation",
-    "draft-mcguinness-oauth-mission-expansion"
+    "draft-mcguinness-oauth-mission-expansion",
+    "draft-mcguinness-oauth-mission-intent"
    ]
   },
   {
@@ -2644,7 +2688,8 @@
    "summary": "Carries a Mission Intent and authority proposal on the OAuth 2.0 Device Authorization Grant for a client with no redirect: explicit discovery with no fallback to an ordinary device grant, whole-request validation, a session bound to the exact proposal and client, a direct approval on a second device with user-code confirmation, one-time issuance with the required Mission response members, and the device grant as the root of the Mission's grant lineage.",
    "pull_when": "An agent with no redirect-capable user agent, such as a command-line agent on a remote host, must create a Mission its user approves on another device.",
    "normative_references": [
-    "draft-mcguinness-oauth-mission"
+    "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base"
    ],
    "adoption_requires": [
     "draft-mcguinness-oauth-mission"
@@ -2653,8 +2698,182 @@
    "references": [
     "draft-mcguinness-oauth-mission",
     "draft-mcguinness-oauth-mission-approval",
+    "draft-mcguinness-oauth-mission-base",
     "draft-mcguinness-oauth-mission-consent-evidence",
     "draft-mcguinness-oauth-mission-resource-access"
+   ]
+  },
+  {
+   "file": "draft-mcguinness-oauth-mission-base.md",
+   "slug": "draft-mcguinness-oauth-mission-base",
+   "title": "OAuth 2.0 Mission",
+   "category": "std",
+   "role": "companion",
+   "spec_maturity": "sketch",
+   "maintenance": "lab-best-effort",
+   "group": "approval-time",
+   "verbs": [
+    "govern"
+   ],
+   "summary": "One issuer-qualified approval with bounded credentials, resource enforcement and independent withdrawal.",
+   "pull_when": "An OAuth client and resource server need to identify and stop one piece of approved work.",
+   "normative_references": [],
+   "references": [
+    "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-resource-access"
+   ],
+   "adoption_requires": []
+  },
+  {
+   "file": "draft-mcguinness-oauth-mission-intent.md",
+   "slug": "draft-mcguinness-oauth-mission-intent",
+   "title": "OAuth 2.0 Mission Intent",
+   "category": "std",
+   "role": "companion",
+   "spec_maturity": "sketch",
+   "maintenance": "lab-best-effort",
+   "group": "approval-time",
+   "verbs": [
+    "propose"
+   ],
+   "summary": "An optional work description with exact target and lifetime ceilings and client confirmation.",
+   "pull_when": "The client needs to bind its own description to the approved work.",
+   "normative_references": [
+    "draft-mcguinness-oauth-mission-base",
+    "draft-mcguinness-oauth-mission-commitments"
+   ],
+   "references": [
+    "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
+    "draft-mcguinness-oauth-mission-commitments"
+   ],
+   "adoption_requires": [
+    "draft-mcguinness-oauth-mission-base",
+    "draft-mcguinness-oauth-mission-commitments"
+   ]
+  },
+  {
+   "file": "draft-mcguinness-oauth-mission-approval-ceremony.md",
+   "slug": "draft-mcguinness-oauth-mission-approval-ceremony",
+   "title": "OAuth 2.0 Mission Approval Ceremony",
+   "category": "std",
+   "role": "companion",
+   "spec_maturity": "sketch",
+   "maintenance": "lab-best-effort",
+   "group": "approval-time",
+   "verbs": [
+    "approve"
+   ],
+   "summary": "Accountable approval, presentation, authentication and standing activation.",
+   "pull_when": "The deployment needs a ceremony with distinct Approver and Subject roles.",
+   "normative_references": [
+    "draft-mcguinness-oauth-mission-base"
+   ],
+   "references": [
+    "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
+    "draft-mcguinness-oauth-mission-intent"
+   ],
+   "adoption_requires": [
+    "draft-mcguinness-oauth-mission-base"
+   ]
+  },
+  {
+   "file": "draft-mcguinness-oauth-mission-commitments.md",
+   "slug": "draft-mcguinness-oauth-mission-commitments",
+   "title": "OAuth 2.0 Mission Commitments",
+   "category": "std",
+   "role": "companion",
+   "spec_maturity": "sketch",
+   "maintenance": "lab-best-effort",
+   "group": "approval-time",
+   "verbs": [
+    "prove"
+   ],
+   "summary": "The commitment construction, approval event identity, and commitments to approved entries and the whole authority.",
+   "pull_when": "A verifier needs to identify the decision and verify approved permission data, or independent parties must reproduce the same anchor.",
+   "normative_references": [
+    "draft-mcguinness-oauth-mission-base"
+   ],
+   "references": [
+    "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base"
+   ],
+   "adoption_requires": [
+    "draft-mcguinness-oauth-mission-base"
+   ]
+  },
+  {
+   "file": "draft-mcguinness-oauth-mission-derivation.md",
+   "slug": "draft-mcguinness-oauth-mission-derivation",
+   "title": "OAuth 2.0 Mission Derivation",
+   "category": "std",
+   "role": "companion",
+   "spec_maturity": "sketch",
+   "maintenance": "lab-best-effort",
+   "group": "approval-time",
+   "verbs": [
+    "propose"
+   ],
+   "summary": "Submitted proposals and candidate authority from verified inputs.",
+   "pull_when": "The issuer derives permissions under an explicit mapping or retains the submitted ceiling.",
+   "normative_references": [
+    "draft-mcguinness-oauth-mission-base",
+    "draft-mcguinness-oauth-mission-commitments"
+   ],
+   "references": [
+    "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-base",
+    "draft-mcguinness-oauth-mission-commitments",
+    "draft-mcguinness-oauth-mission-intent"
+   ],
+   "adoption_requires": [
+    "draft-mcguinness-oauth-mission-base",
+    "draft-mcguinness-oauth-mission-commitments"
+   ]
+  },
+  {
+   "file": "draft-mcguinness-oauth-mission-binding-profile.md",
+   "slug": "draft-mcguinness-oauth-mission-binding-profile",
+   "title": "Mission-Bound Authorization Binding Profile",
+   "category": "std",
+   "role": "companion",
+   "spec_maturity": "sketch",
+   "maintenance": "lab-best-effort",
+   "group": "approval-time",
+   "verbs": [
+    "approve"
+   ],
+   "summary": "The family composition of the base, Intent, Approval Ceremony and Commitments.",
+   "pull_when": "An application requires all three layers and their first-response checks.",
+   "normative_references": [
+    "draft-mcguinness-oauth-mission-approval-ceremony",
+    "draft-mcguinness-oauth-mission-base",
+    "draft-mcguinness-oauth-mission-commitments",
+    "draft-mcguinness-oauth-mission-derivation",
+    "draft-mcguinness-oauth-mission-intent"
+   ],
+   "references": [
+    "draft-mcguinness-oauth-mission",
+    "draft-mcguinness-oauth-mission-approval-ceremony",
+    "draft-mcguinness-oauth-mission-base",
+    "draft-mcguinness-oauth-mission-commitments",
+    "draft-mcguinness-oauth-mission-derivation",
+    "draft-mcguinness-oauth-mission-intent"
+   ],
+   "adoption_requires": [
+    "draft-mcguinness-oauth-mission-approval-ceremony",
+    "draft-mcguinness-oauth-mission-base",
+    "draft-mcguinness-oauth-mission-commitments",
+    "draft-mcguinness-oauth-mission-intent"
+   ],
+   "requires_when": [
+    {
+     "when": "An issuer supports configured mapping or proposal recording.",
+     "requires": [
+      "draft-mcguinness-oauth-mission-derivation"
+     ]
+    }
    ]
   }
  ]

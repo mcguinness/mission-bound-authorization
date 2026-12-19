@@ -25,10 +25,10 @@ import { calculateJwkThumbprint, decodeJwt, exportJWK, generateKeyPair, importJW
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { RENDER_REVISION_HEADER } from "../src/adapters/approval-render-revision.js";
 import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
+import { DESIGNATION_TOKEN_TYPE } from "../src/adapters/delegation-exchange.js";
 import { ALL_PROVIDER_CAPABILITIES, buildAuthorizationServer, type BuiltAs, MISSION_LIFECYCLE_SCOPE } from "../src/index.js";
 import type { AuthoritySourceResolver } from "../src/kernel/authority-source.js";
 import { TEST_APPROVAL_PRINCIPALS, trustedApprovalHeaders } from "./approval-fixture.js";
-import { delegationHandleParams } from "./delegation-handle.helper.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const PORT = 14194;
@@ -111,7 +111,8 @@ async function submitAndApprove(
   errorDescription?: string;
   decideStatus: number;
   cookies: string[];
-  rendered: { status: number; html: string };
+  /** The page's answer, and what the client receives when the page completes the request (#2095). */
+  rendered: { status: number; html: string; completion?: URLSearchParams };
 }> {
   const challenge = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(VERIFIER))).toString("base64url");
   const par = await fetch(`${ISSUER}/request`, {
@@ -156,8 +157,18 @@ async function submitAndApprove(
   // The approval service reviews the page first; a principal the page refuses
   // (#1802) is shown nothing and gets no revision, and its decision names none.
   const { "content-type": _type, ...viewing } = decideHeaders;
-  const page = await fetch(`${ISSUER}/interaction/${uid}`, { headers: viewing });
-  const rendered = { status: page.status, html: await page.text() };
+  const page = await fetch(`${ISSUER}/interaction/${uid}`, { headers: viewing, redirect: "manual" });
+  keep(page);
+  const rendered: { status: number; html: string; completion?: URLSearchParams } = { status: page.status, html: await page.text() };
+  if (page.status === 303) {
+    let to = page.headers.get("location") ?? "";
+    while (to.startsWith(ISSUER)) {
+      const step = await fetch(to, { redirect: "manual", headers: { cookie: cookie() } });
+      keep(step);
+      to = step.headers.get("location") ?? "";
+    }
+    rendered.completion = new URL(to).searchParams;
+  }
   const render_revision = page.headers.get(RENDER_REVISION_HEADER) ?? undefined;
   beforeDecide?.();
   res = await fetch(`${ISSUER}/interaction/${uid}/decide`, {
@@ -285,8 +296,9 @@ describe("an agent acting for its own workload principal (@spec mission#authorit
     expect(r.rendered.html).not.toContain("Reconcile Acme invoices");
     expect(r.rendered.html).not.toContain(WORKLOAD);
     expect(r.rendered.html).not.toContain("payments:invoice.read");
-    // And at the decision, by the decision's own check.
-    expect(r.decideStatus).toBe(403);
+    // And at the decision, by the decision's own check, which completes the request access_denied.
+    expect(r.decideStatus).toBe(303);
+    expect(r.error).toBe("access_denied");
     expect(r.code).toBeUndefined();
     expect(as.kernel.allMissions()).toHaveLength(before);
   });
@@ -295,13 +307,14 @@ describe("an agent acting for its own workload principal (@spec mission#authorit
     const before = as.kernel.allMissions().length;
     // payment.schedule lies within the deployment ceiling but not within the
     // agent's own provisioned authority. No Approver can lift it, so the page
-    // refuses it before rendering, as a derivation refusal (#1802).
+    // completes the request access_denied before rendering (#1802, #2095).
     const r = await submitAndApprove(ADMIN, WORKLOAD, SCHEDULE);
-    expect(r.rendered.status).toBe(400);
-    expect(JSON.parse(r.rendered.html)).toMatchObject({ error: "access_denied" });
-    expect(JSON.parse(r.rendered.html).error_description).toMatch(/exceeds the authority of the service_owned source 'ledger-reconciler'/);
-    // The decision names no rendering, so it approves nothing.
-    expect(r.decideStatus).toBe(409);
+    expect(r.rendered.status).toBe(303);
+    expect(r.rendered.completion?.get("error")).toBe("access_denied");
+    expect(r.rendered.completion?.get("error_description")).toMatch(/exceeds the authority of the service_owned source 'ledger-reconciler'/);
+    expect(r.rendered.completion?.get("code")).toBeNull();
+    // A decision on the completed request approves nothing.
+    expect(r.decideStatus).not.toBe(303);
     expect(r.code).toBeUndefined();
     expect(as.kernel.allMissions()).toHaveLength(before);
   });
@@ -358,7 +371,7 @@ describe("an agent acting for its own workload principal (@spec mission#authorit
 
   it("step 5 (same-Mission delegation): the agent designates a sub-agent, and the sub-agent's redeemed token keeps the workload principal as sub, names the sub-agent in act, binds the sub-agent's own key and carries the sub-agent as client_id", async () => {
     // The agent, proving its own token's key, names the sub-agent.
-    const designation = await token(exchange(issued.access_token as string, { audience: SUBAGENT }), keys);
+    const designation = await token(exchange(issued.access_token as string, { requested_token_type: DESIGNATION_TOKEN_TYPE, audience: SUBAGENT }), keys);
     const d = decodeJwt(designation.access_token as string);
     expect(d.aud).toBe(SUBAGENT);
     expect(d.client_id).toBe(AGENT);
@@ -367,7 +380,7 @@ describe("an agent acting for its own workload principal (@spec mission#authorit
 
     // The sub-agent redeems the designation as its own client, proving its own key.
     const subagentKeys = await newKeys();
-    const delegated = await token(exchange(designation.access_token as string, { resource: RESOURCE }), subagentKeys, SUBAGENT);
+    const delegated = await token(exchange(designation.access_token as string, { subject_token_type: DESIGNATION_TOKEN_TYPE, resource: RESOURCE }), subagentKeys, SUBAGENT);
     const t = decodeJwt(delegated.access_token as string);
     // The Subject does not change: still the agent's own workload principal.
     expect(t.sub).toBe(WORKLOAD);
@@ -388,8 +401,9 @@ describe("an agent acting for its own workload principal (@spec mission#authorit
   });
 
   it("step 6 (the agent's own exchange): a no-actor Token Exchange by the agent succeeds while the Mission is active, keeping the workload principal as sub", async () => {
-    const handle = await token(delegationHandleParams(issued.access_token as string, AGENT), keys);
-    const claims = decodeJwt(handle.access_token as string);
+    // @spec mission-base#exchange (#2095): the narrowing exchange of the agent's own token.
+    const narrowed = await token(exchange(issued.access_token as string, { resource: RESOURCE }), keys);
+    const claims = decodeJwt(narrowed.access_token as string);
     expect(claims.sub).toBe(WORKLOAD);
     expect(claims.client_id).toBe(AGENT);
     expect(claims.act).toBeUndefined();
@@ -439,10 +453,10 @@ describe("an agent acting for its own workload principal (@spec mission#authorit
 
     // @spec mission#issuance-gating (#1154, D369): a Token Exchange refuses an
     // inactive Mission with invalid_request, carrying the mission_error.
-    const exchange = await tokenRequest(delegationHandleParams(issued.access_token as string, AGENT), keys);
-    expect(exchange.status).toBe(400);
-    expect(exchange.body.error).toBe("invalid_request");
-    expect(exchange.body.mission_error).toBe("revoked");
-    expect(exchange.body.access_token).toBeUndefined();
+    const exchanged = await tokenRequest(exchange(issued.access_token as string, { resource: RESOURCE }), keys);
+    expect(exchanged.status).toBe(400);
+    expect(exchanged.body.error).toBe("invalid_request");
+    expect(exchanged.body.mission_error).toBe("revoked");
+    expect(exchanged.body.access_token).toBeUndefined();
   });
 });

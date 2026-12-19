@@ -74,6 +74,7 @@ const browserDescribe = SKIP_BROWSER ? describe.skip : describe;
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 120_000 });
 
 const AS_PORT = 15171;
+const previousLegacyIssuers = process.env.MISSION_LEGACY_ISSUERS;
 const TYPE = "mission-request-provenance";
 const AGENT = "ap-agent";
 const INSTRUCTION = "Read the approved invoices for Acme, nothing else.";
@@ -131,6 +132,8 @@ async function startThirdPartyPages(): Promise<{ server: Server; port: number }>
 
 beforeAll(async () => {
   if (SKIP_BROWSER) return;
+  // Legacy mode (#2095): this deployment's issuer is in the reference's default configuration.
+  process.env.MISSION_LEGACY_ISSUERS = `http://localhost:${AS_PORT}`;
   try {
     browser = await chromium.launch({ channel: "chrome", headless: true });
   } catch (e) {
@@ -156,6 +159,8 @@ afterAll(async () => {
   hoisted.clock.restore();
   if (hoisted.resource === undefined) delete process.env.MCP_PAYMENTS_RESOURCE;
   else process.env.MCP_PAYMENTS_RESOURCE = hoisted.resource;
+  if (previousLegacyIssuers === undefined) delete process.env.MISSION_LEGACY_ISSUERS;
+  else process.env.MISSION_LEGACY_ISSUERS = previousLegacyIssuers;
 }, 120_000);
 
 /** Whether anything accepts a TCP connection at `url`. */

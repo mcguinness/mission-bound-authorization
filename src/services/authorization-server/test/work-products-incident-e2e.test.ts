@@ -47,7 +47,7 @@ import {
   verifyWorkProductBinding,
 } from "../src/index.js";
 import { exportJWK, generateKeyPair } from "jose";
-import { aiAgents } from "./actor-profiles.helper.js";
+import { actorClients, aiAgents } from "./actor-profiles.helper.js";
 import { capabilityPresentationFor } from "./capability-presentation.helper.js";
 import { openScenarioClaims, pepDecisionInputs } from "./pep-decision-inputs.helper.js";
 import { EVALUATION_CONTEXT_UNCLAIMED_FIXTURE, RESOURCE_POLICY_PERMITS_ALL_FIXTURE, withMissionContractReference } from "@mission/pdp/test-support";
@@ -176,6 +176,9 @@ d("work products: information may propagate, authority may not", () => {
       issuer: ISSUER,
       allowHeadlessAdjudication: true,
       actorProfiles: aiAgents("agent-B1"),
+      // @spec mission-base#creation-paths (#2095, D1411): each Mission's
+      // client is registered, so its renewal form can be decided.
+      testClients: actorClients("agent-A1", "parent-P", "agent-B1"),
     });
     server = as.provider.listen(PORT);
     const conn = await Fga.bootstrap({ apiUrl: API_URL, presharedKey: KEY, caCertPath: CA });

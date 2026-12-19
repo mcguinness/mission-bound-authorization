@@ -6,6 +6,7 @@ import {
   type AuthoritySourceCatalog,
   directApprovalRuleFrom,
   type GovernedPolicyRoot,
+  IntentError,
   recheckApprovalGovernanceRecord,
   DELIVERY_CLAIM_STALE_S,
   MissionApprovalDeferralError,
@@ -18,6 +19,7 @@ import {
   type RegisteredActivationPolicy,
   validateMissionIntent,
 } from "../src/index.js";
+import { SwitchableRenewal } from "./renewal-forms.helper.js";
 
 /**
  * @spec deferred-approval#policy-completion: a pending Mission approval
@@ -181,6 +183,23 @@ describe("deferred approval policy completion (@spec deferred-approval#policy-co
     const unmatched = open(none.store);
     expect(await none.store.completeByPolicy(unmatched)).toEqual({ outcome: "not_authorized", reason: "no_eligible_policy", state: "pending" });
     expect(none.kernel.allMissions()).toHaveLength(0);
+  });
+
+  it("a headless review decision with no approval service creates no Mission, and one naming its service keeps that service with the Mission (@spec mission-base#approval, #2095)", () => {
+    const { kernel, store } = setup();
+    const code = open(store);
+    const headless = { acr: "mfa", auth_time: Math.floor(now().getTime() / 1000) - 10, interactive: false };
+    expect(() => store.approveDirect(code, { approver: DANA, subject: SUBJECT, authentication: headless })).toThrow(
+      "a headless approval decision names the approval service that made it",
+    );
+    expect(kernel.allMissions()).toHaveLength(0);
+    const mission = store.approveDirect(code, { approver: DANA, subject: SUBJECT, authentication: headless, decisionService: "svc:review" });
+    expect(kernel.approvalDecisionProvenance(mission.id)).toEqual({
+      approval_event_id: store.approvalEventId(code),
+      channel: "service",
+      service: "svc:review",
+      decided_at: mission.created_at,
+    });
   });
 
   it("makes a human approval after a refused evaluation a direct approval event, never a governed_policy activation", async () => {
@@ -491,5 +510,42 @@ describe("deferred approval store bounds and cancellation (@spec deferred-approv
     if (!("delivery" in r)) throw new Error("no claim");
     expect(store.confirmDelivery(approving, r.delivery)).toBe("confirmed");
     expect(await store.pollAndComplete(approving, presenter)).toEqual({ error: "invalid_grant" });
+  });
+});
+
+describe("a deferred approval's renewal form is decided for its client by the ordinary rules (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411)", () => {
+  /** A deferral store whose kernel decides each form for these clients. */
+  const deciding = (clients: ConstructorParameters<typeof SwitchableRenewal>[0]) =>
+    setup(undefined, {}, { renewal: new SwitchableRenewal(clients).resolve });
+
+  it("a direct approval gives a client the policy lets end its own Missions a none Mission, and refuses a client that can be given no form unauthorized_client, the deferral staying pending and no Mission created (@spec mission-base#creation-paths, #2095, D1411)", () => {
+    const none = deciding({ "svc-agent": "none" });
+    const mission = none.store.approveDirect(open(none.store), { approver: DANA, subject: SUBJECT });
+    expect(none.kernel.renewalOf(mission.id)).toEqual({ form: "none", ending: { client_id: "svc-agent", breadth: "client-wide" } });
+    const refusing = deciding({ "svc-agent": "neither" });
+    const code = open(refusing.store);
+    let refusal: unknown;
+    try {
+      refusing.store.approveDirect(code, { approver: DANA, subject: SUBJECT });
+    } catch (e) {
+      refusal = e;
+    }
+    expect(refusal).toBeInstanceOf(IntentError);
+    expect((refusal as IntentError).code).toBe("unauthorized_client");
+    expect(refusing.store.state(code)).toBe("pending");
+    expect(refusing.kernel.allMissions()).toHaveLength(0);
+  });
+
+  it("a policy completion activates a none Mission for a client the policy lets end its own Missions, and answers not_authorized unauthorized_client for a client that can be given no form, creating nothing (@spec mission-base#creation-paths, #2095, D1411)", async () => {
+    const none = deciding({ "svc-agent": "none" });
+    const approved = await none.store.completeByPolicy(open(none.store));
+    expect(approved.outcome).toBe("approved");
+    if (approved.outcome !== "approved") throw new Error("approved");
+    expect(none.kernel.renewalOf(approved.mission.id)).toEqual({ form: "none", ending: { client_id: "svc-agent", breadth: "client-wide" } });
+    const refusing = deciding({ "svc-agent": "neither" });
+    const refused = await refusing.store.completeByPolicy(open(refusing.store));
+    expect(refused).toMatchObject({ outcome: "not_authorized", reason: "unauthorized_client" });
+    expect(refusing.kernel.allMissions()).toHaveLength(0);
+    expect(refusing.kernel.governanceRecords.count()).toBe(0);
   });
 });

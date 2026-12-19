@@ -654,3 +654,25 @@ describe("re-checking a direct record (@spec approval-governance#re-check)", () 
     expect(recheck(extra.kernel, extra.mission.id)).toEqual({ rechecked: false, step: 5, reason: "contributing is not the set the replay counts" });
   });
 });
+
+describe("what decided a direct approval is committed with its Mission (@spec mission-base#approval, #2095)", () => {
+  it("a headless decision that names no approval service, or a browser decision that names one, creates no Mission; a headless decision naming its service is kept with the Mission, apart from the record", () => {
+    const kernel = makeKernel(false);
+    const HEADLESS = { ...AUTH, interactive: false };
+    expect(outcome(() => approve(kernel, { authentication: HEADLESS }))).toBe(
+      "error:a headless approval decision names the approval service that made it",
+    );
+    expect(outcome(() => approve(kernel, { decisionService: "svc:console" }))).toBe(
+      "error:a browser approval decision names no approval service",
+    );
+    nothingCommitted(kernel);
+    const mission = approve(kernel, { authentication: HEADLESS, decisionService: "svc:console" });
+    expect(kernel.approvalDecisionProvenance(mission.id)).toEqual({
+      approval_event_id: mission.approval_event_id,
+      channel: "service",
+      service: "svc:console",
+      decided_at: mission.created_at,
+    });
+    expect(JSON.stringify(kernel.get(mission.id))).not.toContain("svc:console");
+  });
+});

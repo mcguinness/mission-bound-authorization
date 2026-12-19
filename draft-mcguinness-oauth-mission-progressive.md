@@ -28,6 +28,14 @@ author:
     email: public@karlmcguinness.com
 
 normative:
+  I-D.draft-mcguinness-oauth-mission-base:
+    title: "OAuth 2.0 Mission"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
   I-D.draft-mcguinness-mission-approval-governance:
     title: "Mission Approval Governance"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-mission-approval-governance.html
@@ -727,17 +735,21 @@ the review cadence ({{ceiling-review}}) nor the cumulative drawdown
 count ({{audit-linkage}}).
 
 A drawdown request that passes every policy-adjudication guard of
-{{in-ceiling-expansion}} completes synchronously in the
-token-exchange response ({{I-D.draft-mcguinness-oauth-mission-expansion}},
-Section "The Expansion Request"), which returns the successor's
-access token. The successor is still created through the full
-approval-event machinery of the expansion profile, under the
-`ceiling_drawdown` basis ({{ceiling-drawdown-basis}}); only the
-interactive prompt is skipped. The Mission Issuer MUST commit the
-successor's activation, the predecessor's supersession, and the
-creation reservation, applying the expansion profile's activation
-checks in that same atomic step, before it delivers the response. A
-lost response is recovered through `creation_request_id`
+{{in-ceiling-expansion}} completes synchronously in the token-exchange
+response ({{I-D.draft-mcguinness-oauth-mission-expansion}}, Section "The
+Expansion Request"), which returns the successor's access token and,
+when the successor's renewal form is `refresh`, the first refresh token
+of its grant lineage. The Mission Issuer decides that form, and any
+ending authorization for the successor's client, as
+{{I-D.draft-mcguinness-oauth-mission-base}}, Section "Other Creation
+Paths" requires. The successor is still created
+through the full approval-event machinery of the expansion profile,
+under the `ceiling_drawdown` basis ({{ceiling-drawdown-basis}}); only
+the interactive prompt is skipped. The Mission Issuer MUST commit the
+successor's activation, the predecessor's supersession, and the creation
+reservation, applying the expansion profile's activation checks in that
+same atomic step, before it delivers the response. A lost response is
+recovered through `creation_request_id`
 ({{I-D.draft-mcguinness-oauth-mission-expansion}}, Section "Creation
 Idempotency").
 
@@ -773,9 +785,10 @@ condition of {{fresh-approval}} applies, it would be the chain's first
 policy-adjudicated drawdown, the ceiling consent is 75 minutes old
 against a 30-day review cadence, and the policy snapshot matches its
 `digest` and authorizes the widening. The drawdown policy therefore
-adjudicates the request. The following is an example of the response,
-which carries the successor's access token and its granted
-`authorization_details`:
+adjudicates the request. The following is an example of the response
+for a successor whose renewal form is `refresh`; it carries the
+successor's access token, the first refresh token of its grant
+lineage, and its granted `authorization_details`:
 
 ~~~ json
 {
@@ -784,6 +797,7 @@ which carries the successor's access token and its granted
     "urn:ietf:params:oauth:token-type:access_token",
   "token_type": "DPoP",
   "expires_in": 300,
+  "refresh_token": "rt_3tH8kZ5wN1pV6cQ9mX2d",
   "mission_id": "msn_uG1kkHwXSlzUs4OKztGGk5FOmBnkpTOb",
   "mission_expires_at": "2026-12-31T23:59:59Z",
   "authorization_details": [
@@ -983,15 +997,28 @@ derivations:
   Mission Issuer MUST refuse the drawdown request as Mission Derivation
   Limits refuses a derivation
   ({{I-D.draft-mcguinness-oauth-mission-derivation-limits}}, Section
-  "Enforcement at Issuance"), with `invalid_grant` and its
-  `mission_error` diagnostic, creating no successor, superseding no
-  predecessor, and counting nothing.
+  "Enforcement at Issuance"), with `invalid_request` and
+  `mission_refusal` `derivations_exhausted`, as at any Token Exchange,
+  creating no successor, superseding no predecessor, and counting
+  nothing.
 - An exact creation retry MUST return the recorded result without
   repeating its accounting; returning the existing access token adds
-  no derivation. A fresh delivery token minted on recovery is ordinary
+  no derivation and, when the successor's renewal form is `refresh`,
+  neither does the fresh refresh token of the successor's grant
+  lineage that the retry carries, another token of that lineage,
+  which replaces none. A fresh delivery
+  token minted on recovery is ordinary
   issuance ({{I-D.draft-mcguinness-oauth-mission-expansion}}, Section
   "Recovery Is Delivery"), counted against and gated by the
-  successor's `derivation_limit`.
+  successor's `derivation_limit`. Under another form, a retry returns
+  only the recorded first delivery while its token is unexpired, the
+  successor is active, the client proves the key the token is bound
+  to, and the token's authority is within the successor's current
+  authority, and is otherwise refused as the expansion profile's
+  recovery refuses it, with `invalid_request` or `invalid_target`
+  ({{I-D.draft-mcguinness-oauth-mission-expansion}}, Section "Recovery
+  Is Delivery"); it mints no replacement token or refresh token and
+  counts nothing.
 
 The ceiling consent's disclosure ({{progressive-authorization}}) MUST
 state this inheritance, as Mission Derivation Limits requires of a
@@ -1370,12 +1397,14 @@ records SHOULD be scoped to parties with a governance need.
 
 # IANA Considerations {#iana}
 
-This document requests one registration ({{iana-denial-reason}}).
-`authority_ceiling`, `drawdown_policy`, `ceiling_consent_hash`,
-`drawdown_count`, and `resource_declaration_digest` are Mission record
-members defined by this profile, and the `mission-authority-ceiling`
-anchor `typ` follows the issuance profile's collision-resistant `typ`
-convention; none of these requires registration.
+This document requests registration of `authority_ceiling`,
+`drawdown_policy`, `ceiling_consent_hash`, `drawdown_count` and
+`resource_declaration_digest` for the Mission Record in the "OAuth
+Mission Members" registry ({{I-D.draft-mcguinness-oauth-mission-base}}).
+The Change Controller is the IETF. The references are
+{{progressive-authorization}} and {{audit-linkage}}.
+The `mission-authority-ceiling` anchor follows the issuance
+profile's collision-resistant `typ` convention.
 
 ## Mission Denial Reasons Registration {#iana-denial-reason}
 
@@ -1396,6 +1425,17 @@ Denial Reasons Registry"):
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- Registered the ceiling and drawdown record members.
+
+- A drawdown response starts the successor's grant lineage and, under
+  `refresh`, carries its first refresh token; there an exact retry
+  carries a fresh one, which adds no derivation and replaces none.
+
+- A drawdown past the successor's `derivation_limit` is refused with
+  `invalid_request` and `mission_refusal` `derivations_exhausted`, the
+  Token Exchange signal for a refusal that leaves the Mission running,
+  not `invalid_grant` with `mission_error`.
 
 - The `ceiling_drawdown` basis meets Approval Governance's Approval
   Basis Contract, and the drawdown policy reference, its verification

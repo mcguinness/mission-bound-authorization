@@ -64,7 +64,8 @@ import type Provider from "oidc-provider";
 import type { ApprovalSessionStore } from "./adapters/approval-resolution.js";
 import { cancelDeviceSession, type DeviceCancellation } from "./adapters/device-authorization.js";
 import { AuthorityReconciler } from "./adapters/authority-reconciler.js";
-import { capabilityEnabled, type ProviderCapability } from "./adapters/capabilities.js";
+import { capabilityEnabled, INTENT_DIRECT_SUBMISSION_CAPABILITIES, type ProviderCapability } from "./adapters/capabilities.js";
+import { acceptsBaseOnly, implementsLayers, layersOf, type MissionLayers } from "./adapters/mission-layers.js";
 import type { BudgetExposurePort } from "./kernel/budget-exposure.js";
 export { APPROVAL_SUBJECT_HEADER, ApprovalSessionStore, MISSION_APPROVAL_SCOPE, type ApprovalPrincipal } from "./adapters/approval-resolution.js";
 export { DEVICE_SESSION_ENDED, type DeviceCancellation } from "./adapters/device-authorization.js";
@@ -116,6 +117,7 @@ import {
   type ServiceTokenPrincipal,
   type TxnArs,
 } from "./adapters/provider.js";
+import { renewalNoneReachable, renewalResolver } from "./adapters/renewal-form.js";
 import { VerifyOnlySigningKey } from "./adapters/verify-only-signing-key.js";
 import type { CrossOrgOptions } from "./adapters/cross-org-grant.js";
 import { bindAuthoritySourceCatalog } from "./kernel/authority-source.js";
@@ -135,7 +137,6 @@ import {
 import type { ContinuationIssuer } from "./kernel/continuation-assertion.js";
 import type { DestinationClientRegistration } from "./kernel/cross-domain.js";
 import { ContinuationStore, DEFAULT_CONTINUATION_HOP_LIMIT } from "./kernel/continuation-store.js";
-import { DelegationFamilyStore } from "./kernel/delegation-family-store.js";
 import { TokenIssuanceStore } from "./kernel/token-issuance-store.js";
 import { DeferralStore, ExpansionDeferralStore } from "./kernel/deferred.js";
 import type { GovernedPolicyApprovalConfig } from "./kernel/governed-policy-approval.js";
@@ -155,7 +156,7 @@ import type { DelegationAuthorizationPolicy } from "./kernel/eligibility-provena
 import type { ChildCreationAuthorizationPolicy } from "./kernel/child-actor-eligibility.js";
 import type { DischargeAuthorityPolicy } from "./kernel/discharge.js";
 import { newReplayCache } from "./kernel/instance-assertion.js";
-import { MissionKernel } from "./kernel/kernel.js";
+import { DEFAULT_SWEEP_INTERVAL_MS, MissionKernel, type SweepTimers } from "./kernel/kernel.js";
 import { type ScheduleTimers, SuspensionScheduler } from "./kernel/suspension-scheduler.js";
 import type { TxnAuthorizationOptions } from "./adapters/transaction-authorization.js";
 import { StatusListPublisher } from "./kernel/status-list.js";
@@ -177,6 +178,9 @@ export {
   StaleVersionError,
   KernelIssuerMismatchError,
   STATUS_SIGNING_ALG,
+  DEFAULT_SWEEP_INTERVAL_MS,
+  SYSTEM_SWEEP_TIMERS,
+  type SweepTimers,
   type DischargeReceiptObservation,
   type ObservationWatermark,
   type ScheduleFire,
@@ -310,6 +314,7 @@ export {
   type ProviderCapability,
   TOKEN_EXCHANGE_CAPABILITIES,
 } from "./adapters/capabilities.js";
+export type { MissionLayers } from "./adapters/mission-layers.js";
 export {
   DEFAULT_SERVICE_TOKEN_PRINCIPALS,
   type LifecycleClientGrants,
@@ -555,11 +560,6 @@ export {
   type ResolvedAnchor,
   type ResolvedContinuation,
 } from "./kernel/continuation-store.js";
-export {
-  DelegationFamilyStore,
-  type DelegationFamilyState,
-  type ResolvedFamily,
-} from "./kernel/delegation-family-store.js";
 export {
   constructDelegatedIssuance,
   delegatedContextActor,
@@ -1087,6 +1087,14 @@ export interface BuiltAs {
   issuer: string;
   /** @spec #831: whether this AS signs with a key ring's durable keys or with keys generated at this boot. */
   signingKeyMode: "ring" | "ephemeral";
+  /**
+   * @spec mission-base#lineage, mission-base#lifecycle (#2095, D1409):
+   * whether this assembly can give a Mission the `none` renewal form: a
+   * registered client receives no refresh tokens and the Mission Record
+   * policy lets it end its own Missions (D1411). The ledger capability
+   * `base.renewal-none` applies exactly where this is true.
+   */
+  renewalNoneReachable: boolean;
   agentClientJwk: Record<string, unknown>;
   /**
    * @spec device-authorization#outcomes (#1202, D1121): the trusted,
@@ -1119,12 +1127,6 @@ export interface BuiltAs {
    * test/exhibit can seed anchors and handles and observe terminal propagation.
    */
   continuationStore: ContinuationStore;
-  /**
-   * @spec async-delegation — the per-delegation FAMILY store (grant_id ->
-   * mission_id), exposed so a test can observe terminal propagation (resolve
-   * returns undefined once the Mission reaches a terminal lifecycle state).
-   */
-  delegationFamilyStore: DelegationFamilyStore;
   /**
    * @spec mission#introspection, mission#delegation-constraints (#869): the
    * token issuance index, which is also the delegation accounting, exposed so
@@ -1267,7 +1269,7 @@ export async function buildAuthorizationServer(opts: {
    * (#250 step 3) adds the recovery witness: the store is held exclusively and
    * opens only when it matches the witness.
    */
-  kernelStore?: { file?: string; witness?: string };
+  kernelStore?: { file?: string; witness?: string; cookieKeys?: string[] };
   /**
    * @spec control-plane#tombstones, authority-server#join-assertion-artifact
    * (#1560, D770): the deployment's declared post-expiry audit retention, in
@@ -1477,15 +1479,15 @@ export async function buildAuthorizationServer(opts: {
    */
   signingKeys?: SigningKeySource;
   /**
-   * @spec async-delegation (issue #651) — TEST-ONLY: additional client
+   * @spec child-delegation (issue #651) — TEST-ONLY: additional client
    * registrations composed ONTO the config-shipped registry
    * (`config/clients.json`), never replacing an entry of it. A test that needs
    * a registration the demo deliberately does not ship registers it here and
    * signs its own `private_key_jwt` assertions with the private half of the
    * `jwks` it supplies, so this function never hands a shipped client's key
    * back. The motivating cases are child actors a test names in a Child
-   * Mission's `child_actor` (the async-delegation family rooted at its own
-   * access token, a jwt-bearer-only registration's refusal). Production
+   * Mission's `child_actor` (a jwt-bearer-only registration's refusal, for
+   * one). Production
    * callers MUST omit this.
    */
   testClients?: Record<string, unknown>[];
@@ -1554,6 +1556,21 @@ export async function buildAuthorizationServer(opts: {
    * no client-credentials issuance; production callers MUST omit this.
    */
   testClientCredentials?: boolean;
+  /** Enable the base record endpoint and require bounded Mission requests at PAR. */
+  missionRecords?: import("./adapters/mission-record.js").RecordPolicy;
+  /**
+   * @spec mission-base#requesting, mission-base#metadata (#2095, D1415): the
+   * Mission documents a Mission Record assembly implements, and whether it
+   * accepts a base-only Mission request ({@link MissionLayers}). Default
+   * `intent-required`, which every existing assembly keeps. Any other value
+   * needs `missionRecords`. A configuration that accepts a base-only request
+   * records no direct approval (`directApprovalRecording`), whose record
+   * commits each Mission's intent anchor. `base-only` implements the base
+   * alone, so it is refused beside a capability that adds a creation path
+   * taking a Submission envelope, a Progressive ceiling offer, and a record
+   * policy that discloses `approval_event_id` (Commitments).
+   */
+  missionLayers?: MissionLayers;
   /**
    * @spec runtime#input-authority-dependency (#830, D798): a declared
    * authority dependency (config/authority-dependencies.json) and the
@@ -1639,6 +1656,22 @@ export async function buildAuthorizationServer(opts: {
    * runs. Ignored where `suspend` is not served (`lifecycle-extended` off).
    */
   suspensionSchedules?: { timers?: ScheduleTimers };
+  /**
+   * @spec mission-base#approval (#2095): the scheduled sweep of expired kernel
+   * state (`MissionKernel.sweepExpired`): it runs every `intervalMs`
+   * ({@link DEFAULT_SWEEP_INTERVAL_MS} by default) on `timers` (an
+   * unreferenced process interval by default) from the AS's start until its
+   * kernel closes.
+   */
+  expirySweep?: { intervalMs?: number; timers?: SweepTimers };
+  /**
+   * @spec mission-base#approval, commitments#approval-event (#2095): the keys
+   * the provider signs its interaction, resume and session cookies with, the
+   * first signing and each verifying. Absent, 32 random bytes generated at
+   * each start: what those cookies name is held in memory and does not
+   * survive a restart.
+   */
+  cookieKeys?: Array<string | Buffer>;
   /**
    * The kernel's clock. Absent, the system clock. A test drives a schedule's
    * deadline or a Mission's expiry with a controlled one.
@@ -1727,6 +1760,47 @@ export async function buildAuthorizationServer(opts: {
    */
   expansionRateLimit?: { max: number; windowSeconds: number };
 }): Promise<BuiltAs> {
+  // @spec mission-base#approval, approval-governance#assertion-authority
+  // (#2095): a recorded direct approval asserts a human decision on the
+  // approval surface, and a headless approval service's decision is not one.
+  // The two are refused together, before any key, store or recovery is
+  // touched, until the record can represent a service decision.
+  if (opts.allowHeadlessAdjudication && opts.directApprovalRecording) {
+    throw new Error(
+      "directApprovalRecording cannot be combined with allowHeadlessAdjudication: a direct approval record asserts a human decision, which a headless approval service does not make",
+    );
+  }
+  // @spec mission-base#requesting, mission-base#metadata (#2095, D1415): a
+  // configuration refusal, before any key, store or recovery is touched.
+  const layers = layersOf(opts);
+  if (layers !== "intent-required" && !opts.missionRecords) {
+    throw new Error(`missionLayers ${layers} needs missionRecords: a base-only Mission request is a Mission Record request`);
+  }
+  if (acceptsBaseOnly(layers) && opts.directApprovalRecording) {
+    throw new Error(
+      "directApprovalRecording cannot be combined with base-only Mission requests: a direct approval record commits the Mission's intent anchor, which a Mission without a Mission Intent has none of",
+    );
+  }
+  if (!implementsLayers(layers)) {
+    const paths = INTENT_DIRECT_SUBMISSION_CAPABILITIES.filter((c) => capabilityEnabled(opts, c));
+    if (paths.length > 0) {
+      throw new Error(`missionLayers base-only implements no Mission Intent, which the creation paths of ${paths.join(", ")} take`);
+    }
+    if (opts.progressive) throw new Error("missionLayers base-only offers no Progressive ceiling, which is keyed on a Mission Intent");
+    if (opts.missionRecords?.clients.some((c) => c.approvalEvent === true)) {
+      throw new Error("missionLayers base-only implements no Commitments, whose approval_event_id the record policy would disclose");
+    }
+    // @spec commitments#disclosure, mission-base#disclosure (#2095, D1417
+    // call 2): and no surface whose response carries the Commitments anchor
+    // (`authority_hash`): the cross-organization chain's tokens and the
+    // Join Assertion.
+    if (capabilityEnabled(opts, "cross-org")) {
+      throw new Error("missionLayers base-only implements no Commitments, whose authority_hash the cross-organization chain carries");
+    }
+    if (opts.joinAssertions) {
+      throw new Error("missionLayers base-only implements no Commitments, whose authority_hash a Join Assertion carries");
+    }
+  }
   // @spec progressive#in-ceiling-expansion, mission#approval-authentication
   // (#1255): a configuration refusal, before any key, store or recovery is
   // touched. A drawdown mapping that disagrees with the approval floor does not start.
@@ -1818,7 +1892,7 @@ export async function buildAuthorizationServer(opts: {
   // @spec mission#authority-sources: the agent acting for its own workload
   // principal, the client of the shipped `service_owned` source.
   const ledgerReconciler = await seedLedgerReconcilerClient();
-  // @spec async-delegation (issue #651) — TEST-ONLY registrations compose ONTO
+  // @spec child-delegation (issue #651) — TEST-ONLY registrations compose ONTO
   // the shipped registry. A duplicate `client_id` would SHADOW a shipped
   // registration rather than add to it (silently widening what the demo
   // ships), so it is refused outright.
@@ -1918,9 +1992,9 @@ export async function buildAuthorizationServer(opts: {
     // whose Dispatch Policy designates the standing payment refuses startup.
     ...(capabilityEnabled(opts, "standing-payment-dispatch") ? { standingPayment: {} } : {}),
   });
-  // @spec async-delegation — forward reference to the provider (assigned after
-  // buildProvider, like statusListPublisher). Captured by the terminal subscriber in
-  // the fan-out so it can revoke per-delegation family grants; undefined until
+  // Forward reference to the provider (assigned after buildProvider, like
+  // statusListPublisher). Captured by the scheduled-termination subscriber in
+  // the fan-out so it can destroy the Mission's grant; undefined until
   // construction completes, and no lifecycle commit fires before then.
   let terminalProvider: Provider | undefined;
   // @spec discharge#discharge-idempotency, control-plane#tombstones (issue
@@ -2001,6 +2075,23 @@ export async function buildAuthorizationServer(opts: {
   // the type registered into it once the kernel's database exists, below:
   // the kernel reads the map at each call, and nothing calls before then.
   const submissionEvidenceTypes = new Map<string, IntentSubmissionEvidenceType>();
+  // The client registrations this assembly serves: the provider's, and the
+  // kernel's renewal decision reads them (below).
+  const clientRegistrations: Record<string, unknown>[] = [
+    agent.metadata,
+    // The child actor is also the demo templates' selected Agent, which
+    // redeems a Dispatch Handoff (@spec mission-template#dispatch-handoff),
+    // and the shipped same-Mission delegate (@spec mission#delegation, #869).
+    ...(capabilityEnabled(opts, "child-delegation") ||
+    capabilityEnabled(opts, "templates") ||
+    capabilityEnabled(opts, "delegation")
+      ? [child.metadata]
+      : []),
+    governed.metadata,
+    ledgerReconciler.metadata,
+    ...(opts.testClients ?? []),
+    ...lifecycleClientMetadata,
+  ];
   const kernel = new MissionKernel({
     capabilityResolver: trustedCapabilityResolver(),
     issuer: opts.issuer,
@@ -2018,6 +2109,19 @@ export async function buildAuthorizationServer(opts: {
     policy: (opts.derivationPolicy ?? DERIVATION_POLICY) as never,
     // @spec derivation-limits#conformance (#2018): the capability switch.
     derivationLimits: capabilityEnabled(opts, "derivation-limits"),
+    // @spec mission-base#requesting, intent#record (#2095, D1415): the
+    // record funnel refuses a Mission without an Intent unless the
+    // configuration accepts a base-only Mission request.
+    intent: acceptsBaseOnly(layers) ? "optional" : "required",
+    // @spec commitments#conformance (#2095, D1415): the base-only
+    // configuration implements no Commitments, so its records carry none.
+    ...(implementsLayers(layers) ? {} : { commitments: false }),
+    // @spec mission-base#lineage, mission-base#lifecycle,
+    // mission-base#creation-paths (#2095, D1411): every creation path's
+    // renewal form, from the registrations the provider serves and the
+    // Mission Record policy, the same inputs as the request checks and the
+    // advertisement.
+    renewal: renewalResolver(clientRegistrations, opts.missionRecords),
     ...(opts.submissionEvidenceVerificationWork !== undefined
       ? { submissionEvidenceVerificationWork: opts.submissionEvidenceVerificationWork }
       : {}),
@@ -2110,10 +2214,9 @@ export async function buildAuthorizationServer(opts: {
     ...(opts.now ? { now: opts.now } : {}),
     // Fan the committed transition out to the Status List republisher (PULL) and
     // any injected subscriber, e.g. the Mission Signals emitter (PUSH). The
-    // continuation and delegation-family projections are not subscribers: the
-    // kernel writes them in the committing transaction (kernel.continuations,
-    // kernel.delegationFamilies), so a commit that is never published still
-    // roots or terminates them.
+    // continuation projection is not a subscriber: the kernel writes it in the
+    // committing transaction (kernel.continuations), so a commit that is never
+    // published still roots or terminates it.
     onLifecycleCommit: (commit) => {
       statusListPublisher?.markDirty();
       // @spec status#mission-lifecycle-endpoint ("Operations"): arm the timer
@@ -2147,10 +2250,9 @@ export async function buildAuthorizationServer(opts: {
       throw e;
     }
   }
-  // @spec id-continuation-assertion, async-delegation, control-plane#serialization
-  // (#250): the continuation and delegation-family projections live on the
-  // kernel's database and are written in its committing transactions; the
-  // adapters reach them through these names.
+  // @spec id-continuation-assertion, control-plane#serialization (#250): the
+  // continuation projection lives on the kernel's database and is written in
+  // its committing transactions; the adapters reach it through this name.
   const continuationStore = kernel.continuations;
   // @spec runtime#input-authority-dependency (#830, D798): lifecycle-mediated
   // enforcement of the declared dependency, where the declaration declares it.
@@ -2163,7 +2265,6 @@ export async function buildAuthorizationServer(opts: {
     timer.unref();
     dependencyTimers.push(timer);
   }
-  const delegationFamilyStore = kernel.delegationFamilies;
   if (schedulesAdopted) {
     suspensionScheduler = new SuspensionScheduler(kernel, {
       ...(opts.suspensionSchedules?.timers ? { timers: opts.suspensionSchedules.timers } : {}),
@@ -2190,41 +2291,11 @@ export async function buildAuthorizationServer(opts: {
     },
     deliver: async ({ grantId }) => {
       const p = terminalProvider;
-      // Retryable, never accepted-by-default, as the family revocation below.
+      // Retryable, never accepted-by-default: acknowledging while the provider
+      // is unavailable would drop the destruction the transition owes.
       if (!p) throw new Error("provider is not constructed yet");
       const grant = await p.Grant.find(grantId);
       await grant?.destroy();
-    },
-  });
-  // @spec control-plane#fanout: a durable retryable subscriber. Its
-  // effect leaves this process (it revokes and destroys oidc-provider grants),
-  // so it cannot be acknowledged by returning: it gets a durable delivery row
-  // with attempts and a next-retry time, and the promise-returning drain awaits
-  // it from boot and from the request paths. This replaces the fire-and-forget
-  // revocation with a swallowed rejection that the commit hook used to launch.
-  //
-  // `capture` runs inside the commit transaction and SNAPSHOTS the family grant
-  // identifiers, so the delivery is payload-only: a retry after a restart
-  // revokes exactly the grants the transition owed, not whatever the family
-  // table holds when the retry runs. Cascade re-enters per descendant commit,
-  // so a child's own family gets its own row.
-  kernel.registerDurableSubscriber<{ grants: string[] }>({
-    id: "delegation-family-grant-revoke",
-    capture: (commit) => {
-      if (!TERMINAL_STATES.has(commit.state)) return undefined;
-      const grants = delegationFamilyStore.familiesForMission(commit.id);
-      return grants.length > 0 ? { grants } : undefined;
-    },
-    deliver: async ({ grants }) => {
-      const p = terminalProvider;
-      // Retryable, never accepted-by-default: acknowledging while the provider
-      // is unavailable would drop the revocation the transition owes.
-      if (!p) throw new Error("provider is not constructed yet");
-      for (const gid of grants) {
-        await p.RefreshToken.revokeByGrantId(gid);
-        const grant = await p.Grant.find(gid);
-        await grant?.destroy();
-      }
     },
   });
   // The publisher compares a cached token's own `exp` against the same clock
@@ -2260,25 +2331,9 @@ export async function buildAuthorizationServer(opts: {
   const creationIdempotency = new CreationIdempotencyStore(kernel);
   // @spec deferred-approval#deferred-approval: the Deferred Mission Approval
   // store, on the kernel database, only where the opt-in capability is on.
-  // The client registrations this assembly serves (the provider's, below).
   // @spec authority-server#join-disclosure (#1591, D708): every enrollee
   // holds the PEP role, the PDP role, or both.
   if (opts.joinEnrollment) assertJoinEnrollment(opts.joinEnrollment);
-  const clientRegistrations: Record<string, unknown>[] = [
-    agent.metadata,
-    // The child actor is also the demo templates' selected Agent, which
-    // redeems a Dispatch Handoff (@spec mission-template#dispatch-handoff),
-    // and the shipped same-Mission delegate (@spec mission#delegation, #869).
-    ...(capabilityEnabled(opts, "child-delegation") ||
-    capabilityEnabled(opts, "templates") ||
-    capabilityEnabled(opts, "delegation")
-      ? [child.metadata]
-      : []),
-    governed.metadata,
-    ledgerReconciler.metadata,
-    ...(opts.testClients ?? []),
-    ...lifecycleClientMetadata,
-  ];
   // @spec mission#intent-submission-evidence: the deployment-global required
   // evidence types, unioned with the client's registered ones, as the
   // synchronous decision applies them (requiredEvidenceTypesFor).
@@ -2400,6 +2455,9 @@ export async function buildAuthorizationServer(opts: {
     designableClients: opts.designableClients ?? DESIGNABLE_CLIENTS,
     // @spec mission#authority-proposal (#1531, D741): config/governed-resources.json.
     governedResources: opts.governedResources ?? GOVERNED_RESOURCES,
+    ...(opts.missionRecords ? { missionRecords: opts.missionRecords } : {}),
+    ...(opts.missionLayers ? { missionLayers: opts.missionLayers } : {}),
+    ...(dependency ? { authorityDependencyDeclared: true } : {}),
     ...(opts.testClientCredentials === true ? { testClientCredentials: true } : {}),
     // @spec mission#delegation-constraints (#869): the issuance index, which
     // is also the delegation accounting, exposed on BuiltAs.
@@ -2455,10 +2513,6 @@ export async function buildAuthorizationServer(opts: {
     // the RAS (so it redeems). ES256 matches the header issueCrossDomainGrant
     // hardcodes; the RS256 AS token key could not have signed it.
     continuationStore,
-    // @spec async-delegation — the per-delegation family store used by
-    // extraTokenClaims (family fallback), rotateRefreshToken (mandatory family
-    // rotation), and ttl.RefreshToken (absolute-lifetime clamp).
-    familyStore: delegationFamilyStore,
     continuationAssertionIssuers,
     crossDomainClients: opts.crossDomainClients ?? TOPOLOGY.crossDomainClients,
     continuationReplay: newReplayCache(),
@@ -2492,9 +2546,12 @@ export async function buildAuthorizationServer(opts: {
     processBootId,
     ...(opts.capabilities ? { capabilities: opts.capabilities } : {}),
     ...(progressive ? { progressive } : {}),
+    // @spec mission-base#approval (#2095): a kernel store read from the
+    // environment carries the deployment's cookie keys (kernelStoreFromEnv).
+    ...(opts.cookieKeys ? { cookieKeys: opts.cookieKeys } : opts.kernelStore?.cookieKeys ? { cookieKeys: opts.kernelStore.cookieKeys } : {}),
   });
-  // @spec async-delegation — publish the provider to the terminal subscriber now
-  // that construction is complete (no lifecycle commit could have fired earlier).
+  // Publish the provider to the scheduled-termination subscriber now that
+  // construction is complete (no lifecycle commit could have fired earlier).
   terminalProvider = provider;
   // @spec control-plane#fanout, control-plane#tombstones — startup recovery,
   // run AFTER the provider exists so a pending durable delivery can actually
@@ -2514,7 +2571,7 @@ export async function buildAuthorizationServer(opts: {
   // @spec expansion#verification-order step 4 (#1372, D528): revoke any
   // ceiling-drawdown successor another client requested, as its recorded
   // `activation_actor` identifies it. Then attempt the durable effects
-  // (family grants) of every transition the sweeps committed before serving a
+  // (the durable subscribers' deliveries) of every transition the sweeps committed before serving a
   // request: unconditionally, since the expiry clock each sweep runs first
   // can commit an `expired` transition that no revocation count reports. A
   // failed revocation throws, so the assembly is not served.
@@ -2526,6 +2583,10 @@ export async function buildAuthorizationServer(opts: {
   // persisted schedule, delivering any whose deadline passed while the
   // process was down, before this assembly serves a request.
   await suspensionScheduler?.recover();
+  // @spec mission-base#approval (#2095): the scheduled sweep of expired kernel
+  // state, armed once the assembly is ready to serve and stopped when its
+  // kernel closes.
+  kernel.scheduleSweep(opts.expirySweep?.intervalMs ?? DEFAULT_SWEEP_INTERVAL_MS, opts.expirySweep?.timers);
 
   return {
     provider,
@@ -2538,6 +2599,7 @@ export async function buildAuthorizationServer(opts: {
     creationIdempotency,
     issuer: opts.issuer,
     signingKeyMode: "ring" in keySource ? "ring" : "ephemeral",
+    renewalNoneReachable: renewalNoneReachable(clientRegistrations, opts.missionRecords),
     agentClientJwk: agent.privateJwk,
     cancelDeviceSession: (userCode: string, description?: string) => cancelDeviceSession(provider, userCode, description),
     childClientJwk: child.privateJwk,
@@ -2545,7 +2607,6 @@ export async function buildAuthorizationServer(opts: {
     ledgerReconcilerClientJwk: ledgerReconciler.privateJwk,
     canonicalResource: CANONICAL_RESOURCE,
     continuationStore,
-    delegationFamilyStore,
     tokenIssuanceStore,
     templateStore,
     issuerEvidence,

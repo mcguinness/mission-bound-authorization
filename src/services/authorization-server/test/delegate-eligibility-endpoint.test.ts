@@ -34,6 +34,7 @@ import {
   validateMissionIntent,
 } from "../src/index.js";
 import { FAR_EXPIRES_AT } from "./relative-expiry.helper.js";
+import { actorClients } from "./actor-profiles.helper.js";
 
 const PORT = 14738;
 const ISSUER = `http://localhost:${PORT}`;
@@ -235,7 +236,8 @@ beforeAll(async () => {
   as = await buildAuthorizationServer({
     issuer: ISSUER,
     allowHeadlessAdjudication: true,
-    testClients: registrations,
+    // The child actors, registered as clients issued refresh tokens (D1411).
+    testClients: [...registrations, ...actorClients("child-agent", "child-a")],
     // This deployment's ceiling, and the user-delegated source ceiling that
     // matches it, in place of the shipped ones (none of which defers to policy).
     derivationPolicy: { policy_version: "eligibility-endpoint-1", ceiling: CEILING },

@@ -922,7 +922,12 @@ export function createChildMission(kernel: MissionKernel, input: CreateChildInpu
     status_list_idx: null,
     parent: parentRef,
   };
+  // @spec mission-base#creation-paths, mission-base#lineage (#2095, D1411):
+  // a child is no successor: its renewal form is decided for the child's own
+  // client now, whatever the parent's form, and nothing is copied from it.
+  const renewal = kernel.renewalForCreation(clientId);
   kernel.insertRecord(child, assertFanout, {
+    renewal,
     source: { inherited: parentRoot },
     // @spec approval-governance#activation-policy-commitment: every child creation policy that
     // adjudicated this creation, retained for the child's audit horizon.
@@ -949,10 +954,16 @@ export function createChildMission(kernel: MissionKernel, input: CreateChildInpu
 /**
  * @spec child-delegation#parent-member — the Child Mission's `mission` claim,
  * adding the `parent` lineage member (mirrors {@link successorMissionClaim}).
+ *
+ * @spec commitments#disclosure (#2095): the token's `parent` member omits the
+ * Parent Mission's `authority_hash`. The record's `parent`, the child creation
+ * evidence and introspection keep it.
  */
 export function childMissionClaim(
   kernel: MissionKernel,
   child: MissionRecord,
 ): Record<string, unknown> {
-  return { ...kernel.missionClaim(child), parent: child.parent };
+  if (child.parent === undefined) return { ...kernel.missionClaim(child), parent: child.parent };
+  const { authority_hash: _withheld, ...parent } = child.parent;
+  return { ...kernel.missionClaim(child), parent };
 }

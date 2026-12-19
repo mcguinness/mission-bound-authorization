@@ -26,7 +26,7 @@ import type Provider from "oidc-provider";
 import { audienceReferences, derivedAudiences } from "../kernel/approved-audience.js";
 import type { DelegateCandidate } from "../kernel/delegate-matcher.js";
 import { projectThroughEffectiveWithOrigin, SourceUnavailableError } from "../kernel/derive.js";
-import { GateError } from "../kernel/kernel.js";
+import { GateError, MissionStateUnavailableError } from "../kernel/kernel.js";
 import type { AccountedActor, RecordedIssuance } from "../kernel/token-issuance-store.js";
 import { standingPaymentRootOf } from "../kernel/standing-payment.js";
 import type { AuthorityEntry, MissionRecord } from "../kernel/types.js";
@@ -46,7 +46,9 @@ import {
   audienceCarriedEntries,
   gateErrorToMissionError,
   isGrantLive,
+  KNOWN_DEPENDENCY_FAILURES,
   lifecycleMissionError,
+  lifetimeRefusal,
   markDelegationHandle,
   markDelegationMint,
   MissionExchangeError,
@@ -54,12 +56,22 @@ import {
   noteCountedDerivation,
   resourceServerInfoFor,
   SCOPE_DECIDED_AT_SAVE,
+  sourceUnavailableError,
   tokenEndpointGateRefusal,
+  unreadableLifecycle,
   type AdapterOptions,
 } from "./provider.js";
 
 /** The reference AS's designation lifetime cap (D449), within the presented token and the Mission. */
 export const DESIGNATION_MAX_LIFETIME_S = 300;
+
+/**
+ * @spec mission#designation, mission-base#exchange-types (#2095, D1386): the
+ * designation's token type. As `requested_token_type` it selects designation;
+ * as `subject_token_type` it selects the delegated exchange; it is the
+ * designation response's `issued_token_type`.
+ */
+export const DESIGNATION_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:mission-designation";
 
 /**
  * A structural cap on the rendered `act` chain, separate from any entry's
@@ -75,6 +87,14 @@ export const MAX_DELEGATION_CHAIN = 8;
  * request carrying none of them is a delegated exchange where delegation is on.
  */
 export const EXPANSION_SELECTORS = ["mission_intent", "creation_request_id", "deferral_code", "predecessor"] as const;
+
+/**
+ * @spec mission#designation: parameters a designation request never carries:
+ * Expansion's selectors and inputs, an actor, and `resource` (a designation's
+ * target is the client its `audience` names). A designation request carrying
+ * one is refused, never routed.
+ */
+export const DESIGNATION_CONFLICTS = [...EXPANSION_SELECTORS, "actor_token", "resource"] as const;
 
 /** Render an accounted chain (oldest delegate first) as a nested `act`, newest outermost. */
 export function renderAct(chain: readonly AccountedActor[]): Record<string, unknown> | undefined {
@@ -107,6 +127,24 @@ const nowSeconds = (): number => Math.floor(Date.now() / 1000);
 /** An ISO instant in epoch seconds, rounded down so a bound never moves later. */
 const epochOf = (iso: string): number => Math.floor(Date.parse(iso) / 1000);
 
+/** An instant, in epoch milliseconds, that leaves under one whole second from now. */
+export const underOneSecondLeft = (instantMs: number): boolean => instantMs - Date.now() < 1000;
+
+/**
+ * @spec mission#mission-bound-tokens, mission#issuance-gating (#2095, D1384
+ * G): a Mission whose `expires_at` leaves under one whole second has no
+ * lifetime left to issue under. While it is still active that is a condition
+ * of the request, refused with neither Mission member, as the save-time clamp
+ * refuses it; from `expires_at` on it is the Mission's expiry, with
+ * `mission_error` `expired`. The pinned expiry below is in whole seconds, so
+ * it cannot see this boundary itself.
+ */
+export function missionLifetimeExhausted(active: MissionRecord): Error | undefined {
+  const expiresAtMs = Date.parse(active.expires_at);
+  if (!underOneSecondLeft(expiresAtMs)) return undefined;
+  return Date.now() >= expiresAtMs ? new MissionExchangeError("the Mission has expired", "expired") : lifetimeRefusal(true);
+}
+
 /**
  * Pin a token's absolute expiry (#1279 review). The bound is computed after
  * every awaited check, from absolute instants, and set on the token itself,
@@ -114,7 +152,7 @@ const epochOf = (iso: string): number => Math.floor(Date.parse(iso) / 1000);
  * already reached refuses before settlement. Returns the seconds remaining,
  * or undefined after setting the refusal.
  */
-function pinExpiry(
+export function pinExpiry(
   ctx: KoaContextWithOIDC,
   at: { exp?: number | undefined },
   bounds: readonly number[],
@@ -130,13 +168,68 @@ function pinExpiry(
   return exp - now;
 }
 
-/** The Mission's current state, refusing a Mission that is not active (D369: `invalid_request` on Token Exchange). */
-function activeMission(opts: AdapterOptions, record: MissionRecord): MissionRecord {
-  const active = opts.kernel.applyExpiry(record);
+/**
+ * The Mission's current lifecycle, its expiry applied. @spec
+ * mission-base#gating (#2095, D1378 ruling 5): a stored lifecycle the AS
+ * cannot read, or a state read that cannot complete, establishes no state, so
+ * it throws 503 `temporarily_unavailable` with neither Mission member, never
+ * an ending.
+ */
+export function readableLifecycle(kernel: AdapterOptions["kernel"], record: MissionRecord): MissionRecord {
+  let observed: MissionRecord;
+  try {
+    observed = kernel.applyExpiry(record);
+  } catch (e) {
+    if (e instanceof MissionStateUnavailableError) throw sourceUnavailableError(e.message);
+    throw e;
+  }
+  if (unreadableLifecycle(observed)) throw sourceUnavailableError("the Mission's stored lifecycle could not be read");
+  return observed;
+}
+
+/**
+ * The Mission's current state, refusing a Mission that is not active (D369:
+ * `invalid_request` on Token Exchange), and state the AS cannot read 503
+ * ({@link readableLifecycle}).
+ */
+export function activeMission(opts: AdapterOptions, record: MissionRecord): MissionRecord {
+  const active = readableLifecycle(opts.kernel, record);
   if (active.state !== "active") {
     throw new MissionExchangeError(`mission ${record.id} is ${active.state}`, lifecycleMissionError(active));
   }
   return active;
+}
+
+/**
+ * @spec runtime#input-authority-dependency, mission-base#gating (#2095, D1378
+ * ruling 5): whether a dependency refusal names a failure known to the AS
+ * (a withdrawal, an observed invalidation such as a disabled Subject), as
+ * opposed to state it cannot establish.
+ */
+export function knownDependencyFailure(e: GateError): boolean {
+  return e.failure !== undefined && KNOWN_DEPENDENCY_FAILURES.has(e.failure);
+}
+
+/**
+ * @spec mission-base#gating, runtime#input-authority-dependency (#2095, D1378
+ * ruling 5): a gate refusal at a Token Exchange this AS serves. State the AS
+ * cannot establish (an unreadable stored lifecycle, a state read that cannot
+ * complete, a dependency it cannot establish) is 503 `temporarily_unavailable`
+ * with neither Mission member. A dependency known to have failed makes the
+ * subject token unacceptable for the exchange: `invalid_request` (RFC 8693
+ * Section 2.2.2) with neither member. Every other refusal is the exchange's
+ * gate refusal ({@link tokenEndpointGateRefusal}). Anything else is returned
+ * unchanged.
+ */
+export function exchangeGateRefusal(opts: AdapterOptions, e: unknown, missionId: string): unknown {
+  if (e instanceof MissionStateUnavailableError) return sourceUnavailableError(e.message);
+  if (!(e instanceof GateError)) return e;
+  const observed = opts.kernel.observedRecord(missionId);
+  if (unreadableLifecycle(observed)) return sourceUnavailableError("the Mission's stored lifecycle could not be read");
+  if (e.reason === "authority_dependency") {
+    return knownDependencyFailure(e) ? new MissionExchangeError(e.message) : sourceUnavailableError(e.message);
+  }
+  return tokenEndpointGateRefusal(e.reason, e.message, gateErrorToMissionError(e.reason, observed), true);
 }
 
 /**
@@ -168,13 +261,7 @@ async function settle(
     noteCountedDerivation(ctx, accounting.missionId);
   } catch (e) {
     store.remove(accounting.iss, accounting.jti);
-    if (!(e instanceof GateError)) throw e;
-    throw tokenEndpointGateRefusal(
-      e.reason,
-      e.message,
-      gateErrorToMissionError(e.reason, opts.kernel.observedRecord(accounting.missionId)),
-      true,
-    );
+    throw exchangeGateRefusal(opts, e, accounting.missionId);
   }
   ctx.oidc.entity("AccessToken", at);
   try {
@@ -270,6 +357,13 @@ export async function handleDesignationExchange(
     txError(ctx, 400, "invalid_target", "a designation names exactly one client as audience");
     return;
   }
+  // @spec mission#designation (#2095, D1386): a designation names another
+  // client; the type selected it, so an audience naming the requester itself
+  // is refused rather than read as a narrowing target.
+  if (designee === client.clientId) {
+    txError(ctx, 400, "invalid_target", "a designation names a client other than the requesting client");
+    return;
+  }
   if (params.scope !== undefined) {
     txError(ctx, 400, "invalid_scope", "a designation carries authority, not scope");
     return;
@@ -294,8 +388,9 @@ export async function handleDesignationExchange(
     return;
   }
 
-  // 2. Possession of the presented token's own key.
-  const subject = await verifySubjectPossession(opts, ctx, { subjectError: "invalid_request" });
+  // 2. Possession of the presented token's own key. The token's own expiry
+  // waits for the gate (@spec mission-base#exchange).
+  const subject = await verifySubjectPossession(opts, ctx, { subjectError: "invalid_request", deferExpiry: true });
   if (!subject) return;
   const { record, jkt, claims } = subject;
   // @spec mission-template#prohibited-classes (#813, D830 ruling 3): a
@@ -325,14 +420,22 @@ export async function handleDesignationExchange(
     return;
   }
 
-  // 4. The source grant or family is still live.
+  // 4. Lifecycle: an active Mission with a whole second left to issue under.
+  const active = activeMission(opts, record);
+  const exhausted = missionLifetimeExhausted(active);
+  if (exhausted) throw exhausted;
+
+  // 5. The presented token itself, after the gate, so an ended Mission takes
+  // precedence over its expiry or revocation (@spec mission-base#exchange,
+  // #2095): unexpired, and its source grant or family still live.
+  if (typeof claims.exp !== "number" || claims.exp <= nowSeconds()) {
+    txError(ctx, 400, "invalid_request", "subject_token has expired");
+    return;
+  }
   if (!(await isGrantLive(opts, provider, issuance.grantId))) {
     txError(ctx, 400, "invalid_request", "the presented token's grant is no longer valid");
     return;
   }
-
-  // 5. Lifecycle.
-  const active = activeMission(opts, record);
 
   // 6. Authority: the presented authority within the Mission's current
   // effective authority, keeping only the entries whose delegation policy
@@ -384,6 +487,12 @@ export async function handleDesignationExchange(
     txError(ctx, 400, "invalid_request", "subject_token carries no exp");
     return;
   }
+  // A presented token with under one whole second left bounds nothing it
+  // could designate (@spec mission#mission-bound-tokens, #2095).
+  if (underOneSecondLeft(claims.exp * 1000)) {
+    txError(ctx, 400, "invalid_request", "the presented token has no lifetime left to designate");
+    return;
+  }
   const at = new provider.AccessToken({
     accountId: active.subject.sub,
     client,
@@ -420,7 +529,8 @@ export async function handleDesignationExchange(
   ctx.status = 200;
   ctx.body = {
     access_token: jwt,
-    issued_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+    // @spec mission#designation (#2095, D1386): the designation's own type.
+    issued_token_type: DESIGNATION_TOKEN_TYPE,
     // RFC 8693 Section 2.2.1: usable only at this AS's delegated exchange, never as an access token.
     token_type: "N_A",
     expires_in: lifetime,
@@ -437,8 +547,8 @@ export async function handleDesignationExchange(
 /**
  * @spec mission#delegation: the delegated exchange. The designated client
  * presents the designation, authenticates, and proves its own key. The router
- * sends an access-token exchange here only where delegation is on and the
- * request carries no `audience` and none of the Expansion parameters.
+ * sends an exchange here when its `subject_token_type` is the designation
+ * token type and the request selects no other operation.
  */
 export async function handleDelegatedExchange(
   opts: AdapterOptions,
@@ -461,9 +571,14 @@ export async function handleDelegatedExchange(
     return;
   }
 
-  // 1. Parse.
-  if (params.subject_token_type !== ACCESS_TOKEN_TOKEN_TYPE) {
-    txError(ctx, 400, "invalid_request", "subject_token_type MUST be the access_token token type");
+  // 1. Parse. @spec mission#delegated-exchange (#2095, D1386): the designation
+  // is presented under its own type, for an access token.
+  if (params.subject_token_type !== DESIGNATION_TOKEN_TYPE) {
+    txError(ctx, 400, "invalid_request", "subject_token_type MUST be the designation token type");
+    return;
+  }
+  if (params.requested_token_type !== undefined && params.requested_token_type !== ACCESS_TOKEN_TOKEN_TYPE) {
+    txError(ctx, 400, "invalid_request", "a delegated exchange issues an access token");
     return;
   }
   if (typeof params.subject_token !== "string" || !params.subject_token) {
@@ -487,11 +602,17 @@ export async function handleDelegatedExchange(
     txError(ctx, 400, "invalid_request", "resource (the delegated token's target) required: a designation's audience is a client");
     return;
   }
+  // @spec mission-base#exchange: `audience` and `resource` name one target.
+  if (params.audience !== undefined && params.audience !== resource) {
+    txError(ctx, 400, "invalid_target", "resource and audience name different targets");
+    return;
+  }
 
   // 2. The designation, by its own verifier: never a possession check, since
   // a designation carries no key and its holder is the requesting client. A
-  // designation is a Mission access token of this AS (#831).
-  const designationToken = await verifyAccessTokenSubject(opts, params.subject_token);
+  // designation is a Mission access token of this AS (#831). Its own expiry
+  // waits for the gate (@spec mission-base#exchange).
+  const designationToken = await verifyAccessTokenSubject(opts, params.subject_token, { deferExpiry: true });
   if (!designationToken.ok) {
     txError(ctx, 400, "invalid_request", designationToken.description);
     return;
@@ -533,12 +654,21 @@ export async function handleDelegatedExchange(
     return;
   }
 
-  // 4. Source and lifecycle, afresh at every redemption.
+  // 4. Lifecycle, then the designation itself (unexpired, its source grant
+  // still live), afresh at every redemption: an ended Mission takes
+  // precedence over the designation's expiry or revocation (@spec
+  // mission-base#exchange, #2095).
+  const active = activeMission(opts, record);
+  const exhausted = missionLifetimeExhausted(active);
+  if (exhausted) throw exhausted;
+  if (typeof claims.exp !== "number" || claims.exp <= nowSeconds()) {
+    txError(ctx, 400, "invalid_request", "the designation has expired");
+    return;
+  }
   if (!(await isGrantLive(opts, provider, issuance.grantId))) {
     txError(ctx, 400, "invalid_request", "the designation's source grant is no longer valid");
     return;
   }
-  const active = activeMission(opts, record);
 
   // 5. Narrowing at the accounted depth, for this client as delegate.
   if (issuance.chain.length + 1 > MAX_DELEGATION_CHAIN) {
@@ -600,10 +730,13 @@ export async function handleDelegatedExchange(
     rar: carried,
     scope: SCOPE_DECIDED_AT_SAVE,
   });
+  // @spec mission#designation, mission-base#exchange (#2095, D1386, owner
+  // review P0): the delegated token ends no later than its designation, whose
+  // own expiry is no later than the credential it was derived from.
   const lifetime = pinExpiry(
     ctx,
     at,
-    [nowSeconds() + (opts.accessTokenTTL ?? 300), epochOf(active.expires_at)],
+    [nowSeconds() + (opts.accessTokenTTL ?? 300), claims.exp as number, epochOf(active.expires_at)],
     "the Mission has no lifetime left to delegate",
   );
   if (lifetime === undefined) return;

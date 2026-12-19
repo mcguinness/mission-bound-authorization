@@ -29,6 +29,14 @@ author:
     email: public@karlmcguinness.com
 
 normative:
+  I-D.draft-mcguinness-oauth-mission-base:
+    title: "OAuth 2.0 Mission"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
   RFC3339:
   RFC6749:
   RFC6750:
@@ -106,7 +114,7 @@ defines the Mission state-management surfaces it defers: the Mission
 Status operation (keyed by `mission_id`) with signed responses, a
 freshness member and signing for the issuance profile's token
 introspection projection, the Mission Lifecycle
-endpoint with `revoke`, `suspend`, `resume`, and `complete`
+endpoint with `suspend`, `resume`, and `complete`
 operations, the `suspended` state and the `completed` termination
 reason with the transitions between the lifecycle states, and
 revocation-propagation guidance. Companion profiles can extend the
@@ -144,7 +152,7 @@ profile:
   token introspection, which a deployment can return as a
   {{RFC9701}}-signed response ({{introspection-projection}}).
 - A **Mission Lifecycle endpoint** ({{mission-lifecycle-endpoint}})
-  for explicit `revoke`, `suspend`, `resume`, and `complete`
+  for explicit `suspend`, `resume`, and `complete`
   operations, distinct from {{RFC7009}} token revocation, with an
   extension point through which a companion profile MAY register a
   further `operation` value ({{lifecycle-operations}}).
@@ -225,19 +233,15 @@ needs no dedicated status surface
 Enforcement" and "Revocation"), and a consumer that does not use this
 operation is unaffected.
 
-The dedicated Mission Status operation is the canonical status surface
-the issuance profile defers. Unlike token introspection
-({{introspection-projection}}), which answers "is this
-token's authorization still good," the Mission Status operation answers
-"what is the state of this Mission" keyed by the `mission_id` alone.
-An authenticated, authorized consumer holding a `mission_id`
-(including an auditor or an authorization server in another trust
-domain) resolves it without holding a token the authorization server
-(AS) issued.
+The signed Mission Status operation is a representation of the
+Mission Record endpoint of {{I-D.draft-mcguinness-oauth-mission-base}}.
+It reports current state by identifier. Introspection answers for a
+particular token ({{introspection-projection}}). Both require
+authorization. An authorized reader can inspect a Mission without
+holding a token issued under that Mission.
 
-The AS serves the operation at its Mission Status
-endpoint, whose URL it publishes in authorization server metadata
-({{as-metadata}}) as `mission_status_endpoint`. A consumer resolves
+The AS advertises the base's `mission_record_endpoint` and signed
+read support ({{as-metadata}}). A consumer resolves
 it from the expected issuer, which comes from its own issuer trust
 or configuration, never from the response under verification: for a
 resource server, the `mission.issuer` of an access token it accepted
@@ -252,42 +256,37 @@ The endpoint MUST be served over TLS
 
 ## Request {#mission-status-request}
 
-The request is an HTTPS POST with an
-`application/x-www-form-urlencoded` body containing:
+The consumer sends HTTPS GET to the Mission URL defined by the
+base, with no body. With no representation preference the endpoint
+returns the base JSON. A consumer requiring a signed read MUST send
+`Accept: application/mission-status-response+jwt`. An unsupported
+signed representation returns HTTP 406. Never accept unsigned JSON
+as evidence of a signed response. All responses use
+`Cache-Control: no-store` and vary by `Accept`.
 
-`mission_id`:
-: REQUIRED. A string. The canonical Mission Identifier, named per the
-  issuance profile's external-surface convention
-  ({{I-D.draft-mcguinness-oauth-mission}}).
+For a signed read these case-insensitive HTTP field names convey
+the request members below. Reject a body, duplicate fields, combined
+values or invalid syntax with `invalid_request`. Never place these
+values or credentials in the query string.
 
-`audience`:
-: CONDITIONAL. A string. The audience for which the consumer requests
-  authority, one the AS's configuration authorizes that
-  consumer to request (below). An authorized consumer that is not a
-  resource server (for example an auditor or an authorization server
-  in another trust domain) and needs only Mission state, not
-  audience-scoped authority, MAY omit `audience`; the response is then
-  state-only and carries no `authorization_details`
-  ({{mission-status-response}}). A resource server resolving authority
-  for a specific audience MUST send it.
+`Mission-Nonce`:
+: REQUIRED. The `nonce` value is 16 to 128 ASCII characters from
+  letters, digits, hyphen and underscore. Generate at least 128
+  random bits and encode without padding. The nonce MUST be unique
+  per request within the response lifetime.
 
-`nonce`:
-: REQUIRED. A string of 1 to 255 Unicode code points. A
-  client-generated nonce binding the response to this request. It
-  MUST be unique per request within the response lifetime. The
-  consumer checks the response's `nonce` against it
-  ({{mission-status-response}}).
+`Mission-Audience`:
+: OPTIONAL. The `audience` value is one configured identifier of
+  1 to 2048 visible ASCII characters excluding comma and whitespace.
+  Compare exactly without decoding or normalization. If omitted the
+  response is state-only and carries no `authorization_details`.
+  A resource server requesting authority MUST name its audience.
+  The response reports only current effective entries for that
+  audience. This projection cannot replace the approved authority
+  in the record.
 
-The request also carries the client authentication parameters of the
-method it uses ({{mission-status-authentication}}), for example
-`client_id`, REQUIRED with mTLS client authentication
-({{Section 2 of RFC8705}}), or `client_assertion_type` and
-`client_assertion`, REQUIRED with private-key-JWT client
-authentication {{RFC7523}}. A method that carries its credentials in
-HTTP header fields keeps them there.
-
-The AS's configuration states which audiences each
-authenticated caller may request: a resource server is typically
+The AS's configuration states which audiences each authenticated
+caller may request. A resource server is typically
 configured for its own audience identifiers, and a consuming
 authorization server for each resource it issues tokens for. The AS
 MUST honor a request's `audience` only where that configuration authorizes the
@@ -300,124 +299,32 @@ certificate subject. The response's `aud` is the requested `audience`
 
 ## Authentication {#mission-status-authentication}
 
-The request MUST be authenticated. The AS MUST support at least one
-of the following paths. The client MUST use exactly one of them per
-request:
+For GET the AS MUST reject a token for another audience with HTTP
+401 `invalid_token`. A signed GET MUST carry an access token for the Mission Record
+endpoint with `mission:read`. Direct client authentication is not
+a read credential. A signed GET MUST NOT accept client secrets,
+client assertions or a certificate alone as authorization to read. The AS MUST reject mixed authentication.
+Reject duplicate authentication fields with `invalid_request`.
+The AS validates issuer, audience, expiry and any token binding
+under {{I-D.draft-mcguinness-oauth-mission-base}}. The resource
+identifier is the endpoint URL in its Protected Resource Metadata
+{{RFC9728}}. A bound token requires its matching DPoP proof
+{{RFC9449}} or client certificate {{RFC8705}}. The optional
+`Mission-Audience` selects entries only. It cannot select a
+credential audience, confer read access or widen disclosure.
 
-1. **Client authentication**, with a method from the OAuth Token
-   Endpoint Authentication Methods registry {{RFC7591}} that the AS
-   advertises for this endpoint ({{as-metadata}}). A method that
-   authenticates with a shared client secret, such as
-   `client_secret_basic`, `client_secret_post`, or `client_secret_jwt`,
-   MUST NOT be used, and `none` is not client authentication. Each
-   method is processed as its specification defines. With
-   `tls_client_auth` {{RFC8705}}, the AS validates the client's X.509
-   certificate against its configured trust anchors and the client's
-   registered `tls_client_auth` metadata. With `private_key_jwt`
-   {{RFC7523}}, the
-   client presents `client_assertion_type` with the exact value
-   `urn:ietf:params:oauth:client-assertion-type:jwt-bearer` and a signed
-   JWT as `client_assertion`. The assertion's `aud` MUST be the AS's
-   issuer identifier {{RFC8414}} as its sole value, the client
-   authentication audience of {{I-D.draft-ietf-oauth-rfc7523bis}};
-   the AS MUST reject an assertion with any other `aud`. The client
-   SHOULD set the JWS `typ` header to `client-authentication+jwt`.
-   The AS accepts only the JWS
-   {{RFC7515}} algorithms it advertises for that endpoint
-   ({{as-metadata}}); `none` MUST NOT be used.
-2. **Sender-constrained access token**. The client presents a
-   `mission_status`-scoped access token (see the authorization
-   requirement below) in the `Authorization` header, sender-constrained
-   either by DPoP {{RFC9449}} (the `DPoP` scheme with a `DPoP` proof
-   header, the token's `cnf.jkt` matching the proof key thumbprint) or
-   by mTLS {{RFC8705}} (a certificate-bound token, the `Bearer` scheme,
-   whose `cnf.x5t#S256` matches the presented client certificate). The
-   token MUST be audience-restricted to this endpoint's
-   protected-resource identifier (below).
-
-The AS MUST refuse a request not authenticated on one of the two
-paths, with the outcome {{mission-status-auth-failures}} assigns.
-Wire evidence selects the path and method, in this order:
-
-- A request presenting an access token in `Authorization` takes the
-  access-token path, and any client certificate is evaluated only as
-  that token's mTLS sender constraint.
-- Otherwise, a request presenting the parameters of a method other
-  than mTLS client authentication, such as `client_assertion` for
-  `private_key_jwt`, uses that method, and any client certificate is
-  not treated as client authentication.
-- Otherwise, a request presenting only a client certificate uses the
-  mTLS client authentication method registered for the client
-  ({{RFC8705}}).
-
-This order keeps "exactly one path" satisfiable when mTLS terminates
-at the edge. The parameters of a path or method the order does not
-select, such as a `client_assertion` beside an access token, are not
-evaluated as client authentication. A request whose selected method
-the endpoint does not advertise, including a shared-secret method such
-as HTTP Basic, is answered as one that presented no credential
-({{mission-status-auth-failures}}).
-
-An authenticated caller MUST additionally carry an explicit read
-authorization: a `mission_status` scope on the presented access token,
-or a deployment-defined equivalent grant bound to the authenticated
-client. The `mission_status` scope authorizes the Mission Status read
-operation and mirrors the `mission_lifecycle` scope
-({{lifecycle-authorization}}). A consumer that holds only a
-`mission_id` and authenticates directly as a client carries the
-deployment-defined equivalent grant, not a scope. A caller
-carrying no such authorization is refused with the not-found response
-of {{mission-status-errors}} ({{mission-status-anti-oracle}}). This
-includes an authenticated caller presenting an otherwise-valid access
-token without the `mission_status` scope: it receives the not-found
-response, not the `insufficient_scope` error of
-{{Section 3.1 of RFC6750}}. An expired token, a token for another
-audience, or a failed sender constraint is instead an access-token
-authentication failure ({{mission-status-auth-failures}}).
-
-Read authorization identifies the Missions the caller may inspect
-under deployment policy: all Missions at the issuer, those of a
-tenant, or a narrower set. Possession of the `mission_status` scope
-alone does not establish which Missions it covers. That
-authorization, with the audience entitlement of
-{{mission-status-request}} when the request names an `audience`, is
-the authorization for the `mission_id` and audience that
-{{mission-status-anti-oracle}} requires, and a Mission it does not
-cover receives the not-found response.
-
-A presented access token MUST be audience-restricted to this
-endpoint's protected-resource identifier: the `resource` value the AS
-publishes for this endpoint in its Protected Resource Metadata
-{{RFC9728}}. For these surfaces that identifier is the endpoint's own
-URL (the `mission_status_endpoint` or `mission_lifecycle_endpoint`),
-not the issuer identifier that a private-key-JWT assertion's `aud`
-names. The AS MUST reject a token whose audience does not name that
-identifier. This token audience is distinct from the request's
-`audience` parameter ({{mission-status-request}}): the token audience
-authorizes the call at this endpoint, whereas the request `audience`
-carries no authentication weight and only selects the
-resource-server-specific authority projection the response returns
-({{mission-status-response}}).
-
-For the sender-constrained access-token path, this endpoint is an
-OAuth protected resource: the AS publishes, in its Protected Resource
-Metadata for this resource {{RFC9728}}, the `resource` identifier the
-token's audience MUST name, the `mission_status` scope it requires
-(`scopes_supported`), and the presentation and sender constraints it
-accepts (`bearer_methods_supported`,
-`dpop_bound_access_tokens_required`,
-`tls_client_certificate_bound_access_tokens`). For the
-client-authentication path, the AS advertises the accepted methods in
-`mission_status_endpoint_auth_methods_supported` and, for
-`private_key_jwt`, the accepted client-assertion signing algorithms
-in `mission_status_endpoint_auth_signing_alg_values_supported`, not
-read from the token endpoint's `token_endpoint_auth_methods_supported`
-({{as-metadata}}).
+A valid token without `mission:read` receives HTTP 403
+`insufficient_scope` before lookup. The AS authorizes access to
+each Mission and each requested projection independently. Return
+the same HTTP 404 for an unknown identifier and an unauthorized
+Mission or projection. The token's client identifier is the caller
+identity used for state-only `aud` and for `sub`.
 
 ## Authentication Failures {#mission-status-auth-failures}
 
-A request that fails authentication receives the outcome for the
-credential it presented:
+Signed GET follows the base's HTTP 401 challenges and HTTP 403
+scope check. The following authentication outcomes apply to
+Lifecycle POST and operations that adopt its authentication:
 
 - A request whose presented access token fails authentication receives
   HTTP 401 `unauthorized` with a `WWW-Authenticate` challenge in the
@@ -459,15 +366,13 @@ receives `not_found` (404) with no challenge
 ## Request Example
 
 ~~~ http-message
-POST /as/mission/status HTTP/1.1
+GET /missions/msn_8RfX2Lqv9TqMv4z7sA2bN1k0YpEdHc9- HTTP/1.1
 Host: as.example.com
-Content-Type: application/x-www-form-urlencoded
+Accept: application/mission-status-response+jwt
 Authorization: DPoP eyJhbGciOiJFUzI1NiIsImtpZCI6...
 DPoP: eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2Iiwi...
-
-mission_id=msn_8RfX2Lqv9TqMv4z7sA2bN1k0YpEdHc9-
-&audience=https%3A%2F%2Ferp.example.com
-&nonce=nonce_K9pV4nT2sR7mB1xQ
+Mission-Audience: https://erp.example.com
+Mission-Nonce: nonce_K9pV4nT2sR7mB1xQ
 ~~~
 
 ## Response {#mission-status-response}
@@ -663,6 +568,8 @@ The members are:
   ({{mission-status-request}}), there is no requesting audience: the
   response is state-only and MUST NOT carry `authorization_details`.
 
+A consumer MUST verify the exact `mission.id` from the request
+path and reject a stale response or an unexpected media type.
 A consumer MUST verify, before honoring a response:
 
 1. the JWS header `typ` is `mission-status-response+jwt`;
@@ -762,18 +669,8 @@ lookup path for both.
 The AS MUST process a Mission Status request in this order, refusing
 it at the first step that fails:
 
-1. Authenticate the caller ({{mission-status-authentication}}),
-   parsing the request body only as far as authentication and the
-   `nonce` echo of {{mission-status-errors}} need. A
-   body that cannot be parsed is refused `invalid_request`, whatever
-   credential the request presents; a client authentication parameter
-   included more than once fails authentication, and no occurrence of
-   it is used. Every authentication failure is answered as
-   {{mission-status-auth-failures}} assigns.
-2. Validate the request syntax ({{mission-status-request}}). A
-   malformed request is refused `invalid_request`; a request that
-   includes a parameter more than once is malformed, as at the token
-   endpoint ({{Section 3.2 of RFC6749}}).
+1. Validate the token and its scope ({{mission-status-authentication}}).
+2. Validate the request syntax ({{mission-status-request}}).
 3. Authorize the request: the caller's read authorization, the Mission
    the `mission_id` names, and any requested `audience`
    ({{mission-status-request}}). An unknown Mission and every failed
@@ -813,6 +710,8 @@ Wire error codes:
 | `invalid_request` | 400 | Malformed request: an unparseable body, a required member missing or malformed, an invalid member combination, a Lifecycle `operation` the AS does not serve ({{mission-lifecycle-endpoint}}), or a retransmitted `nonce` whose operation members differ from the original's, present or absent alike ({{idempotency}}). |
 | `invalid_client` | 400 | Direct client authentication failed and its method defines no other error, or no credential was presented where no access-token scheme is accepted ({{mission-status-auth-failures}}). |
 | `unauthorized` | 401 | Access-token authentication failed, or no credential was presented where an access-token scheme is accepted; the response carries the challenges of {{mission-status-auth-failures}}. |
+| `insufficient_scope` | 403 | Valid record token lacks `mission:read`. |
+| `not_acceptable` | 406 | Requested signed representation unavailable. |
 | `not_found` | 404 | The referenced Mission does not exist or is not visible to the caller. |
 | `conflict` | 409 | Lifecycle operation not legal from the current state ({{idempotency}}). |
 | `stale_version` | 409 | `expected_version` differs from the current state version ({{idempotency}}). |
@@ -939,13 +838,16 @@ token-holding consumers and is never the sole Mission Status path.
 
 # Mission Lifecycle Endpoint {#mission-lifecycle-endpoint}
 
-This section is OPTIONAL. The issuance profile requires an
-authenticated, deployment-defined means to revoke a Mission and defers
-a standardized management API and the richer `suspend`, `resume`, and
-`complete` operations ({{I-D.draft-mcguinness-oauth-mission}},
-Sections "Revocation" and "Mission Lifecycle"). This section
-standardizes that management surface; {{lifecycle-authorization}}
-governs who may perform each operation.
+This section is OPTIONAL. The base defines the only route for
+explicit revocation by Mission identifier. The Lifecycle endpoint
+adds suspension, resumption and completion. Authorization for a
+scheduled revocation is checked when setting the schedule
+({{lifecycle-authorization}}).
+
+An authorized operator can send DELETE with direct mutual TLS
+client authentication under the base even when issuance is down.
+This authority confers no right to signed evidence. A signed read
+requires separate authorization and a new nonce.
 
 The AS publishes its Mission Lifecycle endpoint URL in authorization
 server metadata ({{as-metadata}}) as `mission_lifecycle_endpoint`,
@@ -961,42 +863,25 @@ Mission completed successfully). Issuance gating treats any state
 other than `active` as non-deriving, exactly as the issuance profile
 gates on `active`.
 
-A transition to `suspended`, or to `terminated` with reason
-`completed`, gates new derivation only.
-Tokens already derived under the Mission remain valid until their own
-`exp`, exactly as in the issuance profile's revocation model. A
-deployment that
-needs a prompt cutoff on outstanding tokens uses the propagation
-mechanisms of {{revocation-enforcement-classes}}.
+A transition to `suspended` stops new issuance. A transition to
+`terminated` with reason `completed` ends the Mission. The base
+acceptance window and any tighter bound in
+{{revocation-enforcement-classes}} govern existing credentials.
 
-Suspension is reversible. Consuming or invalidating a refresh token
-solely because of suspension can prevent refresh after a `resume`.
-After validating a
-refresh request and before consuming or rotating its refresh token,
-the AS SHOULD check whether the Mission, or another Mission whose
-state a companion profile makes gate its derivation, is suspended.
-When this check detects suspension, the AS SHOULD
-refuse the request without consuming the refresh token or invalidating
-its otherwise-valid grant solely because of that suspension. The
-check does not replace issuance-time state validation: a concurrent
-suspension can still refuse issuance after the check, and preserving
-refresh capability across that interval requires coordination with
-the issuance commit. The check leaves refresh-token rotation and
-reuse detection intact, and a `resume` does not revive a credential that
-expired or was revoked independently.
+At refresh the AS MUST decide whether to issue and whether to rotate
+the refresh token atomically with respect to the Mission's entry into
+`suspended`. If suspension takes effect first, the AS MUST refuse the
+refresh without consuming, rotating or revoking its otherwise usable
+token. If the refresh succeeds first, suspension preserves the refresh
+token that refresh issued. Neither order extends a token's lifetime or
+bypasses reuse detection. Resume cannot revive an independently
+revoked or expired credential.
 
-An error code alone does not tell a client whether a `resume` can
-lift a refusal. When the issuance profile's gating refuses a
-derivation because the Mission is `suspended`, or `terminated` with
-reason `completed`, the AS SHOULD include, alongside `error`, the
-`mission_error` token-error-response member
-({{I-D.draft-mcguinness-oauth-mission}},
-Section "Issuance Gating") with the value `suspended` or `completed`,
-respectively. `suspended` reports a refusal that a `resume` can lift;
-`completed` reports a terminal one. The issuance profile's rules for
-that member apply: it is diagnostic only, it grants nothing, an
-unrecognized value is ignored, and it is returned only to the
-authenticated client presenting the Mission's grant.
+After grant validation, suspension at refresh yields
+`mission_refused` with `mission_refusal` set to `suspended`. At
+exchange use `invalid_request` with the same member. Completion
+yields the terminal response with `mission_error` set to `completed`.
+The OAuth binding's initial code rule applies to first issuance.
 
 ## Operations {#lifecycle-operations}
 
@@ -1008,7 +893,7 @@ form-urlencoded body:
   endpoint ({{mission-status-request}}).
 
 `operation`:
-: REQUIRED. A string. One of `revoke`, `suspend`, `resume`,
+: REQUIRED. A string. One of `suspend`, `resume`,
   `complete`, or a further value a companion profile registers as an
   extension operation on this endpoint (below).
 
@@ -1046,15 +931,19 @@ form-urlencoded body:
   it only to retransmit that request.
 
 The request also carries the client authentication parameters of the
-method it uses, as at the Mission Status endpoint
-({{mission-status-request}}).
+method it uses ({{lifecycle-authentication}}). Mutual TLS requires
+`client_id`. Private-key JWT requires `client_assertion_type` and
+`client_assertion`. Credentials defined in HTTP headers remain there.
 
 A companion-registered extension operation carries additional
 REQUIRED and OPTIONAL members of its own, defined completely by the
 companion that registers it.
 
-The base operations are `revoke`, `suspend`, `resume`, and
-`complete`; {{legal-transitions}} gives the transition each applies.
+An AS that offers `suspend` MUST also offer `resume`. Authorize
+them independently. The base operations on this endpoint are `suspend`, `resume` and
+`complete`. A POST with `operation=revoke` MUST fail with
+`invalid_request`. A scheduled `on_expiry=revoke` is a transition
+of an existing schedule, never a second revocation route.
 
 The AS MUST refuse an `operation` value it does not serve, a base
 operation its conformance claim omits ({{conformance}}) or an extension
@@ -1155,7 +1044,7 @@ Mission state has no row in it.
 
 | Operation | Legal from | Resulting state | Termination reason |
 |---|---|---|---|
-| `revoke` | `active`, `suspended` | `terminated` | `revoked` |
+| Record `DELETE` or scheduled `revoke` | `active`, `suspended` | `terminated` | `revoked` |
 | `suspend` | `active` | `suspended` | |
 | `resume` | `suspended` | `active` | |
 | `complete` | `active`, `suspended` | `terminated` | `completed` |
@@ -1165,45 +1054,85 @@ A suspended Mission need not first be resumed to be completed:
 completion is a monotonic narrowing to `terminated` and needs no
 derivation window.
 
-A Mission
-that reaches its `expires_at` from `active` or `suspended` is
+A Mission that reaches its `expires_at` from `active` or `suspended` is
 `terminated` with reason `expired` independently of this endpoint, at
 every decision whether or not the transition is persisted. When a
 schedule's `suspend_until` is at or after the Mission's `expires_at`,
 expiry governs: the Mission is `terminated` with reason `expired` at
 `expires_at`, and the AS MUST NOT apply that schedule's `on_expiry`.
 
-## Authentication
+## Authentication {#lifecycle-authentication}
 
-The Lifecycle endpoint uses the same authentication as the Mission
-Status endpoint ({{mission-status-authentication}}). Its discovery
-mirrors that endpoint: the accepted methods in
+These authentication methods apply only to the Lifecycle POST
+and operations explicitly adopting them. They cannot authenticate
+a signed GET. The AS advertises accepted methods in
 `mission_lifecycle_endpoint_auth_methods_supported` and, for
-`private_key_jwt`, the accepted client-assertion algorithms in
-`mission_lifecycle_endpoint_auth_signing_alg_values_supported`
-({{as-metadata}}). Its authentication failures follow
-{{mission-status-auth-failures}}.
+`private_key_jwt`, its accepted algorithms in
+`mission_lifecycle_endpoint_auth_signing_alg_values_supported`.
 
-Where this endpoint is the deployment's means of revoking a Mission
-by `mission_id` independent of possession of any token, which the
-issuance profile requires ({{I-D.draft-mcguinness-oauth-mission}},
-Section "Revocation"), the AS MUST accept `revoke` through client
-authentication, without requiring an access token or any token issued
-under the Mission. Client authentication grants no revocation
-authority by itself: the AS still authorizes the caller for `revoke`
-on that Mission ({{lifecycle-authorization}}). A freshly signed
-`private_key_jwt` client assertion is authentication proof, not a
-token the caller holds. Where another authenticated surface provides
-that means, this endpoint can accept only access tokens. The
-requirement covers `revoke` only; the endpoint's other operations keep
-whichever paths the AS supports.
+The request MUST be authenticated. The AS MUST support at least one
+of the following paths. The client MUST use exactly one of them per
+request:
+
+1. **Client authentication**, with a method from the OAuth Token
+   Endpoint Authentication Methods registry {{RFC7591}} that the AS
+   advertises for this endpoint ({{as-metadata}}). A method that
+   authenticates with a shared client secret, such as
+   `client_secret_basic`, `client_secret_post`, or `client_secret_jwt`,
+   MUST NOT be used, and `none` is not client authentication. Each
+   method is processed as its specification defines. With
+   `tls_client_auth` {{RFC8705}}, the AS validates the client's X.509
+   certificate against its configured trust anchors and the client's
+   registered `tls_client_auth` metadata. With `private_key_jwt`
+   {{RFC7523}}, the
+   client presents `client_assertion_type` with the exact value
+   `urn:ietf:params:oauth:client-assertion-type:jwt-bearer` and a signed
+   JWT as `client_assertion`. The assertion's `aud` MUST be the AS's
+   issuer identifier {{RFC8414}} as its sole value, the client
+   authentication audience of {{I-D.draft-ietf-oauth-rfc7523bis}};
+   the AS MUST reject an assertion with any other `aud`. The client
+   SHOULD set the JWS `typ` header to `client-authentication+jwt`.
+   The AS accepts only the JWS
+   {{RFC7515}} algorithms it advertises for that endpoint
+   ({{as-metadata}}); `none` MUST NOT be used.
+2. **Sender-constrained access token**. The client presents a
+   `mission_lifecycle`-scoped access token (see {{lifecycle-authorization}}) in the `Authorization` header, sender-constrained
+   either by DPoP {{RFC9449}} (the `DPoP` scheme with a `DPoP` proof
+   header, the token's `cnf.jkt` matching the proof key thumbprint) or
+   by mTLS {{RFC8705}} (a certificate-bound token, the `Bearer` scheme,
+   whose `cnf.x5t#S256` matches the presented client certificate). The
+   token MUST be audience-restricted to this endpoint's
+   protected-resource identifier (below).
+
+The AS MUST refuse a request not authenticated on one of the two
+paths, with the outcome {{mission-status-auth-failures}} assigns.
+Wire evidence selects the path and method, in this order:
+
+- A request presenting an access token in `Authorization` takes the
+  access-token path, and any client certificate is evaluated only as
+  that token's mTLS sender constraint.
+- Otherwise, a request presenting the parameters of a method other
+  than mTLS client authentication, such as `client_assertion` for
+  `private_key_jwt`, uses that method, and any client certificate is
+  not treated as client authentication.
+- Otherwise, a request presenting only a client certificate uses the
+  mTLS client authentication method registered for the client
+  ({{RFC8705}}).
+
+This order keeps "exactly one path" satisfiable when mTLS terminates
+at the edge. The parameters of a path or method the order does not
+select, such as a `client_assertion` beside an access token, are not
+evaluated as client authentication. A request whose selected method
+the endpoint does not advertise, including a shared-secret method such
+as HTTP Basic, is answered as one that presented no credential
+({{mission-status-auth-failures}}).
 
 For the sender-constrained access-token path, this
 endpoint is an OAuth protected resource exactly as the Mission Status
 endpoint is: the AS publishes, in its Protected Resource Metadata for
 this resource {{RFC9728}}, the `resource` identifier the token's
 audience MUST name and the scopes it requires (`scopes_supported`):
-`mission_lifecycle` for `revoke`, `suspend`, `resume`, and `complete`
+`mission_lifecycle` for `suspend`, `resume`, and `complete`
 ({{lifecycle-authorization}}), and any scope an adopted extension
 operation defines. A private-key JWT
 `client_assertion` names the AS's issuer identifier in `aud`, and a
@@ -1214,14 +1143,14 @@ the deployment-defined equivalent grant, never a scope.
 
 ## Authorization {#lifecycle-authorization}
 
-This section governs `revoke`, `suspend`, `resume`, and `complete`. An
+This section governs `suspend`, `resume`, and `complete`. An
 extension operation has the authority model its companion defines,
 which a `mission_lifecycle` grant under this section MUST NOT imply.
 
 The AS authorizes lifecycle operations against deployment policy: this
 section sets the minimum authorization semantics, and finer policy is
 deployment-defined. Every authenticated caller, whatever its
-authentication mechanism ({{mission-status-authentication}}), MUST be
+authentication mechanism ({{lifecycle-authentication}}), MUST be
 governed by an explicit lifecycle authorization: a `mission_lifecycle`
 scope or a deployment-defined equivalent grant that names who may
 perform the transition. The AS MUST refuse a caller that carries no
@@ -1253,7 +1182,7 @@ authorization, follow from the authentication case:
    token MUST carry the lifecycle authorization the AS checks against
    it.
 2. When the caller authenticates directly as a client
-   ({{mission-status-authentication}}), the authenticated client is the
+   ({{lifecycle-authentication}}), the authenticated client is the
    acting party. The AS MUST check the
    deployment-defined lifecycle grant bound to that client.
 
@@ -1265,8 +1194,9 @@ access token, the represented party is part of the delegation context
 the AS evaluates, which a policy authorizing the Mission's Subject or
 Approver matches.
 
-Typical deployments authorize `revoke` to the Mission's Subject or
-Approver and to administrators; `suspend` and `resume` to
+Typical deployments authorize revocation, the record `DELETE` of
+{{I-D.draft-mcguinness-oauth-mission-base}}, to the Mission's Subject
+or Approver and to administrators; `suspend` and `resume` to
 administrators; and `complete` to the Mission's client or an
 administrator.
 
@@ -1294,28 +1224,28 @@ does not act as a Mission enumeration oracle.
 
 ## Lifecycle Examples
 
-Revoke request:
+An authorized operator revokes through the base record endpoint.
+The following request uses a token with `mission:end`.
 
 ~~~ http-message
-POST /as/mission/lifecycle HTTP/1.1
+DELETE /missions/msn_8RfX2Lqv9TqMv4z7sA2bN1k0YpEdHc9- HTTP/1.1
 Host: as.example.com
-Content-Type: application/x-www-form-urlencoded
-Authorization: DPoP eyJhbGciOiJFUzI1NiIsImtpZCI6...
-DPoP: eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2Iiwi...
-
-mission_id=msn_8RfX2Lqv9TqMv4z7sA2bN1k0YpEdHc9-
-&operation=revoke
-&reason=Quarterly+reconcile+cancelled
-&nonce=nonce_8Y3vN0sM6tP1xR9bQ5
+Authorization: Bearer eyJhbGciOiJFUzI1NiIsImtpZCI6...
 ~~~
 
-Revoke success response: the signed, state-only Mission Status
-Response of {{lifecycle-operations}}, with no `authorization_details`
-(a lifecycle confirmation reports `state`, not audience-scoped
-authority). Here `sub` carries the acting party
-({{lifecycle-authorization}}), the calling client identified by
-`client_id`; the AS records that party in its audit log with the
-operation, time, and any `reason`.
+The HTTP 204 response confirms that the Mission ended. To obtain
+signed evidence a separately authorized reader sends a new request.
+
+~~~ http-message
+GET /missions/msn_8RfX2Lqv9TqMv4z7sA2bN1k0YpEdHc9- HTTP/1.1
+Host: as.example.com
+Authorization: Bearer eyJhbGciOiJFUzI1NiIsImtpZCI6...
+Accept: application/mission-status-response+jwt
+Mission-Nonce: nonce_8Y3vN0sM6tP1xR9bQ5
+~~~
+
+The signed answer attests to the observed state and original cause.
+It does not attribute termination to the preceding DELETE.
 
 ~~~ http-message
 HTTP/1.1 200 OK
@@ -1494,8 +1424,8 @@ idempotent success: the AS returns the current Mission Status
 Response, with no state change and, except for the schedule
 replacement below, no transition event emitted. Any other
 operation not legal
-from the current state (for example `suspend` against a `terminated`
-Mission, or `revoke` against one terminated with reason `completed`)
+from the current state (for example `suspend` against a terminated
+Mission)
 is a conflict: the AS MUST refuse it with HTTP 409 and a JSON body
 whose error code is `conflict`, leaving the Mission state
 unchanged. Deduplication applies independently of this rule.
@@ -1526,7 +1456,7 @@ and changes nothing.
 The AS MUST process a lifecycle request in this order, refusing it at
 the first step that fails:
 
-1. Authenticate the caller ({{mission-status-authentication}}),
+1. Authenticate the caller ({{lifecycle-authentication}}),
    parsing the request body only as far as authentication and the
    `nonce` echo of {{mission-status-errors}} need. A
    body that cannot be parsed is refused `invalid_request`, whatever
@@ -1571,25 +1501,17 @@ when the suspension commits can complete.
 
 ## Relationship to RFC 7009
 
-A Mission revocation through this endpoint reaches credentials
+A Mission revocation through the record endpoint reaches credentials
 already derived from the Mission through the AS's advertised
 revocation propagation ({{revocation-enforcement-classes}});
 otherwise they remain valid until their own `exp`. The AS MAY
 additionally revoke specific outstanding tokens it knows by `jti`,
 with the same effect as {{RFC7009}} revocation of each token. An
-{{RFC7009}} revocation does not by itself revoke a Mission: Mission
-state changes only by a lifecycle transition ({{legal-transitions}}),
-such as a request to this endpoint, a deadline, expiry, or the
-coupling below.
-
-Where a deployment's revocation policy treats revoking a Mission's
-refresh token as revoking the Mission
-({{I-D.draft-mcguinness-oauth-mission}}, Section "Revocation"), the
-AS MUST commit that revocation as the same `revoke` transition this
-endpoint applies: decided by that policy for the revoking party and
-the Mission, recorded with a new state version, and emitting the same
-transition event. The coupling requires neither a
-request to this endpoint nor an additional scope.
+{{RFC7009}} revocation of an access token alone leaves a Mission
+intact. Revoking a `refresh` Mission's refresh lineage ends it. No
+separate request or additional scope is needed.
+The AS commits one termination with the same version and event rules as a record
+DELETE. Repetition preserves the first committed termination.
 
 ## Deferred Lifecycle Capabilities {#deferred-lifecycle}
 
@@ -1624,7 +1546,7 @@ Each mechanism is discovered from its own metadata:
   and `introspection_signing_alg_values_supported`;
 - the Mission Status operation ({{mission-status}}) for per-request
   state checks by high-assurance resource servers, discovered from
-  `mission_status_endpoint`; and
+  `mission_record_endpoint` and `mission_status_supported`; and
 - any further mechanism a companion profile defines, such as
   event-driven propagation, discovered from that profile's own
   metadata.
@@ -1693,37 +1615,14 @@ reconciliation.
 This section is OPTIONAL and applies only to a deployment that adopts
 one or more of the extensions above. An AS advertises the surfaces it
 supports through the following authorization server metadata members
-{{RFC8414}}, in addition to the issuance profile's
-`mission_bound_authorization_supported`
-({{I-D.draft-mcguinness-oauth-mission}}, Section "Authorization Server
-Metadata").
+{{RFC8414}}, in addition to the base's `mission_record_endpoint`
+({{I-D.draft-mcguinness-oauth-mission-base}},
+Section "Authorization Server Metadata").
 
-`mission_status_endpoint`:
-: OPTIONAL. A string containing a URL. The URL of the
-  dedicated Mission Status operation ({{mission-status}}). Present
-  when the AS supports it.
-
-`mission_status_endpoint_auth_methods_supported`:
-: CONDITIONAL. A JSON array of strings naming the client authentication
-  methods the Mission Status endpoint ({{mission-status}}) accepts,
-  values of the OAuth Token Endpoint Authentication Methods registry
-  {{RFC7591}} alone, not the OAuth Access Token Types values that
-  `introspection_endpoint_auth_methods_supported` also admits
-  {{RFC8414}}. It MUST NOT list a
-  method that authenticates with a shared client secret, or `none`
-  ({{mission-status-authentication}}). The sender-constrained
-  access-token path is not a client authentication method: this
-  endpoint's Protected Resource Metadata {{RFC9728}} describes it.
-  REQUIRED when the Mission Status endpoint accepts client
-  authentication.
-
-`mission_status_endpoint_auth_signing_alg_values_supported`:
-: CONDITIONAL. A JSON array of strings, the JWS {{RFC7515}} algorithm
-  values the AS accepts for the `private_key_jwt` client-assertion JWT
-  ({{mission-status-authentication}}) at the Mission Status endpoint.
-  `none` MUST NOT be used. REQUIRED when
-  `mission_status_endpoint_auth_methods_supported` lists
-  `private_key_jwt`.
+`mission_status_supported`:
+: OPTIONAL. Boolean. True advertises signed GET on the Mission
+  Record endpoint. Absent means false. Support requires the
+  endpoint and response signing algorithms below.
 
 `mission_status_signing_alg_values_supported`:
 : CONDITIONAL. A JSON array of strings. The JWS {{RFC7515}} algorithm
@@ -1746,14 +1645,16 @@ Metadata").
 `mission_lifecycle_endpoint_auth_methods_supported`:
 : CONDITIONAL. A JSON array of strings naming the client authentication
   methods the Mission Lifecycle endpoint ({{mission-lifecycle-endpoint}})
-  accepts, with the value space and constraints of
-  `mission_status_endpoint_auth_methods_supported`. REQUIRED when the
-  Mission Lifecycle endpoint accepts client authentication.
+  accepts. Use only OAuth Token Endpoint Authentication Methods
+  {{RFC7591}} that meet this endpoint's authentication rules.
+  The AS MUST NOT list a method that authenticates with a shared
+  client secret, or `none`.
+  REQUIRED when the Lifecycle endpoint accepts client authentication.
 
 `mission_lifecycle_endpoint_auth_signing_alg_values_supported`:
 : CONDITIONAL. A JSON array of strings, the JWS {{RFC7515}} algorithm
   values the AS accepts for the `private_key_jwt` client-assertion JWT
-  ({{mission-status-authentication}}) at the Mission Lifecycle endpoint.
+  ({{lifecycle-authentication}}) at the Mission Lifecycle endpoint.
   `none` MUST NOT be used. REQUIRED when
   `mission_lifecycle_endpoint_auth_methods_supported` lists
   `private_key_jwt`.
@@ -1781,7 +1682,7 @@ this document defines no sender-constraint member.
 
 A discovery response from
 `https://as.example.com/.well-known/oauth-authorization-server`,
-showing the issuance profile and extension members:
+showing the base and extension members:
 
 ~~~ http-message
 HTTP/1.1 200 OK
@@ -1796,14 +1697,10 @@ Cache-Control: max-age=3600
   "jwks_uri":
     "https://as.example.com/.well-known/jwks.json",
   "introspection_signing_alg_values_supported": ["ES256"],
-  "mission_bound_authorization_supported": true,
+  "mission_supported": true,
+  "mission_record_endpoint": "https://as.example.com/missions",
 
-  "mission_status_endpoint":
-    "https://as.example.com/as/mission/status",
-  "mission_status_endpoint_auth_methods_supported":
-    ["tls_client_auth", "private_key_jwt"],
-  "mission_status_endpoint_auth_signing_alg_values_supported":
-    ["ES256"],
+  "mission_status_supported": true,
   "mission_status_signing_alg_values_supported": ["ES256"],
   "mission_lifecycle_endpoint":
     "https://as.example.com/as/mission/lifecycle",
@@ -1885,21 +1782,15 @@ An implementation claiming an extension MUST meet its requirements:
   read authorization of {{mission-status-authentication}}, the
   anti-oracle property
   ({{mission-status-anti-oracle}}), and the error shape of
-  {{mission-status-errors}}; and advertise `mission_status_endpoint`,
-  `mission_status_signing_alg_values_supported`, and the endpoint's
-  authentication metadata ({{as-metadata}}):
-  `mission_status_endpoint_auth_methods_supported` when the endpoint
-  accepts client authentication,
-  `mission_status_endpoint_auth_signing_alg_values_supported`
-  when that member lists `private_key_jwt`, and, when the endpoint
-  accepts the access-token path, its Protected Resource Metadata
-  ({{mission-status-authentication}}).
+  {{mission-status-errors}}. Advertise `mission_status_supported`,
+  `mission_record_endpoint` and `mission_status_signing_alg_values_supported`
+  ({{as-metadata}}).
 - **Introspection projection**: carry the Mission projection on the
   introspection response as {{introspection-projection}} provides,
   including when it carries `fresh_until` and when it is signed with
   {{RFC9701}}.
 - **Mission Lifecycle**: serve the Mission Lifecycle endpoint
-  ({{mission-lifecycle-endpoint}}) with its four base operations,
+  ({{mission-lifecycle-endpoint}}) with its three base operations,
   gate the `suspended` state and the
   `completed` termination it introduces exactly as the issuance profile
   gates on non-`active` state, and advertise `mission_lifecycle_endpoint`,
@@ -1910,33 +1801,8 @@ An implementation claiming an extension MUST meet its requirements:
   `mission_lifecycle_endpoint_auth_signing_alg_values_supported`
   when that member lists `private_key_jwt`, and, when the endpoint
   accepts the access-token path, its Protected Resource Metadata
-  ({{mission-status-authentication}}).
-- **Mission Lifecycle, revoke only**: serve the Mission Lifecycle endpoint
-  ({{mission-lifecycle-endpoint}}) with the `revoke` operation, under
-  its authentication, its explicit lifecycle authorization
-  ({{lifecycle-authorization}}), the idempotency and conflict rules of
-  {{idempotency}}, and the not-found refusal of an unauthorized
-  request; answer each `revoke` with the signed, state-only Mission
-  Status Response of {{lifecycle-operations}}; refuse any
-  operation the implementation has not adopted
-  ({{lifecycle-operations}}); and advertise
-  `mission_lifecycle_endpoint`,
-  `mission_status_signing_alg_values_supported`, and the endpoint's
-  authentication metadata ({{as-metadata}}):
-  `mission_lifecycle_endpoint_auth_methods_supported` when the endpoint
-  accepts client authentication,
-  `mission_lifecycle_endpoint_auth_signing_alg_values_supported`
-  when that member lists `private_key_jwt`, and, when the endpoint
-  accepts the access-token path, its Protected Resource Metadata
-  ({{mission-status-authentication}}). The class requires
-  neither another operation nor the Mission Status operation. An
-  implementation that also serves another base operation or the
-  Mission Status operation meets that operation's requirements, and
-  one that serves `suspend` serves `resume`, without widening who
-  may perform either ({{lifecycle-authorization}}). The `suspended`
-  state and `completed` termination arrive only with the operations
-  that introduce them. An implementation claiming Mission Lifecycle
-  meets this class.
+  ({{lifecycle-authentication}}).
+
 - **Revocation propagation**: advertise `mission_max_stale_seconds`
   and size Mission-bound access-token TTLs as
   {{revocation-enforcement-classes}} provides.
@@ -2038,7 +1904,7 @@ This document inherits OAuth 2.0 Best Current Practice {{RFC9700}} for
 the OAuth surfaces it composes with, and implementers MUST follow it.
 
 A private-key JWT client assertion names the AS's issuer identifier
-as its audience ({{mission-status-authentication}}), so it is
+as its audience ({{lifecycle-authentication}}), so it is
 acceptable at every AS endpoint that accepts that method.
 {{Section 3 of RFC7523}} makes `jti` replay protection optional; an
 AS that applies it across those endpoints, with short assertion
@@ -2075,19 +1941,32 @@ profile's privacy considerations.
 
 # IANA Considerations {#iana}
 
+This document requests registration of `fresh_until` for introspection
+and `version` for `termination` in the "OAuth Mission Members"
+registry ({{I-D.draft-mcguinness-oauth-mission-base}}). The Change
+Controller is the IETF. The references are {{introspection-projection}}
+and {{mission-status-response}}.
+
+This document requests permanent HTTP Field Name registrations
+for `Mission-Nonce` and `Mission-Audience`. Both fields are defined
+in {{mission-status-request}}. The change controller is the IETF.
+
 This document requests IANA actions for OAuth AS metadata members,
 OAuth extensions error codes, a media type, and one entry in each of
-two issuance-profile registries. It defines no registry of its own:
+three further registries of
+{{I-D.draft-mcguinness-oauth-mission-base}}. It defines no registry of
+its own:
 endpoint authentication methods are values of the existing OAuth Token
 Endpoint Authentication Methods registry {{RFC7591}}
 ({{as-metadata}}), and Mission Lifecycle `operation` values have no
 IANA registry: a companion profile registers an extension operation
 by defining it in its own specification ({{lifecycle-operations}}).
-The `mission_error` values
-`suspended` and `completed` ({{mission-lifecycle-endpoint}}) need no
-registration, because the issuance profile's `mission_error` member
-has no registry of values; {{iana-lifecycle-registrations}} requests
-their registration as a lifecycle state and a termination reason.
+Of the lifecycle values ({{mission-lifecycle-endpoint}}), `suspended`
+is a state and the `mission_refusal` value of a refusal in it, and
+`completed` is a termination reason, which `mission_error` carries;
+{{iana-lifecycle-registrations}} registers them in the base's Mission
+Lifecycle States, OAuth Mission Refusal Reasons and Mission
+Termination Reasons registries.
 
 This document registers no Well-Known URI: its metadata members
 ({{as-metadata}}) are published at
@@ -2098,21 +1977,8 @@ This document registers no Well-Known URI: its metadata members
 IANA is requested to register the following in the "OAuth
 Authorization Server Metadata" registry {{RFC8414}}:
 
-- Metadata Name: `mission_status_endpoint`
-- Metadata Description: URL of the authorization server's Mission Status
-  endpoint.
-- Change Controller: IESG
-- Specification Document(s): this document, {{as-metadata}}
-
-- Metadata Name: `mission_status_endpoint_auth_methods_supported`
-- Metadata Description: JSON array of the client authentication methods
-  the Mission Status endpoint accepts.
-- Change Controller: IESG
-- Specification Document(s): this document, {{as-metadata}}
-
-- Metadata Name: `mission_status_endpoint_auth_signing_alg_values_supported`
-- Metadata Description: JSON array of the JWS algorithms the Mission
-  Status endpoint accepts for private-key-JWT client authentication.
+- Metadata Name: `mission_status_supported`
+- Metadata Description: Support for signed GET on the Mission Record endpoint.
 - Change Controller: IESG
 - Specification Document(s): this document, {{as-metadata}}
 
@@ -2251,23 +2117,32 @@ IANA is requested to register the following media type per
 
 ## Mission Lifecycle Registrations {#iana-lifecycle-registrations}
 
-This document requests registration of one state in the issuance
-profile's Mission Lifecycle States registry
-({{I-D.draft-mcguinness-oauth-mission}}), under that registry's
+This document requests registration of one state in the Mission
+Lifecycle States registry
+({{I-D.draft-mcguinness-oauth-mission-base}}), under that registry's
 Specification Required policy:
 
-| Value | Terminal | Semantics | Change Controller | Reference |
-|---|---|---|---|---|
-| `suspended` | no | A paused Mission that derives no tokens until resumed. | IETF | this document, {{mission-lifecycle-endpoint}} |
+| Value | Semantics | Change Controller | Reference |
+|---|---|---|---|
+| `suspended` | A paused Mission that derives no tokens until resumed. | IETF | this document, {{mission-lifecycle-endpoint}} |
 {: title="Mission Lifecycle States registration"}
 
-It also requests registration of one reason in the issuance profile's
-Mission Termination Reasons registry
-({{I-D.draft-mcguinness-oauth-mission}}), under the same policy:
+It also requests registration of the value a refusal in that state
+carries in the OAuth Mission Refusal Reasons registry
+({{I-D.draft-mcguinness-oauth-mission-base}}), under the same policy:
 
-| Value | Semantics | Members | Change Controller | Reference |
-|---|---|---|---|---|
-| `completed` | The Mission completed successfully. | none | IETF | this document, {{mission-lifecycle-endpoint}} |
+| Value | Semantics | Change Controller | Reference |
+|---|---|---|---|
+| `suspended` | Issuance is refused while the Mission is `suspended`; resumption lifts the refusal. | IETF | this document, {{mission-lifecycle-endpoint}} |
+{: title="OAuth Mission Refusal Reasons registration"}
+
+It also requests registration of one reason in the Mission
+Termination Reasons registry
+({{I-D.draft-mcguinness-oauth-mission-base}}), under the same policy:
+
+| Value | Semantics | Change Controller | Reference |
+|---|---|---|---|
+| `completed` | The Mission completed successfully. | IETF | this document, {{mission-lifecycle-endpoint}} |
 {: title="Mission Termination Reasons registration"}
 
 --- back
@@ -2278,6 +2153,19 @@ Mission Termination Reasons registry
 
 -01
 
+- Registered `fresh_until` and the termination version.
+
+- Signed reporting is an authenticated `GET` on the base's Mission
+  Record endpoint, advertised by `mission_status_supported`, with the
+  nonce and audience in the `Mission-Nonce` and `Mission-Audience`
+  header fields: `mission_status_endpoint`, its authentication
+  metadata members and
+  the client-authenticated read are removed, and the `mission_status`
+  scope is `mission:read`. Revocation is the base's record `DELETE`;
+  the Lifecycle endpoint refuses `revoke` and keeps scheduled
+  transitions. Suspension is serialized with refresh rotation, a
+  continuing refusal is distinct from a termination reason, and
+  `suspended` and `completed` are registered in the base's registries.
 - Mission Status Operation and Revocation Propagation cite the OAuth
   binding's Resource Server Enforcement, Issuance Gating, and Mission
   State via Token Introspection sections, where the stateless baseline
@@ -2310,10 +2198,6 @@ Mission Termination Reasons registry
   the Mission Status operation and introspection.
 - The Lifecycle `mission_id` member and base-operations list point to
   the Mission Status request and the Legal Transitions table.
-- Where the Lifecycle endpoint is the issuance profile's
-  token-independent revocation means, the AS accepts `revoke` through
-  client authentication without requiring any token, and still
-  authorizes the caller (#1895, D1114).
 
 -00
 

@@ -163,10 +163,10 @@ d("composed stack: the MAS-governed channel joins an ordinary credential (#557)"
       unknown
     >;
     expect(joinMetadata.resource).toBe(MAS_JOIN.join_resource);
-    expect(joinMetadata).not.toHaveProperty("mission_bound_authorization_required");
+    expect(joinMetadata).not.toHaveProperty("mission_required");
     const payments = stack.server.protectedResourceMetadata();
     expect(payments.resource).toBe(CANONICAL_RESOURCE);
-    expect(payments.mission_bound_authorization_required).toBe(true);
+    expect(payments.mission_required).toBe(true);
     // The published statement accepts the join identifier as an alias of the
     // payments boundary, from this AS only, for the at+jwt token profile.
     const statement = payments.enforcement_scope_statement as {

@@ -196,9 +196,9 @@ export async function resolveMissionApproval(asUrl: string, approver: ApproverCr
   return code;
 }
 
-export async function completeMissionApproval(asUrl: string, clientKey: Record<string, unknown>, pending: { uid: string; jar: CookieJar; par?: SubmittedApproval["par"] }, approver: ApproverCredential) {
+export async function completeMissionApproval(asUrl: string, clientKey: Record<string, unknown>, pending: { uid: string; jar: CookieJar; par: SubmittedApproval["par"] }, approver: ApproverCredential) {
   const code = await resolveMissionApproval(asUrl, approver, pending, "approve");
-  return redeemMissionApproval(asUrl, clientKey, { code: code!, ...(pending.par ? { par: pending.par } : {}) });
+  return redeemMissionApproval(asUrl, clientKey, { code: code!, par: pending.par });
 }
 
 export async function denyMissionApproval(asUrl: string, pending: { uid: string; jar: CookieJar }, approver: ApproverCredential): Promise<void> {

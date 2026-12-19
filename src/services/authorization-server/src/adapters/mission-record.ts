@@ -1,0 +1,239 @@
+import { createHash, timingSafeEqual } from "node:crypto";
+import type Provider from "oidc-provider";
+import type { MissionKernel } from "../kernel/kernel.js";
+import type { MissionRecord } from "../kernel/types.js";
+import type { KoaCtx } from "./provider.js";
+
+/** Explicit client-wide grants for this issuer's opaque client credentials
+ * tokens. Operator authentication and its policy are independent of issuance. */
+export interface RecordPolicy {
+  clients: readonly {
+    id: string;
+    scopes: readonly ("mission:read" | "mission:end")[];
+    approvedAuthority?: boolean;
+    /** @spec commitments#disclosure (#2095): the deployment authorizes the
+     * client to read its own Missions' `approval_event_id` on the JSON read. */
+    approvalEvent?: boolean;
+    audiences?: readonly string[];
+    /**
+     * @spec mission-base#lifecycle, mission-base#management (#2095, D1411,
+     * D1413): the deployment's explicit policy that this client alone holds
+     * its credentials and may end the Missions of every resource owner it
+     * serves. Configuration, never metadata. A Mission of the client receives
+     * the `none` renewal form only where this holds, beside `mission:end`,
+     * when it is created, and records a client-wide ending authorization
+     * then. A client-wide `DELETE` needs it at the request, whatever the
+     * Mission's renewal form: `mission:end` alone ends no Mission, and a
+     * later withdrawal stops the client ending any, though it changes no
+     * recorded form or ending authorization.
+     */
+    exclusiveControl?: boolean;
+  }[];
+  operators: readonly { id: string; secret: string; owners: readonly string[] }[];
+}
+
+/** The token endpoint authentication methods of a registered confidential client. */
+export const CONFIDENTIAL_AUTH_METHODS = ["private_key_jwt", "client_secret_basic"] as const;
+
+export function validateRecordPolicy(policy: RecordPolicy, clients: Record<string, unknown>[]): void {
+  if (!policy.operators.length) throw new Error("record access requires a bodyless DELETE operator");
+  const ids = new Set<string>();
+  for (const grant of policy.clients) {
+    const client = clients.find((c) => c.client_id === grant.id);
+    if (!grant.id || !grant.scopes.length || ids.has(grant.id) || !client || !(CONFIDENTIAL_AUTH_METHODS as readonly string[]).includes(String(client.token_endpoint_auth_method))) {
+      throw new Error("record access requires a unique registered confidential client");
+    }
+    // @spec mission-base#management (#2095, D1411): the endpoint token comes
+    // by the client credentials grant, which the client's own registration
+    // permits; the server never adds a grant type to a registration.
+    if (!Array.isArray(client.grant_types) || !client.grant_types.includes("client_credentials")) {
+      throw new Error(`record access for client ${grant.id} requires its registration to list the client_credentials grant type`);
+    }
+    ids.add(grant.id);
+  }
+  for (const op of policy.operators) {
+    if (!op.id || !op.owners.length || ids.has(op.id) || clients.some((c) => c.client_id === op.id) || op.secret.length < 32) {
+      throw new Error("record operators require distinct client identifiers and a strong secret");
+    }
+    ids.add(op.id);
+  }
+}
+
+function operator(value: string, policy: RecordPolicy) {
+  const encoded = /^Basic ([A-Za-z0-9+/]+=*)$/i.exec(value)?.[1];
+  if (!encoded) return;
+  const credentials = Buffer.from(encoded, "base64").toString();
+  const split = credentials.indexOf(":");
+  if (split <= 0) return;
+  const decode = (s: string) => decodeURIComponent(s.replace(/\+/g, " "));
+  const hash = (s: string) => createHash("sha256").update(s).digest();
+  try {
+    const id = decode(credentials.slice(0, split));
+    const secret = decode(credentials.slice(split + 1));
+    return policy.operators.find((op) => op.id === id && timingSafeEqual(hash(secret), hash(op.secret)));
+  } catch {
+    return;
+  }
+}
+
+/** The media ranges a request accepts, without parameters; a range with
+ * `q=0` is not acceptable (RFC 9110, Sections 12.4.2 and 12.5.1). */
+function acceptedRanges(header: string): string[] {
+  return header.split(",").flatMap((part) => {
+    const [range = "", ...params] = part.split(";").map((s) => s.trim().toLowerCase());
+    const q = params.find((p) => /^q\s*=/.test(p));
+    const weight = q === undefined ? 1 : Number(q.slice(q.indexOf("=") + 1));
+    return range && weight > 0 ? [range] : [];
+  });
+}
+
+/**
+ * @spec mission-base#record, mission-base#disclosure, commitments#disclosure
+ * (#2095, D1417 call 2): the Mission Record's JSON form for one reader, the
+ * one place a read projects the record. The base's members, then each
+ * extension's member only where the configuration implements that extension
+ * and the reader is authorized for it: `approval_event_id` only where
+ * Commitments is implemented. The record keeps its internal approval
+ * transaction identifier, and its internal proposal state, whatever this
+ * projects; no proposal member (`proposed_authority`, `proposal_hash`) is
+ * projected here.
+ */
+export function recordReadBody(
+  record: MissionRecord,
+  issuer: string,
+  reader: { approvedAuthority?: boolean | undefined; approvalEvent?: boolean | undefined } | undefined,
+  implemented: { commitments: boolean },
+): Record<string, unknown> {
+  return {
+    id: record.id, issuer, state: record.state, expires_at: record.expires_at,
+    ...(record.termination ? { termination: record.termination } : {}),
+    ...(reader?.approvedAuthority ? { authority_set: record.authority_set } : {}),
+    ...(implemented.commitments && reader?.approvalEvent ? { approval_event_id: record.approval_event_id } : {}),
+  };
+}
+
+// @spec mission-base#management, status#mission-status
+export async function serveRecord(
+  ctx: KoaCtx, id: string, policy: RecordPolicy, provider: Provider, kernel: MissionKernel,
+  issuer: string, signedType: string | undefined, rateLimited: (client: string, nonce: string) => boolean,
+  implemented: { commitments: boolean } = { commitments: true },
+): Promise<void> {
+  ctx.set("Cache-Control", "no-store");
+  ctx.set("Vary", "Accept");
+  const read = ctx.method === "GET";
+  const accept = ctx.get("accept");
+  const ranges = acceptedRanges(accept);
+  // @spec status#mission-status-request: a signed read names the signed type
+  // alone; with no preference, or one that admits JSON, the read is the base JSON.
+  const signed = read && signedType !== undefined && ranges.length === 1 && ranges[0] === signedType;
+  const json = !accept.trim() || ranges.some((r) => r === "application/json" || r === "application/*" || r === "*/*");
+  const nonce = ctx.req.headers["mission-nonce"];
+  const audience = ctx.req.headers["mission-audience"];
+  const validNonce = typeof nonce === "string" && /^[A-Za-z0-9_-]{16,128}$/.test(nonce);
+  const fail = (status: number, error: string, challenge?: string) => {
+    if (challenge) ctx.set("WWW-Authenticate", `${challenge}, resource_metadata="${issuer}/.well-known/oauth-protected-resource/missions"`);
+    ctx.status = status;
+    ctx.body = {
+      error,
+      ...(signed || status === 406 ? { error_description: "The Mission Status request could not be served." } : {}),
+      ...(read && validNonce ? { nonce } : {}),
+    };
+  };
+  if (["authorization", "mission-nonce", "mission-audience", "accept"].some((name) =>
+      (ctx.req.headersDistinct[name]?.length ?? 0) > 1) ||
+      ctx.req.headers["transfer-encoding"] !== undefined || Number(ctx.req.headers["content-length"] ?? 0) !== 0 ||
+      Object.keys(ctx.query).length || ctx.get("authorization").includes(",")) return fail(400, "invalid_request");
+  if (read && !signed && !json) return fail(406, "not_acceptable");
+  if (signed ? (!validNonce || (audience !== undefined &&
+      (typeof audience !== "string" || !/^[!-+\--~]{1,2048}$/.test(audience)))) :
+      nonce !== undefined || audience !== undefined) return fail(400, "invalid_request");
+
+  const auth = ctx.get("authorization");
+  let grant: RecordPolicy["clients"][number] | undefined;
+  let op: RecordPolicy["operators"][number] | undefined;
+  // @spec mission-base#lifecycle, mission-base#management (#2095, D1409,
+  // D1411, D1413): how the policy composes with a Mission's recorded ending
+  // authorization. The breadth is recorded at creation: this server records
+  // an ending authorization only where the policy stated the client's
+  // exclusive control then, so it is client-wide; a DELETE of a Mission that
+  // does not renew by refresh tokens reads it (below). The authorization to
+  // exercise it is read at each request: an endpoint token by the client
+  // credentials grant, the policy's `mission:end` for the token's client,
+  // and, for a DELETE, the policy's exclusive control for that client now.
+  // Withdrawing any of them restores nothing, even under an endpoint token
+  // issued before.
+  if (!auth) return fail(401, "unauthorized", 'Bearer realm="missions"');
+  if (/^Basic /i.test(auth)) {
+    if (read) return fail(401, "unauthorized", 'Bearer realm="missions"');
+    op = operator(auth, policy);
+    if (!op) return fail(401, "invalid_client", 'Basic realm="missions"');
+  } else {
+    const bearer = /^Bearer ([A-Za-z0-9._~+/-]+=*)$/i.exec(auth)?.[1];
+    const token = bearer ? await provider.ClientCredentials.find(bearer) : undefined;
+    if (!token?.isValid || token.aud !== `${issuer}/missions` || token.jkt || token["x5t#S256"]) {
+      return fail(401, signed ? "unauthorized" : "invalid_token", 'Bearer error="invalid_token"');
+    }
+    const scope = read ? "mission:read" : "mission:end";
+    if (!token.scopes.has(scope)) return fail(403, "insufficient_scope", `Bearer error="insufficient_scope", scope="${scope}"`);
+    grant = policy.clients.find((c) => c.id === token.clientId && c.scopes.includes(scope));
+    if (signed && validNonce && token.clientId && rateLimited(token.clientId, nonce)) return;
+    if (!grant || (typeof audience === "string" && !grant.audiences?.includes(audience))) return fail(404, "not_found");
+  }
+  try {
+    const record = kernel.observedRecord(id);
+    if (!record || !(op ? op.owners.includes(record.client_id) : grant?.id === record.client_id)) return fail(404, "not_found");
+    // @spec mission-base#management, mission-base#lifecycle (#2095, D1411,
+    // D1413): a client token is issued for no resource owner, so its DELETE
+    // is client-wide. It needs, beside the policy's `mission:end` read above,
+    // the policy under which an ending authorization holds client-wide: the
+    // client's exclusive control, whatever the Mission's renewal form,
+    // `refresh` included. Without it the uniform 404, as for an unknown
+    // identifier. An operator's DELETE is authorized independently, and a
+    // read needs no exclusive control.
+    if (!read && grant) {
+      if (grant.exclusiveControl !== true) return fail(404, "not_found");
+      // A Mission that does not renew by refresh tokens is ended by a client
+      // token only where its recorded ending authorization names the token's
+      // client with a breadth that covers a token issued for no resource
+      // owner: client-wide, as recorded at creation.
+      const renewal = kernel.renewalOf(id);
+      if (renewal && renewal.form !== "refresh" && !(renewal.ending.client_id === grant.id && renewal.ending.breadth === "client-wide")) {
+        return fail(404, "not_found");
+      }
+    }
+    if (record.issuer !== issuer || !["active", "suspended", "terminated"].includes(record.state)) return fail(503, "unavailable");
+    if (!read) {
+      if (record.state !== "terminated") kernel.transition(id, "revoke");
+      // @spec mission-base#management: the committed ending answers the
+      // request, and it gates every lineage. Removing the provider's grant is
+      // cleanup: a failure, such as storage that also stops token issuance,
+      // leaves the grant for a later DELETE and never reports the ending as an
+      // error.
+      ctx.status = 204;
+      if (record.grant_id) {
+        try {
+          await (await provider.Grant.find(record.grant_id))?.destroy();
+        } catch {
+          // The response already reports the committed ending.
+        }
+      }
+      return;
+    }
+    if (signed && grant && validNonce) {
+      ctx.body = await kernel.signedStatus(id, {
+        nonce, requester: grant.id, caller: grant.id,
+        ...(typeof audience === "string" ? { audience } : {}),
+      });
+      ctx.set("Content-Type", signedType);
+    } else {
+      // @spec commitments#disclosure, mission-base#disclosure (#2095): the
+      // Mission's approval_event_id, to its own client where the deployment
+      // implements Commitments and authorizes the client for that fact. The
+      // signed Status carries none, and an operator reads nothing here.
+      ctx.body = recordReadBody(record, issuer, grant, implemented);
+    }
+    ctx.status = 200;
+  } catch {
+    fail(503, "unavailable");
+  }
+}

@@ -333,18 +333,15 @@ export function retainedFigureOf(text: unknown): StandingConsentMaximum | undefi
 /**
  * @spec derivation-limits#approval-rendering (#1119, D327) — the consent
  * statements an approval renders, as plain lines: the approval page escapes
- * and renders them, and the template-consent stand-in returns them.
+ * and renders them, and the template-consent stand-in returns them. This one
+ * is the established limit of the Mission being approved (its own, not only
+ * the requested value).
  */
-export const ASYNC_FAMILY_STATEMENT =
-  "The refreshes of an async delegation family are not counted against this limit.";
-
-/** The established limit of the Mission being approved (its own, not only the requested value). */
-export function establishedLimitLines(limit: number | null, opts: { asyncDelegation: boolean }): string[] {
+export function establishedLimitLines(limit: number | null): string[] {
   return [
     limit === null
       ? "No derivation limit is established for this Mission: the number of tokens derived from it is not bounded."
       : `Derivation limit (established): at most ${limit} token derivations from this Mission.`,
-    ...(opts.asyncDelegation ? [ASYNC_FAMILY_STATEMENT] : []),
   ];
 }
 
@@ -353,11 +350,7 @@ export function establishedLimitLines(limit: number | null, opts: { asyncDelegat
  * and the scope statement. `admitted` names those Missions ("child Mission",
  * "dispatched instance").
  */
-export function standingConsentLines(
-  maximum: StandingConsentMaximum,
-  admitted: string,
-  opts: { asyncDelegation: boolean },
-): string[] {
+export function standingConsentLines(maximum: StandingConsentMaximum, admitted: string): string[] {
   const rule =
     maximum.finite === null
       ? `Each ${admitted} created under this consent establishes its own derivation limit from its own request; no finite maximum is guaranteed.`
@@ -365,7 +358,6 @@ export function standingConsentLines(
   return [
     rule,
     `This maximum is local to each ${admitted}: it is not a budget across the Missions this consent admits, their descendants, or their lifetimes.`,
-    ...(opts.asyncDelegation ? [ASYNC_FAMILY_STATEMENT] : []),
   ];
 }
 
@@ -426,7 +418,6 @@ export function childGrantDisclosures(
     derivationLimits?: boolean;
     figures: readonly RetainedChildMaximum[];
     held: (ref: ActivationPolicyRef) => ActivationPolicySnapshot | undefined;
-    asyncDelegation: boolean;
   },
 ): ChildGrantDisclosure[] {
   const out: ChildGrantDisclosure[] = [];
@@ -442,10 +433,10 @@ export function childGrantDisclosures(
       opts.derivationLimits === false
         ? []
         : committed.source === "policy"
-          ? standingConsentLines(committed.maximum, "child Mission", { asyncDelegation: opts.asyncDelegation })
+          ? standingConsentLines(committed.maximum, "child Mission")
           : committed.source === "deployment"
             ? figure
-              ? standingConsentLines(figure, "child Mission", { asyncDelegation: opts.asyncDelegation })
+              ? standingConsentLines(figure, "child Mission")
               : [UNRETAINED_PER_CHILD_STATEMENT]
             : [undisclosed];
     out.push({

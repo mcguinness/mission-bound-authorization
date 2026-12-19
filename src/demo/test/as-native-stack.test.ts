@@ -109,6 +109,17 @@ async function reachable(): Promise<boolean> {
 const up = await reachable();
 if (!up) console.warn("OpenFGA unreachable; skipping the [FGA] as-native composition");
 
+// Legacy mode (#2095): every issuer this file drives with the client is in the
+// reference's default configuration.
+const previousLegacyIssuers = process.env.MISSION_LEGACY_ISSUERS;
+beforeAll(() => {
+  process.env.MISSION_LEGACY_ISSUERS = [14105, 14106, 14107, 14108, 14111, 14112, 14113].map((port) => `http://localhost:${port}`).join(" ");
+});
+afterAll(() => {
+  if (previousLegacyIssuers === undefined) delete process.env.MISSION_LEGACY_ISSUERS;
+  else process.env.MISSION_LEGACY_ISSUERS = previousLegacyIssuers;
+});
+
 const AT_TYPE = "urn:ietf:params:oauth:token-type:access_token";
 const TOKEN_EXCHANGE = "urn:ietf:params:oauth:grant-type:token-exchange";
 const CLIENT_ASSERTION_TYPE = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
@@ -198,6 +209,14 @@ function initKernelWitness(storeFile: string, witnessFile: string): string {
   mkdirSync(dirname(witnessFile), { recursive: true });
   reconcileKernelRecovery({ storeFile, witnessFile, action: "init" });
   return witnessFile;
+}
+
+/** A file of one cookie-signing key, as a deployment keeps it for MISSION_COOKIE_KEYS (#2095). */
+function cookieKeysFile(dir: string): string {
+  const file = join(dir, "cookie-keys", "cookie.keys");
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${crypto.randomUUID()}${crypto.randomUUID()}\n`, { mode: 0o600 });
+  return file;
 }
 
 describe("the as-native target excludes the MAS join route at startup (D315)", () => {
@@ -369,24 +388,12 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
    * One probe for each optional capability the target leaves off (D332),
    * asserting that capability's standard refusal on the running AS and the
    * absence of the metadata it would advertise: the floor's own probes
-   * (`issuance-only-capabilities.test.ts`) on this target. The five
+   * (`issuance-only-capabilities.test.ts`) on this target. The
    * token-exchange profiles share one gate: with none enabled the exchange
    * grant is not registered, so each profile's own request is refused
    * `unsupported_grant_type`.
    */
   const disabledProbes: Record<string, (meta: Json) => Promise<void>> = {
-    "async-delegation": async (meta) => {
-      expectUnsupportedGrant(
-        await token({
-          grant_type: TOKEN_EXCHANGE,
-          request_refresh_token: "true",
-          subject_token: issued.accessToken,
-          subject_token_type: AT_TYPE,
-          resource: CANONICAL_RESOURCE,
-        }),
-      );
-      expectAbsent(meta, "delegated_refresh_token_profile_supported");
-    },
     "child-delegation": async (meta) => {
       expectUnsupportedGrant(
         await token({
@@ -819,7 +826,7 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
         "revocation-propagation",
         "transaction-authorization",
       ]);
-      expect(AS_NATIVE_CAPABILITIES).toEqual(new Set([...ISSUANCE_ONLY_CAPABILITIES, "transaction-authorization"]));
+      expect(AS_NATIVE_CAPABILITIES).toEqual(new Set([...ISSUANCE_ONLY_CAPABILITIES, "lifecycle-revoke", "transaction-authorization"]));
       expect(authServer().capabilities).toEqual(AS_NATIVE_CAPABILITIES);
       const meta = (await (await fetch(`${asUrl}/.well-known/openid-configuration`)).json()) as Record<string, unknown>;
       // oidc-provider always lists `implicit`; no client registers a response type that uses it.
@@ -1357,7 +1364,7 @@ describe("the as-native target over HTTP MCP with DPoP, OpenFGA client stubbed (
   it("refuses a disabled optional surface with its standard error (token exchange, lifecycle suspend) while lifecycle revoke is served", async () => {
     await stubbed.disabledSurfaces();
   });
-  it("refuses every optional AS capability outside the D332 set with its standard error: one probe for each of the 15, and no Mission touched", async () => {
+  it("refuses every optional AS capability outside the D332 set with its standard error: one probe for each of the 14, and no Mission touched", async () => {
     await stubbed.everyDisabledCapability();
   });
   it("serves no dev ordinary-token route: the AS arms no dev ordinary issuance, and the route answers 501 temporarily_unavailable and mints nothing", async () => {
@@ -1578,6 +1585,7 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
       MISSION_KEY_BINDINGS: await bindingsFor(ring),
       MISSION_KERNEL_STORE: kernelFile,
       MISSION_KERNEL_WITNESS: witnessFile,
+      MISSION_COOKIE_KEYS: cookieKeysFile(dir),
       MISSION_RAS_REDEMPTIONS: rasStore(),
     };
     const files = { claimsFile: tempClaimsFile(), writeReservationsFile: tempReservationsFile() };
@@ -1627,7 +1635,13 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
     const ring = join(dir, "keys", "ring.json");
     await initSigningKeyRing(ring, issuer, roles);
     const store = rasStore();
-    const env = { MISSION_KEY_RING: ring, MISSION_KEY_BINDINGS: await bindingsFor(ring), MISSION_RAS_REDEMPTIONS: store };
+    const kernelFile = join(dir, "state", "kernel.db");
+    const env = {
+      MISSION_KEY_RING: ring, MISSION_KEY_BINDINGS: await bindingsFor(ring), MISSION_RAS_REDEMPTIONS: store,
+      MISSION_KERNEL_STORE: kernelFile,
+      MISSION_KERNEL_WITNESS: initKernelWitness(kernelFile, join(dir, "witness", "kernel.witness")),
+      MISSION_COOKIE_KEYS: cookieKeysFile(dir),
+    };
     const files = { claimsFile: tempClaimsFile(), writeReservationsFile: tempReservationsFile() };
     // A continuation ID-JAG under the ring's as-continuation key, the ID-JAG
     // key the ring keeps across a restart (the cross-domain key is per boot).
@@ -1636,12 +1650,12 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
     const jkt = await calculateJwkThumbprint(await exportJWK(client.publicKey));
     const clientId = "ledgercloud-redeemer";
     const saas = TOPOLOGY.resources.saas;
-    const grant = () => {
+    const grant = (id: string) => {
       const now = Math.floor(Date.now() / 1000);
       return new SignJWT({
         mission: {
           issuer,
-          id: "mission-1767",
+          id,
           authority_hash: "sha-256:test",
           subject: { iss: issuer, sub: "alice" },
           expires_at: new Date(Date.now() + 86_400_000).toISOString(),
@@ -1660,8 +1674,8 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
         .setJti(`jag_${randomUUID()}`)
         .sign(continuation.privateKey);
     };
-    const redeemedBefore = await grant();
-    const neverRedeemed = await grant();
+    let redeemedBefore: string;
+    let neverRedeemed: string;
 
     const first = await launchAsNative(launchOptions(env, files));
     try {
@@ -1669,6 +1683,16 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
       const ras = first.stack.authServer?.ras;
       if (!ras) throw new Error("the as-native target runs the RAS");
       ras.registerClient(jkt, clientId);
+      const mission = first.stack.kernel.approve({
+        intent: { goal: "Read vendors", target_resources: [saas], expires_at: FIXTURE_EXPIRES_AT },
+        proposedAuthority: [{ type: "mission_resource_access", resource: saas, actions: ["ledger:vendor.read"] }],
+        subject: { iss: issuer, sub: "alice" },
+        approver: { iss: issuer, sub: "bob" },
+        clientId: "ap-agent",
+        approvalEventId: "apev-1767",
+      });
+      redeemedBefore = await grant(mission.id);
+      neverRedeemed = await grant(mission.id);
       await expect(ras.redeem(redeemedBefore, jkt)).resolves.toMatchObject({ access_token: expect.any(String) });
     } finally {
       await first.close();
@@ -1731,6 +1755,7 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
       MISSION_KEY_BINDINGS: await bindingsFor(ring),
       MISSION_KERNEL_STORE: kernelFile,
       MISSION_KERNEL_WITNESS: initKernelWitness(kernelFile, join(dir, "witness", "kernel.witness")),
+      MISSION_COOKIE_KEYS: cookieKeysFile(dir),
       MISSION_RAS_REDEMPTIONS: rasStore(),
     };
     const files = { claimsFile: tempClaimsFile(), writeReservationsFile: tempReservationsFile() };
@@ -1966,6 +1991,7 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
       MISSION_KEY_BINDINGS: await bindingsFor(ring),
       MISSION_KERNEL_STORE: kernelFile,
       MISSION_KERNEL_WITNESS: witnessFile,
+      MISSION_COOKIE_KEYS: cookieKeysFile(dir),
       MISSION_RAS_REDEMPTIONS: rasStore(),
     };
     const files = { claimsFile: tempClaimsFile(), writeReservationsFile: tempReservationsFile() };
@@ -2133,6 +2159,7 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
       MISSION_KEY_BINDINGS: await bindingsFor(ring),
       MISSION_KERNEL_STORE: kernelFile,
       MISSION_KERNEL_WITNESS: witnessFile,
+      MISSION_COOKIE_KEYS: cookieKeysFile(dir),
       MISSION_RAS_REDEMPTIONS: rasStore(),
     };
     // The upstream Approver login provider starts before the AS, so a failed
@@ -2222,6 +2249,7 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
       MISSION_KEY_BINDINGS: await bindingsFor(ring),
       MISSION_KERNEL_STORE: kernelFile,
       MISSION_KERNEL_WITNESS: initKernelWitness(kernelFile, join(dir, "witness", "kernel.witness")),
+      MISSION_COOKIE_KEYS: cookieKeysFile(dir),
       MISSION_RAS_REDEMPTIONS: rasStore(),
       MISSION_REQUEST_INTAKE: "1",
     };
@@ -2594,7 +2622,7 @@ dLive("the as-native target over HTTP MCP with DPoP against a live OpenFGA (D315
   it("refuses a disabled optional surface with its standard error (token exchange, lifecycle suspend) while lifecycle revoke is served", async () => {
     await live.disabledSurfaces();
   });
-  it("refuses every optional AS capability outside the D332 set with its standard error: one probe for each of the 15, and no Mission touched", async () => {
+  it("refuses every optional AS capability outside the D332 set with its standard error: one probe for each of the 14, and no Mission touched", async () => {
     await live.everyDisabledCapability();
   });
   it("serves no dev ordinary-token route: the AS arms no dev ordinary issuance, and the route answers 501 temporarily_unavailable and mints nothing", async () => {

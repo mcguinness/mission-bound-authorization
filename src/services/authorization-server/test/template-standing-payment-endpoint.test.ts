@@ -619,7 +619,7 @@ describe("standing-payment dispatch grant (@spec template#grant-type, #813)", ()
           grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
           subject_token: access_token,
           subject_token_type: "urn:ietf:params:oauth:token-type:access_token",
-          requested_token_type: "urn:ietf:params:oauth:token-type:access_token",
+          requested_token_type: "urn:ietf:params:oauth:token-type:mission-designation",
           audience: DESIGNEE,
           client_assertion: await clientAssertion(ISSUER, clientKey),
           client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",

@@ -102,7 +102,8 @@ async function approve(proposal: AuthorityEntry[]): Promise<string> {
       mission_intent: JSON.stringify({
         intent: {
           goal: "Read invoices",
-          target_resources: [...new Set(proposal.map((e) => e.resource))],
+          // @spec intent#ceiling: each token audience is among the targets.
+          target_resources: [...new Set([...proposal.map((e) => e.resource), PAYMENTS])],
           expires_at: FAR_EXPIRES_AT,
         },
       }),

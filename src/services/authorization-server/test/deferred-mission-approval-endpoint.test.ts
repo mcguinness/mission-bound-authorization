@@ -31,6 +31,7 @@ import {
   buildAuthorizationServer,
   type BuiltAs,
   DEFERRED_GRANT_TYPE,
+  GateError,
   type GovernedPolicyRoot,
   type MissionRecord,
   type ModelAdvisorRequest,
@@ -48,6 +49,12 @@ import {
 import { renderedRevision, TEST_APPROVAL_PRINCIPALS, trustedApprovalHeaders } from "./approval-fixture.js";
 import { commitAtNextIssue, expectFenceRefusal } from "./release-fence.helper.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
+
+/** The controlled clock every component here reads, installed before any import runs (D1091). */
+const controlledClock = await vi.hoisted(async () => {
+  const { CONTROLLED_CLOCK_MS, installControlledClock } = await import("./controlled-clock.helper.js");
+  return installControlledClock(CONTROLLED_CLOCK_MS);
+});
 
 const PORT = 14185;
 const ISSUER = `http://localhost:${PORT}`;
@@ -130,6 +137,7 @@ beforeAll(async () => {
 
 afterAll(() => {
   server?.close();
+  controlledClock.restore();
 });
 
 let rootSeq = 0;
@@ -427,6 +435,7 @@ describe("deferred Mission approval wire path (@spec deferred-approval#deferred-
     expect(mission.state).toBe("active");
     expect(delivered.body.mission_expires_at).toBe(mission.expires_at);
     expect(delivered.body.token_type).toBe("DPoP");
+    expect(typeof delivered.body.refresh_token).toBe("string");
     expect(delivered.body.authorization_details).toEqual(as.kernel.effectiveAuthoritySet(mission));
     const claims = decodeJwt(delivered.body.access_token as string) as Record<string, unknown> & {
       mission: { id: string };
@@ -681,12 +690,33 @@ describe("deferred Mission approval wire path (@spec deferred-approval#deferred-
     // @spec mission#issuance-gating (#250): refused as issuance gating refuses
     // any grant other than a Token Exchange, with the Mission's mission_error.
     expect(r.status).toBe(400);
-    expect(r.body.error).toBe("invalid_grant");
+    expect(r.body.error).toBe("access_denied");
     expect(r.body.mission_error).toBe("revoked");
     expect(r.body).not.toHaveProperty("access_token");
   });
 
-  it("refuses a resolving poll for a Mission suspended after the approval decision with invalid_grant and mission_error suspended, delivering nothing; after resume the poll delivers (@spec mission#issuance-gating, #250)", async () => {
+  it("refuses a resolving poll for a Mission whose stored lifecycle is unreadable 503 temporarily_unavailable with neither Mission member, delivering and counting nothing; once the lifecycle reads again the poll delivers (@spec mission-base#gating, #2095)", async () => {
+    useRoot(rootDoc());
+    const keys = await newKeys();
+    const deferralCode = await openDeferral(keys);
+    const done = await as.missionApprovalDeferrals?.completeByPolicy(deferralCode);
+    if (done?.outcome !== "approved") throw new Error(String(done?.outcome));
+    const counted = as.kernel.get(done.mission.id)?.derivation_count;
+    as.kernel.db.prepare("UPDATE missions SET state = 'quantum_supervened' WHERE id = ?").run(done.mission.id);
+    const r = await resolve(deferralCode, keys);
+    expect(r.status, JSON.stringify(r.body)).toBe(503);
+    expect(r.body.error).toBe("temporarily_unavailable");
+    expect(r.headers.get("retry-after")).toMatch(/^[1-9][0-9]*$/);
+    expect(r.body).not.toHaveProperty("mission_error");
+    expect(r.body).not.toHaveProperty("mission_refusal");
+    expect(r.body).not.toHaveProperty("access_token");
+    expect(as.kernel.get(done.mission.id)?.derivation_count).toBe(counted);
+    as.kernel.db.prepare("UPDATE missions SET state = 'active' WHERE id = ?").run(done.mission.id);
+    const delivered = await resolve(deferralCode, keys);
+    expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
+  });
+
+  it("refuses a resolving poll for a Mission suspended after the approval decision with authorization_pending and mission_refusal suspended, delivering nothing; after resume the poll delivers (@spec mission#issuance-gating, #250)", async () => {
     useRoot(rootDoc());
     const keys = await newKeys();
     const deferralCode = await openDeferral(keys);
@@ -696,8 +726,8 @@ describe("deferred Mission approval wire path (@spec deferred-approval#deferred-
     as.kernel.transition(done.mission.id, "suspend");
     const r = await resolve(deferralCode, keys);
     expect(r.status).toBe(400);
-    expect(r.body.error).toBe("invalid_grant");
-    expect(r.body.mission_error).toBe("suspended");
+    expect(r.body.error).toBe("authorization_pending");
+    expect(r.body.mission_refusal).toBe("suspended");
     expect(r.body).not.toHaveProperty("access_token");
     expect(as.kernel.get(done.mission.id)?.derivation_count).toBe(counted);
     // The approval is left deliverable: once the Mission resumes, the poll delivers.
@@ -705,6 +735,114 @@ describe("deferred Mission approval wire path (@spec deferred-approval#deferred-
     const delivered = await resolve(deferralCode, keys);
     expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
     expect((decodeJwt(delivered.body.access_token as string).mission as { id?: string }).id).toBe(done.mission.id);
+  });
+
+  // The shipped dependency governs user_delegated Missions, and this path
+  // activates service_owned ones only, so the save-time gate's answer is
+  // injected: the dependency refusal the kernel gate raises, by its kind.
+  it.each([
+    ["stale", 503, "temporarily_unavailable"],
+    ["withdrawn", 400, "invalid_grant"],
+  ] as const)(
+    "refuses a resolving poll whose save-time gate finds the Mission's authority dependency %s %i %s with neither Mission member, delivering and counting nothing; the approval stays deliverable and a later poll delivers (@spec runtime#input-authority-dependency, mission-base#gating, #2095, D1378)",
+    async (failure, status, error) => {
+      useRoot(rootDoc());
+      const keys = await newKeys();
+      const deferralCode = await openDeferral(keys);
+      const done = await as.missionApprovalDeferrals?.completeByPolicy(deferralCode);
+      if (done?.outcome !== "approved") throw new Error(String(done?.outcome));
+      const counted = as.kernel.get(done.mission.id)?.derivation_count;
+      const gate = vi.spyOn(as.kernel, "gateDerivation").mockImplementation(() => {
+        throw new GateError("authority_dependency", `authority dependency ${failure}`, failure);
+      });
+      const rtSave = vi.spyOn(as.provider.RefreshToken.prototype as unknown as { save(): Promise<string> }, "save");
+      let r: Awaited<ReturnType<typeof resolve>>;
+      let gateCalls: number;
+      let refreshTokensSaved: number;
+      try {
+        r = await resolve(deferralCode, keys);
+      } finally {
+        gateCalls = gate.mock.calls.length;
+        refreshTokensSaved = rtSave.mock.calls.length;
+        gate.mockRestore();
+        rtSave.mockRestore();
+      }
+      // The refusal is the save-time gate's, reached once, and mints no refresh token.
+      expect(gateCalls).toBe(1);
+      expect(refreshTokensSaved).toBe(0);
+      expect(r.body).not.toHaveProperty("refresh_token");
+      expect(r.status, JSON.stringify(r.body)).toBe(status);
+      expect(r.body.error).toBe(error);
+      if (status === 503) expect(r.headers.get("retry-after")).toMatch(/^[1-9][0-9]*$/);
+      expect(r.body).not.toHaveProperty("mission_error");
+      expect(r.body).not.toHaveProperty("mission_refusal");
+      expect(r.body).not.toHaveProperty("access_token");
+      expect(as.kernel.get(done.mission.id)?.derivation_count).toBe(counted);
+      expect(as.kernel.get(done.mission.id)?.state).toBe("active");
+      expect(as.missionApprovalDeferrals?.state(deferralCode)).toBe("approved");
+      const delivered = await resolve(deferralCode, keys);
+      expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
+      expect((decodeJwt(delivered.body.access_token as string).mission as { id?: string }).id).toBe(done.mission.id);
+      expect(typeof delivered.body.refresh_token).toBe("string");
+    },
+  );
+});
+
+describe("the resolving poll starts the Mission's grant lineage (@spec mission-base#token-response, deferred-approval#deferred-sequencing, #2095, D1379)", () => {
+  it("the delivered refresh token is the Mission's, bound to the poll's key: a refresh under it is counted and issued for the same Mission under that key, and the client's RFC 7009 revocation of it ends the Mission revoked, after which it refreshes nothing", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(clockMs);
+    try {
+      useRoot(rootDoc());
+      const keys = await newKeys();
+      const delivered = await poll(await openDeferral(keys), keys);
+      expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
+      const missionId = delivered.body.mission_id as string;
+      const refreshToken = delivered.body.refresh_token as string;
+      const stored = (await as.provider.RefreshToken.find(refreshToken)) as
+        | { grantId?: string; clientId?: string; jkt?: string }
+        | undefined;
+      expect(stored?.grantId).toBe(as.kernel.get(missionId)?.grant_id);
+      expect(stored?.clientId).toBe(AGENT);
+      expect(stored?.jkt).toBe(keys.jkt);
+
+      const counted = as.kernel.get(missionId)?.derivation_count as number;
+      const refreshed = await tokenRequest({ grant_type: "refresh_token", refresh_token: refreshToken }, keys);
+      expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200);
+      const claims = decodeJwt(refreshed.body.access_token as string) as { mission?: { id?: string }; cnf?: { jkt?: string } };
+      expect(claims.mission?.id).toBe(missionId);
+      expect(claims.cnf?.jkt).toBe(keys.jkt);
+      expect(as.kernel.get(missionId)?.derivation_count).toBe(counted + 1);
+      const current = (refreshed.body.refresh_token as string | undefined) ?? refreshToken;
+
+      const revoked = await fetch(`${ISSUER}/token/revocation`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ token: current, token_type_hint: "refresh_token", ...(await clientAuth(AGENT)) }).toString(),
+      });
+      expect(revoked.status).toBe(200);
+      expect(as.kernel.get(missionId)?.state).toBe("terminated");
+      expect(as.kernel.get(missionId)?.termination?.reason).toBe("revoked");
+      const after = await tokenRequest({ grant_type: "refresh_token", refresh_token: current }, keys);
+      expect(after.status, JSON.stringify(after.body)).toBe(400);
+      expect(after.body.error).toBe("invalid_grant");
+      expect(after.body).not.toHaveProperty("access_token");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("the Mission's provider grant on the deferred path (@spec mission#mission-bound-tokens, #2095, D1379)", () => {
+  it("the grant the resolving poll binds to the new Mission ends at the Mission's expires_at, not at the provider's 14-day Grant default", async () => {
+    useRoot(rootDoc());
+    const keys = await newKeys();
+    const delivered = await poll(await openDeferral(keys), keys);
+    expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
+    const mission = as.kernel.get(delivered.body.mission_id as string) as MissionRecord;
+    expect(typeof mission.grant_id).toBe("string");
+    const grant = (await as.provider.Grant.find(mission.grant_id as string)) as unknown as { exp?: number } | undefined;
+    expect(grant?.exp).toBe(Math.ceil(Date.parse(mission.expires_at) / 1000));
   });
 });
 
@@ -1353,7 +1491,7 @@ describe("governed policy completion over the wire (@spec deferred-approval#poli
 });
 
 describe("the release fence on the Mission approval deferral's deferred grant (@spec mission#issuance-gating, #250)", () => {
-  it("Mission approval deferral: a resolving poll whose new Mission is revoked after the save-time gate and the signature is refused invalid_grant with mission_error revoked and no token member, and the approval is spent", async () => {
+  it("Mission approval deferral: a resolving poll whose new Mission is revoked after the save-time gate and the signature is refused access_denied with mission_error revoked and no token member, and the approval is spent", async () => {
     useRoot(rootDoc());
     const keys = await newKeys();
     const before = missionCount();
@@ -1372,7 +1510,7 @@ describe("the release fence on the Mission approval deferral's deferred grant (@
     expect(missionCount()).toBe(before + 1);
     expect(as.kernel.get(missionId)?.approval_event_id).toBe(as.missionApprovalDeferrals?.approvalEventId(deferralCode));
     expect(as.kernel.get(missionId)?.termination?.reason).toBe("revoked");
-    expectFenceRefusal(res, "invalid_grant");
+    expectFenceRefusal(res, "access_denied");
 
     // confirmDelivery ran after the mint and before the fence, so the
     // approval stays `approved` but is redeemed: spent, with no token sent.
@@ -1385,7 +1523,7 @@ describe("the release fence on the Mission approval deferral's deferred grant (@
     // issuance gating refuses, with the Mission's mission_error.
     const again = await resolve(deferralCode, keys);
     expect(again.status).toBe(400);
-    expect(again.body.error).toBe("invalid_grant");
+    expect(again.body.error).toBe("access_denied");
     expect(again.body.mission_error).toBe("revoked");
     expect(again.body).not.toHaveProperty("access_token");
     expect(missionCount()).toBe(before + 1);

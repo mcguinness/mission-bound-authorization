@@ -1,0 +1,1138 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { calculateJwkThumbprint, exportJWK, generateKeyPair, jwtVerify, SignJWT } from 'jose';
+import { expect, it } from 'vitest';
+import { authority } from './authority.js';
+import { payments } from './resource.js';
+
+const digest = (text: string) => createHash('sha256').update(text).digest('base64url');
+const basic = (who: string) => `Basic ${Buffer.from(`${who}:test`).toString('base64')}`;
+const access = 'urn:ietf:params:oauth:token-type:access_token';
+const exchange = 'urn:ietf:params:oauth:grant-type:token-exchange';
+// A fixed instant well before the run date. Every party reads the test clock.
+const T0 = Date.parse('2026-01-15T09:00:00Z') / 1000;
+// The client's check before it sends a Mission request: `mission_supported`
+// for a request using only the base's members, and a profile's own member for
+// a request under that profile: the Binding Profile's, or the member of the
+// external schema profile this fixture models.
+const declares = (meta: Record<string, unknown>, request: 'base' | 'profile' | 'schema') =>
+  meta[
+    request === 'profile'
+      ? 'mission_binding_profile_supported'
+      : request === 'schema'
+        ? 'example_schema_profile_supported'
+        : 'mission_supported'
+  ] === true;
+async function wire(
+  url: string,
+  authorization: string,
+  fields?: Record<string, string>,
+  method = fields ? 'POST' : 'GET',
+) {
+  const res = await fetch(url, {
+    headers: { authorization },
+    method,
+    body: fields ? new URLSearchParams(fields) : undefined,
+  });
+  const text = await res.text();
+  return { status: res.status, ...(text ? JSON.parse(text) : {}) };
+}
+async function setup(mode: 'local' | 'introspect', schema: boolean, profile = false, external = false) {
+  let now = T0;
+  const origin = await generateKeyPair('ES256');
+  const agent = await generateKeyPair('ES256');
+  const thumbprint = await calculateJwkThumbprint(await exportJWK(agent.publicKey));
+  const trust = { issuer: 'https://origin.example', key: origin.publicKey, holder: agent.publicKey, thumbprint, withdrawn: new Set<string>() };
+  const as = await authority(() => now, schema, profile, external ? trust : undefined);
+  const rs = await payments(as.url, as.publicKey, () => now, mode, schema);
+  as.control.resource = rs.url;
+  as.control.opaque = mode === 'introspect';
+  const meta = await fetch(`${as.url}/.well-known/oauth-authorization-server`).then((r) =>
+    r.json(),
+  );
+  const rm = await fetch(`${rs.url}/.well-known/oauth-protected-resource`).then((r) => r.json());
+  expect(meta.issuer).toBe(as.url);
+  // The profile and the schema case refuse a request with only the base's
+  // members, so their servers do not advertise `mission_supported`. The
+  // profile server advertises each composed layer's member and its own, the
+  // schema server its external profile's member.
+  expect(meta.mission_supported).toBe(profile || schema ? undefined : true);
+  expect(meta.example_schema_profile_supported).toBe(schema || undefined);
+  if (profile)
+    expect(meta).toMatchObject({
+      mission_intent_supported: true,
+      mission_approval_ceremony_supported: true,
+      mission_commitments_supported: true,
+      mission_binding_profile_supported: true,
+    });
+  expect(rm).toMatchObject({
+    resource: rs.url,
+    mission_required: true,
+    authorization_servers: [as.url],
+  });
+  const detail = (max_minor: number, extra = {}) =>
+    JSON.stringify([
+      {
+        type: 'https://pay.example/types/fixed',
+        actions: ['pay'],
+        locations: [rs.url],
+        currency: 'USD',
+        merchant: 'shop',
+        max_minor,
+        ...extra,
+      },
+    ]);
+  const send = (p: Record<string, string>) =>
+    wire(meta.token_endpoint, basic('agent'), { resource: rs.url, ...p });
+  const intent = {
+    expires_at: new Date((now + 3600) * 1000).toISOString(),
+    goal: 'Pay approved invoices',
+    target_resources: [rs.url],
+    task_bounds: ['One merchant'],
+  };
+  const par = (extra: Record<string, string> = {}, omit: string[] = []) => {
+    const fields: Record<string, string> = {
+      response_type: 'code',
+      client_id: 'agent',
+      resource: rs.url,
+      code_challenge_method: 'S256',
+      mission_expires_in: '600',
+      ...(profile ? { mission_intent: JSON.stringify({ intent }) } : {}),
+      authorization_details: detail(50000),
+      ...(schema
+        ? {
+            description: 'Pay approved invoices',
+            completion: 'Agent reports that filing succeeded',
+          }
+        : {}),
+      ...extra,
+    };
+    for (const name of omit) delete fields[name];
+    return wire(meta.pushed_authorization_request_endpoint, basic('agent'), fields);
+  };
+  async function signedInput(challenge: string, lifetime: number, limit: number, overrides = {}) {
+    const instance = randomBytes(16).toString('hex');
+    const mandate = randomBytes(16).toString('hex');
+    const input = await new SignJWT({
+      client_id: 'agent', cnf: { jkt: thumbprint },
+      intent: { intent_id: mandate, approval_context: 'attested_instruction' },
+      authorization_details: JSON.parse(detail(75000)), ...overrides,
+    }).setIssuer(trust.issuer).setSubject('alice').setAudience(as.url).setJti(instance)
+      .setIssuedAt(now).setExpirationTime(now + 900).setProtectedHeader({ alg: 'ES256', typ: 'intent+jwt' }).sign(origin.privateKey);
+    const request = await new SignJWT({
+      client_id: 'agent', response_type: 'code', code_challenge_method: 'S256', code_challenge: challenge,
+      resource: rs.url, mission_expires_in: lifetime, authorization_details: JSON.parse(detail(limit)), intent_token: input,
+    }).setIssuer('agent').setAudience(as.url).setJti(randomBytes(16).toString('hex'))
+      .setIssuedAt(now).setExpirationTime(now + 60).setProtectedHeader({ alg: 'ES256', typ: 'oauth-authz-req+jwt' }).sign(agent.privateKey);
+    return { instance, mandate, input: digest(input), request };
+  }
+  const push = (request: string, extra = {}) =>
+    wire(meta.pushed_authorization_request_endpoint, basic('agent'), { client_id: 'agent', request, ...extra });
+  const sources = new Map<string, { instance: string; mandate: string }>();
+  async function approve(lifetime = 600, limit = 50000) {
+    const verifier = randomBytes(32).toString('base64url');
+    const signed = external ? await signedInput(digest(verifier), lifetime, limit) : undefined;
+    const { request_uri } = signed ? await push(signed.request) : await par({
+      authorization_details: detail(limit),
+      code_challenge: digest(verifier),
+      mission_expires_in: String(lifetime),
+    });
+    expect(request_uri).toBeTruthy();
+    const person = basic(schema ? 'manager' : 'alice');
+    const open = () =>
+      wire(`${meta.authorization_endpoint}?${new URLSearchParams({ request_uri })}`, person);
+    const shown = await open();
+    expect(shown.entry).toEqual(JSON.parse(detail(limit))[0]);
+    expect(shown.lifetime).toBe(lifetime);
+    if (signed) expect(shown.input).toBe(signed.input);
+    // The AS's interaction, not the request_uri, keys the decision: a second
+    // open of the request gets no second interaction, and the request_uri
+    // decides nothing.
+    expect(await open()).toEqual({ status: 403 });
+    expect(await wire(meta.authorization_endpoint, person, { request_uri, decision: 'approve' })).toEqual({
+      status: 403,
+      error: 'access_denied',
+    });
+    const decide = () =>
+      wire(meta.authorization_endpoint, person, { interaction: shown.interaction, decision: 'approve' });
+    // Two competing deliveries of the decision yield one outcome, one code.
+    const [approved, competing] = await Promise.all([decide(), decide()]);
+    expect(competing).toEqual(approved);
+    if (signed) {
+      expect(approved).toMatchObject({ issuer: as.url, input: signed.input, id: expect.any(String) });
+      sources.set(approved.id, { instance: signed.instance, mandate: signed.mandate });
+    }
+    expect(await decide()).toEqual(approved);
+    const redeem = (code_verifier = verifier) =>
+      send({ grant_type: 'authorization_code', code: approved.code, code_verifier });
+    return { id: approved.id, redeem };
+  }
+  const intentHash = `sha-256:${digest(JSON.stringify({ iss: as.url, typ: 'mission-intent', value: intent }))}`;
+  // The client's check before it uses a first token response for the work:
+  // the Mission it requested, and under the profile the Intent and Subject.
+  // Capture the expectation from the authenticated task, independently of
+  // the response. Only explicit account selection permits an unknown sub.
+  type Expectation = { kind: 'known'; account: { iss: string; sub: string } | undefined } | { kind: 'approver-selects' };
+  function accept(t: Record<string, unknown>, expected: Expectation = { kind: 'known', account: { iss: as.url, sub: 'alice' } }) {
+    if (typeof t.mission_id !== 'string' || !t.mission_id) throw Error('no Mission');
+    const subject = t.mission_subject as { iss?: unknown; sub?: unknown } | undefined;
+    if (
+      profile &&
+      (t.mission_intent_hash !== intentHash || subject?.iss !== as.url ||
+        typeof subject.sub !== 'string' || !subject.sub ||
+        (expected.kind === 'known' && (!expected.account ||
+          subject.iss !== expected.account.iss || subject.sub !== expected.account.sub)))
+    )
+      throw Error('unconfirmed');
+    return t;
+  }
+  async function start(lifetime = 600, limit = 50000) {
+    const { id, redeem } = await approve(lifetime, limit);
+    expect(await redeem('wrong')).toMatchObject({ error: 'invalid_grant' });
+    const t = await redeem();
+    expect(t).toMatchObject({ status: 200, mission_id: id });
+    expect(t.refresh_token).toBeTruthy();
+    if (profile) {
+      const expected = `sha-256:${digest(JSON.stringify({ iss: as.url, typ: 'mission-intent', value: intent }))}`;
+      expect(t.mission_intent_hash).toBe(expected);
+      expect(t.mission_subject).toEqual({ iss: as.url, sub: 'alice' });
+    } else expect(t.mission_intent_hash).toBeUndefined();
+    expect(t.authority_hash).toBeUndefined();
+    accept(t);
+    return t;
+  }
+  const call = (token: string, amount: number, work_id?: string, extra = {}) =>
+    fetch(`${rs.url}/pay`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ amount, currency: 'USD', merchant: 'shop', work_id, ...extra }),
+    });
+  const path = (id: string) => `${meta.mission_record_endpoint}/${id}`;
+  // Endpoint access tokens: audience is the endpoint URL, scope names the operation.
+  const credential = async (who: string, scope: string) => {
+    const t = await wire(meta.token_endpoint, basic(who), {
+      grant_type: 'client_credentials',
+      resource: meta.mission_record_endpoint,
+      scope,
+    });
+    expect(t).toMatchObject({ status: 200, scope });
+    return `Bearer ${t.access_token}`;
+  };
+  const reader = await credential('record-reader', 'mission:read');
+  return {
+    as,
+    rs,
+    meta,
+    par, signedInput, push, sources, withdrawn: trust.withdrawn,
+    accept,
+    approve,
+    start,
+    send,
+    detail,
+    call,
+    path,
+    reader,
+    credential,
+    now: () => now,
+    get: (id: string) => wire(path(id), reader),
+    end: (id: string, cred = basic('operator')) => wire(path(id), cred, undefined, 'DELETE'),
+    report: (id: string, cause: string, actor: string) =>
+      wire(`${path(id)}/report`, basic(actor), { cause }),
+    refresh: (t: string) => send({ grant_type: 'refresh_token', refresh_token: t }),
+    narrow: (t: string, n: number, extra = {}) =>
+      send({
+        grant_type: exchange,
+        subject_token_type: access,
+        subject_token: t,
+        authorization_details: detail(n, extra),
+      }),
+    audit: (t: string) => wire(`${as.url}/audit/${digest(t)}`, basic('auditor')),
+    advance: (n: number) => {
+      now += n;
+    },
+    close: async () => {
+      await rs.close();
+      await as.close();
+    },
+  };
+}
+async function isolation(mode: 'local' | 'introspect', schema: boolean, profile: boolean, external = false) {
+  const f = await setup(mode, schema, profile, external);
+  try {
+    const one = await f.start(),
+      two = await f.start();
+    const id = one.mission_id;
+    expect(id).not.toEqual(two.mission_id);
+    const before = await f.get(id);
+    expect(before.state).toBe('active');
+    if (schema) {
+      expect(before.decision).toEqual({
+        approver: 'manager',
+        work: 'Pay approved invoices',
+        completion: 'Agent reports that filing succeeded',
+      });
+      expect((await f.call(one.access_token, 100, two.work_id)).status).toBe(403);
+      expect((await f.call(one.access_token, 100)).status).toBe(403);
+    }
+    const link = { id, issuer: f.as.url };
+    expect(await (await f.call(one.access_token, 100, one.work_id)).json()).toMatchObject({
+      mission: link,
+    });
+    expect(await f.audit(one.access_token)).toMatchObject(link);
+    expect(await f.narrow(two.access_token, 60000)).toMatchObject({
+      error: 'invalid_authorization_details',
+    });
+    for (const extra of [{ currency: 'EUR' }, { merchant: 'other' }, { unknown: true }]) {
+      expect(await f.narrow(two.access_token, 20000, extra)).toMatchObject({
+        error: 'invalid_authorization_details',
+      });
+    }
+    const t = await f.narrow(two.access_token, 25000);
+    expect(t.mission_id).toBe(two.mission_id);
+    expect(t.refresh_token).toBeUndefined();
+    expect(await f.narrow(t.access_token, 40000)).toMatchObject({
+      error: 'invalid_authorization_details',
+    });
+    expect((await f.call(t.access_token, 25001, two.work_id)).status).toBe(403);
+    expect((await f.call(t.access_token, 25000, two.work_id)).status).toBe(200);
+    const second = await f.get(two.mission_id);
+    const third = await f.start(300, 60000);
+    expect(third.mission_id).not.toBe(two.mission_id);
+    expect((await f.get(third.mission_id)).authority_set[0].max_minor).toBe(60000);
+    expect(await f.get(two.mission_id)).toEqual(second);
+    expect(await f.end(id, f.reader)).toMatchObject({
+      status: 403,
+      error: 'insufficient_scope',
+    });
+    f.as.control.mint = false;
+    expect((await f.end(id)).status).toBe(204);
+    f.as.control.mint = true;
+    expect(await f.refresh(one.refresh_token)).toMatchObject({
+      error: 'invalid_grant',
+      mission_error: 'revoked',
+    });
+    expect(await f.narrow(one.access_token, 1)).toMatchObject({
+      error: 'invalid_request',
+      mission_error: 'revoked',
+    });
+    const after = await f.get(id);
+    expect(after).toMatchObject({
+      state: 'terminated',
+      decision: before.decision,
+      authority_set: before.authority_set,
+      termination: { cause: 'terminated' },
+    });
+    f.advance(1);
+    await f.end(id);
+    expect(await f.get(id)).toEqual(after);
+    expect((await f.call(one.access_token, 1, one.work_id)).status).toBe(
+      mode === 'introspect' ? 401 : 200,
+    );
+    f.advance(59);
+    expect((await f.call(one.access_token, 1, one.work_id)).status).toBe(401);
+    expect(await f.audit(one.access_token)).toMatchObject(link);
+    const live = await f.refresh(two.refresh_token);
+    expect(live.mission_id).toBe(two.mission_id);
+    expect((await f.call(live.access_token, 1, two.work_id)).status).toBe(200);
+  } finally {
+    await f.close();
+  }
+}
+it('base isolates W1 and W2 with local validation', async () => {
+  await isolation('local', false, false);
+});
+it('base isolates W1 and W2 with introspect validation', async () => {
+  await isolation('introspect', false, false);
+});
+it('external Intent Token isolates W1 and W2 from signed PAR through withdrawal', async () => {
+  await isolation('introspect', false, false, true);
+  await isolation('local', false, false, true);
+});
+it('binds the external ceiling and holder, rejects reuse and tracks withdrawal by either source identifier', async () => {
+  const f = await setup('introspect', false, false, true);
+  try {
+    const sign = (amount: number, overrides = {}) => f.signedInput(digest('proof'), 600, amount, overrides);
+    const equal = await sign(75000);
+    expect(await f.push(equal.request)).toMatchObject({ error: 'invalid_authorization_details' });
+    expect(await f.push((await sign(50000, { cnf: { jkt: 'wrong' } })).request)).toMatchObject({ error: 'invalid_request' });
+    const good = await sign(50000);
+    expect(await f.push(good.request, { mission_expires_in: '900' })).toMatchObject({ error: 'invalid_request' });
+    expect((await f.push(good.request)).status).toBe(201);
+    expect(await f.push(good.request)).toMatchObject({ error: 'invalid_request' });
+    const [one, two] = await Promise.all([f.start(), f.start()]);
+    f.withdrawn.add(f.sources.get(one.mission_id)!.instance);
+    expect(await f.refresh(one.refresh_token)).toMatchObject({ error: 'invalid_grant', mission_error: 'revoked' });
+    expect((await f.narrow(two.access_token, 100)).status).toBe(200);
+    f.withdrawn.add(f.sources.get(two.mission_id)!.mandate);
+    expect(await f.narrow(two.access_token, 100)).toMatchObject({ error: 'invalid_request', mission_error: 'revoked' });
+  } finally {
+    await f.close();
+  }
+});
+it('schema isolates W1 and W2 with local validation', async () => {
+  await isolation('local', true, false);
+});
+it('schema isolates W1 and W2 with introspect validation', async () => {
+  await isolation('introspect', true, false);
+});
+it('profile isolates W1 and W2 with local validation', async () => {
+  await isolation('local', false, true);
+});
+it('profile isolates W1 and W2 with introspect validation', async () => {
+  await isolation('introspect', false, true);
+});
+it('stops immediately on knowledge, denies stale introspection and never extends the approved deadline', async () => {
+  for (const mode of ['local', 'introspect'] as const) {
+    const f = await setup(mode, true);
+    try {
+      const a = await f.start(8);
+      expect(a.expires_in).toBe(8);
+      f.rs.notify('https://wrong.example', a.mission_id);
+      expect((await f.call(a.access_token, 1, a.work_id)).status).toBe(200);
+      f.advance(8);
+      expect((await f.call(a.access_token, 1, a.work_id)).status).toBe(401);
+      expect((await f.get(a.mission_id)).termination.cause).toBe('expired');
+      const b = await f.start();
+      if (mode === 'local') {
+        await f.end(b.mission_id);
+        f.rs.notify(f.as.url, b.mission_id);
+        const ordinaryRequest = { grant_type: 'client_credentials' };
+        expect(await f.send(ordinaryRequest)).toMatchObject({
+          status: 400,
+          error: 'invalid_target',
+        });
+        // A credential issued before the deployment classified the resource.
+        f.as.control.governed = false;
+        const ordinary = await f.send(ordinaryRequest);
+        f.as.control.governed = true;
+        const denied = await f.call(ordinary.access_token, 1);
+        expect(denied.status).toBe(401);
+        expect(denied.headers.get('WWW-Authenticate')).toContain(
+          'mission_denial="mission_required"',
+        );
+        expect(denied.headers.get('WWW-Authenticate')).toContain('error="invalid_token"');
+        expect(denied.headers.get('WWW-Authenticate')).toContain(
+          `resource_metadata="${f.rs.url}/.well-known/oauth-protected-resource"`,
+        );
+      } else f.as.control.online = false;
+      expect((await f.call(b.access_token, 1, b.work_id)).status).toBe(401);
+    } finally {
+      await f.close();
+    }
+  }
+});
+it('preserves the first authenticated ending including before code exchange', async () => {
+  const f = await setup('local', true);
+  try {
+    for (const cause of ['completed', 'abandoned', 'withdrawn']) {
+      const p = await f.approve();
+      expect((await f.report(p.id, cause, 'stranger')).status).toBe(403);
+      expect(
+        (await f.report(p.id, cause, cause === 'withdrawn' ? 'manager' : 'agent')).status,
+      ).toBe(204);
+      expect(await p.redeem()).toMatchObject({ error: 'invalid_grant', mission_error: 'revoked' });
+      await f.end(p.id);
+      expect((await f.get(p.id)).termination.cause).toBe(cause);
+    }
+  } finally {
+    await f.close();
+  }
+});
+it('rejects Intent Token Pattern A on ordinary exchange and refuses unsupported PAR inputs', async () => {
+  const f = await setup('local', false);
+  try {
+    expect(
+      await f.send({
+        grant_type: exchange,
+        subject_token_type: 'urn:ietf:params:oauth:token-type:intent_token',
+        subject_token: 'untrusted',
+      }),
+    ).toMatchObject({ error: 'invalid_request' });
+    expect(await f.par({ code_challenge: 'example', intent_token: 'untrusted' })).toMatchObject({
+      error: 'invalid_request',
+    });
+  } finally {
+    await f.close();
+  }
+});
+
+it('reads signed state after DELETE with a separate credential and a fresh nonce', async () => {
+  const f = await setup('local', false, true);
+  const mime = 'application/mission-status-response+jwt';
+  const fresh = () => randomBytes(20).toString('base64url');
+  try {
+    const id = (await f.start()).mission_id;
+    const read = (nonce: string, audience?: string, authorization = f.reader, key = id) =>
+      fetch(f.path(key), {
+        headers: {
+          authorization,
+          accept: mime,
+          'Mission-Nonce': nonce,
+          ...(audience ? { 'Mission-Audience': audience } : {}),
+        },
+      });
+    const verify = async (
+      res: Response,
+      nonce: string,
+      audience = 'record-reader',
+      expectedId = id,
+    ) => {
+      if (res.headers.get('content-type') !== mime) throw Error('media');
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      const { payload } = await jwtVerify(await res.text(), f.as.publicKey, {
+        algorithms: ['EdDSA'],
+        typ: 'mission-status-response+jwt',
+        issuer: f.as.url,
+        audience,
+        subject: 'record-reader',
+        currentDate: new Date(f.now() * 1000),
+      });
+      const m = payload.mission as { issuer: string; id: string; fresh_until: string };
+      if (
+        m.issuer !== f.as.url ||
+        m.id !== expectedId ||
+        payload.nonce !== nonce ||
+        !(Date.parse(m.fresh_until) > f.now() * 1000)
+      )
+        throw Error('binding');
+      return payload;
+    };
+    expect((await read('', f.rs.url)).status).toBe(400);
+    expect((await read(fresh(), undefined, basic('operator'))).status).toBe(401);
+    const unauthorized = await read(fresh(), 'https://other.example');
+    const unknown = await read(fresh(), undefined, f.reader, 'absent');
+    expect([unauthorized.status, unknown.status]).toEqual([404, 404]);
+    expect(await unauthorized.text()).toBe(await unknown.text());
+    const n = fresh();
+    const active = await read(n, f.rs.url);
+    await expect(verify(active.clone(), fresh(), f.rs.url)).rejects.toThrow('binding');
+    await expect(verify(active.clone(), n, f.rs.url, 'other')).rejects.toThrow('binding');
+    await expect(verify(active.clone(), n, 'wrong')).rejects.toThrow();
+    await expect(verify(new Response('{}'), n)).rejects.toThrow('media');
+    expect((await verify(active.clone(), n, f.rs.url)).authorization_details).toHaveLength(1);
+    expect((await f.end(id, f.reader)).status).toBe(403);
+    f.as.control.mint = false;
+    expect((await f.end(id)).status).toBe(204);
+    const first = fresh(),
+      last = fresh();
+    const receipt = await verify(await read(first), first);
+    expect(receipt.authorization_details).toBeUndefined();
+    expect(receipt.mission).toMatchObject({
+      state: 'terminated',
+      termination: { reason: 'revoked', version: 2 },
+    });
+    expect((await f.end(id)).status).toBe(204);
+    expect((await verify(await read(last), last)).mission).toEqual(receipt.mission);
+    f.advance(16);
+    await expect(verify(active, n, f.rs.url)).rejects.toThrow('binding');
+  } finally {
+    await f.close();
+  }
+});
+it('refuses a signed read on a base-only server without falling back to JSON', async () => {
+  const f = await setup('local', false);
+  try {
+    const id = (await f.start()).mission_id;
+    const res = await fetch(f.path(id), {
+      headers: {
+        authorization: f.reader,
+        accept: 'application/mission-status-response+jwt',
+        'Mission-Nonce': randomBytes(20).toString('base64url'),
+      },
+    });
+    expect(res.status).toBe(406);
+    expect((await f.get(id)).state).toBe('active');
+  } finally {
+    await f.close();
+  }
+});
+it('refuses a Mission request without authorization_details with invalid_request', async () => {
+  const f = await setup('local', false);
+  try {
+    const challenge = { code_challenge: digest('verifier') };
+    expect(await f.par(challenge)).toMatchObject({ status: 201 });
+    expect(await f.par(challenge, ['authorization_details'])).toMatchObject({
+      status: 400,
+      error: 'invalid_request',
+    });
+    expect(await f.par({ ...challenge, authorization_details: '[]' })).toMatchObject({
+      status: 400,
+      error: 'invalid_authorization_details',
+    });
+    for (const mission_expires_in of ['0', '-60', '1.5', '60s'])
+      expect(await f.par({ ...challenge, mission_expires_in })).toMatchObject({
+        status: 400,
+        error: 'invalid_request',
+      });
+  } finally {
+    await f.close();
+  }
+});
+it('returns the first outcome to a retried approval decision after the request expires', async () => {
+  const f = await setup('local', false);
+  try {
+    const opened = async (request_uri: string) =>
+      (await wire(`${f.meta.authorization_endpoint}?${new URLSearchParams({ request_uri })}`, basic('alice')))
+        .interaction as string;
+    const decide = (interaction: string, decision: string) =>
+      wire(f.meta.authorization_endpoint, basic('alice'), { interaction, decision });
+    const approved = await opened((await f.par({ code_challenge: digest('one') })).request_uri);
+    const first = await decide(approved, 'approve');
+    expect(first).toMatchObject({ status: 200 });
+    expect(first.code).toBeTruthy();
+    f.advance(61);
+    expect(await decide(approved, 'approve')).toEqual(first);
+    expect((await f.get(first.id)).state).toBe('active');
+    const declined = await opened((await f.par({ code_challenge: digest('two') })).request_uri);
+    const refusal = await decide(declined, 'deny');
+    expect(refusal).toEqual({ status: 403, error: 'access_denied' });
+    expect(await decide(declined, 'deny')).toEqual(refusal);
+    expect(await decide(declined, 'approve')).toEqual(refusal);
+  } finally {
+    await f.close();
+  }
+});
+it('authorizes the Mission Record endpoint by endpoint token scope, per Mission, and refuses mixed credentials', async () => {
+  const f = await setup('local', false);
+  try {
+    const one = await f.start(),
+      two = await f.start();
+    const [w1, w2] = [one.mission_id, two.mission_id];
+    const raw = (id: string, authorization?: string, method = 'GET') =>
+      fetch(f.path(id), { method, headers: authorization ? { authorization } : {} });
+    const anonymous = await raw(w1);
+    expect(anonymous.status).toBe(401);
+    expect(anonymous.headers.get('www-authenticate')).toMatch(/^Bearer/);
+    expect(anonymous.headers.get('www-authenticate')).not.toContain('error=');
+    expect(anonymous.headers.get('cache-control')).toBe('no-store');
+    for (const token of [`Bearer ${one.access_token}`, 'Bearer not-a-token']) {
+      const refused = await raw(w1, token);
+      expect(refused.status).toBe(401);
+      expect(refused.headers.get('www-authenticate')).toContain('error="invalid_token"');
+    }
+    expect(
+      await wire(f.meta.token_endpoint, basic('record-reader'), {
+        grant_type: 'client_credentials',
+        resource: f.meta.mission_record_endpoint,
+        scope: 'mission:end',
+      }),
+    ).toMatchObject({ status: 400, error: 'invalid_scope' });
+    const ender = await f.credential('operator', 'mission:end');
+    for (const id of [w1, 'absent']) {
+      const scoped = await raw(id, ender);
+      expect(scoped.status).toBe(403);
+      expect(scoped.headers.get('www-authenticate')).toContain('error="insufficient_scope"');
+      expect(await f.end(id, f.reader)).toMatchObject({
+        status: 403,
+        error: 'insufficient_scope',
+      });
+    }
+    const unknown = await raw('absent', f.reader);
+    expect(unknown.status).toBe(404);
+    const notFound = await unknown.text();
+    const outsider = await f.credential('outsider', 'mission:read mission:end');
+    const own = await f.credential('agent', 'mission:read');
+    for (const token of [outsider, own]) {
+      const hidden = await raw(w1, token);
+      expect(hidden.status).toBe(404);
+      expect(await hidden.text()).toBe(notFound);
+    }
+    expect((await f.end(w1, outsider)).status).toBe(404);
+    f.as.control.policy.outsider = { read: [w2] };
+    expect((await raw(w2, outsider)).status).toBe(200);
+    expect((await raw(w1, outsider)).status).toBe(404);
+    expect(
+      await wire(f.path(w1), ender, { client_id: 'operator', client_secret: 'test' }, 'DELETE'),
+    ).toMatchObject({ status: 400, error: 'invalid_request' });
+    expect(
+      await wire(
+        f.path(w1),
+        basic('operator'),
+        { client_id: 'operator', client_secret: 'test' },
+        'DELETE',
+      ),
+    ).toMatchObject({ status: 400, error: 'invalid_request' });
+    const wrong = await fetch(f.path(w1), {
+      method: 'DELETE',
+      headers: { authorization: `Basic ${Buffer.from('operator:wrong').toString('base64')}` },
+    });
+    expect(wrong.status).toBe(401);
+    expect(await wrong.json()).toEqual({ error: 'invalid_client' });
+    expect(wrong.headers.get('www-authenticate')).toMatch(/^Basic/);
+    expect((await f.end(w1, basic('agent'))).status).toBe(404);
+    expect((await f.get(w1)).state).toBe('active');
+    expect((await f.end(w1, ender)).status).toBe(204);
+    expect((await f.get(w1)).termination).toMatchObject({ reason: 'revoked' });
+    expect((await f.get(w2)).state).toBe('active');
+  } finally {
+    await f.close();
+  }
+});
+it('ends a Mission when its client revokes the refresh token and not when it revokes an access token', async () => {
+  const f = await setup('introspect', false);
+  try {
+    expect(f.meta.revocation_endpoint).toBe(`${f.as.url}/revoke`);
+    const revoke = (token: string, who = 'agent') =>
+      wire(f.meta.revocation_endpoint, basic(who), { token });
+    const one = await f.start(),
+      two = await f.start();
+    expect(await revoke(two.refresh_token, 'record-reader')).toMatchObject({
+      status: 400,
+      error: 'invalid_request',
+    });
+    expect(await revoke(two.access_token)).toEqual({ status: 200 });
+    expect((await f.call(two.access_token, 1)).status).toBe(401);
+    expect((await f.get(two.mission_id)).state).toBe('active');
+    const renewed = await f.refresh(two.refresh_token);
+    expect(renewed).toMatchObject({ status: 200, mission_id: two.mission_id });
+    expect(await revoke(one.refresh_token)).toEqual({ status: 200 });
+    expect(await f.get(one.mission_id)).toMatchObject({
+      state: 'terminated',
+      termination: { reason: 'revoked' },
+    });
+    expect(await f.refresh(one.refresh_token)).toMatchObject({
+      status: 400,
+      error: 'invalid_grant',
+      mission_error: 'revoked',
+    });
+    expect((await f.call(one.access_token, 1)).status).toBe(401);
+    expect(await revoke('unknown')).toEqual({ status: 200 });
+    expect((await f.get(two.mission_id)).state).toBe('active');
+    expect((await f.call(renewed.access_token, 1)).status).toBe(200);
+  } finally {
+    await f.close();
+  }
+});
+const neither = (r: Record<string, unknown>) => {
+  expect(r).toMatchObject({ status: 400, error: 'invalid_grant' });
+  expect(r).not.toHaveProperty('mission_error');
+  expect(r).not.toHaveProperty('mission_refusal');
+};
+it('revokes the lineage on a replayed authorization code and refuses it with neither Mission member', async () => {
+  const f = await setup('introspect', false);
+  try {
+    const other = await f.start();
+    const { id, redeem } = await f.approve();
+    const t = await redeem();
+    expect(t).toMatchObject({ status: 200, mission_id: id });
+    expect((await f.call(t.access_token, 1)).status).toBe(200);
+    neither(await redeem());
+    expect(await f.get(id)).toMatchObject({ state: 'terminated', termination: { reason: 'revoked' } });
+    expect(await f.refresh(t.refresh_token)).toMatchObject({
+      status: 400,
+      error: 'invalid_grant',
+      mission_error: 'revoked',
+    });
+    expect((await f.call(t.access_token, 1)).status).toBe(401);
+    expect((await f.get(other.mission_id)).state).toBe('active');
+  } finally {
+    await f.close();
+  }
+});
+it('revokes the lineage on a presented replaced refresh token and refuses it with neither Mission member', async () => {
+  const f = await setup('introspect', false);
+  try {
+    f.as.control.rotate = true;
+    const t = await f.start();
+    const next = await f.refresh(t.refresh_token);
+    expect(next).toMatchObject({ status: 200, mission_id: t.mission_id });
+    expect(next.refresh_token).not.toBe(t.refresh_token);
+    expect((await f.call(next.access_token, 1)).status).toBe(200);
+    neither(await f.refresh(t.refresh_token));
+    expect(await f.get(t.mission_id)).toMatchObject({
+      state: 'terminated',
+      termination: { reason: 'revoked' },
+    });
+    expect(await f.refresh(next.refresh_token)).toMatchObject({
+      status: 400,
+      error: 'invalid_grant',
+      mission_error: 'revoked',
+    });
+    expect((await f.call(next.access_token, 1)).status).toBe(401);
+  } finally {
+    await f.close();
+  }
+});
+it('keeps the recorded reason of an ended Mission when its code or replaced refresh token is replayed', async () => {
+  const f = await setup('introspect', false);
+  try {
+    f.as.control.rotate = true;
+    const one = await f.start();
+    const first = await f.refresh(one.refresh_token);
+    expect(await f.end(one.mission_id)).toEqual({ status: 204 });
+    const ended = await f.get(one.mission_id);
+    expect(ended).toMatchObject({ termination: { reason: 'revoked', cause: 'terminated' } });
+    neither(await f.refresh(one.refresh_token));
+    expect(await f.get(one.mission_id)).toEqual(ended);
+    expect(first.refresh_token).toBeTruthy();
+    // A Mission that expired keeps `expired` when its code is replayed.
+    const { id, redeem } = await f.approve(60);
+    expect(await redeem()).toMatchObject({ status: 200 });
+    f.advance(61);
+    neither(await redeem());
+    expect(await f.get(id)).toMatchObject({ termination: { reason: 'expired' } });
+  } finally {
+    await f.close();
+  }
+});
+it('challenges each resource refusal with an RFC 6750 error code or mission_denial and the metadata location, and the client learns a refused or ended Mission from the authorization server (@spec mission-base#challenge, mission-base#rs-enforcement, mission-base#gating, #2095, D1415)', async () => {
+  for (const mode of ['local', 'introspect'] as const) {
+    const f = await setup(mode, false);
+    try {
+      const location = `resource_metadata="${f.rs.url}/.well-known/oauth-protected-resource"`;
+      const invalid = `Bearer error="invalid_token", ${location}`;
+      const challenge = async (request: Promise<Response>) => {
+        const res = await request;
+        return [res.status, res.headers.get('www-authenticate')];
+      };
+      expect(await challenge(fetch(`${f.rs.url}/pay`, { method: 'POST' }))).toEqual([
+        401,
+        `Bearer ${location}`,
+      ]);
+      expect(await challenge(f.call('not-a-token', 1))).toEqual([401, invalid]);
+      const w = await f.start();
+      expect(await challenge(f.call(w.access_token, 50001))).toEqual([
+        403,
+        `Bearer error="insufficient_scope", ${location}`,
+      ]);
+      if (mode === 'introspect') {
+        // A refused Mission: the resource server answers invalid_token alone. The
+        // authorization server reports the refusal, and the grant stays usable.
+        f.as.control.suspended.add(w.mission_id);
+        expect(await challenge(f.call(w.access_token, 1))).toEqual([401, invalid]);
+        expect(await f.refresh(w.refresh_token)).toEqual({
+          status: 400,
+          error: 'mission_refused',
+          mission_refusal: 'suspended',
+        });
+        f.as.control.suspended.delete(w.mission_id);
+        expect(await f.refresh(w.refresh_token)).toMatchObject({ status: 200, mission_id: w.mission_id });
+      }
+      expect((await f.end(w.mission_id)).status).toBe(204);
+      // Under local validation the resource server learns the ending from the
+      // issuer's notification; an inactive introspection response cannot say
+      // whether the credential or the Mission ended.
+      if (mode === 'local') f.rs.notify(f.as.url, w.mission_id);
+      // An ended Mission takes precedence over the authority check, and the
+      // challenge carries no Mission attribute.
+      for (const amount of [1, 50001])
+        expect(await challenge(f.call(w.access_token, amount))).toEqual([401, invalid]);
+      // The client learns the ending and its reason from the authorization server.
+      expect(await f.refresh(w.refresh_token)).toEqual({
+        status: 400,
+        error: 'invalid_grant',
+        mission_error: 'revoked',
+      });
+    } finally {
+      await f.close();
+    }
+  }
+});
+it('refuses only the Mission an ending notification names', async () => {
+  const f = await setup('local', false);
+  try {
+    const one = await f.start(),
+      two = await f.start();
+    expect((await f.end(one.mission_id)).status).toBe(204);
+    f.rs.notify(f.as.url, one.mission_id);
+    expect((await f.call(one.access_token, 1)).status).toBe(401);
+    expect((await f.call(two.access_token, 1)).status).toBe(200);
+  } finally {
+    await f.close();
+  }
+});
+it('introspects a token past its own exp as inactive while its Mission is active', async () => {
+  const f = await setup('introspect', false);
+  try {
+    const introspect = (token: string) =>
+      wire(f.meta.introspection_endpoint, basic('rs'), { token });
+    const w = await f.start();
+    expect(w.expires_in).toBe(60);
+    expect(await introspect(w.access_token)).toMatchObject({
+      status: 200,
+      active: true,
+      exp: f.now() + 60,
+      mission: { issuer: f.as.url, id: w.mission_id },
+      authorization_details: JSON.parse(f.detail(50000)),
+    });
+    f.advance(60);
+    expect(await introspect(w.access_token)).toEqual({ status: 200, active: false });
+    expect((await f.call(w.access_token, 1)).status).toBe(401);
+    expect((await f.get(w.mission_id)).state).toBe('active');
+    const renewed = await f.refresh(w.refresh_token);
+    expect(await introspect(renewed.access_token)).toMatchObject({ active: true });
+    expect((await f.call(renewed.access_token, 1)).status).toBe(200);
+  } finally {
+    await f.close();
+  }
+});
+it('starts the Mission lifetime at approval rather than at the request or redemption', async () => {
+  const f = await setup('local', false);
+  try {
+    const iso = (n: number) => new Date(n * 1000).toISOString();
+    const verifier = randomBytes(32).toString('base64url');
+    const { request_uri } = await f.par({ code_challenge: digest(verifier) });
+    f.advance(7);
+    const approvedAt = f.now();
+    const { interaction } = await wire(
+      `${f.meta.authorization_endpoint}?${new URLSearchParams({ request_uri })}`,
+      basic('alice'),
+    );
+    const approved = await wire(f.meta.authorization_endpoint, basic('alice'), {
+      interaction,
+      decision: 'approve',
+    });
+    f.advance(11);
+    const t = await f.send({
+      grant_type: 'authorization_code',
+      code: approved.code,
+      code_verifier: verifier,
+    });
+    expect(t).toMatchObject({ status: 200, mission_expires_at: iso(approvedAt + 600) });
+    // The run uses the fixed instant, not the host clock.
+    expect(t.mission_expires_at).toBe('2026-01-15T09:10:07.000Z');
+    expect(await f.get(t.mission_id)).toMatchObject({
+      created_at: iso(approvedAt),
+      expires_at: iso(approvedAt + 600),
+    });
+  } finally {
+    await f.close();
+  }
+});
+it('carries the mission claim, the granted entries and an exp within the Mission in each JWT', async () => {
+  const f = await setup('local', false);
+  try {
+    const claims = async (token: string) =>
+      (
+        await jwtVerify(token, f.as.publicKey, {
+          algorithms: ['EdDSA'],
+          typ: 'at+jwt',
+          issuer: f.as.url,
+          audience: f.rs.url,
+          currentDate: new Date(f.now() * 1000),
+        })
+      ).payload;
+    const t = await f.start(30);
+    const deadline = Date.parse(t.mission_expires_at) / 1000;
+    expect(deadline).toBe(f.now() + 30);
+    const reference = { issuer: f.as.url, id: t.mission_id };
+    const first = await claims(t.access_token);
+    expect(first.mission).toEqual(reference);
+    expect(first.authorization_details).toEqual(JSON.parse(f.detail(50000)));
+    expect(first.authorization_details).toEqual(t.authorization_details);
+    expect(first.exp).toBeLessThanOrEqual(deadline);
+    const narrowed = await f.narrow(t.access_token, 25000);
+    const exchanged = await claims(narrowed.access_token);
+    expect(exchanged.mission).toEqual(reference);
+    expect(exchanged.authorization_details).toEqual(JSON.parse(f.detail(25000)));
+    expect(exchanged.exp).toBeLessThanOrEqual(deadline);
+    f.advance(20);
+    const refreshed = await claims((await f.refresh(t.refresh_token)).access_token);
+    expect(refreshed.mission).toEqual(reference);
+    expect(refreshed.exp).toBeLessThanOrEqual(deadline);
+  } finally {
+    await f.close();
+  }
+});
+it('answers a repeated DELETE with 204 and keeps the first termination', async () => {
+  const f = await setup('local', false);
+  try {
+    const w = await f.start(30);
+    expect((await f.get(w.mission_id)).state).toBe('active');
+    expect((await f.end(w.mission_id)).status).toBe(204);
+    const ended = await f.get(w.mission_id);
+    expect(ended).toMatchObject({
+      state: 'terminated',
+      termination: { reason: 'revoked', terminated_at: new Date(f.now() * 1000).toISOString() },
+    });
+    f.advance(31);
+    expect((await f.end(w.mission_id)).status).toBe(204);
+    expect(await f.get(w.mission_id)).toEqual(ended);
+    const ender = await f.credential('operator', 'mission:end');
+    expect((await f.end(w.mission_id, ender)).status).toBe(204);
+    expect(await f.get(w.mission_id)).toEqual(ended);
+  } finally {
+    await f.close();
+  }
+});
+it('requires an independent expected account unless the task explicitly permits Approver selection', async () => {
+  const f = await setup('local', false, true);
+  try {
+    const t = await f.start();
+    const selected = { kind: 'approver-selects' } as const;
+    expect(f.accept(t, selected).mission_subject).toEqual({ iss: f.as.url, sub: 'alice' });
+    expect(() => f.accept(t, { kind: 'known', account: undefined })).toThrow('unconfirmed');
+    expect(() => f.accept(t, { kind: 'known', account: { iss: f.as.url, sub: 'bob' } })).toThrow('unconfirmed');
+    expect(() => f.accept({ ...t, mission_intent_hash: undefined }, selected)).toThrow('unconfirmed');
+    for (const mission_subject of [undefined, { iss: f.as.url, sub: '' }, { iss: 'https://other.example', sub: 'alice' }])
+      expect(() => f.accept({ ...t, mission_subject }, selected)).toThrow('unconfirmed');
+  } finally {
+    await f.close();
+  }
+});
+
+it('refuses to use a first token response without mission_id or without a consistent confirmation', async () => {
+  for (const profile of [false, true]) {
+    const f = await setup('local', false, profile);
+    try {
+      type Response = Record<string, unknown>;
+      const cases: [(r: Response) => Response, string][] = [
+        [(r) => ({ ...r, mission_id: undefined }), 'no Mission'],
+      ];
+      if (profile)
+        cases.push(
+          [(r) => ({ ...r, mission_intent_hash: undefined }), 'unconfirmed'],
+          [(r) => ({ ...r, mission_intent_hash: `sha-256:${digest('other')}` }), 'unconfirmed'],
+          [(r) => ({ ...r, mission_subject: undefined }), 'unconfirmed'],
+          [(r) => ({ ...r, mission_subject: { iss: f.as.url, sub: 'mallory' } }), 'unconfirmed'],
+        );
+      for (const [tamper, refusal] of cases) {
+        f.as.control.tamper = tamper;
+        const t = await (await f.approve()).redeem();
+        expect(t).toMatchObject({ status: 200 });
+        expect(() => f.accept(t)).toThrow(refusal);
+        // The client does not use the tokens and revokes them.
+        for (const token of [t.access_token, t.refresh_token])
+          expect(await wire(f.meta.revocation_endpoint, basic('agent'), { token })).toEqual({
+            status: 200,
+          });
+      }
+      f.as.control.tamper = undefined;
+      expect(f.accept(await f.start()).mission_id).toBeTruthy();
+    } finally {
+      await f.close();
+    }
+  }
+});
+it('applies the profile to every Mission by refusing a request without mission_intent', async () => {
+  for (const profile of [false, true]) {
+    const f = await setup('local', false, profile);
+    try {
+      expect(f.meta.mission_binding_profile_supported).toBe(profile || undefined);
+      const challenge = { code_challenge: digest('verifier') };
+      expect(await f.par(challenge)).toMatchObject({ status: 201 });
+      expect(await f.par(challenge, ['mission_intent'])).toMatchObject(
+        profile ? { status: 400, error: 'invalid_request' } : { status: 201 },
+      );
+    } finally {
+      await f.close();
+    }
+  }
+});
+it('advertises mission_supported exactly where a request using only the base\'s members is accepted, each profile required for every Mission by its own members instead, and mission_record_endpoint in every configuration (@spec mission-base#metadata, mission-base#requesting, #2095, D1415)', async () => {
+  const layers = [
+    'mission_intent_supported',
+    'mission_approval_ceremony_supported',
+    'mission_commitments_supported',
+    'mission_binding_profile_supported',
+  ];
+  const configurations = [
+    { name: 'base', schema: false, profile: false, external: false },
+    { name: 'external input', schema: false, profile: false, external: true },
+    { name: 'schema', schema: true, profile: false, external: false },
+    { name: 'profile', schema: false, profile: true, external: false },
+  ];
+  for (const { name, schema, profile, external } of configurations) {
+    const f = await setup('local', schema, profile, external);
+    try {
+      expect(f.meta.mission_record_endpoint, name).toBe(`${f.as.url}/missions`);
+      // Ordinary OAuth parameters, mission_expires_in and authorization_details only.
+      const request = (client: string) =>
+        wire(f.meta.pushed_authorization_request_endpoint, basic(client), {
+          response_type: 'code',
+          client_id: client,
+          resource: f.rs.url,
+          code_challenge_method: 'S256',
+          code_challenge: digest(randomBytes(32).toString('base64url')),
+          mission_expires_in: '600',
+          authorization_details: f.detail(50000),
+        });
+      const accepted = (await request('worker')).status === 201;
+      expect(declares(f.meta, 'base'), name).toBe(accepted);
+      expect(accepted, name).toBe(!schema && !profile);
+      // A requirement for one client is part of its registration, not discovery.
+      if (external) expect(await request('agent')).toEqual({ status: 400, error: 'invalid_request' });
+      expect(declares(f.meta, 'profile'), name).toBe(profile);
+      expect(declares(f.meta, 'schema'), name).toBe(schema);
+      for (const member of layers) expect(f.meta[member], `${name} ${member}`).toBe(profile || undefined);
+      // The Mission and profile members each server advertises.
+      const advertised = Object.keys(f.meta)
+        .filter((k) => k.startsWith('mission_') || k.startsWith('example_'))
+        .sort();
+      if (accepted) expect(advertised, name).toEqual(['mission_record_endpoint', 'mission_supported']);
+      // An external profile required for every Mission: its own member alone.
+      if (schema) expect(advertised, name).toEqual(['example_schema_profile_supported', 'mission_record_endpoint']);
+      // A request under the profile the server declares is accepted.
+      if (profile || schema) expect(await f.par({ code_challenge: digest('verifier') }), name).toMatchObject({ status: 201 });
+    } finally {
+      await f.close();
+    }
+  }
+});
+it('refuses a signed read whose nonce is not 16 to 128 ASCII letters, digits, hyphens or underscores', async () => {
+  const f = await setup('local', false, true);
+  const mime = 'application/mission-status-response+jwt';
+  try {
+    const id = (await f.start()).mission_id;
+    const read = (nonce: string) =>
+      fetch(f.path(id), {
+        headers: { authorization: f.reader, accept: mime, 'Mission-Nonce': nonce },
+      });
+    for (const nonce of [
+      'a'.repeat(15),
+      'a'.repeat(129),
+      `${'a'.repeat(15)}é`,
+      `${'a'.repeat(15)}.`,
+    ]) {
+      const res = await read(nonce);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: 'invalid_request' });
+    }
+    for (const nonce of ['aZ09-_aZ09-_aZ09', 'x'.repeat(128)]) {
+      const res = await read(nonce);
+      expect(res.status).toBe(200);
+      const { payload } = await jwtVerify(await res.text(), f.as.publicKey, {
+        algorithms: ['EdDSA'],
+        typ: 'mission-status-response+jwt',
+        issuer: f.as.url,
+        currentDate: new Date(f.now() * 1000),
+      });
+      expect(payload.nonce).toBe(nonce);
+    }
+  } finally {
+    await f.close();
+  }
+});
+it('refuses a signed read without an endpoint token carrying mission:read', async () => {
+  const f = await setup('local', false, true);
+  const mime = 'application/mission-status-response+jwt';
+  try {
+    const w = await f.start();
+    const read = (authorization?: string, key = w.mission_id) =>
+      fetch(f.path(key), {
+        headers: {
+          ...(authorization ? { authorization } : {}),
+          accept: mime,
+          'Mission-Nonce': randomBytes(20).toString('base64url'),
+        },
+      });
+    const ender = await f.credential('operator', 'mission:end');
+    for (const key of [w.mission_id, 'absent']) {
+      const res = await read(ender, key);
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: 'insufficient_scope' });
+      expect(res.headers.get('www-authenticate')).toContain('error="insufficient_scope"');
+    }
+    const anonymous = await read();
+    expect(anonymous.status).toBe(401);
+    expect(anonymous.headers.get('www-authenticate')).not.toContain('error=');
+    const payment = await read(`Bearer ${w.access_token}`);
+    expect(payment.status).toBe(401);
+    expect(payment.headers.get('www-authenticate')).toContain('error="invalid_token"');
+    expect((await read(basic('record-reader'))).status).toBe(401);
+    const res = await read(f.reader);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe(mime);
+  } finally {
+    await f.close();
+  }
+});

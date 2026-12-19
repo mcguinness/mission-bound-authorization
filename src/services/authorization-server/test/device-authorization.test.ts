@@ -14,7 +14,7 @@
  */
 
 import { type Server } from "node:http";
-import { AUTHORITY_SOURCES, DERIVATION_POLICY } from "@mission/demo-data";
+import { AUTHORITY_SOURCES, DERIVATION_POLICY, USERS } from "@mission/demo-data";
 import { decodeJwt, exportJWK, generateKeyPair, importJWK, SignJWT, type CryptoKey, type JWK } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
@@ -68,6 +68,8 @@ const SESSIONS = new ApprovalSessionStore();
 const REDIRECT_URI = "http://localhost:9999/cb";
 const FORM = { "content-type": "application/x-www-form-urlencoded" };
 const ALICE_BY_BOB = { sub: "bob", subject: "alice" };
+/** The deployment's approve-for lists, held here so a test can withdraw one after a rendering. */
+const APPROVES_FOR = new Map(USERS.map((u) => [u.sub, new Set(u.approves_for)]));
 const CONFIRMED = { decision: "approve", confirm_user_code: true, confirm_started: true };
 /** A Mission Status reader (the development GET route's service-token stand-in). */
 const STATUS_TOKEN = "device-authorization-status-reader";
@@ -117,6 +119,7 @@ beforeAll(async () => {
   as = await buildAuthorizationServer({
     issuer: ISSUER,
     approvalSessions: SESSIONS,
+    approverApprovesFor: APPROVES_FOR,
     // A trusted headless approval service exists, so the device page's
     // refusal of it is observable (#1802).
     allowHeadlessAdjudication: true,
@@ -831,6 +834,16 @@ describe("Mission Device Authorization approval (@spec device-authorization#appr
     expect(after.body.mission_id).toBe(record?.id);
   });
 
+  it("records the Approver and the acr and auth_time the verification surface verified on the Mission a device decision creates (@spec approval-ceremony#record, #2095)", async () => {
+    const authTime = Math.floor(Date.now() / 1000) - 30;
+    const s = await pendingSession(PUBLIC, { sub: "bob", subject: "alice", acr: "mfa", auth_time: authTime });
+    expect((await decide(s.uid, s.headers, CONFIRMED)).status).toBe(200);
+    const record = missionOf(s.uid);
+    expect(record?.subject).toEqual({ iss: ISSUER, sub: "alice" });
+    expect(record?.approver).toEqual({ iss: ISSUER, sub: "bob" });
+    expect(record?.approver_authentication).toEqual({ acr: "mfa", auth_time: authTime });
+  });
+
   it("creates no Mission for a decision reached after the session expired or ended", async () => {
     const expired = await pendingSession();
     await lapse(expired.deviceCode);
@@ -1037,6 +1050,49 @@ describe("the verification page renders only after steps 1 to 3 (@spec mission#a
     expect(page.html).toContain('data-error="approval_forbidden"');
     expectNothingOfTheRequest(page.html, s.userCode);
     await stillPending(s);
+  });
+
+  it("ends the session access_denied from the verification page when the requested authority lies outside its source, creating no Mission (@spec approval-ceremony#errors, #2095)", async () => {
+    const s = await pendingSession();
+    // The source's own authority covers nothing this request derives.
+    const resolver = (as.kernel as unknown as { sourceResolver: AuthoritySourceResolver }).sourceResolver;
+    const original = resolver.resolveForApproval.bind(resolver);
+    const narrowed = vi.spyOn(resolver, "resolveForApproval").mockImplementation((input) => {
+      const r = original(input);
+      return { ...r, entry: { ...r.entry, ceiling: [] } };
+    });
+    try {
+      const page = await approvalPage(s.uid, s.headers);
+      expect(page.status).toBe(200);
+      expect(page.html).toContain("Mission not approved");
+      expectNothingOfTheRequest(page.html, s.userCode);
+    } finally {
+      narrowed.mockRestore();
+    }
+    expect(missionOf(s.uid)).toBeUndefined();
+    const polled = await poll(PUBLIC, s.deviceCode, await newKeys());
+    expect(polled.body.error).toBe("access_denied");
+    expect(polled.body.access_token).toBeUndefined();
+  });
+
+  it("ends the session access_denied when the Approver's approve-for authority over the selected Subject is withdrawn after the rendering, creating no Mission (@spec approval-ceremony#principals, #2095)", async () => {
+    const s = await pendingSession(PUBLIC, ALICE_BY_BOB);
+    const render_revision = await renderedRevision(ISSUER, s.uid, s.headers);
+    const bobs = APPROVES_FOR.get("bob") as Set<string>;
+    bobs.delete("alice");
+    try {
+      const decided = await fetch(`${ISSUER}/interaction/${s.uid}/decide`, {
+        method: "POST",
+        redirect: "manual",
+        headers: { ...s.headers, "content-type": "application/json" },
+        body: JSON.stringify({ ...CONFIRMED, render_revision }),
+      });
+      expect(decided.status).toBe(200);
+    } finally {
+      bobs.add("alice");
+    }
+    expect(missionOf(s.uid)).toBeUndefined();
+    expect((await poll(PUBLIC, s.deviceCode, await newKeys())).body.error).toBe("access_denied");
   });
 
   it("asks a login that fails the client's requested acr_values to sign in again, with nothing of the request", async () => {

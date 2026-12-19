@@ -63,6 +63,7 @@ import {
   readAnswer,
 } from "./lifecycle-endpoint.helper.js";
 import { EARLIER_EXPIRES_AT, FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
+import { actorClients } from "./actor-profiles.helper.js";
 
 const PORT = 14798;
 const ISSUER = `http://localhost:${PORT}`;
@@ -164,6 +165,9 @@ beforeAll(async () => {
       homeTenantClient.metadata,
       danaClient.metadata,
       withdrawableClient.metadata,
+      // Another client a Mission is approved for, registered as a client
+      // issued refresh tokens (D1411).
+      ...actorClients("agent-A1"),
     ],
     lifecycleClientGrants: {
       [consoleClient.clientId]: [MISSION_LIFECYCLE_SCOPE],

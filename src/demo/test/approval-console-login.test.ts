@@ -36,12 +36,19 @@ const REMIT: IssueOpts = {
 const sessions = new ApprovalSessionStore();
 let as: Awaited<ReturnType<typeof buildAuthorizationServer>>;
 let server: Server;
+const previousLegacyIssuers = process.env.MISSION_LEGACY_ISSUERS;
 
 beforeAll(async () => {
+  // Legacy mode (#2095): this deployment's issuer is in the reference's default configuration.
+  process.env.MISSION_LEGACY_ISSUERS = ISSUER;
   as = await buildAuthorizationServer({ issuer: ISSUER, approvalSessions: sessions });
   server = as.provider.listen(PORT);
 });
-afterAll(() => server?.close());
+afterAll(() => {
+  server?.close();
+  if (previousLegacyIssuers === undefined) delete process.env.MISSION_LEGACY_ISSUERS;
+  else process.env.MISSION_LEGACY_ISSUERS = previousLegacyIssuers;
+});
 
 const now = () => Math.floor(Date.now() / 1000);
 

@@ -611,6 +611,27 @@ export interface ApprovalBasisGovernedPolicy {
   };
 }
 
+/**
+ * @spec approval-ceremony#record (#2095): `acr` and `auth_time` (seconds since
+ * the epoch) are required, and `amr` is present only where the approval
+ * surface supplies the methods.
+ */
+export interface ApproverAuthentication {
+  acr: string;
+  auth_time: number;
+  amr?: string[];
+}
+
+/** @spec approval-ceremony#record (#2095): a well-formed stored value. */
+export function isApproverAuthentication(value: unknown): value is ApproverAuthentication {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  return typeof v.acr === "string" && v.acr.length > 0 &&
+    Number.isSafeInteger(v.auth_time) && (v.auth_time as number) >= 0 &&
+    (v.amr === undefined || (Array.isArray(v.amr) && v.amr.every((m) => typeof m === "string" && m.length > 0))) &&
+    Object.keys(v).every((k) => k === "acr" || k === "auth_time" || k === "amr");
+}
+
 /** @spec mission#mission-record */
 export interface MissionRecord {
   id: string;
@@ -625,13 +646,23 @@ export interface MissionRecord {
    * outside it. With `state`, the record's only mutable member.
    */
   termination?: Termination;
-  intent: MissionIntent;
+  /**
+   * @spec intent#record, mission-base#requesting (#2095, D1415): the Mission
+   * Intent extension's member, present exactly when the client submitted a
+   * Mission Intent. A base-only Mission records none, and nothing synthesizes
+   * one. An Intent-bound path reads it through `kernel/intent-extension.ts`,
+   * which refuses a record without one.
+   */
+  intent?: MissionIntent;
   /**
    * @spec mission#mission-record — the `authorization_details` array the
    * client submitted as its authority proposal
    * (@spec mission#authority-proposal), recorded exactly as submitted.
    * Present iff a proposal was submitted; a Mission derived in template mode
-   * records none.
+   * records none. @spec derivation#record, mission-base#disclosure (#2095,
+   * D1417 call 2): internal proposal state on every configuration; no read
+   * projects it (`recordReadBody`), and its `proposal_hash` is disclosed
+   * only where Derivation is implemented.
    */
   proposed_authority?: AuthorityEntry[];
   authority_set: AuthorityEntry[];
@@ -688,7 +719,8 @@ export interface MissionRecord {
    * @spec mission#record-content-members, mission#integrity-anchors (#1917,
    * D1061): OPTIONAL with an implied value, the `mission-intent` anchor over
    * the retained `intent` under `iss` = `issuer`. Absent when the deployment
-   * does not persist it (`KernelOptions.recordAnchors: false`). Read it only
+   * does not persist it (`KernelOptions.recordAnchors: false`), and always
+   * absent, with no implied value, on a record without `intent`. Read it only
    * through `resolvedAnchors(record)`, which computes the implied value and
    * refuses a recorded value that differs from it.
    */
@@ -722,6 +754,21 @@ export interface MissionRecord {
   submission_evidence?: IntentSubmissionEvidenceFact[];
   subject: { iss: string; sub: string };
   /**
+   * @spec approval-ceremony#record, approval-ceremony#principals (#2095): the
+   * one accountable Approver, equal to `subject` for self-approval. The store
+   * keeps it once, as `approval_basis.consent_principal`, and every record it
+   * reads carries it here; a writer need not set it.
+   */
+  approver?: { iss: string; sub: string };
+  /**
+   * @spec approval-ceremony#record, approval-ceremony#authentication (#2095):
+   * the Approver's achieved authentication at the approval, as the approval
+   * surface that resolved it verified it, never anything the client sent.
+   * Fixed at creation and never updated. Absent where the creating path relied
+   * on no authenticated ceremony this server retains.
+   */
+  approver_authentication?: ApproverAuthentication;
+  /**
    * @spec mission#record-principal-members: fixed at creation, immutable. The
    * Approver is `approval_basis.consent_principal`; see {@link ApprovalBasis}.
    */
@@ -737,6 +784,15 @@ export interface MissionRecord {
   authority_source: RecordedAuthoritySource;
   client_id: string;
   policy_version: string;
+  /**
+   * The approval decision's internal transaction identifier: the store's key
+   * for the decision's idempotency, reservations and outcome replay, kept on
+   * every record. @spec commitments#approval-event, mission-base#disclosure
+   * (#2095, D1417 call 2): it is Commitments' `approval_event_id` only where
+   * Commitments is implemented, and a read projects it only through
+   * `recordReadBody` (adapters/mission-record.ts), never under the base-only
+   * configuration.
+   */
   approval_event_id: string;
   created_at: string;
   expires_at: string;
@@ -1026,10 +1082,11 @@ export function isActivatingCommit(
  * @spec mission#the-mission-claim (#702) — the baseline token projection of
  * the record is exactly `{id, issuer}`; they identify the Mission and carry
  * no authority of their own. `authority_hash`, `expires_at`, and
- * `approval_basis` are NOT part of the baseline claim — they are added only
+ * `approval_basis` are NOT part of the baseline claim: they are added only
  * by a companion profile that owns them as its own extension member (e.g.
- * child-delegation's `parent` ref, the attenuation/cross-domain/cross-org
- * lineage anchor, or issuance-grant), never inherited here. A caller that
+ * child-delegation's `parent` ref, or the attenuation chain's lineage
+ * anchor, the only token that carries `authority_hash`, @spec
+ * commitments#disclosure, #2095), never inherited here. A caller that
  * needs the Mission's remaining lifetime reads the token's own `exp`, or
  * introspects for the record's `expires_at` under the profile that requires
  * it.

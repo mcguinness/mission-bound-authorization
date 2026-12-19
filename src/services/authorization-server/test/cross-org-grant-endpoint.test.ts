@@ -17,6 +17,7 @@ import { type Server } from "node:http";
 import {
   calculateJwkThumbprint,
   createRemoteJWKSet,
+  decodeJwt,
   exportJWK,
   generateKeyPair,
   importJWK,
@@ -333,6 +334,7 @@ beforeAll(async () => {
   evidence = [];
   crossOrgOptions = {
     federation,
+    authorizeRelease: (issuer, id) => originKernel.gateActive(id).issuer === issuer,
     stateSource: () => ({ state: "active", observedAtS: Math.floor(Date.now() / 1000) }),
     mappingPolicy: {
       id: "xorg-map",
@@ -524,6 +526,24 @@ describe("audience validation (@spec cross-org-delegation#projection-exchange)",
 });
 
 describe("both layers' restrictions in the local token (@spec cross-org-delegation#projection, #1759)", () => {
+  it("refuses projection after revocation during signing despite an active observation", async () => {
+    const { chain, leafKeys, missionId } = await buildChain();
+    const authorize = crossOrgOptions.authorizeRelease;
+    const before = evidence.length;
+    try {
+      crossOrgOptions.authorizeRelease = (issuer, id) => {
+        originKernel.transition(missionId, "revoke");
+        return authorize(issuer, id);
+      };
+      const response = await exchange({ subjectToken: present(chain), leafKeys });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: "invalid_grant" });
+      expect(evidence).toHaveLength(before);
+    } finally {
+      crossOrgOptions.authorizeRelease = authorize;
+    }
+  });
+
   it("carries the Mission entry's resource_contract and constraints into the local token", async () => {
     const { chain, leafKeys } = await buildChain({ resourceContract: V2 });
     const before = evidence.length;
@@ -666,9 +686,9 @@ describe("origin-principal mapping and local-ceiling intersection (@spec cross-o
 });
 
 describe("the minted token and derivation evidence (@spec cross-org-delegation#projection-exchange, #projection)", () => {
-  // @spec continuation#transport-async (#1157 review P2): the delegation-handle
-  // request's pre-routing conflict check leaves the Chain Presentation
-  // exchange, which takes audience itself, to its own route.
+  // @spec mission-base#exchange (#2095, D1378): `audience` selects among the
+  // access-token exchanges only, so the Chain Presentation exchange, which
+  // takes audience itself, keeps its own route.
   it("serves a Chain Presentation carrying audience, resource and the access-token requested_token_type", async () => {
     const { chain, leafKeys } = await buildChain();
     const res = await exchange({
@@ -733,6 +753,22 @@ describe("the minted token and derivation evidence (@spec cross-org-delegation#p
     expect(new Date(record.principal_mapping.valid_until).getTime()).toBeGreaterThan(
       new Date(record.principal_mapping.observed_at).getTime(),
     );
+  });
+
+  it("the local access token's Mission claim is exactly id, issuer and subject, with no authority_hash, while every hop of the presented chain carries it (@spec cross-org-delegation#projection-exchange, commitments#disclosure, #2095)", async () => {
+    const { chain, leafKeys, missionId } = await buildChain();
+    // The chain carries the Mission's authority_hash on every hop.
+    const hops = chain.map((t) => decodeJwt(t).mission as Record<string, unknown>);
+    const anchor = hops[0]?.authority_hash;
+    expect(typeof anchor).toBe("string");
+    expect(anchor).not.toBe("");
+    for (const hop of hops) expect(hop.authority_hash).toBe(anchor);
+
+    const res = await exchange({ subjectToken: present(chain), leafKeys });
+    const body = (await res.json()) as { access_token: string };
+    expect(res.status, JSON.stringify(body)).toBe(200);
+    const { payload } = await jwtVerify(body.access_token, remoteJwks, { issuer: ISSUER, audience: RESOURCE });
+    expect(payload.mission).toEqual({ id: missionId, issuer: ORIGIN_ISS, subject: ORIGIN_SUBJECT });
   });
 });
 

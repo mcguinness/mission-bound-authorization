@@ -319,7 +319,7 @@ describe("M1 tracer slice", () => {
     expect(Number(payload.exp)).toBeLessThanOrEqual(Number(payload.iat) + ceiling);
   });
 
-  it("suspend gates refresh with invalid_grant; resume restores issuance", async () => {
+  it("suspend gates refresh with mission_refused suspended; resume restores issuance", async () => {
     // The state the signed Lifecycle response reports (@spec status#mission-lifecycle-endpoint).
     const lifecycle = async (operation: string): Promise<string> => {
       const res = await fetch(`${ISSUER}/missions/${missionId}/lifecycle`, {
@@ -334,16 +334,16 @@ describe("M1 tracer slice", () => {
     let res = await tokenRequest({ grant_type: "refresh_token", refresh_token: refreshToken });
     let body = (await res.json()) as {
       error?: string;
-      mission_error?: string;
+      mission_error?: string; mission_refusal?: string;
       refresh_token?: string;
       access_token?: string;
     };
     expect(res.status).toBe(400);
-    expect(body.error).toBe("invalid_grant");
+    expect(body.error).toBe("mission_refused");
     // @spec status#mission-lifecycle-endpoint — a suspended Mission's refusal
     // carries Mission Status's `suspended`, never `revoked`, so the client
     // can tell a `resume` lifts it (@see gateErrorToMissionError).
-    expect(body.mission_error).toBe("suspended");
+    expect(body.mission_refusal).toBe("suspended");
 
     expect(await lifecycle("resume")).toBe("active");
     res = await tokenRequest({ grant_type: "refresh_token", refresh_token: refreshToken });
@@ -376,7 +376,7 @@ describe("M1 tracer slice", () => {
     // is satisfied either way; @see mission#error-mapping.mission-error-wire-carrier
     // for the path that does carry it, exercised where the Mission's own
     // `derivation_limit` gates a still-valid grant).
-    const res2Body = (await res2.json()) as { error?: string; mission_error?: string };
+    const res2Body = (await res2.json()) as { error?: string; mission_error?: string; mission_refusal?: string };
     expect(res2Body.error).toBe("invalid_grant");
 
     const res3 = await fetch(`${ISSUER}/introspect`, {
@@ -443,7 +443,7 @@ describe("M1 tracer slice", () => {
  * and nothing short-circuits before MissionGrantError/grant.error runs.
  */
 describe("mission_error wire carriage: derivations_exhausted (@spec mission#error-mapping)", () => {
-  it("a Mission capped at requested_derivation_limit 1 refuses its second derivation with invalid_grant + mission_error=derivations_exhausted", async () => {
+  it("a Mission capped at requested_derivation_limit 1 refuses its second derivation with mission_refused + mission_refusal=derivations_exhausted", async () => {
     const verifier = "cap-verifier-0123456789-0123456789-0123456789";
     const challenge = Buffer.from(
       await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)),
@@ -521,9 +521,9 @@ describe("mission_error wire carriage: derivations_exhausted (@spec mission#erro
       grant_type: "refresh_token",
       refresh_token: firstBody.refresh_token as string,
     });
-    const secondBody = (await second.json()) as { error?: string; mission_error?: string };
+    const secondBody = (await second.json()) as { error?: string; mission_error?: string; mission_refusal?: string };
     expect(second.status, JSON.stringify(secondBody)).toBe(400);
-    expect(secondBody.error).toBe("invalid_grant");
-    expect(secondBody.mission_error).toBe("derivations_exhausted");
+    expect(secondBody.error).toBe("mission_refused");
+    expect(secondBody.mission_refusal).toBe("derivations_exhausted");
   });
 });

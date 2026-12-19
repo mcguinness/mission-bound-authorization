@@ -53,7 +53,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
 import { type AuthorityEntry, type BuiltAs, buildAuthorizationServer } from "../src/index.js";
 import { renderedRevision, TEST_APPROVAL_PRINCIPALS, trustedApprovalHeaders } from "./approval-fixture.js";
-import { delegationHandleParams } from "./delegation-handle.helper.js";
 import { LATER_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const PORT = 14940;
@@ -235,18 +234,15 @@ const schedule = (resource_match?: "prefix"): AuthorityEntry =>
     constraints: { max_amount: { amount: "500.00", currency: "USD" }, vendors: ["acme"] },
   }) as AuthorityEntry;
 
-/** The async-delegation Token Exchange over the base token's delegation handle. */
+/** The narrowing Token Exchange of the base access token (@spec mission-base#exchange, #2095). */
 async function exchange(base: string, keys: Keys, requested: AuthorityEntry[]): Promise<{ status: number; body: Json }> {
-  const handle = await token(delegationHandleParams(base, "ap-agent"), keys);
-  expect(handle.status, JSON.stringify(handle.body)).toBe(200);
   return token(
     {
       grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-      request_refresh_token: "true",
-      subject_token: handle.body.access_token as string,
+      subject_token: base,
       subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
       resource: RESOURCE,
-      creation_request_id: crypto.randomUUID(),
       authorization_details: JSON.stringify(requested),
     },
     keys,

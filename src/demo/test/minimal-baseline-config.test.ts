@@ -5,11 +5,8 @@
  * mission#optional-capabilities).
  *
  * The configuration claims the Mission Issuer role and nothing more. Its
- * capability set holds one entry, `lifecycle-revoke`: the binding requires a
- * Mission Issuer to accept a revocation by `mission_id` through an
- * authenticated means independent of possession of any token
- * (mission#revocation), and the reference's only such surface is the
- * Mission Lifecycle endpoint's `revoke` operation. No Delegation,
+ * capability set is empty. An operator can end the Mission by identifier
+ * at the base endpoint without possessing any token. No Delegation,
  * Self-Exchange, Introspection or Cross-Domain capability, no evidence type,
  * no standing-consent basis, and no other companion surface is enabled:
  * Revocation propagation (`mission_max_stale_seconds`) and Derivation Limits
@@ -49,17 +46,14 @@ import { decodeJwt, generateKeyPair } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { resolveMissionApproval, type UpstreamApprovalConsole } from "../src/approval-console.js";
 import { type ApproverAccount, type ApproverIdp, startApproverIdp } from "../src/approver-idp.js";
-import { type LifecycleConsoleCredentials, newLifecycleConsole, requestLifecycle } from "../src/lifecycle-client.js";
+import { deleteMission } from "../src/mission-confirmation.js";
 import { clientAssertionSigner, type CookieJar, type DpopKeys, dpopProofFor, jarClosures, tokenGrantRequest } from "../src/oauth-client.js";
 import { CONTROLLED_CLOCK_MS } from "./controlled-clock.helper.js";
 
 type Json = Record<string, unknown>;
 
-/**
- * The minimal configuration's capability set: only the token-independent
- * revocation surface the baseline requires.
- */
-const MINIMAL_CAPABILITIES: ReadonlySet<ProviderCapability> = new Set<ProviderCapability>(["lifecycle-revoke"]);
+// Record access and refresh token revocation are part of the base.
+const MINIMAL_CAPABILITIES: ReadonlySet<ProviderCapability> = new Set<ProviderCapability>();
 
 /** The plain RS audience: the shipped `scope_only` scope-projection mapping entry's key. */
 const AUDIENCE = TOPOLOGY.resources.plainRs;
@@ -68,6 +62,7 @@ const VERIFIER = "minimal-baseline-config-verifier-0123456789-0123456789";
 const ASSERTION_TYPE = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
 const TOKEN_EXCHANGE = "urn:ietf:params:oauth:grant-type:token-exchange";
 const ACCESS_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token";
+const JWT_BEARER = "urn:ietf:params:oauth:grant-type:jwt-bearer";
 const APPROVER = { sub: "idp-bob", username: "bob@acme.example" };
 /** The Intent's requested expiry, a week after the controlled instant. */
 const EXPIRES_AT = new Date(CONTROLLED_CLOCK_MS + 7 * 86_400_000).toISOString().replace(".000Z", "Z");
@@ -80,7 +75,7 @@ let rsUrl: string;
 let rsServer: Server;
 let idp: ApproverIdp;
 let bob: UpstreamApprovalConsole;
-let lifecycleConsole: LifecycleConsoleCredentials;
+const operator = { id: "stop", secret: crypto.randomUUID() };
 
 /** A listener on any free port, its handler attached once the party behind it exists. */
 async function listening(): Promise<{ server: Server; origin: string }> {
@@ -124,6 +119,7 @@ async function par(params: Record<string, string>): Promise<{ status: number; bo
       redirect_uri: REDIRECT_URI,
       resource: AUDIENCE,
       code_challenge: challenge,
+      mission_expires_in: "86400",
       code_challenge_method: "S256",
       ...params,
       client_assertion: await assertion(),
@@ -189,8 +185,6 @@ beforeAll(async () => {
   asUrl = asListener.origin;
   idp = await startApproverIdp({ redirectUri: `${asUrl}${APPROVER_LOGIN_CALLBACK_PATH}`, accounts: [APPROVER] });
   bob = { upstream: { account: idp.accounts.get(APPROVER.username) as ApproverAccount, secondFactor: "code" } };
-  const console_ = await newLifecycleConsole();
-  lifecycleConsole = console_.credentials;
   as = await buildAuthorizationServer({
     issuer: asUrl,
     capabilities: MINIMAL_CAPABILITIES,
@@ -203,7 +197,7 @@ beforeAll(async () => {
       identities: [{ iss: idp.issuer, sub: APPROVER.sub, approver: "bob" }],
       acrValues: ["mfa"],
     },
-    lifecycleClients: [console_.registration],
+    missionRecords: { clients: [{ id: "ap-agent", scopes: ["mission:read"] }], operators: [{ ...operator, owners: ["ap-agent"] }] },
   });
   asServer.on("request", as.provider.callback());
 
@@ -327,12 +321,8 @@ describe("the baseline flow on the minimal configuration, optional capabilities 
   });
 
   it("a party holding none of the Mission's tokens revokes it by mission_id through an authenticated means (@spec mission#revocation)", async () => {
-    const revoke = await requestLifecycle(asUrl, lifecycleConsole, {
-      mission_id: missionId,
-      operation: "revoke",
-      nonce: crypto.randomUUID(),
-    });
-    expect(revoke.status, revoke.text).toBe(200);
+    const revoke = await deleteMission(`${asUrl}/missions`, missionId, operator);
+    expect(revoke.status).toBe(204);
     const record = as.kernel.get(missionId);
     expect(record?.state).toBe("terminated");
     expect(record?.termination?.reason).toBe("revoked");
@@ -343,8 +333,8 @@ describe("the baseline flow on the minimal configuration, optional capabilities 
       grant_type: "refresh_token",
       refresh_token: refreshToken,
     });
-    // The Lifecycle endpoint's revoke also destroys the Mission's OAuth grant,
-    // so the refresh fails on its grant before the state gate runs.
+    // The record endpoint's DELETE also destroys the Mission's OAuth grant;
+    // the AS still recognizes the refresh token, so the gate refuses it.
     expect(refused.status, JSON.stringify(refused.body)).toBe(400);
     expect(refused.body.error).toBe("invalid_grant");
     expect(refused.body).not.toHaveProperty("access_token");
@@ -387,23 +377,11 @@ describe("what this configuration does not implement is refused as the binding s
     expect(meta).not.toHaveProperty("introspection_endpoint_auth_methods_supported");
   });
 
-  it("without Revocation propagation mission_max_stale_seconds is not advertised, and the only Mission Status metadata is what the Lifecycle revoke surface owns (#2018; @spec status#as-metadata, status#conformance)", async () => {
-    const meta = (await (await fetch(`${asUrl}/.well-known/openid-configuration`)).json()) as Json;
-    expect(meta).not.toHaveProperty("mission_max_stale_seconds");
-    // Mission Lifecycle, revoke only, advertises its endpoint, its
-    // authentication metadata and the response-signing algorithms.
-    expect(meta.mission_lifecycle_endpoint_auth_methods_supported).toEqual(["private_key_jwt"]);
-    expect(meta.mission_lifecycle_endpoint_auth_signing_alg_values_supported).toEqual(["ES256"]);
-    expect(meta.mission_status_signing_alg_values_supported).toEqual(["ES256"]);
-    const owned = new Set([
-      "mission_bound_authorization_supported",
-      "mission_lifecycle_endpoint",
-      "mission_lifecycle_endpoint_auth_methods_supported",
-      "mission_lifecycle_endpoint_auth_signing_alg_values_supported",
-      "mission_status_signing_alg_values_supported",
-    ]);
-    // No other `mission_` member: the binding's own claim and the revoke surface's.
-    expect(Object.keys(meta).filter((k) => k.startsWith("mission_") && !owned.has(k))).toEqual([]);
+  it("the base record endpoint needs neither a lifecycle capability nor a status signature", async () => {
+    const meta = await (await fetch(`${asUrl}/.well-known/openid-configuration`)).json();
+    expect(meta.mission_record_endpoint).toBe(`${asUrl}/missions`);
+    for (const key of ["mission_max_stale_seconds", "mission_status_supported", "mission_status_signing_alg_values_supported",
+      "mission_lifecycle_endpoint", "mission_bound_authorization_supported"]) expect(meta).not.toHaveProperty(key);
   });
 
   it("an evidence entry of a type the AS does not support is refused invalid_mission_intent_evidence, and one without a type invalid_request (@spec mission#intent-submission-evidence, mission#conformance-roles)", async () => {
@@ -430,7 +408,7 @@ describe("what this configuration does not implement is refused as the binding s
     expect(pushed.body.error).toBe("invalid_authorization_details");
   });
 
-  it("without Self-Exchange or Delegation the Token Exchange grant is not supported: a no-actor exchange is refused unsupported_grant_type (@spec mission#self-exchange)", async () => {
+  it("without Self-Exchange or Delegation neither the Token Exchange nor the jwt-bearer grant is supported: a no-actor exchange of the Mission's access token, and that token presented as a jwt-bearer assertion, are each refused unsupported_grant_type with no token and no Mission member, and the Mission still refreshes (@spec mission#self-exchange, #2095)", async () => {
     // A fresh Mission-bound token, so the refusal is not the revoked Mission's.
     const pushed = await par({ mission_intent: envelope(), authorization_details: JSON.stringify(READ) });
     expect(pushed.status, JSON.stringify(pushed.body)).toBe(201);
@@ -445,21 +423,47 @@ describe("what this configuration does not implement is refused as the binding s
       resource: AUDIENCE,
     });
     expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+    const missionId = (decodeJwt(String(redeemed.body.access_token)).mission as { id: string }).id;
     const exchange = await tokenGrantRequest(asUrl, as.agentClientJwk, keys, {
       grant_type: TOKEN_EXCHANGE,
       subject_token: String(redeemed.body.access_token),
       subject_token_type: ACCESS_TOKEN_TYPE,
       resource: AUDIENCE,
     });
-    expect(exchange.status, JSON.stringify(exchange.body)).toBe(400);
-    expect(exchange.body.error).toBe("unsupported_grant_type");
+    const bearer = await tokenGrantRequest(asUrl, as.agentClientJwk, keys, {
+      grant_type: JWT_BEARER,
+      assertion: String(redeemed.body.access_token),
+    });
+    for (const refused of [exchange, bearer]) {
+      expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+      expect(refused.body.error).toBe("unsupported_grant_type");
+      for (const member of ["access_token", "refresh_token", "issued_token_type", "mission_error", "mission_refusal"]) {
+        expect(refused.body).not.toHaveProperty(member);
+      }
+    }
+    // Neither refusal judged the Mission: its refresh token still refreshes under it.
+    const refreshed = await tokenGrantRequest(asUrl, as.agentClientJwk, keys, {
+      grant_type: "refresh_token",
+      refresh_token: String(redeemed.body.refresh_token),
+    });
+    expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200);
+    expect((decodeJwt(String(refreshed.body.access_token)).mission as { id: string }).id).toBe(missionId);
+    expect(as.kernel.get(missionId)?.state).toBe("active");
   });
 
-  it("the metadata claims Mission-bound authorization and advertises no optional or companion capability beyond the revocation surface (@spec mission#discovery, mission#claiming-conformance)", async () => {
+  it("the metadata declares Mission Intent, Mission Authority Derivation, the Approval Ceremony, Commitments and the Binding Profile, not mission_supported, since a profile server refuses a request without a Mission Intent, and advertises no optional or companion capability beyond the revocation surface (@spec mission#discovery, mission#claiming-conformance, binding-profile#conformance, #2095, D1415)", async () => {
     const meta = (await (await fetch(`${asUrl}/.well-known/openid-configuration`)).json()) as Json;
-    expect(meta.mission_bound_authorization_supported).toBe(true);
+    expect(meta).not.toHaveProperty("mission_supported");
+    expect(meta.revocation_endpoint).toBe(`${asUrl}/token/revocation`);
+    // Each layer member declares the whole document, and stays unadvertised
+    // while any of its authorization server requirements is unverified (#2095).
+    expect(meta.mission_derivation_supported).toBe(true);
+    expect(meta.mission_intent_supported).toBe(true);
+    expect(meta.mission_approval_ceremony_supported).toBe(true);
+    expect(meta.mission_commitments_supported).toBe(true);
+    expect(meta.mission_binding_profile_supported).toBe(true);
     // oidc-provider always lists `implicit`; its token endpoint refuses it.
-    expect(meta.grant_types_supported).toEqual(["implicit", "authorization_code", "refresh_token"]);
+    expect(meta.grant_types_supported).toEqual(["implicit", "authorization_code", "refresh_token", "client_credentials"]);
     expect(meta.authorization_details_types_supported).toEqual(["mission_resource_access"]);
     for (const member of [
       "mission_child_delegation_supported",
@@ -471,13 +475,12 @@ describe("what this configuration does not implement is refused as the binding s
       "mission_join_assertion_endpoint",
       "transaction_authorization_endpoint",
       "device_authorization_endpoint",
-      "revocation_endpoint",
       "userinfo_endpoint",
     ]) {
       expect(meta, member).not.toHaveProperty(member);
     }
-    // The one enabled surface: the token-independent revocation means.
-    expect(meta.mission_lifecycle_endpoint).toBe(`${asUrl}/mission/lifecycle`);
+    // Token-independent revocation uses the record URL.
+    expect(meta.mission_record_endpoint).toBe(`${asUrl}/missions`);
   });
 });
 

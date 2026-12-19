@@ -52,6 +52,7 @@ import {
   AuthorityNarrowedToEmptyError,
   buildAuthorizationServer,
   type BuiltAs,
+  GateError,
   ID_JAG_TOKEN_TYPE,
   IDENTITY_CONTINUATION_JWT_TYP,
   IDENTITY_CONTINUATION_TOKEN_TYPE,
@@ -63,6 +64,18 @@ import {
 import { confirmRing } from "./ring-confirm.helper.js";
 import { liveCapabilities, UNDECLARED_VARIANTS, withCapability } from "./transformation-capabilities.helper.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
+import { nestedPastStrictReader, withRawBrackets } from "./nested-json.helper.js";
+import { roundedIntegersByEntry } from "../src/kernel/intent.js";
+
+/**
+ * The controlled clock every component here reads, installed before any
+ * import runs, so module-level timestamps (the relative fixture expiries) are
+ * taken on it too (D1091; review of #1959).
+ */
+const controlledClock = await vi.hoisted(async () => {
+  const { CONTROLLED_CLOCK_MS, installControlledClock } = await import("./controlled-clock.helper.js");
+  return installControlledClock(CONTROLLED_CLOCK_MS);
+});
 
 const PORT = 14475;
 const ISSUER = `http://localhost:${PORT}`;
@@ -484,6 +497,7 @@ beforeAll(async () => {
 
 afterAll(() => {
   asServer?.close();
+  controlledClock.restore();
 });
 
 describe("RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@spec id-continuation-assertion)", () => {
@@ -496,6 +510,31 @@ describe("RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@sp
     const grant = decodeJwt(body.access_token as string) as { iat: number; exp: number };
     expect(grant.exp).toBeLessThanOrEqual(missionExp);
     expect(grant.exp - grant.iat).toBeLessThan(300);
+  });
+
+  it("an assertion expiring inside the grant lifetime gets a continuation ID-JAG that expires no later than it (@spec mission-base#exchange, #2095, D1383)", async () => {
+    const { handle } = newLineage("apev-ica-exp-clamp");
+    const icaExp = Math.floor(Date.now() / 1000) + 60;
+    const res = await tokenExchange({ subjectToken: await mintICA(handle, { expSec: icaExp }) });
+    const body = (await res.json()) as { access_token?: string; expires_in?: number };
+    expect(res.status, JSON.stringify(body)).toBe(200);
+    const grant = decodeJwt(body.access_token as string) as { exp: number };
+    expect(grant.exp).toBe(icaExp);
+    expect(body.expires_in).toBeLessThanOrEqual(60);
+  });
+
+  it("an assertion inside the clock tolerance but past its exp is refused invalid_request, reserving nothing, recording no hop and counting no derivation (@spec mission-base#exchange, #2095, D1383)", async () => {
+    const { missionId, handle } = newLineage("apev-ica-exp-past");
+    const now = Math.floor(Date.now() / 1000);
+    const hops = as.continuationStore.handlesForMission(missionId).length;
+    const res = await tokenExchange({ subjectToken: await mintICA(handle, { iatSec: now - 100, expSec: now - 10 }) });
+    const body = (await res.json()) as { error?: string; error_description?: string; access_token?: string };
+    expect(res.status, JSON.stringify(body)).toBe(400);
+    expect(body.error).toBe("invalid_request");
+    expect(body.error_description).toBe("continuation assertion expires before a grant can be issued");
+    expect(body.access_token).toBeUndefined();
+    expect(as.continuationStore.handlesForMission(missionId)).toHaveLength(hops);
+    expect(as.kernel.get(missionId)?.derivation_count).toBe(0);
   });
 
   // @spec RFC 9449 Section 11.1 (#1173, D375): at the replay cache's bound.
@@ -662,6 +701,7 @@ describe("RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@sp
 
     const rasKeys = await generateKeyPair("ES256", { extractable: true });
     const ras = new ResourceAuthorizationServer({
+      authorizeRelease: (issuer, id) => as.kernel.gateActive(id).issuer === issuer,
       localCeiling: DERIVATION_POLICY.ceiling,
       localPolicyVersion: DERIVATION_POLICY.policy_version,
       issuer: RAS_AUD,
@@ -724,6 +764,7 @@ describe("RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@sp
     // would also oblige it to advertise jwt-dpop (ICA -02 7.2).
     const rasKeys = await generateKeyPair("ES256", { extractable: true });
     const ras = new ResourceAuthorizationServer({
+      authorizeRelease: (issuer, id) => as.kernel.gateActive(id).issuer === issuer,
       localCeiling: DERIVATION_POLICY.ceiling,
       localPolicyVersion: DERIVATION_POLICY.policy_version,
       issuer: RAS_AUD,
@@ -784,11 +825,11 @@ describe("RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@sp
     expect(refused.status, JSON.stringify(refusedBody)).toBe(400);
     // A suspended Mission is reversible, so the chain has not ended: never
     // invalid_continuation (ICA -02 5.5.6; owner ruling 2026-10-01). The
-    // issuance profile's mission_error still applies under the profile's
-    // code, with Mission Status's value for a suspended Mission.
+    // base's mission_refusal rides under the profile's code, naming the
+    // suspended state (#2095).
     expect(refusedBody.error).toBe("unauthorized_client");
     expect(refusedBody.error_description).toMatch(/gate refused issuance/);
-    expect(refusedBody.mission_error).toBe("suspended");
+    expect(refusedBody.mission_refusal).toBe("suspended");
 
     // Nothing was issued, so nothing was consumed: the assertion is still
     // single-use-unspent. (Recording at validation, the prior behavior, burned
@@ -837,7 +878,7 @@ describe("RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@sp
     expect(body.error_description).toMatch(/authority_contained/);
   });
 
-  it("(b3) an exhausted derivation cap -> invalid_grant with mission_error (a limit, ICA -02 5.5.6)", async () => {
+  it("(b3) an exhausted derivation cap -> invalid_grant with mission_refusal derivations_exhausted (a limit, ICA -02 5.5.6)", async () => {
     const { handle } = newLineage("apev-b3", {}, MISSION_EXP, { requested_derivation_limit: 1 });
     const first = await tokenExchange({ subjectToken: await mintICA(handle) });
     expect(first.status, await first.clone().text()).toBe(200);
@@ -846,7 +887,7 @@ describe("RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@sp
     expect(res.status, JSON.stringify(body)).toBe(400);
     expect(body.error).toBe("invalid_grant");
     expect(body.error_description).toMatch(/derivation_cap_exhausted/);
-    expect(body.mission_error).toBe("derivations_exhausted");
+    expect(body.mission_refusal).toBe("derivations_exhausted");
   });
 
   it("(b4) a revoked Mission whose hop the store has not yet ended -> invalid_continuation at the gate, not unauthorized_client", async () => {
@@ -893,6 +934,57 @@ describe("RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@sp
     expect(res.status, JSON.stringify(body)).toBe(400);
     expect(body.error).toBe("unauthorized_client");
     expect(as.continuationStore.handlesForMission(missionId)).toHaveLength(before);
+  });
+
+  it("the refusals carry the base's members (@spec continuation#transport-ica, mission-base#gating, #2095): mission_refusal and no mission_error for a suspended Mission or an exhausted derivation limit, mission_error and no mission_refusal for a terminated one, neither for an audience with no remaining authority", async () => {
+    type Refusal = { error?: string; mission_error?: string; mission_refusal?: string };
+    const refuse = async (handle: string): Promise<Refusal> => {
+      const res = await tokenExchange({ subjectToken: await mintICA(handle) });
+      const body = (await res.json()) as Refusal;
+      expect(res.status, JSON.stringify(body)).toBe(400);
+      return body;
+    };
+
+    const suspended = newLineage("apev-sig-suspended");
+    as.kernel.transition(suspended.missionId, "suspend");
+    const s = await refuse(suspended.handle);
+    expect(s.error).toBe("unauthorized_client");
+    expect(s.mission_refusal).toBe("suspended");
+    expect(s.mission_error).toBeUndefined();
+
+    const limited = newLineage("apev-sig-limit", {}, MISSION_EXP, { requested_derivation_limit: 1 });
+    const first = await tokenExchange({ subjectToken: await mintICA(limited.handle) });
+    expect(first.status, await first.clone().text()).toBe(200);
+    const l = await refuse(limited.handle);
+    expect(l.error).toBe("invalid_grant");
+    expect(l.mission_refusal).toBe("derivations_exhausted");
+    expect(l.mission_error).toBeUndefined();
+
+    // Terminated at the gate: the store's fan-out is undone so the gate, not
+    // the terminal-handle path, refuses (as in (b4)).
+    const revoked = newLineage("apev-sig-revoked");
+    as.kernel.transition(revoked.missionId, "revoke");
+    as.continuationStore.db.prepare("UPDATE continuation_anchors SET state = 'active' WHERE mission_id = ?").run(revoked.missionId);
+    as.continuationStore.db.prepare("UPDATE continuation_handles SET state = 'active' WHERE mission_id = ?").run(revoked.missionId);
+    const t = await refuse(revoked.handle);
+    expect(t.error).toBe("invalid_continuation");
+    expect(t.mission_error).toBe("revoked");
+    expect(t.mission_refusal).toBeUndefined();
+
+    const contained = newLineage("apev-sig-contained");
+    as.kernel.contain(contained.missionId, {
+      event: {
+        type: "tainted_read",
+        source: "https://siem.example/detections",
+        observed_at: new Date().toISOString(),
+        event_id: "evt-apev-sig-contained",
+      },
+      remove: [{ resource: RESOURCE, actions: ["payments:invoice.read"] }],
+    });
+    const c = await refuse(contained.handle);
+    expect(c.error).toBe("invalid_target");
+    expect(c.mission_error).toBeUndefined();
+    expect(c.mission_refusal).toBeUndefined();
   });
 
   it("(b) a replayed ICA jti -> rejected (single-use, consumed at issuance commit)", async () => {
@@ -1224,6 +1316,105 @@ describe("RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@sp
     expect(ok.status, JSON.stringify(await ok.clone().json())).toBe(200);
   });
 
+  // @spec resource-access#entry-validation, child-delegation#fanout (#2096,
+  // D1404): a requested delegation limit is read from the client's text, as
+  // at creation.
+  it("(h2d) a requested delegation limit written as a fraction binary64 reads as an integer -> invalid_authorization_details naming the member, with no hop and no derivation; written 1.0 or 1e0 it is issued as 1", async () => {
+    const { missionId, handle } = newLineage("apev-h2d", {}, MISSION_EXP, {}, [], {
+      max_depth: 2,
+      children: { max_children: 2, max_child_depth: 2 },
+    });
+    const approved = as.kernel.get(missionId)?.authority_set[0]?.delegation as Record<string, unknown> | undefined;
+    expect((approved?.children as Record<string, unknown> | undefined)?.max_children, "the approved entry permits children").toBeDefined();
+    const REFUSAL = {
+      max_depth: "delegation.max_depth must be a non-negative integer",
+      max_children: "delegation.children.max_children must be a positive integer",
+      max_child_depth: "delegation.children.max_child_depth must be a positive integer",
+    } as const;
+    const textWith = (member: keyof typeof REFUSAL, text: string): string => {
+      const d = structuredClone(approved) as Record<string, unknown>;
+      (member === "max_depth" ? d : (d.children as Record<string, unknown>))[member] = 7777777;
+      const out = JSON.stringify([pinnedToCurrentContract({ ...READ_ENTRY, delegation: d })]);
+      expect(out.split("7777777")).toHaveLength(2);
+      return out.replace("7777777", text);
+    };
+    const hops = as.continuationStore.handlesForMission(missionId).length;
+    for (const member of Object.keys(REFUSAL) as Array<keyof typeof REFUSAL>) {
+      for (const text of ["1.0000000000000001", "0.99999999999999999"]) {
+        const res = await tokenExchange({ subjectToken: await mintICA(handle), extra: { authorization_details: textWith(member, text) } });
+        const body = (await res.json()) as { error?: string; error_description?: string; access_token?: string };
+        expect(res.status, `${member} ${text} ${JSON.stringify(body)}`).toBe(400);
+        expect(body.error, `${member} ${text}`).toBe("invalid_authorization_details");
+        expect(body.error_description, `${member} ${text}`).toBe(REFUSAL[member]);
+        expect(body.access_token, `${member} ${text}`).toBeUndefined();
+      }
+    }
+    // Text the strict reader cannot read is refused as text that does not parse.
+    const nested = nestedPastStrictReader(textWith("max_depth", "1.0000000000000001"));
+    expect(roundedIntegersByEntry(nested), "the strict reader cannot read it").toBeUndefined();
+    const subjectToken = await mintICA(handle);
+    const deep = await withRawBrackets(() => tokenExchange({ subjectToken, extra: { authorization_details: nested } }));
+    const deepBody = (await deep.json()) as { error?: string; error_description?: string; access_token?: string };
+    expect(deep.status, JSON.stringify(deepBody)).toBe(400);
+    expect(deepBody.error).toBe("invalid_request");
+    expect(deepBody.error_description).toBe("authorization_details must be a JSON array");
+    expect(deepBody.access_token).toBeUndefined();
+    expect(as.continuationStore.handlesForMission(missionId)).toHaveLength(hops);
+    expect(as.kernel.get(missionId)?.derivation_count).toBe(0);
+    for (const member of Object.keys(REFUSAL) as Array<keyof typeof REFUSAL>) {
+      for (const text of ["1.0", "1e0"]) {
+        const res = await tokenExchange({ subjectToken: await mintICA(handle), extra: { authorization_details: textWith(member, text) } });
+        const body = (await res.json()) as { access_token?: string };
+        expect(res.status, `${member} ${text} ${JSON.stringify(body)}`).toBe(200);
+        const issued = (decodeJwt(body.access_token as string).authorization_details as Array<{ delegation: Record<string, unknown> }>)[0]?.delegation;
+        expect((member === "max_depth" ? issued : (issued?.children as Record<string, unknown>))?.[member], `${member} ${text}`).toBe(1);
+      }
+    }
+  });
+
+  // @spec child-delegation#fanout (#2096, D1406): a zero a proposal carries
+  // permits no child, so derivation leaves the `children` grant out and the
+  // record, its commitment and the grant's token agree; only a request stating
+  // a zero is read as a client's zero.
+  it("(h2e) a zero the kernel's proposal carries is left out at derivation: the approved entry keeps max_depth without children, the grant issues it so, a request stating a zero is refused as a client's zero with no hop, and one restating the approved entry is issued", async () => {
+    // The kernel's approval here takes the proposal as given, as a re-derived
+    // set's entry would carry it; the ceiling's own `children` grant is positive.
+    const { missionId, handle } = newLineage("apev-h2e", {}, MISSION_EXP, {}, [], {
+      max_depth: 2,
+      children: { max_children: 0, max_child_depth: 2 },
+    });
+    const record = as.kernel.get(missionId);
+    const approved = record?.authority_set[0]?.delegation as Record<string, unknown>;
+    expect(approved.children, "derivation leaves the childless grant out").toBeUndefined();
+    expect(approved.max_depth, "ordinary delegation is kept").toBe(2);
+    expect(approved.allowed_delegates, "the ceiling's delegate list is kept").toBeDefined();
+    const res = await tokenExchange({ subjectToken: await mintICA(handle) });
+    const body = (await res.json()) as { access_token?: string };
+    expect(res.status, JSON.stringify(body)).toBe(200);
+    const issued = (decodeJwt(body.access_token as string).authorization_details as Array<{ delegation?: Record<string, unknown> }>)[0];
+    expect(issued?.delegation, "the token carries the approved delegation").toEqual(approved);
+    const hops = as.continuationStore.handlesForMission(missionId).length;
+    const zero = await tokenExchange({
+      subjectToken: await mintICA(handle),
+      extra: {
+        authorization_details: JSON.stringify([
+          pinnedToCurrentContract({ ...READ_ENTRY, delegation: { max_depth: 2, children: { max_children: 0 } } }),
+        ]),
+      },
+    });
+    const zeroBody = (await zero.json()) as { error?: string; error_description?: string; access_token?: string };
+    expect(zero.status, JSON.stringify(zeroBody)).toBe(400);
+    expect(zeroBody.error).toBe("invalid_authorization_details");
+    expect(zeroBody.error_description).toBe("delegation.children.max_children must be a positive integer");
+    expect(zeroBody.access_token).toBeUndefined();
+    expect(as.continuationStore.handlesForMission(missionId)).toHaveLength(hops);
+    const restated = await tokenExchange({
+      subjectToken: await mintICA(handle),
+      extra: { authorization_details: JSON.stringify([pinnedToCurrentContract({ ...READ_ENTRY, delegation: approved })]) },
+    });
+    expect(restated.status, JSON.stringify(await restated.clone().json())).toBe(200);
+  });
+
   it("(h3) malformed or repeated authorization_details -> invalid_request (ICA -02 5.5.3 rule 1)", async () => {
     const { handle } = newLineage("apev-h3");
     for (const value of ["not json", '{"type":"mission_resource_access"}', '["read"]']) {
@@ -1257,6 +1448,102 @@ describe("RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@sp
     // The STORE path (proves the fan-out wiring), distinct from the gate path.
     expect(body.error_description).toMatch(/terminal continuation handle/);
   });
+});
+
+/** The fixed instant the newer tests run at (D1091). */
+const FIXED_NOW_MS = Date.parse("2026-11-02T12:00:00.000Z");
+
+/** Run `request` with Date fixed at {@link FIXED_NOW_MS}. */
+async function atFixedInstant<T>(request: () => Promise<T>): Promise<T> {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(FIXED_NOW_MS);
+  try {
+    return await request();
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+describe("the continuation exchange on state the AS cannot establish (@spec mission-base#gating, runtime#input-authority-dependency, id-continuation-assertion, #2095, D1378)", () => {
+  it("a Mission whose stored lifecycle cannot be read is refused 503 temporarily_unavailable with neither Mission member, never invalid_continuation; once readable, the same hop continues", async () => {
+    await atFixedInstant(async () => {
+      const { missionId, handle } = newLineage(`apev-unreadable-${crypto.randomUUID()}`);
+      const before = as.kernel.get(missionId)?.derivation_count;
+      as.kernel.db.prepare("UPDATE missions SET state = 'terminated', termination_json = ? WHERE id = ?").run("{not json", missionId);
+      try {
+        const res = await tokenExchange({ subjectToken: await mintICA(handle) });
+        const body = (await res.json()) as Record<string, unknown>;
+        expect(res.status, JSON.stringify(body)).toBe(503);
+        expect(body.error).toBe("temporarily_unavailable");
+        expect(res.headers.get("retry-after")).not.toBeNull();
+        for (const member of ["mission_error", "mission_refusal", "access_token"]) expect(body, member).not.toHaveProperty(member);
+      } finally {
+        as.kernel.db.prepare("UPDATE missions SET state = 'active', termination_json = NULL WHERE id = ?").run(missionId);
+      }
+      expect(as.kernel.get(missionId)?.derivation_count).toBe(before);
+      expect((await tokenExchange({ subjectToken: await mintICA(handle) })).status).toBe(200);
+    });
+  });
+
+  it.each([
+    ["withdrawn", 400, "invalid_request"],
+    ["stale", 503, "temporarily_unavailable"],
+  ] as const)(
+    "a %s dependency at the continuation gate is refused %i %s with neither Mission member, counting nothing; the same hop then continues",
+    async (failure, status, error) => {
+      await atFixedInstant(async () => {
+        const { missionId, handle } = newLineage(`apev-dependency-${crypto.randomUUID()}`);
+        const before = as.kernel.get(missionId)?.derivation_count;
+        const gate = vi.spyOn(as.kernel, "gateActive").mockImplementationOnce(() => {
+          throw new GateError("authority_dependency", `injected: the dependency is ${failure}`, failure);
+        });
+        try {
+          const res = await tokenExchange({ subjectToken: await mintICA(handle) });
+          const body = (await res.json()) as Record<string, unknown>;
+          expect(gate).toHaveBeenCalled();
+          expect(res.status, JSON.stringify(body)).toBe(status);
+          expect(body.error).toBe(error);
+          expect(res.headers.get("retry-after") !== null).toBe(status === 503);
+          for (const member of ["mission_error", "mission_refusal", "access_token"]) expect(body, member).not.toHaveProperty(member);
+        } finally {
+          gate.mockRestore();
+        }
+        expect(as.kernel.get(missionId)?.derivation_count).toBe(before);
+        expect(as.kernel.get(missionId)?.state).toBe("active");
+        expect((await tokenExchange({ subjectToken: await mintICA(handle) })).status).toBe(200);
+      });
+    },
+  );
+
+  it.each([
+    ["withdrawn", 400, "invalid_request"],
+    ["stale", 503, "temporarily_unavailable"],
+  ] as const)(
+    "a %s dependency at the counted derivation gate, after the continuation gate admitted the hop, is refused %i %s with neither Mission member, counting nothing; the same hop then continues",
+    async (failure, status, error) => {
+      await atFixedInstant(async () => {
+        const { missionId, handle } = newLineage(`apev-dependency-counted-${crypto.randomUUID()}`);
+        const before = as.kernel.get(missionId)?.derivation_count;
+        const counted = vi.spyOn(as.kernel, "reserveDerivation").mockImplementationOnce(() => {
+          throw new GateError("authority_dependency", `injected: the dependency is ${failure}`, failure);
+        });
+        try {
+          const res = await tokenExchange({ subjectToken: await mintICA(handle) });
+          const body = (await res.json()) as Record<string, unknown>;
+          expect(counted).toHaveBeenCalled();
+          expect(res.status, JSON.stringify(body)).toBe(status);
+          expect(body.error).toBe(error);
+          expect(res.headers.get("retry-after") !== null).toBe(status === 503);
+          for (const member of ["mission_error", "mission_refusal", "access_token"]) expect(body, member).not.toHaveProperty(member);
+        } finally {
+          counted.mockRestore();
+        }
+        expect(as.kernel.get(missionId)?.derivation_count).toBe(before);
+        expect(as.kernel.get(missionId)?.state).toBe("active");
+        expect((await tokenExchange({ subjectToken: await mintICA(handle) })).status).toBe(200);
+      });
+    },
+  );
 });
 
 describe("the release fence on the continuation exchange (@spec mission#issuance-gating, id-continuation-assertion, #250)", () => {
@@ -1874,7 +2161,7 @@ describe("continuation lifecycle invariants (@spec id-continuation-assertion)", 
     expect(body.error_description).toMatch(/terminal continuation handle/);
   });
 
-  it("already-issued keeps its exp: an ID-JAG minted BEFORE revoke still verifies + redeems with its ORIGINAL exp; only NEW continuations are refused after", async () => {
+  it("an ID-JAG retains its signed expiry but revocation prevents both redemption and another continuation", async () => {
     const { missionId, handle } = approveLineage("apev-life-keepexp");
 
     // Issue a continuation ID-JAG while the Mission is active.
@@ -1893,14 +2180,12 @@ describe("continuation lifecycle invariants (@spec id-continuation-assertion)", 
     const { payload } = await jwtVerify(idJag, remoteJwks, { issuer: ISSUER, audience: RAS_AUD });
     expect(payload.exp).toBe(issuedExp);
 
-    // (1b) It still REDEEMS at a RAS (which consults the AS signing key, not the
-    //      continuation store) — the strongest form of "the issued token is
-    //      untouched by revocation". This ID-JAG has never been redeemed, so the
-    //      RAS one-time-jti check is satisfied.
+    // Its signature and unused identifier alone cannot authorize issuance.
     const serverJwks = (await (await fetch(`${ISSUER}/jwks`)).json()) as { keys: Record<string, unknown>[] };
     const asContinuationPub = serverJwks.keys.find((k) => k.kid === CONTINUATION_KID);
     const rasKeys = await generateKeyPair("ES256", { extractable: true });
     const ras = new ResourceAuthorizationServer({
+      authorizeRelease: (issuer, id) => as.kernel.gateActive(id).issuer === issuer,
       localCeiling: DERIVATION_POLICY.ceiling,
       localPolicyVersion: DERIVATION_POLICY.policy_version,
       issuer: RAS_AUD,
@@ -1913,11 +2198,8 @@ describe("continuation lifecycle invariants (@spec id-continuation-assertion)", 
       entitlement: ALWAYS_ENTITLED,
       entitlementStalenessBoundSeconds: ENTITLEMENT_BOUND_S,
     });
-    const { expires_in } = await ras.redeem(idJag, agentJkt);
-    expect(expires_in).toBeGreaterThan(0);
+    await expect(ras.redeem(idJag, agentJkt)).rejects.toMatchObject({ code: "invalid_grant" });
 
-    // (2) A NEW continuation over the same lineage IS refused after revoke —
-    //     revocation is live; it only blocks fresh issuance.
     const res2 = await tokenExchange({ subjectToken: await mintICA(handle) });
     const body2 = (await res2.json()) as { error?: string; error_description?: string };
     expect(res2.status, JSON.stringify(body2)).toBe(400);
@@ -2083,12 +2365,169 @@ describe("continuation hop-count limit (@spec id-continuation-assertion)", () =>
     expect(ok.status, await ok.clone().text()).toBe(200);
   });
 
+  it("a refusal at the hop-count limit carries neither mission_error nor mission_refusal (@spec continuation#transport-ica, mission-base#gating, #2095)", async () => {
+    const { handle } = approveLineage("apev-hop-limit-members", as2);
+    const first = await tokenExchange({ subjectToken: await mintICA(handle, { aud: ISSUER2, act: ACT2 }) }, target2);
+    expect(first.status, await first.clone().text()).toBe(200);
+    const refused = await tokenExchange({ subjectToken: await mintICA(handle, { aud: ISSUER2, act: ACT2 }) }, target2);
+    const body = (await refused.json()) as Record<string, unknown>;
+    expect(refused.status, JSON.stringify(body)).toBe(400);
+    expect(body.error).toBe("invalid_grant");
+    expect(body.error_description).toMatch(/hop-count limit/);
+    expect(Object.keys(body).sort()).toEqual(["error", "error_description"]);
+  });
+
   it("the build refuses an unbounded or non-positive hop-count limit", async () => {
     for (const continuationHopLimit of [Number.POSITIVE_INFINITY, 0, 1.5]) {
       await expect(
         buildAuthorizationServer({ issuer: "http://localhost:14479", continuationHopLimit }),
       ).rejects.toThrow(/continuationHopLimit/);
     }
+  });
+});
+
+/**
+ * @spec continuation#transport-ica, mission-base#lineage (#2095, D1415):
+ * under the `none` renewal form a continued credential expires no later than
+ * the originating Mission token and each credential in its chain, and the
+ * issuer establishes that chain. This AS roots every chain at the Mission's
+ * approval, with no originating token, so it continues no `none` Mission:
+ * the exchange is refused invalid_request with neither Mission member,
+ * before any reservation, hop record or count, while a `refresh` Mission on
+ * the same AS continues. An ended `none` Mission is refused with its
+ * termination first.
+ */
+describe("continuation under the none renewal form (@spec continuation#transport-ica, mission-base#lineage, #2095, D1415)", () => {
+  const PORT5 = 14491;
+  const ISSUER5 = `http://localhost:${PORT5}`;
+  /** A client issued no refresh tokens that the record policy lets end its own Missions: its Missions are `none`. */
+  const NONE_CONT = "continuation-none-client";
+  let as5: BuiltAs;
+  let server5: Server;
+  let refreshTarget: Target;
+  let noneTarget: Target;
+  let noneJkt: string;
+
+  beforeAll(async () => {
+    const caiPub = { ...(await exportJWK(caiKeys.publicKey)), kid: "cai-key", alg: "ES256", use: "sig" };
+    const noneKeys = await generateKeyPair("ES256", { extractable: true });
+    const noneDpop = await generateKeyPair("ES256", { extractable: true });
+    noneJkt = await calculateJwkThumbprint(await exportJWK(noneDpop.publicKey));
+    as5 = await buildAuthorizationServer({
+      issuer: ISSUER5,
+      allowHeadlessAdjudication: true,
+      continuationAssertionIssuers: [{ iss: CAI, jwks: { keys: [caiPub] }, attestsFor: [ISSUER5, RAS_AUD] }],
+      resourceToAs: (r: string) => (r === RESOURCE ? RAS_AUD : ISSUER5),
+      crossDomainClients: [...TOPOLOGY.crossDomainClients, { targetAs: RAS_AUD, clientId: NONE_CONT, destinationClientId: NONE_CONT }],
+      authoritySources: {
+        ...AUTHORITY_SOURCES,
+        entries: AUTHORITY_SOURCES.entries.map((e) => (e.id === "acme-people" ? { ...e, clients: [...(e.clients ?? []), NONE_CONT] } : e)),
+      },
+      testClients: [
+        {
+          client_id: NONE_CONT,
+          grant_types: [TOKEN_EXCHANGE_GRANT_TYPE, "client_credentials"],
+          response_types: [],
+          redirect_uris: [],
+          token_endpoint_auth_method: "private_key_jwt",
+          token_endpoint_auth_signing_alg: "ES256",
+          jwks: { keys: [{ ...(await exportJWK(noneKeys.publicKey)), kid: `${NONE_CONT}-auth`, alg: "ES256" }] },
+        },
+      ],
+      // The explicit client-wide policy: the client alone holds its
+      // credentials and may end the Missions of every resource owner it
+      // serves, by mission:end.
+      missionRecords: {
+        clients: [{ id: NONE_CONT, scopes: ["mission:end"], exclusiveControl: true }],
+        operators: [{ id: "continuation-none-stop", secret: crypto.randomUUID(), owners: [NONE_CONT] }],
+      },
+    } as never);
+    server5 = as5.provider.listen(PORT5);
+    refreshTarget = { issuer: ISSUER5, clientKey: (await importJWK(as5.agentClientJwk as never, "ES256")) as CryptoKey };
+    noneTarget = { issuer: ISSUER5, clientKey: noneKeys.privateKey, clientId: NONE_CONT, dpopKeys: noneDpop };
+  });
+
+  afterAll(() => {
+    server5?.close();
+  });
+
+  /** A Mission of `clientId` approved on as5, and the handle its approval rooted. */
+  function rooted(clientId: string, eventId: string): { missionId: string; handle: string } {
+    const mission = as5.kernel.approve({
+      intent: validateMissionIntent(
+        JSON.stringify({ goal: "Continue a Mission across an intra-domain hop", target_resources: [RESOURCE], expires_at: MISSION_EXP }),
+      ),
+      proposedAuthority: [READ_ENTRY],
+      subject: { iss: ISSUER5, sub: "alice" },
+      approver: { iss: ISSUER5, sub: "bob" },
+      clientId,
+      approvalEventId: eventId,
+    });
+    return { missionId: mission.id, handle: as5.continuationStore.handlesForMission(mission.id)[0] as string };
+  }
+
+  /** The continuation exchange of `handle` by `clientId`'s actor under its own key. */
+  async function continueAs(handle: string, clientId: string): Promise<{ status: number; body: Record<string, unknown> }> {
+    const none = clientId === NONE_CONT;
+    const ica = await mintICA(handle, { aud: ISSUER5, act: { iss: ISSUER5, sub: clientId }, ...(none ? { cnfJkt: noneJkt } : {}) });
+    const res = await tokenExchange({ subjectToken: ica }, none ? noneTarget : refreshTarget);
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  }
+
+  it("a none Mission's chain is refused invalid_request with neither Mission member, recording no hop and counting no derivation, while a refresh Mission's chain on the same AS continues (@spec continuation#transport-ica, mission-base#lineage, #2095, D1415)", async () => {
+    const refresh = rooted("ap-agent", "apev-continuation-refresh");
+    const none = rooted(NONE_CONT, "apev-continuation-none");
+    expect(as5.kernel.renewalOf(refresh.missionId)?.form).toBe("refresh");
+    expect(as5.kernel.renewalOf(none.missionId)?.form).toBe("none");
+
+    const continued = await continueAs(refresh.handle, "ap-agent");
+    expect(continued.status, JSON.stringify(continued.body)).toBe(200);
+    expect(continued.body.issued_token_type).toBe(ID_JAG_TOKEN_TYPE);
+
+    const handles = as5.continuationStore.handlesForMission(none.missionId).length;
+    const counted = as5.kernel.get(none.missionId)?.derivation_count;
+    const refused = await continueAs(none.handle, NONE_CONT);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+    expect(refused.body.error).toBe("invalid_request");
+    expect(Object.keys(refused.body).sort()).toEqual(["error", "error_description"]);
+    expect(as5.continuationStore.handlesForMission(none.missionId)).toHaveLength(handles);
+    expect(as5.kernel.get(none.missionId)).toMatchObject({ state: "active", derivation_count: counted });
+  });
+
+  it("a suspended none Mission's chain is refused by the gate first, with mission_refusal suspended and no mission_error, and once it is resumed by the none refusal, recording no hop and counting no derivation either time (@spec continuation#transport-ica, mission-base#gating, mission-base#lineage, #2095, D1415)", async () => {
+    const none = rooted(NONE_CONT, "apev-continuation-none-suspended");
+    const handles = as5.continuationStore.handlesForMission(none.missionId).length;
+    const counted = as5.kernel.get(none.missionId)?.derivation_count;
+    as5.kernel.transition(none.missionId, "suspend");
+    const suspended = await continueAs(none.handle, NONE_CONT);
+    expect(suspended.status, JSON.stringify(suspended.body)).toBe(400);
+    // The gate's own code for a suspended Mission, with the base's member.
+    expect(suspended.body.error).toBe("unauthorized_client");
+    expect(suspended.body.mission_refusal).toBe("suspended");
+    expect(suspended.body).not.toHaveProperty("mission_error");
+    as5.kernel.transition(none.missionId, "resume");
+    const resumed = await continueAs(none.handle, NONE_CONT);
+    expect(resumed.status, JSON.stringify(resumed.body)).toBe(400);
+    expect(resumed.body.error).toBe("invalid_request");
+    expect(Object.keys(resumed.body).sort()).toEqual(["error", "error_description"]);
+    expect(as5.continuationStore.handlesForMission(none.missionId)).toHaveLength(handles);
+    expect(as5.kernel.get(none.missionId)).toMatchObject({ state: "active", derivation_count: counted });
+  });
+
+  it("an ended none Mission's chain is refused as an ended chain first: invalid_continuation for its terminal handle, and with mission_error revoked where the store has not yet ended the hop (@spec continuation#transport-ica, mission-base#gating, #2095, D1415)", async () => {
+    const none = rooted(NONE_CONT, "apev-continuation-none-ended");
+    as5.kernel.transition(none.missionId, "revoke");
+    const terminal = await continueAs(none.handle, NONE_CONT);
+    expect(terminal.status, JSON.stringify(terminal.body)).toBe(400);
+    expect(terminal.body.error).toBe("invalid_continuation");
+    // A store that lags the lifecycle: the hop still resolves, and the gate,
+    // reading the ended Mission, refuses with its termination.
+    as5.continuationStore.db.prepare("UPDATE continuation_anchors SET state = 'active' WHERE mission_id = ?").run(none.missionId);
+    as5.continuationStore.db.prepare("UPDATE continuation_handles SET state = 'active' WHERE mission_id = ?").run(none.missionId);
+    const lagging = await continueAs(none.handle, NONE_CONT);
+    expect(lagging.status, JSON.stringify(lagging.body)).toBe(400);
+    expect(lagging.body.error).toBe("invalid_continuation");
+    expect(lagging.body.mission_error).toBe("revoked");
   });
 });
 

@@ -208,6 +208,12 @@ export function createExpansion(kernel: MissionKernel, input: ExpansionInput): E
   if (kernel.applyExpiry(predecessor).state !== "active") {
     throw new Error("predecessor is not active");
   }
+  // @spec mission-base#creation-paths, mission-base#lineage (#2095, D1411):
+  // the successor's own renewal form, decided for its client now, before
+  // anything is written. It keeps the predecessor's renewal constraints: a
+  // successor of a `none` Mission is `none` where its client can end it and
+  // is refused otherwise, never `refresh`.
+  const renewal = kernel.renewalForCreation(predecessor.client_id, predecessor.id);
   assertSuccessorMaxBudget(kernel, predecessor, input.intent);
 
   const proposal = input.proposedAuthority?.length ? input.proposedAuthority : undefined;
@@ -352,6 +358,7 @@ export function createExpansion(kernel: MissionKernel, input: ExpansionInput): E
   kernel.insertRecord(record, undefined, {
     source: resolvedSource,
     audiences: { inherited: successorAudiences },
+    renewal,
     // @spec progressive#sec-drawdown-policy (#1017, D1162): a re-consent pins
     // its policy version again at the successor it commits.
     ...(input.ceilingReconsent?.drawdown_policy ? { drawdownPolicyConsent: input.ceilingReconsent.drawdown_policy } : {}),

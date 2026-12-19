@@ -328,10 +328,10 @@ d("M4 core enforcement tier", () => {
     expect(tools).not.toContain("execute_wire_transfer");
   });
 
-  it("RFC 9728 PRM advertises mission_bound_authorization_required", () => {
+  it("RFC 9728 PRM advertises mission_required", () => {
     build();
     const prm = server.protectedResourceMetadata();
-    expect(prm.mission_bound_authorization_required).toBe(true);
+    expect(prm.mission_required).toBe(true);
     expect(prm.resource).toBe(CANONICAL_RESOURCE);
   });
 });

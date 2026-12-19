@@ -78,6 +78,31 @@ export class DispatchHandoffStore {
       .run(jti);
   }
 
+  /**
+   * @spec mission-template#handoff-redemption (#2095, D1417): whether a token
+   * was already issued under `jti`, read without taking it. A refusal that
+   * tells the presenter the grant stays usable is given only for a grant this
+   * says is not consumed; the atomic {@link reserve} still decides single use.
+   */
+  consumed(jti: string): boolean {
+    return this.held(jti) === "consumed";
+  }
+
+  /**
+   * @spec mission-template#handoff-redemption (#2095, D1417): who holds
+   * `jti`, read without taking it: `"consumed"` once a token was issued under
+   * it, `"in-progress"` while another redemption holds it unconfirmed, and
+   * undefined when the grant is free. Neither held state may be told the
+   * grant stays usable: the holding redemption can still confirm it.
+   */
+  held(jti: string): "consumed" | "in-progress" | undefined {
+    const row = this.db
+      .prepare("SELECT state FROM dispatch_handoff_consumed WHERE jti = ? AND remember_until_ms >= ?")
+      .get(jti, this.now().getTime()) as { state: string } | undefined;
+    if (!row) return undefined;
+    return row.state === "consumed" ? "consumed" : "in-progress";
+  }
+
   /** The reservation issued nothing: the grant stays redeemable. A consumed grant is never released. */
   release(jti: string): void {
     this.db.prepare("DELETE FROM dispatch_handoff_consumed WHERE jti = ? AND state = 'reserved'").run(jti);

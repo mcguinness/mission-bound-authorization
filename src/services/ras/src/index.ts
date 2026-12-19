@@ -56,6 +56,12 @@ export type RasTrustAnchor =
   | { resolveKey: (header: JWSHeaderParameters) => Promise<KeyObject | CryptoKey> };
 
 export interface RasConfig {
+  /**
+   * The origin's synchronous release decision, serialized with revocation.
+   * The last authoritative read is the decision point. A cached observation
+   * cannot implement this contract. Return true only for this active Mission.
+   */
+  authorizeRelease: (issuer: string, id: string) => boolean;
   issuer: string;
   /**
    * @spec #1767 (D887): the durable store of single-use claims
@@ -204,8 +210,8 @@ export class ResourceAuthorizationServer {
    * whatever local `sub` it presents, so no redemption path mints a local
    * token without an entitlement check.
    *
-   * Mints a local token preserving mission.id/issuer/authority_hash/expires_at/
-   * subject and identifying the authenticated client as `client_id`, after checking
+   * Mints a local token preserving mission.id/issuer/expires_at/subject, never
+   * an `authority_hash`, and identifying the authenticated client as `client_id`, after checking
    * that the grant's own `client_id` (the client's registration at this RAS,
    * ID-JAG -04 Section 3.1) identifies that client (#1166, D510).
    */
@@ -242,7 +248,7 @@ export class ResourceAuthorizationServer {
     if (header.typ !== ID_JAG_TYP) throw new RasError("invalid_grant", "wrong grant typ");
 
     // @spec cross-domain#origin-principal-mapping: strictly parse the
-    // complete Mission claim -- `id`, `issuer`, `authority_hash`, `expires_at`,
+    // complete Mission claim -- `id`, `issuer`, `expires_at`,
     // and the closed {iss, sub} `subject` member every grant now carries
     // (kernel/cross-domain.ts) -- before either the base or continuation
     // path runs. A missing or malformed profile-required member is a
@@ -259,9 +265,10 @@ export class ResourceAuthorizationServer {
     }
     // @spec: the signer MUST be the Mission issuer named by mission.issuer.
     if (mission.issuer !== issuer) throw new RasError("invalid_grant", "grant iss != mission.issuer");
-    if (typeof mission.authority_hash !== "string" || !mission.authority_hash) {
-      throw new RasError("invalid_grant", "grant mission claim missing or malformed authority_hash");
-    }
+    // @spec cross-domain#cross-domain-grant, commitments#disclosure (#2095):
+    // the Resource AS checks the authority it receives without requiring the
+    // Mission's `authority_hash`; one a grant carries is never relayed.
+    const { authority_hash: _unrelayed, ...localMission } = mission;
     // @spec cross-domain#validation-at-resource-as (#1630, D751): every grant,
     // a continuation ID-JAG included (continuation#transport-ica, #1589), carries
     // the Mission's `expires_at` as an RFC 3339 date-time. An absent or malformed
@@ -430,25 +437,14 @@ export class ResourceAuthorizationServer {
     // produce a token that is already expired on mint.
     if (exp <= nowS) throw new RasError("invalid_grant", "clamped expiry already elapsed");
 
-    // One-time use (jti). Replay -> invalid_grant. Checked only after the
-    // dual-axis check and the expiry-clamp check both succeed, alongside
-    // the existing client-registration check above (@spec
-    // cross-domain#origin-principal-mapping: run mapping, entitlement, and
-    // the expiry clamp before consuming the grant's one-time use).
-    // @spec #1767 (D887): the claim is scoped to the grant's issuer, made
-    // atomically before the token is released, and kept, in a durable store
-    // where one is configured, through the grant's acceptance period.
     const jti = payload.jti;
     if (typeof jti !== "string" || !jti) throw new RasError("invalid_grant", "grant replay or missing jti");
-    if (!claimRedemption(this.db, issuer, jti, grantExp, nowS)) {
-      throw new RasError("invalid_grant", "grant replay or missing jti");
-    }
 
     // Mint a short-lived local token preserving the mission anchors
     // (including the unchanged origin `mission.subject`). Its iss is the
     // RAS; mission.issuer remains the originating AS.
     const token = await new SignJWT({
-      mission,
+      mission: localMission,
       authorization_details: mintedAuthority,
       cnf: { jkt: presenterJkt },
       // @spec cross-domain#validation-at-resource-as (S-12, #1166, D510):
@@ -464,7 +460,20 @@ export class ResourceAuthorizationServer {
       .setIssuedAt(nowS)
       .setExpirationTime(exp)
       .sign(this.cfg.signKey);
-    return { access_token: token, expires_in: exp - nowS };
+    // @spec mission-base#other-issuers: all asynchronous work, including
+    // signing, precedes the origin's decision. Never spend a refused grant.
+    const releaseS = Math.floor(this.now().getTime() / 1000);
+    let authorized = false;
+    try {
+      authorized = this.cfg.authorizeRelease(issuer, mission.id);
+    } catch {
+      // The origin could not establish an active Mission.
+    }
+    if (authorized !== true || exp <= releaseS) throw new RasError("invalid_grant", "grant unavailable at release");
+    if (!claimRedemption(this.db, issuer, jti, grantExp, releaseS)) {
+      throw new RasError("invalid_grant", "grant replay or missing jti");
+    }
+    return { access_token: token, expires_in: exp - releaseS };
   }
 
   /**

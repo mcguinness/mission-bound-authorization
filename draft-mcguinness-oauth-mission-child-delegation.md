@@ -47,6 +47,14 @@ normative:
   RFC8785:
   RFC9126:
   RFC9449:
+  I-D.draft-mcguinness-oauth-mission-base:
+    title: "OAuth 2.0 Mission"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
   I-D.draft-mcguinness-oauth-mission:
     title: "Mission-Bound Authorization for OAuth 2.0"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission.html
@@ -134,14 +142,6 @@ informative:
   I-D.draft-mcguinness-oauth-mission-containment:
     title: "Mission Containment for OAuth 2.0"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-containment.html
-    author:
-      -
-        ins: K. McGuinness
-        name: Karl McGuinness
-    date: 2026
-  I-D.draft-mcguinness-oauth-mission-continuation:
-    title: "Mission Continuation for OAuth 2.0"
-    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-continuation.html
     author:
       -
         ins: K. McGuinness
@@ -470,6 +470,10 @@ The child-creation token exchange carries:
 `actor_token_type`:
 : REQUIRED when `actor_token` is present, per {{RFC8693}}.
 
+`mission_expires_in`:
+: REQUIRED. The requested Child Mission lifetime in seconds. The
+  parent deadline still bounds the result.
+
 `mission_intent`:
 : REQUIRED. The Mission Intent Submission envelope
   ({{I-D.draft-mcguinness-oauth-mission}}) whose `intent` is the
@@ -785,7 +789,7 @@ new endpoint. The parent presents the child-creation token exchange
   ({{I-D.draft-mcguinness-oauth-mission-expansion}}).
 
 The exchange follows {{RFC8693}}, carrying `subject_token`,
-`subject_token_type`, `child_actor`, `mission_intent`,
+`subject_token_type`, `child_actor`, `mission_intent`, `mission_expires_in`,
 `creation_request_id`, and the optional `parent` cross-check of
 {{child-creation}}. The parent proves possession
 of the Parent Mission by controlling the `subject_token`'s confirmation
@@ -833,6 +837,47 @@ grant of {{child-client-identity}}. The parent receives it only to
 convey to the child actor, never to use as its own access token,
 consistent with the rule that child credentials never transit the
 parent ({{child-client-identity}}).
+
+The parent provides the child client with the submitted Intent
+and any independently expected local Subject through their authenticated
+task channel. The channel binds the task to the Child Mission's
+`mission_id`, the issuer and the child client. Each token response
+to the child on redemption includes `mission_intent_hash` and
+`mission_subject`, and a refresh token when the Child Mission's
+renewal form is `refresh`, so a child that missed an earlier response
+confirms the Intent and Subject from a later one, a replay of the
+first included. The first such response is the first token response
+under the Child Mission to its client, so it starts the Child
+Mission's grant lineage
+({{I-D.draft-mcguinness-oauth-mission-base}}, Sections "Mission Grant
+Lineage" and "Other Creation Paths"). Under `refresh`, a later
+redemption issues another refresh token of that lineage, which
+replaces none. Under another form, a later presentation of the grant
+replays the recorded first response while its token is unexpired and
+expires no later than the presented grant, the Child Mission is
+active, the child actor proves the key the token is bound to, and the
+token's authority is within both the presented grant and the Child
+Mission's current authority, and is otherwise refused
+with `invalid_grant` ({{Section 3.1 of RFC7523}}) and neither Mission
+member, or as {{child-state}} requires where the Child Mission is not
+active, so it issues nothing new and counts no derivation.
+
+The child client MUST verify `mission_intent_hash` against the submitted
+Intent and `mission_subject` against any independently expected local
+account (`iss`, `sub`). Relaying the issuer's confirmation establishes
+no independent expectation. Only a flow that lets the Approver choose
+the account may use the returned pair when no account was expected.
+A missing confirmation, a lost expectation or a mismatch prevents
+use.
+
+The Mission Issuer decides the Child Mission's renewal form, and any
+ending authorization for the child actor as its client, as
+{{I-D.draft-mcguinness-oauth-mission-base}}, Section "Other Creation
+Paths" requires. Under `none`, every token under the Child Mission
+expires no later than the child-bound grant the child actor redeems
+({{I-D.draft-mcguinness-oauth-mission-base}}, Sections "Mission Grant
+Lineage" and "Grants for Another Client"), so the Child Mission's
+working life is at most that grant's lifetime.
 
 ## Request Processing {#request-processing}
 
@@ -925,12 +970,20 @@ of the same `(client, creation_request_id)`:
   original has expired (the assertion is deliberately short-lived,
   {{I-D.draft-mcguinness-oauth-mission-issuance-grant}}), provided
   the Child Mission remains `active` under the conditions of
-  {{child-state}} and the requester re-establishes the recorded
-  authorization context. Re-minting is a delivery event with
+  {{child-state}}, the requester re-establishes the recorded
+  authorization context and, when the Child Mission's renewal form is
+  `none`, the child actor has not redeemed a grant ({{grant-type}}),
+  and is otherwise refused with `invalid_request`
+  ({{Section 2.2.2 of RFC8693}}) and neither Mission member, or as
+  {{child-state}} requires where a condition of that section fails.
+  Re-minting is a delivery event with
   ordinary issuance accounting; it MUST NOT create a second Child
   Mission, count a second time against `max_children`
   ({{fanout-accounting}}), or record a second Child Evidence object
   ({{child-evidence}}).
+
+A recovered delivery to the parent carries no refresh token, since the
+parent is not the Child Mission's client ({{child-client-identity}}).
 
 A repetition whose `subject_token` does not authorize the recorded
 creation under {{attenuation}}, both its authority bound and its
@@ -967,6 +1020,7 @@ requested_token_type=urn%3Aietf%3Aparams%3Aoauth%3Atoken-type%3Ajwt&
 subject_token=<parent%20Mission-bound%20access%20token>&
 subject_token_type=urn%3Aietf%3Aparams%3Aoauth%3Atoken-type%3A
   access_token&
+mission_expires_in=3600&
 mission_intent=%7B%22intent%22%3A
   %7B...read-only%20Q3%20invoice%20extraction...%7D%7D&
 parent=msn_M9nCx5pbv3KEbM7Xz7gT0_OB9bKOSUZ-&
@@ -1010,8 +1064,6 @@ parent. The decoded child access token:
     "parent": {
       "id": "msn_M9nCx5pbv3KEbM7Xz7gT0_OB9bKOSUZ-",
       "issuer": "https://as.example.com",
-      "authority_hash":
-        "sha-256:w0XsO5uq3Llq9CfyNmFh5ENxJsi8walVugiCwWxeIEQ",
       "depth": 1,
       "delegation_id": "dlg_7pQ4m",
       "cascade_mode": "immediate"
@@ -1113,8 +1165,9 @@ the `mission` claim of tokens derived under the child:
     `issuer` MUST equal this value ({{cross-issuer}}).
 
   `authority_hash`:
-  : REQUIRED. The Parent Mission authority commitment the child was
-    derived under.
+  : REQUIRED in the Mission record, and absent from a token's
+    `mission` claim. The Parent Mission authority commitment the child
+    was derived under.
 
   `depth`:
   : REQUIRED. An integer. The child-generation depth of this Child
@@ -1151,8 +1204,6 @@ Example:
     "parent": {
       "id": "msn_M9nCx5pbv3KEbM7Xz7gT0_OB9bKOSUZ-",
       "issuer": "https://as.example.com",
-      "authority_hash":
-        "sha-256:w0XsO5uq3Llq9CfyNmFh5ENxJsi8walVugiCwWxeIEQ",
       "depth": 1,
       "delegation_id": "dlg_7pQ4m",
       "cascade_mode": "immediate",
@@ -1442,12 +1493,7 @@ profile's attenuation rules
 contrast, binds the whole subtree through one shared latch that the
 metering profile defines (Section "Exclusivity Across Missions" of
 {{I-D.draft-mcguinness-mission-metering}}). This warning is about the
-child-subtree axis specifically; the continuation profile separately
-counts derivations within a single Mission's own continued grants,
-where a delegated refresh-token family's successive refreshes are one
-derivation, not one per refresh
-({{I-D.draft-mcguinness-oauth-mission-continuation}}, Section
-"Authorization Continuity and the Mission").
+child-subtree axis specifically.
 
 # Fan-Out Controls {#fanout}
 
@@ -1789,8 +1835,23 @@ whose root ancestor is non-active is refused derivation even before
 its own cascade transition commits. When the refused Child Mission is
 `terminated` with reason `parent_terminated`, or reported so ahead of
 its own transition (below), the refusal's `mission_error` value is
-`parent_terminated` ({{I-D.draft-mcguinness-oauth-mission}}, Section
-"Issuance Gating").
+`parent_terminated` ({{I-D.draft-mcguinness-oauth-mission-base}},
+Section "Issuance Gating").
+
+For an otherwise active child gated by a suspended ancestor, use
+`mission_refusal` with `ancestor_suspended`. Do not disclose the
+ancestor's identity. A reusable grant remains valid until its
+original deadline. Retry requires all ancestors active and the
+child's own gate satisfied. Termination takes precedence.
+
+An ancestor whose state the Mission Issuer cannot read establishes no
+termination. Where no readable state ends the descendant or refuses
+the derivation, a derivation under the descendant is refused with
+HTTP 503 and `temporarily_unavailable`, as the OAuth binding refuses
+a dependency it cannot establish
+({{I-D.draft-mcguinness-oauth-mission}}, Section "Refusing a
+Derivation"), with neither `mission_error` nor `mission_refusal`, and
+the presented grant is not consumed, rotated or revoked.
 
 Where a deployment also runs the Entry Discharge companion's
 completion machinery ({{I-D.draft-mcguinness-oauth-mission-discharge}}),
@@ -2048,7 +2109,9 @@ the record transaction.
 
 The Mission Issuer MUST provide idempotent retrieval of the committed
 replacement result through the child-creation completion surface to the
-authenticated and authorized child actor.
+authenticated and authorized child actor. Retrieval by another client
+is refused with `invalid_request` ({{Section 2.2.2 of RFC8693}}) and
+neither Mission member.
 
 The deterministic event identifier is a correlation/idempotency key, never
 a bearer credential. Retrieval repeats no approval, creates no duplicate
@@ -2365,6 +2428,12 @@ restrict child delegation evidence to authorized audit consumers.
 
 # IANA Considerations {#iana}
 
+This document requests registration of `ancestor_suspended` in
+the OAuth Mission Refusal Reasons registry
+({{I-D.draft-mcguinness-oauth-mission-base}}). It means a suspended
+ancestor prevents issuance under an otherwise active child.
+
+
 This document registers two parameters in the "OAuth Parameters"
 registry. For each: Parameter Usage Location token request; Change
 Controller IETF; Reference this document, {{child-creation}}.
@@ -2395,12 +2464,12 @@ this document, {{discovery}}.
 
 - `mission_child_delegation_supported`
 
-Consistent with the issuance profile, which registers the `mission`
-claim as an open object with no registry of its members, this document
-defines the `parent` member of the `mission` claim
-({{parent-member}}) without a separate claim registration: it is a
-member defined by this profile, carried inside the already-registered
-`mission` claim.
+This document requests registration in the "OAuth Mission Members"
+registry ({{I-D.draft-mcguinness-oauth-mission-base}}) of `parent` on
+the Mission Record, the `mission` claim and `termination`, and of
+`origin`, `origin_reason` and `carried_to` on `termination`. The
+Change Controller is the IETF. The references are {{parent-member}}
+and {{child-state}}.
 
 This document defines one closed set of symbolic codes: the child
 creation denial reasons ({{denial-reasons}}). They ride the shared
@@ -2418,13 +2487,12 @@ reason of {{denial-reasons}}, each with its semantics as defined
 there, Change Controller IETF, and Reference this document,
 {{denial-reasons}}.
 
-It requests registration of one reason in the issuance profile's
-Mission Termination Reasons registry
-({{I-D.draft-mcguinness-oauth-mission}}):
+It requests registration of one reason in the Mission Termination
+Reasons registry ({{I-D.draft-mcguinness-oauth-mission-base}}):
 
-| Value | Semantics | Members | Change Controller | Reference |
-|---|---|---|---|---|
-| `parent_terminated` | A terminal cascade trigger on the Child Mission's Parent Mission terminated it under `immediate` cascade. | `parent` (REQUIRED), `origin` (OPTIONAL), `origin_reason` (OPTIONAL), `carried_to` (CONDITIONAL) | IETF | this document, {{child-state}} |
+| Value | Semantics | Change Controller | Reference |
+|---|---|---|---|
+| `parent_terminated` | A terminal cascade trigger on the Child Mission's Parent Mission terminated it under `immediate` cascade. | IETF | this document, {{child-state}} |
 
 ## Media Type Registration
 
@@ -2518,6 +2586,37 @@ apply unchanged.
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- A token's `parent` member omits `authority_hash`, which the Child
+  Mission's record keeps.
+
+- Carryover retrieval by a client other than the replacement's child
+  actor is refused with `invalid_request` and neither Mission member.
+
+- The child client checks any independently expected account.
+  The `parent` member is registered for the record and claim.
+
+- An ancestor whose state the Mission Issuer cannot read ends no
+  descendant: where no readable state ends the descendant or refuses
+  the derivation, a derivation under it is refused with HTTP 503 and
+  `temporarily_unavailable`, with neither Mission member, and the
+  presented grant is not consumed, rotated or revoked. The
+  derivation-budget warning drops its reference to the continuation
+  profile's delegated refresh-token family. The child's first
+  redemption, the first token response under the Child Mission to its
+  client, starts the Child Mission's grant lineage, and a recovered
+  creation delivery to the parent carries no refresh token. Every
+  redemption response to the child carries `mission_intent_hash` and
+  `mission_subject`.
+
+- Changes requirements (#2094). Request a child lifetime and check
+  the confirmations at redemption by the child.
+
+- Changes requirements (#2094). Distinguish a suspended ancestor from termination.
+
+- `parent_terminated` is registered in the Mission Termination
+  Reasons registry of OAuth 2.0 Mission, and its `mission_error`
+  follows that document's Issuance Gating.
 
 - Interactive Completion: interactive child creation uses Mission
   Expansion's interactive handoff by reference, with

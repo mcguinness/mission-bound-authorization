@@ -17,8 +17,6 @@
  * `temporarily_unavailable`, and an absent route answers 404.
  */
 export type ProviderCapability =
-  /** RFC 8693 exchange with `request_refresh_token` (async-delegation). */
-  | "async-delegation"
   /**
    * @spec mission#delegation, mission#designation (#869, D449): same-Mission
    * delegation by designation, the core's optional Delegation capability
@@ -116,7 +114,6 @@ export type ProviderCapability =
 
 /** Every capability an absent set enables, in declaration order. */
 export const ALL_PROVIDER_CAPABILITIES: readonly ProviderCapability[] = [
-  "async-delegation",
   "child-delegation",
   "continuation",
   "cross-org",
@@ -144,7 +141,6 @@ export const ALL_PROVIDER_CAPABILITIES: readonly ProviderCapability[] = [
  * is served wherever the exchange grant is registered.
  */
 export const TOKEN_EXCHANGE_CAPABILITIES: readonly ProviderCapability[] = [
-  "async-delegation",
   "child-delegation",
   "continuation",
   "cross-org",
@@ -153,6 +149,68 @@ export const TOKEN_EXCHANGE_CAPABILITIES: readonly ProviderCapability[] = [
   "templates",
   // @spec mission#delegation: designation and its redemption (opt-in).
   "delegation",
+];
+
+/**
+ * @spec intent#other-paths, intent#metadata (#2095): the capabilities that
+ * add a creation path accepting a Submission envelope directly, outside the
+ * authorization request: template dispatch, standing-payment dispatch, child
+ * creation, Expansion, device authorization and Deferred Mission Approval.
+ * Mission Intent requires the same processing order, ceilings,
+ * presentation, recording and confirmation rules on each such path, which
+ * this server does not witness, so it advertises `mission_intent_supported`
+ * only where none of them is enabled.
+ */
+export const INTENT_DIRECT_SUBMISSION_CAPABILITIES: readonly ProviderCapability[] = [
+  "templates",
+  "standing-payment-dispatch",
+  "child-delegation",
+  "expansion",
+  "device-authorization",
+  "deferred-approval",
+];
+
+/**
+ * @spec approval-ceremony#metadata (#2095): the capabilities that add a
+ * creation path other than the authorization-code approval: template
+ * dispatch, standing-payment dispatch, child creation and carryover,
+ * Expansion with Progressive drawdown, device authorization, and Deferred
+ * Mission Approval with governed-policy completion. The Approval Ceremony's
+ * recording, presentation and approval-leg rules are witnessed on the
+ * authorization-code approval only, so this server advertises
+ * `mission_approval_ceremony_supported` only where none of them is enabled.
+ */
+export const APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES: readonly ProviderCapability[] = [
+  "templates",
+  "standing-payment-dispatch",
+  "child-delegation",
+  "expansion",
+  "device-authorization",
+  "deferred-approval",
+];
+
+/**
+ * @spec mission-base#metadata (#2095, D1415): the capabilities beside which
+ * this server advertises the Mission members its configuration implements:
+ * `mission_supported` where it accepts a base-only Mission request, and each
+ * layer's and the Binding Profile's own member where it implements that
+ * document, because the base's requirements they bring into play are
+ * verified there. Introspection: the
+ * core's caller authentication, authorization and minimization rows are
+ * tested, and no Mission-bound access token is opaque. Revocation
+ * propagation: a Mission Status metadata member. Derivation limits: an
+ * Intent member and the derivation counts. Every other capability adds a
+ * creation path or brings in base requirements this server does not yet
+ * witness (Token Exchange, grants for another client, refusals under a
+ * registered state, cross-domain projection, issuance-grant integration, a
+ * further disclosure or management surface), so it withholds every Mission
+ * member. The list widens one capability at a time, as its rows are
+ * verified.
+ */
+export const MISSION_BASE_VERIFIED_CAPABILITIES: readonly ProviderCapability[] = [
+  "introspection",
+  "revocation-propagation",
+  "derivation-limits",
 ];
 
 /**

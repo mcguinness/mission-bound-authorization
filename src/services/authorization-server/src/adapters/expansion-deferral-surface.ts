@@ -176,7 +176,6 @@ export function deferralChildGrants(
   opts: {
     derivationLimits: boolean;
     held: Parameters<typeof childGrantDisclosures>[1]["held"];
-    asyncDelegation: boolean;
   },
 ): DeferralChildGrants {
   const shown = (entries: readonly AuthorityEntry[], figures: readonly RetainedChildMaximum[]) =>
@@ -184,7 +183,6 @@ export function deferralChildGrants(
       ...(opts.derivationLimits ? {} : { derivationLimits: false }),
       figures,
       held: opts.held,
-      asyncDelegation: opts.asyncDelegation,
     });
   return {
     successor: shown(review.successor, review.child_derivation.successor),

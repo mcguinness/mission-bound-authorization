@@ -45,12 +45,12 @@ describe("token-endpoint Mission gate refusal by grant (@spec mission#issuance-g
     }
   });
 
-  it("a limit or empty-authority refusal stays invalid_grant on a Token Exchange", () => {
+  it("an exhausted limit is a continuing exchange refusal, unlike empty authority", () => {
     for (const reason of ["derivation_cap_exhausted", "authority_contained", "authority_exhausted"] as const) {
       const missionError = reason === "derivation_cap_exhausted" ? "derivations_exhausted" : undefined;
       const refusal = tokenEndpointGateRefusal(reason, "refused", missionError, true);
-      expect(refusal, reason).toBeInstanceOf(MissionGrantError);
-      expect(errorOf(refusal), reason).toBe("invalid_grant");
+      expect(refusal, reason).toBeInstanceOf(missionError ? MissionExchangeError : MissionGrantError);
+      expect(errorOf(refusal), reason).toBe(missionError ? "invalid_request" : "invalid_grant");
       expect((refusal as MissionGrantError).missionError).toBe(missionError);
     }
   });

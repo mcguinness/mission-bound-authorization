@@ -19,8 +19,8 @@
  * retention` when the reservation row is INSERTED. For the synchronous paths
  * (Dispatch, drawdown, child creation) that is the first statement of the
  * creation transaction (`createCompleted`); for a deferred Expansion it is
- * INITIATION (`reserve`). Completion (`completeInCallerTx`,
- * `completeDelivered`) and delivery (`recordDelivery`) never move it. `find`
+ * INITIATION (`reserve`). Completion (`completeInCallerTx`) and delivery
+ * (`recordDelivery`) never move it. `find`
  * purges only when `now > expires_at`, so the key is retained at exactly
  * `expires_at` and free one millisecond later.
  *
@@ -86,7 +86,7 @@ import {
   TemplateStore,
   validateMissionIntent,
 } from "../src/index.js";
-import { aiAgents } from "./actor-profiles.helper.js";
+import { actorClients, aiAgents } from "./actor-profiles.helper.js";
 import { FIXTURE_BROWSER_LOGIN, floorApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
 import { testAuthoritySourceCatalog } from "./authority-source.helper.js";
 import { EARLIER_EXPIRES_AT, FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
@@ -452,7 +452,7 @@ describe(`direct approval: one approval_event_id never yields a second Mission $
     const committed = kernel.allMissions().length;
     const forged: MissionRecord = { ...m, id: `${m.id}x`, grant_id: null, status_list_idx: null, created_at: kNow().toISOString() };
     expect(() =>
-      kernel.insertRecord(forged, undefined, { source: { inherited: kernel.committedSourceBinding(m.id) }, audiences: "fresh" }),
+      kernel.insertRecord(forged, undefined, { source: { inherited: kernel.committedSourceBinding(m.id) }, audiences: "fresh", renewal: { form: "refresh" } }),
     ).toThrow(UniqueViolationError);
     expect(kernel.allMissions().length).toBe(committed);
   });
@@ -846,6 +846,8 @@ beforeAll(async () => {
     approvalSessions: sessions,
     activationPolicies: PUBLISHED.policies,
     actorProfiles: aiAgents("subagent-extractor"),
+    // The child actor, registered as a client issued refresh tokens (D1411).
+    testClients: actorClients("subagent-extractor"),
     onLifecycleCommit: (c) => commits.push(c),
     progressive: PROGRESSIVE,
     allowHeadlessAdjudication: true,

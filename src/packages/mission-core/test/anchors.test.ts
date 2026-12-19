@@ -13,7 +13,10 @@ import {
   GOVERNED_POLICY_TYP,
   intentHash,
   isActivationPolicyRef,
+  isIntegerText,
+  parseJsonLocatingDuplicates,
   parseStrictJson,
+  type RoundedInteger,
   verifyAnchor,
 } from "../src/index.js";
 
@@ -151,6 +154,111 @@ describe("parseStrictJson", () => {
   it("rejects a duplicated __proto__ member", () => {
     expect(() => parseStrictJson('{"__proto__":null,"__proto__":{}}')).toThrow(
       DuplicateMemberError,
+    );
+  });
+});
+
+describe("rounded integers: a number binary64 reads as an integer though its text is not one (@spec commitments#algorithm, #2096)", () => {
+  it("reads a number's text as an integer once the exponent is applied, and as no integer when a nonzero digit follows the point", () => {
+    for (const text of [
+      "0",
+      "-0",
+      "1",
+      "100",
+      "1.0",
+      "1.000",
+      "1e2",
+      "1E+2",
+      "1.5e1",
+      "120e-1",
+      "0.0",
+      "0e-5",
+      "-7",
+      "9007199254740993",
+    ]) {
+      expect(isIntegerText(text), text).toBe(true);
+    }
+    for (const text of [
+      "0.5",
+      "1.0000000000000001",
+      "1e-400",
+      "-1e-1",
+      "1.25e1",
+      "125e-1",
+      "0.99999999999999999",
+      "9007199254740991.4",
+    ]) {
+      expect(isIntegerText(text), text).toBe(false);
+    }
+  });
+
+  it("records each one with its path and text, at any depth, and only where the parsed value is an integer", () => {
+    const text =
+      '{"a":1.0000000000000001,"b":[0.99999999999999999,{"c":1e-400}],"d":1.5,"e":1.0,"f":1e2,"g":9007199254740993}';
+    const rounded: RoundedInteger[] = [];
+    const value = parseStrictJson(text, rounded) as Record<string, unknown>;
+    expect(rounded).toEqual([
+      { at: ["a"], text: "1.0000000000000001" },
+      { at: ["b", 0], text: "0.99999999999999999" },
+      { at: ["b", 1, "c"], text: "1e-400" },
+    ]);
+    // The parsed value is what JSON.parse reads, every number included.
+    expect(value).toEqual(JSON.parse(text));
+    expect(parseJsonLocatingDuplicates(text).roundedIntegers).toEqual(rounded);
+  });
+});
+
+describe("parseJsonLocatingDuplicates (@spec commitments#algorithm, #2095)", () => {
+  it("reports no location for text without a repeated member name, and parses it as parseStrictJson does", () => {
+    const text = '{"a":[{"b":1},{"b":2}],"c":{"d":"x"}}';
+    const { value, duplicates } = parseJsonLocatingDuplicates(text);
+    expect(duplicates).toEqual([]);
+    expect(value).toEqual(parseStrictJson(text));
+  });
+
+  it("locates each repeated member name by the member names and array indexes from the root, then the name", () => {
+    expect(parseJsonLocatingDuplicates('{"a":1,"a":2}').duplicates).toEqual([["a"]]);
+    expect(parseJsonLocatingDuplicates('{"o":{"p":{"q":1,"q":2}}}').duplicates).toEqual([
+      ["o", "p", "q"],
+    ]);
+    expect(
+      parseJsonLocatingDuplicates('{"ad":[{"t":"x"},{"t":"x","r":{"m":1,"m":1}}]}').duplicates,
+    ).toEqual([["ad", 1, "r", "m"]]);
+    expect(parseJsonLocatingDuplicates('[[{"k":1,"k":2}]]').duplicates).toEqual([[0, 0, "k"]]);
+  });
+
+  it("tells a member named 0 from the array index 0", () => {
+    expect(parseJsonLocatingDuplicates('{"x":{"0":{"k":1,"k":2}}}').duplicates).toEqual([
+      ["x", "0", "k"],
+    ]);
+    expect(parseJsonLocatingDuplicates('{"x":[{"k":1,"k":2}]}').duplicates).toEqual([
+      ["x", 0, "k"],
+    ]);
+  });
+
+  it("reports every repeat in document order, and reads on inside a repeated member's value", () => {
+    const text = '{"z":{"b":1,"b":2},"a":1,"a":{"c":1,"c":2},"a":3}';
+    expect(parseJsonLocatingDuplicates(text).duplicates).toEqual([
+      ["z", "b"],
+      ["a"],
+      ["a", "c"],
+      ["a"],
+    ]);
+  });
+
+  it("keeps the last value of a repeated member, as JSON.parse does", () => {
+    expect(parseJsonLocatingDuplicates('{"a":1,"a":2}').value).toEqual({ a: 2 });
+  });
+
+  it("refuses text that is not JSON with a SyntaxError, as parseStrictJson does", () => {
+    expect(() => parseJsonLocatingDuplicates('{"a":1,"a":2} garbage')).toThrow(SyntaxError);
+    expect(() => parseJsonLocatingDuplicates('{"a":1,')).toThrow(SyntaxError);
+  });
+
+  it("leaves parseStrictJson refusing at the first repeated member name", () => {
+    expect(() => parseStrictJson('{"x":[{"k":1,"k":2}]}')).toThrow(DuplicateMemberError);
+    expect(() => parseStrictJson('{"x":[{"k":1,"k":2}]}')).toThrow(
+      'duplicate JSON member name: "k"',
     );
   });
 });

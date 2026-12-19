@@ -23,9 +23,15 @@
  * @spec mission#grant-binding-resolution (#1259): the converse. A request
  * carrying no `mission_intent` proposes no Mission, so consent reuse never
  * answers it with a Mission-bound grant ({@link loadReusableGrant}).
+ *
+ * @spec mission-base#requesting (#2095, D1415): where the configuration
+ * accepts a base-only Mission request, `mission_expires_in` asks for a
+ * Mission too. Every check here reads {@link missionRequested}, so a
+ * base-only request takes its own approval exactly as a Submission does.
  */
 
 import { errors, type Grant, interactionPolicy, type KoaContextWithOIDC } from "oidc-provider";
+import { type MissionLayers, missionRequested } from "./mission-layers.js";
 
 /** The reason oidc-provider records when the check requests the interaction. */
 export const MISSION_APPROVAL_CHECK = "mission_approval_required";
@@ -34,11 +40,10 @@ export const MISSION_APPROVAL_CHECK = "mission_approval_required";
  * Request the interaction for a Mission submission until its approval has
  * finished. `result.consent` is set only on the resume that follows a
  * finished interaction (`decide`), so a resume after the approval passes and
- * every other request carrying `mission_intent` prompts.
+ * every other Mission request prompts.
  */
-export function missionApprovalRequired(ctx: KoaContextWithOIDC): boolean {
-  const params = ctx.oidc.params as { mission_intent?: unknown } | undefined;
-  return params?.mission_intent !== undefined && !ctx.oidc.result?.consent;
+export function missionApprovalRequired(ctx: KoaContextWithOIDC, layers: MissionLayers = "intent-required"): boolean {
+  return missionRequested(layers, ctx.oidc.params as Record<string, unknown> | undefined) && !ctx.oidc.result?.consent;
 }
 
 /** Request the interaction for a device session carrying a Mission Intent, at verification and on resume. */
@@ -50,7 +55,7 @@ export function missionDeviceApprovalRequired(ctx: KoaContextWithOIDC): boolean 
 }
 
 /** oidc-provider's base policy, with the consent prompt's Mission approval checks appended. */
-export function missionInteractionPolicy(): interactionPolicy.DefaultPolicy {
+export function missionInteractionPolicy(layers: MissionLayers = "intent-required"): interactionPolicy.DefaultPolicy {
   const policy = interactionPolicy.base();
   const consent = policy.get("consent");
   if (!consent) throw new Error("oidc-provider's base interaction policy has no consent prompt");
@@ -67,7 +72,7 @@ export function missionInteractionPolicy(): interactionPolicy.DefaultPolicy {
       MISSION_APPROVAL_CHECK,
       "a Mission submission requires its own Mission approval",
       "consent_required",
-      missionApprovalRequired,
+      (ctx: KoaContextWithOIDC) => missionApprovalRequired(ctx, layers),
     ),
   );
   return policy;
@@ -95,15 +100,16 @@ export function missionInteractionPolicy(): interactionPolicy.DefaultPolicy {
 export async function loadReusableGrant(
   ctx: KoaContextWithOIDC,
   missionBound: (grantId: string) => boolean,
+  layers: MissionLayers = "intent-required",
 ): Promise<Grant | undefined> {
   const { oidc } = ctx;
   const consented = (oidc.result as { consent?: { grantId?: string } } | undefined)?.consent?.grantId;
   const grantId = consented || (oidc.client ? oidc.session?.grantIdFor(oidc.client.clientId) : undefined);
   if (!grantId) return undefined;
-  const params = oidc.params as { mission_intent?: unknown } | undefined;
-  if (params?.mission_intent === undefined && missionBound(grantId)) return undefined;
+  const mission = missionRequested(layers, oidc.params as Record<string, unknown> | undefined);
+  if (!mission && missionBound(grantId)) return undefined;
   const grant = await oidc.provider.Grant.find(grantId);
-  if (!grant && consented && params?.mission_intent !== undefined) {
+  if (!grant && consented && mission) {
     throw new errors.AccessDenied("the approval decision is no longer available");
   }
   return grant;

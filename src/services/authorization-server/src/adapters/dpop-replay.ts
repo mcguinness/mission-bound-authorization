@@ -4,8 +4,8 @@
  *
  * oidc-provider's native grants run the provider's own DPoP validation; the
  * custom grants (child-creation, expansion and its deferred poll, the ICA
- * continuation exchange, async delegation, the AROP deferred grant, child
- * redemption, and mission dispatch) verify their proofs MANUALLY and
+ * continuation exchange, the other token exchanges, the AROP deferred grant,
+ * child redemption, and mission dispatch) verify their proofs MANUALLY and
  * previously kept no jti cache — the code's own comment admitted it — so a
  * captured proof was replayable for its whole validity window. This cache
  * closes that: a proof `jti` is single-use within the acceptance window.

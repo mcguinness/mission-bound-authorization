@@ -7,11 +7,15 @@
  * delegation to the Mission's client, governing user-delegated Missions) and
  * an identity-state resolver over a controlled source and clock. A disabled
  * Subject's approval is refused `access_denied`; a derivation under a
- * Mission whose dependency is not established (a code redemption, a refresh
- * before its refresh token is consumed, a token exchange) is refused
- * `invalid_grant`, with no `mission_error`. An approver's departure leaves the
- * Subject's Missions alone, a stale observation fails closed, and an outage
- * with a still-valid cached observation keeps issuing.
+ * Mission whose dependency is known to have failed (a withdrawn delegation, a
+ * disabled Subject) is refused `invalid_grant` with neither Mission member
+ * and the Mission unchanged: a code redemption keeps the code for a retry
+ * once the dependency is established again (#2095, D1378), and a refresh is
+ * refused before its refresh token is consumed, as is a token exchange, which
+ * answers `invalid_request` (D1378 ruling 5). An
+ * approver's departure leaves the Subject's Missions alone, a stale
+ * observation fails closed, and an outage with a still-valid cached
+ * observation keeps issuing.
  */
 
 import type { Server } from "node:http";
@@ -23,9 +27,9 @@ import {
 import { AUTHORITY_DEPENDENCIES, parseIdentityState, TOPOLOGY } from "@mission/demo-data";
 import { exportJWK, generateKeyPair, importJWK, SignJWT, type CryptoKey, type JWK } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
 import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs, IntentError, validateMissionIntent } from "../src/index.js";
 import { browserApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
-import { delegationHandleParams } from "./delegation-handle.helper.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const PORT = 15321;
@@ -207,9 +211,17 @@ function approveAtKernel(approver: string) {
 }
 
 /** The gate refusal a derivation under a Mission whose dependency is not established receives. */
-function expectDependencyRefusal(res: { status: number; body: Record<string, unknown> }, label: string): void {
+/**
+ * A known dependency failure's refusal, `error` named by the caller: `invalid_grant` at every grant but a Token
+ * Exchange, which answers `invalid_request` (@spec mission-base#gating, RFC 8693 Section 2.2.2, #2095, D1378 ruling 5).
+ */
+function expectDependencyRefusal(
+  res: { status: number; body: Record<string, unknown> },
+  label: string,
+  error: "invalid_grant" | "invalid_request",
+): void {
   expect(res.status, `${label}: ${JSON.stringify(res.body)}`).toBe(400);
-  expect(res.body.error, label).toBe("invalid_grant");
+  expect(res.body.error, label).toBe(error);
   expect(res.body, label).not.toHaveProperty("mission_error");
   expect(res.body, label).not.toHaveProperty("access_token");
 }
@@ -229,14 +241,31 @@ describe("the issuance gates consult the declared authority dependency beside th
     expect(approveAtKernel("bob").state).toBe("active");
   });
 
-  it("refuses a code redemption invalid_grant once the Subject withdraws the delegation from the client", async () => {
+  it("refuses a code redemption invalid_grant with neither Mission member once the Subject withdraws the delegation from the client, keeping the code unconsumed and the Mission unchanged; restored, the same code redeems", async () => {
     nowMs = Date.now();
     await observe(SHIPPED);
     const { missionId, code } = await approvedCode("Read the quarterly reports (withdrawn before redemption)");
     await observe([{ sub: "alice", withdrawn_delegations: ["ap-agent"] }, { sub: "bob" }, { sub: "dana" }]);
-    expectDependencyRefusal(await redeem(code, await newKeys()), "withdrawn");
+    // @spec runtime#input-authority-dependency, mission-base#gating (#2095,
+    // D1378 ruling 5): a known withdrawal refuses invalid_grant, and the
+    // first code redemption keeps the code.
+    const before = as.kernel.get(missionId);
+    const stored = (await as.provider.AuthorizationCode.find(code)) as { consumed?: unknown; exp?: unknown } | undefined;
+    const withdrawn = await redeem(code, await newKeys());
+    expect(withdrawn.status, JSON.stringify(withdrawn.body)).toBe(400);
+    expect(withdrawn.body.error).toBe("invalid_grant");
+    expect(withdrawn.body).not.toHaveProperty("mission_error");
+    expect(withdrawn.body).not.toHaveProperty("mission_refusal");
+    expect(withdrawn.body).not.toHaveProperty("access_token");
     expect(evidence.entries().at(-1)).toMatchObject({ enforcer: "as", failure: "withdrawn", mission: { id: missionId }, action: "derivation" });
+    const kept = (await as.provider.AuthorizationCode.find(code)) as { consumed?: unknown; exp?: unknown } | undefined;
+    expect({ consumed: kept?.consumed, exp: kept?.exp }).toEqual({ consumed: undefined, exp: stored?.exp });
+    const after = as.kernel.get(missionId);
+    expect([after?.state, after?.version, after?.derivation_count]).toEqual([before?.state, before?.version, before?.derivation_count]);
     await observe(SHIPPED);
+    const recovered = await redeem(code, await newKeys());
+    expect(recovered.status, JSON.stringify(recovered.body)).toBe(200);
+    expect(as.kernel.get(missionId)?.state).toBe("active");
   });
 
   it("refuses a refresh invalid_grant once the Subject is disabled, before the refresh token is spent; re-enabled, the same refresh token redeems", async () => {
@@ -248,12 +277,24 @@ describe("the issuance gates consult the declared authority dependency beside th
     expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
     const refreshToken = redeemed.body.refresh_token as string;
     await observe([{ sub: "alice", status: "disabled" }, { sub: "bob" }, { sub: "dana" }]);
-    expectDependencyRefusal(await tokenRequest({ grant_type: "refresh_token", refresh_token: refreshToken, resource: PLAIN }, keys), "disabled");
-    // A token exchange of the Mission's access token is refused the same way.
-    expectDependencyRefusal(await tokenRequest(delegationHandleParams(redeemed.body.access_token as string, "ap-agent"), keys), "exchange");
+    expectDependencyRefusal(await tokenRequest({ grant_type: "refresh_token", refresh_token: refreshToken, resource: PLAIN }, keys), "disabled", "invalid_grant");
+    // So is the narrowing exchange of the Mission's access token (@spec mission-base#gating, #2095), with neither
+    // Mission member: invalid_request, a Token Exchange (D1378 ruling 5).
+    const narrowing = {
+      grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+      subject_token: redeemed.body.access_token as string,
+      subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      resource: PLAIN,
+    };
+    const narrowed = await tokenRequest(narrowing, keys);
+    expectDependencyRefusal(narrowed, "narrowing exchange", "invalid_request");
+    expect(narrowed.body).not.toHaveProperty("mission_refusal");
     await observe(SHIPPED);
     const again = await tokenRequest({ grant_type: "refresh_token", refresh_token: refreshToken, resource: PLAIN }, keys);
     expect(again.status, JSON.stringify(again.body)).toBe(200);
+    const narrowedAgain = await tokenRequest(narrowing, keys);
+    expect(narrowedAgain.status, JSON.stringify(narrowedAgain.body)).toBe(200);
     expect(as.kernel.get(missionId)?.state).toBe("active");
   });
 

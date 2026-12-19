@@ -99,6 +99,7 @@ let otherIdp: ApproverIdp;
 let otherIntake: RequestIntakeService;
 const sessions = new ApprovalSessionStore();
 let deviceKey: CryptoKey;
+const previousLegacyIssuers = process.env.MISSION_LEGACY_ISSUERS;
 
 /** A listener on any free port, its handler attached once the party behind it exists. */
 async function listening(): Promise<{ server: Server; origin: string }> {
@@ -138,6 +139,8 @@ beforeAll(async () => {
   const listener = await listening();
   asServer = listener.server;
   asIssuer = listener.origin;
+  // Legacy mode (#2095): this deployment's issuer is in the reference's default configuration.
+  process.env.MISSION_LEGACY_ISSUERS = asIssuer;
   ({ intake, idp } = await intakeWithIdp(asIssuer));
   alice = idp.accounts.get(ALICE.username) as ApproverAccount;
   ({ intake: otherIntake, idp: otherIdp } = await intakeWithIdp(asIssuer));
@@ -179,6 +182,8 @@ afterAll(async () => {
   await idp?.close();
   await otherIdp?.close();
   controlledClock.restore();
+  if (previousLegacyIssuers === undefined) delete process.env.MISSION_LEGACY_ISSUERS;
+  else process.env.MISSION_LEGACY_ISSUERS = previousLegacyIssuers;
 });
 
 /** A user agent: one cookie jar per origin, as a browser keeps them. */
