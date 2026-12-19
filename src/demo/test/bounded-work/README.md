@@ -58,7 +58,7 @@ from the test clock, and the request's sending less any `Age`
 that old establishes nothing, and an unavailable lookup past the bound
 refuses. A notice that the Mission ended stops reliance at once. A test
 intermediate cache adds transit delay, or serves a kept response with
-`Age`. Its challenges carry `resource_metadata`. The
+its `Date`, its `Age` or both. Its challenges carry `resource_metadata`. The
 deployment classifies the resource as Mission-governed, so the AS
 issues no ordinary token for it. A test clears that classification
 only to mint a credential issued before it. A labelled hook rewrites
@@ -172,19 +172,21 @@ keeps the digest of the input the approver confirmed. The ordinary
 base deployment rejects the extra input. `intent-token.test.ts` also exercises provenance and
 confirmation failures. This example uses fixed trust and a local
 withdrawal set. It does not implement a general Intent Token issuer,
-Pattern A, delegated inputs or step-up confirmation.
+Pattern A, delegated inputs, step-up confirmation or cumulative limits
+across instances.
 
 An input can carry the private claim `example_cumulative_max_minor`.
 The AS then keeps a ledger per `intent_id`. Each access token it
-issues under that input, by code, refresh, exchange or renewal,
-reserves its `max_minor`. Nothing settles or releases a reservation.
+issues under that input reserves its `max_minor`: by code, refresh or
+exchange, and by renewal, which no test exercises. Nothing settles or releases a reservation.
 PAR refuses an entry above the limit. A refresh beyond the limit gets
 `mission_refused` and an exchange `invalid_request`, each with
 `mission_refusal` `example_cumulative_limit`. The Mission continues,
 the grant stays usable and issued tokens stay valid. While the check
 is unavailable the AS answers 503 `temporarily_unavailable`, issues
-nothing and changes no reservation. An input that requires step-up
-(`return_to_user_actions`) is refused at PAR.
+nothing and changes no reservation. The fixture has no step-up. An
+input whose ceiling lists `return_to_user_actions` is refused at PAR,
+because the closed type admits no other member.
 
 Each `intent_id` approves at most one Mission. A reissued input keeps
 the `intent_id` under a new `jti`. A retried request that carries one
@@ -212,9 +214,9 @@ the fixture realizes.
 | 2.2; 5, step 6; Appendix D | A cumulative limit inside `authorization_details`, kept per `intent_id` as reserved, settled and released amounts, per currency. | The closed payment type has no such member. The base has no ledger, and its refusal reason registry has no initial values. | Partly. A private claim, one currency, and each issued token reserves its `max_minor` with no settlement or release. The refusal reason is a private value. |
 | 6 | A downstream token lasts only for the immediate call. | A base access token serves any number of operations until `exp`. | Not realized. The ledger bounds what the AS issues, not what the resource accepts. |
 | 6 | A downstream token SHOULD be sender-constrained and SHOULD carry provenance such as `intent_id`. | The token carries `mission` and the granted entries. | Not realized. Bearer tokens without `intent_id`. The record keeps the input digest. |
-| 5, step 7; Appendix C | Return-to-user step-up before a listed action, or `interaction_required` for an asynchronous task. | Outside the base. | Not realized. An input with `return_to_user_actions` is refused at PAR with `invalid_request`. |
+| 5, step 7; Appendix C | Return-to-user step-up before a listed action, or `interaction_required` for an asynchronous task. | Outside the base. | Not realized. The closed type refuses any extra member at PAR with `invalid_request`, `return_to_user_actions` included. |
 | 2.2 | A published maximum Intent Token lifetime, enforced on `exp`. | Outside the base. | Not realized. The Mission's `expires_at` stays within the input's `exp`. |
-| 2.2 | `intent_id` stays invariant across reissue, so state carries over. | No input identity. | Realized. One Mission per `intent_id`. A reissue gets no second approval, no fresh limit and no revival. |
+| 2.2 | `intent_id` stays invariant across reissue, so state carries over. | No input identity. | Partly. One Mission per `intent_id`. A reissue is refused rather than carried over: it gets no second approval, no fresh limit and no revival, and no state crosses instances. |
 | 4.1; 4.2, step 4 | Pattern A exchanges govern each step of the Pattern B session. | A base exchange takes a Mission-bound access token, not an Intent Token. | Not realized. Pattern A is refused. Narrowing uses the base exchange. |
 | Appendix G | The AS maps (`iss`, `sub`) to a local account by federation policy. | Outside the base. | Fixed configuration. The host's `alice` is the AS's Alice. |
 | Appendix E | Agent Delegation Proofs. | Outside the base. | Not realized. |

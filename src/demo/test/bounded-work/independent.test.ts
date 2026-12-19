@@ -1334,7 +1334,8 @@ it('holds the external cumulative limit across refresh and exchange with mission
       error: 'invalid_authorization_details',
     });
     // Step-up is the extension's own check, and the fixture does not implement
-    // it: an input that requires it is refused, never issued silently.
+    // it. The closed type refuses any extra member, so an input listing
+    // return_to_user_actions is refused at PAR, never issued silently.
     const stepUp = [{ ...JSON.parse(f.detail(75000))[0], return_to_user_actions: ['pay'] }];
     expect(await f.push((await limited(25000, 60000, { authorization_details: stepUp })).request)).toEqual({
       status: 400,
