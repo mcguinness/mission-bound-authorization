@@ -63,16 +63,16 @@
     "content_sha256": "bb075bee309a049937dec49644c8f54e10d47545a328afccf492365ad140a87f"
    },
    "draft-mcguinness-oauth-mission-template.md": {
-    "revision": "64af1dba6400d82066055dfdd0f15a66020fa67c",
-    "content_sha256": "866cbb51e458db42183f09bb47a5cc3570ed8b78e65c23b7917669ffe6d28356"
+    "revision": "6f4bf8d029d0a1959e0a295e2fb182c94763a3e9",
+    "content_sha256": "c0af7dc8d2132a4095c201221f8135b91a2785ca8d6cebcce5f47e097cf9ddcf"
    },
    "draft-mcguinness-oauth-mission-transaction-authorization.md": {
     "revision": "b7c28f65dae86c9d9810630597e0ca0575520181",
     "content_sha256": "e6221c0a590af138cbb86438eb958ae9970c75f82899efef5bfe4ff5c72035da"
    },
    "draft-mcguinness-oauth-mission.md": {
-    "revision": "a70e502791ee25ed03d7e1f12013948addd39382",
-    "content_sha256": "a90a9f399d53e0603a05d39b17bdf93c847cce2926dc83078d53a430339807af"
+    "revision": "6f4bf8d029d0a1959e0a295e2fb182c94763a3e9",
+    "content_sha256": "e878518e60d67bdbd4fff4df7d780ef5649d3cee94ea61e345c62c8d91c409fc"
    },
    "draft-mcguinness-oauth-mission-resource-access.md": {
     "revision": "29e209dcc4cd067994da74ae8d1e1b6671fa8d8a",
@@ -111,8 +111,8 @@
     "content_sha256": "fc686f5f5c8911967e95a865b3b074db0d400b384282d85054d1539b488be78c"
    },
    "draft-mcguinness-oauth-mission-child-delegation.md": {
-    "revision": "9cea33ad4cfc0596ba4e09f3f34ee56bb5a2da8d",
-    "content_sha256": "fdcc5b2ca5114d03733fc1846bca463d64ec499cd5aa87df2e5268f73947007b"
+    "revision": "6f4bf8d029d0a1959e0a295e2fb182c94763a3e9",
+    "content_sha256": "a45fd3f80ebd03dd05df75c6b77db077652be08b13cd24869d136c1514d186a0"
    },
    "draft-mcguinness-oauth-mission-derivation-limits.md": {
     "revision": "44fc2a4d13864d8c9834d531823659c6c89a58c4",
@@ -13482,6 +13482,34 @@
     }
    ],
    "notes": "Stage 2 round 4 (D1415). Witnessed on the main authorization server (Stage 2 round 4, D1415). Round 4 review fixes (D1415). Acceptance and refusal of a base-only request are witnessed beside the metadata. Under every configuration a governed client cannot drop its Intent."
+  },
+  {
+   "id": "core.discovery.authorization-details-type-listed",
+   "spec": "draft-mcguinness-oauth-mission.md",
+   "anchor": "discovery",
+   "text": "An authorization server implementing this document MUST include at least one supported authorization details type in its `authorization_details_types_supported` metadata ({{RFC9396}}).",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "deployment-documentation",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "The authorization server's metadata lists at least one supported authorization details type in authorization_details_types_supported, and its types metadata endpoint describes exactly those types."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/tracer.test.ts",
+     "name": "M1 tracer slice > publishes authorization_details_types_metadata_endpoint (@spec mission#other-types, I-D.draft-zehavi-oauth-rar-metadata)",
+     "level": "endpoint",
+     "surface": "deployment-documentation"
+    }
+   ],
+   "notes": "Stage 2 final round review (D1417). D1417 call 5 amended the trigger to an authorization server implementing this document."
   },
   {
    "id": "derivation-limits.enforcement.derivation-cap-exhaustion",
@@ -65491,7 +65519,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/handoff-precedence.test.ts",
-     "name": "a Dispatch Handoff redemption reads the instance's state after validating the grant and its presenter, and before taking the grant (@spec mission-template#handoff-redemption, mission-base#gating, #2095, D1417) > an invalid, expired or wrongly presented grant gets its credential error and no Mission diagnostic, whatever the instance's state: a proof for another endpoint under a suspended instance invalid_dpop_proof, a grant whose signature fails invalid_grant, and a grant past its exp under an ended instance invalid_grant (@spec mission-template#handoff-redemption, mission-base#gating, #2095, D1417)",
+     "name": "a Dispatch Handoff redemption reads the instance's state after validating the grant and its presenter, and before taking the grant (@spec mission-template#handoff-redemption, mission-base#gating, #2095, D1417) > an invalid, expired or wrongly presented grant gets its credential error and no Mission diagnostic, whatever the instance's state: a proof for another endpoint invalid_dpop_proof, a grant whose signature fails invalid_grant, and a grant past its exp invalid_grant, each under an ended and under a suspended instance (@spec mission-template#handoff-redemption, mission-base#gating, #2095, D1417)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -65502,7 +65530,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Stage 2 final round (D1417). Call 8: the instance's state is read only after the grant and its presenter are validated."
+   "notes": "Stage 2 final round (D1417). Call 8: the instance's state is read only after the grant and its presenter are validated. Stage 2 final round review (D1417). B2: each failure is run under an ended and a suspended instance."
   },
   {
    "id": "template.handoff.ended-before-consumption",
@@ -65595,7 +65623,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "a consumed handoff grant is refused invalid_grant with neither mission_error nor mission_refusal under an active instance and under a suspended one, never mission_refused"
+    "normative": "a consumed handoff grant is refused invalid_grant with neither mission_error nor mission_refusal under an active instance and under a suspended one, never mission_refused; a grant another redemption holds unconfirmed is likewise refused invalid_grant, as in progress, under a suspended instance, and is refused mission_refused only once that redemption releases it"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -65611,9 +65639,15 @@
      "name": "a Dispatch Handoff redemption reads the instance's state after validating the grant and its presenter, and before taking the grant (@spec mission-template#handoff-redemption, mission-base#gating, #2095, D1417) > a consumed handoff under a suspended instance is never shown as usable: refused invalid_grant as already redeemed, with neither mission_refused, mission_refusal nor mission_error (@spec mission-template#handoff-redemption, mission-base#gating, #2095, D1417)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/handoff-precedence.test.ts",
+     "name": "a Dispatch Handoff redemption reads the instance's state after validating the grant and its presenter, and before taking the grant (@spec mission-template#handoff-redemption, mission-base#gating, #2095, D1417) > a handoff another redemption holds unconfirmed, presented under a suspended instance, is refused invalid_grant as in progress with no Mission diagnostic, never mission_refused; once that redemption releases it, it is refused mission_refused, and it redeems once the instance resumes (@spec mission-template#handoff-redemption, mission-base#gating, #2095, D1417)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Stage 2 final round (D1417). Call 8: a consumed grant is never represented as remaining usable."
+   "notes": "Stage 2 final round (D1417). Call 8: a consumed grant is never represented as remaining usable. Stage 2 final round review (D1417). B1: a grant another redemption holds unconfirmed could still be consumed by it, so it is answered as the reservation path answers it."
   },
   {
    "id": "template.handoff.single-use",
@@ -89973,7 +90007,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Stage 2 final round (D1417). Call 4: supersedes D1383's invalid_grant expectation for child creation recovery. The key-mismatch site is not reachable over HTTP, since the creation fingerprint includes the key."
+   "notes": "Stage 2 final round (D1417). Call 4: supersedes D1383's invalid_grant expectation for child creation recovery. The key-mismatch site is not reachable over HTTP, since the creation fingerprint includes the key. The quoted sentence governs re-minting an expired grant; the witness instead removes the recorded child while the grant is valid, a recovery that can deliver nothing, and asserts the code the sentence names for every recovery that fails its conditions."
   },
   {
    "id": "child-delegation.creation-idempotency.recovered-delivery-no-refresh-token",
@@ -123441,9 +123475,15 @@
      "name": "a continuing refusal leaves an otherwise usable grant with its original expiry (@spec mission-base#gating, #2095, D1417) > a refresh token at its Mission's exhausted derivation limit is refused mission_refused derivations_exhausted three times, each later, still stored with the same exp and counting nothing, and is refused invalid_grant one second after that exp (@spec mission-base#gating, derivation-limits#limit, #2095, D1417)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/refused-keeps-expiry.test.ts",
+     "name": "a continuing refusal leaves an otherwise usable grant with its original expiry (@spec mission-base#gating, #2095, D1417) > a refresh token at its Mission's exhausted derivation limit, refused mission_refused derivations_exhausted three times, each later, still stored with the same exp, refreshes thirty seconds before that exp once the limit is lifted (@spec mission-base#gating, derivation-limits#limit, #2095, D1417)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Stage 2 final round (D1417). Refresh under suspension and under an exhausted derivation limit, on a controlled clock: three refusals each later, the stored token and its exp unchanged, a refresh thirty seconds before that exp once the Mission resumes, and invalid_grant one second after it. The refresh token's exp is the Mission's expires_at at issuance, so the refusal after it cannot be told from the Mission's own expiry. On this server an exhausted limit never clears, so the retry that succeeds is shown under suspension only."
+   "notes": "Stage 2 final round (D1417 P0). Refresh under suspension and under an exhausted derivation limit, on a controlled clock: three refusals each later, the stored token and its exp unchanged, a refresh thirty seconds before that exp once the condition clears, and invalid_grant one second after it. The refresh token's exp is the Mission's expires_at at issuance (within two seconds), so the refusal after it cannot be told from the Mission's own expiry, and \"not extended\" rests on the stored exp. No path of this server lifts a derivation limit; the retry after a lifted limit uses a direct store write, as the Dispatch Handoff release test does."
   },
   {
    "id": "base.gating.refused-keeps-expiry-renewal-grant",
@@ -123519,7 +123559,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Stage 2 final round (D1417 P0): split by the path it covers. A grant for another client presented again under a continuing condition. Stage 2 final round (D1417). A child-bound grant and a Dispatch Handoff grant, each refused three times, each later, under suspension, redeem thirty seconds before their exp once it clears; another refused the same way is refused invalid_grant one second after its exp."
+   "notes": "Stage 2 final round (D1417 P0): split by the path it covers. A grant for another client presented again under a continuing condition. Stage 2 final round (D1417). A child-bound grant and a Dispatch Handoff grant, each refused three times, each later, under suspension, redeem thirty seconds before their exp once it clears; another, refused three times, each later, is refused invalid_grant one second after its exp."
   },
   {
    "id": "base.another-client.access-token-authority",
