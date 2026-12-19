@@ -45,6 +45,8 @@ const JWT_BEARER_ASSERTION = "urn:ietf:params:oauth:client-assertion-type:jwt-be
 const DISPATCHER = "ap-agent";
 /** The shipped template Agent, which redeems the handoff grant. */
 const AGENT = "subagent-invoice-extractor";
+/** Another client that redeems JWT bearer grants: never the Agent a grant names. */
+const OTHER = "handoff-precedence-other";
 /** The Mission members no credential error carries. */
 const MISSION_MEMBERS = ["mission_error", "mission_refusal"] as const;
 
@@ -118,9 +120,9 @@ async function handoff(): Promise<{ grant: string; jti: string; instanceId: stri
   return { grant, jti: decodeJwt(grant).jti as string, instanceId: dispatched.body.mission_id as string };
 }
 
-/** The Agent's redemption of `grant` under `keys`, its proof naming `htu`. */
-const redeem = (grant: string, keys: DpopKeys, htu?: string) =>
-  tokenAs(AGENT, keys, { grant_type: CHILD_JWT_BEARER_GRANT_TYPE, assertion: grant }, htu);
+/** The Agent's redemption of `grant` under `keys`, its proof naming `htu`; or `client`'s, which the grant does not name. */
+const redeem = (grant: string, keys: DpopKeys, htu?: string, client = AGENT) =>
+  tokenAs(client, keys, { grant_type: CHILD_JWT_BEARER_GRANT_TYPE, assertion: grant }, htu);
 
 /** A refusal with this code that carries no Mission member and issues nothing. */
 function refusedWithout(reply: Reply, error: string, label: string): void {
@@ -138,7 +140,24 @@ beforeAll(async () => {
     server.listen(0, "127.0.0.1", () => resolve());
   });
   issuer = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  as = await buildAuthorizationServer({ issuer, capabilities: new Set(ALL_PROVIDER_CAPABILITIES) } as never);
+  const other = await generateKeyPair("ES256", { extractable: true });
+  clientKeys.set(OTHER, other.privateKey as CryptoKey);
+  as = await buildAuthorizationServer({
+    issuer,
+    capabilities: new Set(ALL_PROVIDER_CAPABILITIES),
+    testClients: [
+      {
+        client_id: OTHER,
+        client_name: OTHER,
+        grant_types: [CHILD_JWT_BEARER_GRANT_TYPE],
+        response_types: [],
+        redirect_uris: [],
+        token_endpoint_auth_method: "private_key_jwt",
+        token_endpoint_auth_signing_alg: "ES256",
+        jwks: { keys: [{ ...(await exportJWK(other.publicKey)), kid: `${OTHER}-auth`, alg: "ES256", use: "sig" }] },
+      },
+    ],
+  } as never);
   server.on("request", as.provider.callback());
   clientKeys.set(DISPATCHER, (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey);
   clientKeys.set(AGENT, (await importJWK(as.childClientJwk as never, "ES256")) as CryptoKey);
@@ -227,6 +246,18 @@ describe("a Dispatch Handoff redemption reads the instance's state after validat
     const refused = await redeem(used.grant, keys);
     refusedWithout(refused, "invalid_grant", "consumed handoff, suspended instance");
     expect(refused.body.error_description).toBe("dispatch handoff grant was already redeemed");
+  });
+
+  it("a valid grant presented by a client it does not name gets invalid_grant as a redeemer mismatch and no Mission diagnostic, under an ended and under a suspended instance, taking nothing (@spec mission-template#handoff-redemption, mission-base#gating, #2095, D1417)", async () => {
+    const keys = await newKeys();
+    for (const transition of ["revoke", "suspend"] as const) {
+      const presented = await handoff();
+      as.kernel.transition(presented.instanceId, transition);
+      const refused = await redeem(presented.grant, keys, undefined, OTHER);
+      refusedWithout(refused, "invalid_grant", `another client, ${transition}`);
+      expect(refused.body.error_description, transition).toBe("dispatch handoff grant redeemer does not match the authenticated client");
+      expect(as.kernel.dispatchHandoffs.consumed(presented.jti), transition).toBe(false);
+    }
   });
 
   it("an invalid, expired or wrongly presented grant gets its credential error and no Mission diagnostic, whatever the instance's state: a proof for another endpoint under a suspended instance invalid_dpop_proof, a grant whose signature fails invalid_grant, and a grant past its exp under an ended instance invalid_grant (@spec mission-template#handoff-redemption, mission-base#gating, #2095, D1417)", async () => {

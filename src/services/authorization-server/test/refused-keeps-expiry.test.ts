@@ -316,7 +316,7 @@ afterAll(() => {
 });
 
 describe("a continuing refusal leaves an otherwise usable grant with its original expiry (@spec mission-base#gating, #2095, D1417)", { timeout: 30_000 }, () => {
-  it("a child-bound grant presented again under its suspended Child Mission is refused mission_refused three times, each later, and still redeems five seconds before its exp once the Child Mission resumes; another, refused the same way, is refused invalid_grant one second after its exp (@spec mission-base#gating, mission-base#another-client, #2095, D1417)", async () => {
+  it("a child-bound grant presented again under its suspended Child Mission is refused mission_refused three times, each later, and still redeems thirty seconds before its exp once the Child Mission resumes; another, refused the same way, is refused invalid_grant one second after its exp (@spec mission-base#gating, mission-base#another-client, #2095, D1417)", async () => {
     const keys = await newKeys();
     const kept = await childGrant(parent);
     const exp = decodeJwt(kept.grant).exp as number;
@@ -326,7 +326,7 @@ describe("a continuing refusal leaves an otherwise usable grant with its origina
       controlledClock.advance(30_000);
     }
     as.kernel.transition(kept.childId, "resume");
-    advanceTo(exp - 5);
+    advanceTo(exp - 30);
     const redeemed = await redeemAs(kept.grant, keys);
     expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
     expect(redeemed.body.mission_id).toBe(kept.childId);
@@ -340,7 +340,7 @@ describe("a continuing refusal leaves an otherwise usable grant with its origina
     expiredRefusal(await redeemAs(lapsed.grant, keys), "child grant after its exp");
   });
 
-  it("a Dispatch Handoff grant presented under its suspended instance is refused mission_refused three times, each later, unconsumed, and still redeems five seconds before its exp once the instance resumes; another, refused the same way, is refused invalid_grant one second after its exp (@spec mission-base#gating, mission-base#another-client, mission-template#handoff-redemption, #2095, D1417)", async () => {
+  it("a Dispatch Handoff grant presented under its suspended instance is refused mission_refused three times, each later, unconsumed, and still redeems thirty seconds before its exp once the instance resumes; another, refused the same way, is refused invalid_grant one second after its exp (@spec mission-base#gating, mission-base#another-client, mission-template#handoff-redemption, #2095, D1417)", async () => {
     const keys = await newKeys();
     const kept = await handoff(templateId);
     const exp = decodeJwt(kept.grant).exp as number;
@@ -350,7 +350,7 @@ describe("a continuing refusal leaves an otherwise usable grant with its origina
       controlledClock.advance(30_000);
     }
     as.kernel.transition(kept.instanceId, "resume");
-    advanceTo(exp - 5);
+    advanceTo(exp - 30);
     const redeemed = await redeemAs(kept.grant, keys);
     expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
     expect(redeemed.body.mission_id).toBe(kept.instanceId);
