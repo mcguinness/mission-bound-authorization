@@ -760,6 +760,46 @@ it('a renewal under a suspended Mission gets mission_refused, consumes nothing a
   }
 });
 
+it('a renewal grant refused with mission_refused keeps its original expiry: repeated refusals neither consume it nor shorten or extend its lifetime, a retry before that expiry succeeds once the suspension clears, and one at or after it gets the bare invalid_grant (@spec mission-base#gating, #2095, D1417)', async () => {
+  const f = await setup();
+  try {
+    f.as.control.forms.worker = 'grant';
+    const { mission_id: id } = await f.create('worker');
+    // Two assertions with the same absolute expiry, 60 seconds from now.
+    const expiry = f.now() + 60;
+    const early = await f.assertion('agent-1', id);
+    const late = await f.assertion('agent-1', id);
+    for (const jwt of [early, late]) expect(decodeJwt(jwt).exp).toBe(expiry);
+    const refused = { status: 400, error: 'mission_refused', mission_refusal: 'suspended' };
+    f.as.control.suspended.add(id);
+    // Repeated refusals across most of the lifetime, each presenting both.
+    for (const step of [0, 20, 20, 19]) {
+      f.advance(step);
+      for (const jwt of [early, late]) expect(await f.renew(jwt)).toEqual(refused);
+    }
+    expect(f.now()).toBe(expiry - 1);
+    expect((await f.get(id)).state).toBe('suspended');
+    // The suspension clears in the last second: the refused assertion still
+    // renews, so no refusal consumed it or shortened its lifetime.
+    f.as.control.suspended.delete(id);
+    expect(await f.renew(early)).toMatchObject({ status: 200, mission_id: id });
+    // At its original expiry the other refused assertion is refused before the
+    // Mission gate, with no Mission member, while suspended or not: no refusal
+    // extended or reset its lifetime.
+    f.advance(1);
+    f.as.control.suspended.add(id);
+    expect(await f.renew(late)).toEqual(bare);
+    f.as.control.suspended.delete(id);
+    expect(await f.renew(late)).toEqual(bare);
+    f.advance(30);
+    expect(await f.renew(late)).toEqual(bare);
+    // The Mission is unaffected: a fresh assertion renews it.
+    expect(await f.renew(await f.assertion('agent-1', id))).toMatchObject({ status: 200, mission_id: id });
+  } finally {
+    await f.close();
+  }
+});
+
 it('a suspension refuses an exchange with invalid_request and mission_refusal, and a first issuance through its code ends the Mission (@spec mission-base#gating, #2095, D1411)', async () => {
   const f = await setup();
   try {
