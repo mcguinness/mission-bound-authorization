@@ -123317,7 +123317,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Stage 2 final round (D1417 P0): split by the path it covers. Refresh and the authorization code, the core's grant types; witnessed by the refresh refusal under an ended Mission."
+   "notes": "Stage 2 final round (D1417 P0): split by the path it covers. Refresh and the authorization code, the base's grant types; witnessed by the refresh refusal under an ended Mission."
   },
   {
    "id": "base.gating.ended-refusal-renewal-grant",
