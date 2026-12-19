@@ -4651,10 +4651,10 @@ authority beyond the Mission's. The rule does not restrict the
 client's workflows unrelated to the Mission
 ({{downgrade-by-omission}}).
 
-An AS that advertises `mission_binding_profile_supported` or
-`mission_supported` under this document MUST include at least
-one AS-supported type in its `authorization_details_types_supported`
-metadata ({{RFC9396}}). Where a type among them has a defining
+An authorization server implementing this document MUST include at
+least one supported authorization details type in its
+`authorization_details_types_supported` metadata ({{RFC9396}}). Where
+a type among them has a defining
 specification, that specification, not out-of-band documentation, is
 the type's normative definition; for `mission_resource_access`, it is
 the Mission Resource Access Profile
