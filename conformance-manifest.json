@@ -71,8 +71,8 @@
     "content_sha256": "e6221c0a590af138cbb86438eb958ae9970c75f82899efef5bfe4ff5c72035da"
    },
    "draft-mcguinness-oauth-mission.md": {
-    "revision": "6007310c0f30de483884dfabce3f4883832fe01f",
-    "content_sha256": "6e5b0c7697ee40c047eed2d587abb224b0826594e189f102f0231224d81ffb8f"
+    "revision": "a70e502791ee25ed03d7e1f12013948addd39382",
+    "content_sha256": "a90a9f399d53e0603a05d39b17bdf93c847cce2926dc83078d53a430339807af"
    },
    "draft-mcguinness-oauth-mission-resource-access.md": {
     "revision": "29e209dcc4cd067994da74ae8d1e1b6671fa8d8a",
@@ -123076,6 +123076,159 @@
    "role": "AS",
    "strength": "stated",
    "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A refresh under an ended Mission is refused `invalid_grant` with `mission_error`."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/lineage-siblings.test.ts",
+     "name": "a grant lineage holds several live refresh tokens and ends as one (@spec mission-base#lineage, mission-base#lifecycle, #2095, D1380, D1383 H) > signals the ended Mission on a retained sibling and reveals nothing for an unknown token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/lineage-siblings.test.ts",
+     "name": "a grant lineage holds several live refresh tokens and ends as one (@spec mission-base#lineage, mission-base#lifecycle, #2095, D1380, D1383 H) > each sibling refreshes, issuing one revoking none; RFC 7009 revocation of one ends the Mission revoked and the other is then refused invalid_grant, issuing nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "a refresh token or code whose Mission has ended is refused with mission_error once its presenter passes the checks before the gate (@spec mission-base#gating, #2095) > a recognized, unreplaced refresh token after the record DELETE is refused invalid_grant with mission_error revoked, and presented again is refused the same way (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows when the record DELETE fails to remove the provider Grant (@spec mission-base#gating, mission-base#management, #2095) > failed Grant cleanup: a recognized, unreplaced refresh token after the record DELETE is refused mission_error revoked, twice (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows across a restart on the same kernel file, the provider's memory lost (@spec mission-base#gating, #2095) > restart: a recognized, unreplaced refresh token after the record DELETE is refused mission_error revoked, twice (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "a refresh token or code whose Mission has ended is refused with mission_error once its presenter passes the checks before the gate (@spec mission-base#gating, #2095) > a recognized, unreplaced refresh token after its Mission's expiry is refused invalid_grant with mission_error expired, though the token's own expiry has passed with its Mission's (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows when the record DELETE fails to remove the provider Grant (@spec mission-base#gating, mission-base#management, #2095) > failed Grant cleanup: a refresh token after its Mission's expiry and a DELETE that fails to remove the Grant is refused mission_error expired (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows across a restart on the same kernel file, the provider's memory lost (@spec mission-base#gating, #2095) > restart: a refresh token after its Mission's expiry is refused mission_error expired (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/exp-clamp.test.ts",
+     "name": "credentials never outlive the Mission (@spec mission#mission-bound-tokens) > a refresh after expires_at is refused invalid_grant with mission_error expired, the gate preceding the refresh token's own expiry check, and the Mission's expiry commits (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "a refresh token or code whose Mission has ended is refused with mission_error once its presenter passes the checks before the gate (@spec mission-base#gating, #2095) > a replaced refresh token under the ended Mission is refused bare invalid_grant, while its successor is refused mission_error revoked (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows when the record DELETE fails to remove the provider Grant (@spec mission-base#gating, mission-base#management, #2095) > failed Grant cleanup: a replaced refresh token is refused bare, while its successor is refused mission_error revoked (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows across a restart on the same kernel file, the provider's memory lost (@spec mission-base#gating, #2095) > restart: a replaced refresh token is refused bare, while its successor is refused mission_error revoked (@spec mission-base#gating, #2095)",
+     "surface": "token-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows once load in the same process has evicted the credential and its Grant from the provider's memory store (@spec mission-base#gating, #2095) > eviction: a recognized, unreplaced refresh token after the record DELETE is refused mission_error revoked, twice (@spec mission-base#gating, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows once load in the same process has evicted the credential and its Grant from the provider's memory store (@spec mission-base#gating, #2095) > eviction: a refresh token after its Mission's expiry is refused mission_error expired (@spec mission-base#gating, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "the same rows once load in the same process has evicted the credential and its Grant from the provider's memory store (@spec mission-base#gating, #2095) > eviction: a replaced refresh token is refused bare, while its successor is refused mission_error revoked (@spec mission-base#gating, #2095)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Stage 2 final round (D1417 P0): split by the path it covers. Refresh and the authorization code, the core's grant types; witnessed by the refresh refusal under an ended Mission."
+  },
+  {
+   "id": "base.gating.ended-refusal-renewal-grant",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "gating",
+   "text": "For an ended Mission the authorization server refuses with `invalid_grant` ({{Section 5.2 of RFC6749}}) at any grant type other than Token Exchange.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "base.renewal-grant"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A valid renewal grant under an ended Mission is refused `invalid_grant` with `mission_error`."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "a renewal after termination or withdrawal gets invalid_grant with mission_error (@spec mission-base#gating, #2095, D1409, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "an expired assertion gets no mission_error while a valid one under the same ended Mission does (@spec mission-base#gating, #2095, D1409, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/renewal.test.ts",
+     "name": "a renewal under a suspended Mission gets mission_refused, consumes nothing and succeeds once the suspension clears (@spec mission-base#gating, #2095, D1411)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Stage 2 final round (D1417 P0): split by the path it covers. A renewal grant under an ended Mission."
+  },
+  {
+   "id": "base.gating.ended-refusal-another-client",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "gating",
+   "text": "For an ended Mission the authorization server refuses with `invalid_grant` ({{Section 5.2 of RFC6749}}) at any grant type other than Token Exchange.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
     "kind": "capability",
     "capability": "base.grants-for-another-client"
    },
@@ -123095,10 +123248,57 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "The release fence covers a concurrent ending. An ending before presentation remains partial. Applies only where a specification defines an exchange that issues a grant for another client, and the authorization server offers it (base.grants-for-another-client); Round 11 (owner ruling: conditional applicability). Neither assembly that advertises the base offers it: the minimal Mission Record configuration and the issuance-only launcher refuse a no-actor Token Exchange and a jwt-bearer grant unsupported_grant_type, with no token or Mission member, and the Mission then refreshes (minimal-baseline-config.test.ts, issuance-only-capabilities.test.ts; core.self-exchange.unsupported-refusal). Stage 2 round 4 (D1415). Folded from Grants for Another Client into Issuance Gating."
+   "notes": "Stage 2 final round (D1417 P0): split by the path it covers. A grant for another client (Dispatch Handoff, child grant)."
   },
   {
-   "id": "base.gating.refused-keeps-expiry",
+   "id": "base.gating.refused-keeps-expiry-refresh",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "gating",
+   "text": "It MUST leave an otherwise usable grant with its original expiry.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capabilities",
+    "any_of": [
+     "base.continuing-refusals",
+     "derivation-limits.limit"
+    ]
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A `mission_refused` refusal preserves the presented credential: its absolute expiry is neither shortened nor extended, a retry before that expiry succeeds once the condition clears, a retry after it is refused, and repeated refusals never reset it."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Stage 2 final round (D1417 P0): split by the path it covers. Refresh under a continuing condition (suspension, an exhausted derivation limit)."
+  },
+  {
+   "id": "base.gating.refused-keeps-expiry-renewal-grant",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "gating",
+   "text": "It MUST leave an otherwise usable grant with its original expiry.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capability",
+    "capability": "base.renewal-grant"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A `mission_refused` refusal preserves the presented credential: its absolute expiry is neither shortened nor extended, a retry before that expiry succeeds once the condition clears, a retry after it is refused, and repeated refusals never reset it."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "Stage 2 final round (D1417 P0): split by the path it covers. A renewal grant under a continuing condition."
+  },
+  {
+   "id": "base.gating.refused-keeps-expiry-another-client",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "gating",
    "text": "It MUST leave an otherwise usable grant with its original expiry.",
@@ -123112,7 +123312,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "A continuing Mission refusal at JWT bearer redemption preserves the usable grant and reports the reason."
+    "normative": "A `mission_refused` refusal preserves the presented credential: its absolute expiry is neither shortened nor extended, a retry before that expiry succeeds once the condition clears, a retry after it is refused, and repeated refusals never reset it."
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -123130,7 +123330,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "The handoff can be retried. Unchanged expiry is not separately observed. Applies only where a specification defines an exchange that issues a grant for another client, and the authorization server offers it (base.grants-for-another-client); Round 11 (owner ruling: conditional applicability). Neither assembly that advertises the base offers it: the minimal Mission Record configuration and the issuance-only launcher refuse a no-actor Token Exchange and a jwt-bearer grant unsupported_grant_type, with no token or Mission member, and the Mission then refreshes (minimal-baseline-config.test.ts, issuance-only-capabilities.test.ts; core.self-exchange.unsupported-refusal). Stage 2 round 4 (D1415). Folded into Issuance Gating; it covers every `mission_refused` refusal."
+   "notes": "Stage 2 final round (D1417 P0): split by the path it covers. A grant for another client presented again under a continuing condition."
   },
   {
    "id": "base.another-client.access-token-authority",
