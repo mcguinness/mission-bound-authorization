@@ -64,6 +64,8 @@ type Proposal = {
   challenge: string;
   description: string;
   completion: string;
+  // The entry as submitted, kept where enrichment changed it.
+  submitted?: unknown;
 };
 type RecordData = {
   intent_hash?: string;
@@ -82,7 +84,7 @@ type Mission = {
   source?: Source;
   record: RecordData;
   deadline: number;
-  decision: { approver: string; work: string; completion: string; input?: string };
+  decision: { approver: string; work: string; completion: string; input?: string; submitted?: unknown };
   end?: { reason: string; terminated_at: string; cause: string; reporter: string };
   form: Form;
   // Local principals the AS authorized at creation to renew this Mission.
@@ -170,6 +172,9 @@ export async function authority(
   const spent = new Map<string, Mission>();
   const control = {
     resource: '',
+    // The schema server's enrichment table: merchant aliases and their
+    // canonical identifiers. Empty unless a test sets it.
+    aliases: {} as Record<string, string>,
     mint: true,
     // The external extension's mandatory cumulative-limit check. While it is
     // unavailable the AS issues nothing under a limited input and changes no
@@ -499,6 +504,15 @@ export async function authority(
     )
       return c.json({ error: 'invalid_request' }, 400);
     const a = parse(p.authorization_details ?? '');
+    // Enrichment in the schema case: a configured merchant alias resolves to
+    // its canonical identifier before review. The manager approves the
+    // canonical entry, which the record and every token then carry.
+    const submitted =
+      schema && Array.isArray(a) && a.length === 1 && typeof a[0]?.merchant === 'string' &&
+      Object.hasOwn(control.aliases, a[0].merchant)
+        ? a[0]
+        : undefined;
+    if (submitted) a[0] = { ...submitted, merchant: control.aliases[submitted.merchant] };
     if (!Array.isArray(a) || a.length !== 1 || !entry(a[0], control.resource))
       return c.json({ error: 'invalid_authorization_details' }, 400);
     if (schema && (!p.description || !p.completion || p.work_id !== undefined))
@@ -538,6 +552,7 @@ export async function authority(
       challenge: p.code_challenge,
       description: schema ? p.description : '',
       completion: schema ? p.completion : '',
+      ...(submitted ? { submitted } : {}),
     });
     return c.json({ request_uri: uri, expires_in: 60 }, 201);
   });
@@ -576,6 +591,7 @@ export async function authority(
       input: p.source?.digest,
       work: p.description,
       completion: p.completion,
+      ...(p.submitted ? { submitted: p.submitted } : {}),
     });
   });
   app.post('/authorize', async (c) => {
@@ -663,6 +679,7 @@ export async function authority(
         work: req.description,
         completion: req.completion,
         ...(req.source ? { input: req.source.digest } : {}),
+        ...(req.submitted ? { submitted: req.submitted } : {}),
       },
       form,
       renewers: new Set(form === 'grant' ? [client] : []),

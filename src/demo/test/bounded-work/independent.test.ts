@@ -1401,3 +1401,44 @@ it('refuses a changed merchant at the resource as well as at the exchange (D1422
     }
   }
 });
+it('enriches a merchant alias to its canonical identifier before approval, and the disclosure, record, token and resource carry the canonical value (D1422)', async () => {
+  for (const mode of ['local', 'introspect'] as const) {
+    const f = await setup(mode, true);
+    try {
+      f.as.control.aliases = { 'Example Shop': 'shop' };
+      const verifier = randomBytes(32).toString('base64url');
+      const request = (merchant: string) =>
+        f.par({ code_challenge: digest(verifier), authorization_details: f.detail(50000, { merchant }) });
+      const submitted = JSON.parse(f.detail(50000, { merchant: 'Example Shop' }))[0];
+      const canonical = JSON.parse(f.detail(50000));
+      // An alias the server does not know resolves to nothing.
+      expect(await request('Other Shop')).toEqual({ status: 400, error: 'invalid_authorization_details' });
+      const par = await request('Example Shop');
+      expect(par).toMatchObject({ status: 201 });
+      // The manager sees the canonical entry beside the submitted one, and
+      // approves the canonical entry.
+      const shown = await f.open(par.request_uri, 'manager');
+      expect(shown.entry).toEqual(canonical[0]);
+      expect(shown.submitted).toEqual(submitted);
+      const approved = await f.decide(shown.interaction, 'manager');
+      const t = await f.send({ grant_type: 'authorization_code', code: approved.code, code_verifier: verifier });
+      expect(t).toMatchObject({ status: 200, mission_id: approved.id, authorization_details: canonical });
+      // The record keeps the approved canonical entry and what was submitted.
+      expect(await f.get(approved.id)).toMatchObject({
+        authority_set: canonical,
+        decision: { approver: 'manager', submitted },
+      });
+      // The token carries the canonical entry, signed or by introspection.
+      const carried =
+        mode === 'local'
+          ? decodeJwt(t.access_token)
+          : await wire(f.meta.introspection_endpoint, basic('rs'), { token: t.access_token });
+      expect(carried.authorization_details).toEqual(canonical);
+      // The resource enforces the canonical value: a task naming the alias fails.
+      expect((await f.call(t.access_token, 100, t.work_id, { merchant: 'Example Shop' })).status).toBe(403);
+      expect((await f.call(t.access_token, 100, t.work_id)).status).toBe(200);
+    } finally {
+      await f.close();
+    }
+  }
+});

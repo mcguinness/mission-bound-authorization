@@ -17,7 +17,12 @@ The type `https://pay.example/types/fixed` is a closed RAR entry.
 It authorizes one operation at a time. Its fields are `type`, one
 `locations` URI, `actions: ["pay"]`, merchant `shop`, currency `USD`
 and a positive safe integer `max_minor` in cents. Only the integer can
-decrease. No aggregation, coercion or conversion applies. In the schema
+decrease. No aggregation, coercion or conversion applies when entries
+are compared. Before review the schema server can enrich a request: it
+resolves a configured merchant alias to `shop`, and refuses an alias it
+does not know. The manager sees both entries and approves the canonical
+one. The record, every token and the RS use `shop`, and the decision
+view keeps the submitted entry. In the schema
 case the AS binds its assigned `work_id` to exactly one Mission and
 returns it outside the entry. The RS compares the task reference with
 the authenticated value. A different, missing or invented reference
