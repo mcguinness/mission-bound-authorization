@@ -138,6 +138,13 @@ ceiling and answers a base success. The client finds no confirmation of
 its input, or a confirmation of another input or Mission, and revokes
 the tokens without presenting them.
 
+The server accepts the approval context `attested_instruction` only.
+It treats `explicit_consent_ui` from the configured host as wrong,
+because that value claims consent at the Intent Issuer's own interface.
+It does not support `device_attested_instruction` or an unknown value.
+An attested instruction obtains no token by itself. Alice approves at
+the authorization server, and Bob cannot approve for her.
+
 Two concurrent approvals run through narrowing and withdrawal under
 both local and introspected validation. The AS checks a strict payment
 ceiling, rejects repeated input instances and checks withdrawal by

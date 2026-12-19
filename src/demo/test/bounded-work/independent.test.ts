@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { calculateJwkThumbprint, exportJWK, generateKeyPair, jwtVerify, SignJWT } from 'jose';
+import { calculateJwkThumbprint, decodeJwt, exportJWK, generateKeyPair, jwtVerify, SignJWT } from 'jose';
 import { expect, it } from 'vitest';
 import { authority } from './authority.js';
 import { payments } from './resource.js';
@@ -1207,6 +1207,53 @@ it('discards a first response whose signed-input confirmation is absent or names
     await discard(swapped.t, swapped.confirmation.id);
     // Discarding never touches the Mission that the response misnamed.
     expect((await f.get(two.confirmation.id)).state).toBe('active');
+  } finally {
+    await f.close();
+  }
+});
+it('refuses a signed input whose approval context is wrong for its issuer or unsupported, and issues nothing on an attested instruction until the user it names approves at the authorization server (D1422)', async () => {
+  const f = await setup('local', false, false, true);
+  try {
+    const verifier = randomBytes(32).toString('base64url');
+    const sign = (approval_context: string) =>
+      f.signedInput(digest(verifier), 600, 50000, {
+        intent: { intent_id: randomBytes(16).toString('hex'), approval_context },
+      });
+    const refused = { status: 400, error: 'invalid_request' };
+    // Wrong for this issuer: the configured issuer is a host that attests an
+    // instruction. Explicit consent is given at the Intent Issuer's own
+    // interface (draft-chen-oauth-agent-intent-token-05, Section 2.2).
+    expect(await f.push((await sign('explicit_consent_ui')).request)).toEqual(refused);
+    // Unsupported: this server implements no device-attestation profile and
+    // knows no other value (Section 5, step 4).
+    for (const context of ['device_attested_instruction', 'example_unknown'])
+      expect(await f.push((await sign(context)).request)).toEqual(refused);
+    // An attested instruction: PAR answers with a request_uri and nothing else.
+    const signed = await sign('attested_instruction');
+    const par = await f.push(signed.request);
+    expect(par).toEqual({ status: 201, request_uri: expect.any(String), expires_in: 60 });
+    // The instruction alone obtains no token: not by Pattern A exchange, and
+    // not by another user's approval.
+    const intentToken = String(decodeJwt(signed.request).intent_token);
+    expect(
+      await f.send({
+        grant_type: exchange,
+        subject_token_type: 'urn:ietf:params:oauth:token-type:intent_token',
+        subject_token: intentToken,
+      }),
+    ).toEqual(refused);
+    expect(await f.open(par.request_uri, 'bob')).toEqual({ status: 403 });
+    // Alice decides at the authorization server. Her denial stands when retried.
+    const shown = await f.open(par.request_uri, 'alice');
+    expect(shown.input).toBe(signed.input);
+    expect(await f.decide(shown.interaction, 'alice', 'deny')).toEqual({ status: 403, error: 'access_denied' });
+    expect(await f.decide(shown.interaction, 'alice')).toEqual({ status: 403, error: 'access_denied' });
+    // Control: her approval creates the Mission and the record names her.
+    const again = await sign('attested_instruction');
+    const opened = await f.open((await f.push(again.request)).request_uri, 'alice');
+    const approved = await f.decide(opened.interaction, 'alice');
+    expect(approved).toMatchObject({ status: 200, issuer: f.as.url, input: again.input });
+    expect(await f.get(approved.id)).toMatchObject({ sub: 'alice', decision: { approver: 'alice', input: again.input } });
   } finally {
     await f.close();
   }
