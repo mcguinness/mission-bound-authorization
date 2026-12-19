@@ -2818,9 +2818,10 @@ is refused with the error that failure calls for, such as
 (<span><a href="https://rfc-editor.org/rfc/rfc9449#section-5" class="relref">Section 5</a> of [<a href="#RFC9449" class="cite xref">RFC9449</a>]</span>), and neither Mission member, whatever the
 instance's state. A redemption under an instance that has ended is
 refused with <code>invalid_grant</code> and <code>mission_error</code>, even when the grant
-has been consumed. While the instance has not ended, a consumed grant
-is refused with <code>invalid_grant</code> and neither Mission member (step 4),
-and any other redemption refused because of the instance, such as
+has been consumed. While the instance has not ended, a consumed grant,
+or one held by an unfinished redemption, is refused with
+<code>invalid_grant</code> and neither Mission member (step 4), and any other
+redemption refused because of the instance, such as
 under a <code>suspended</code> instance or an exhausted derivation limit, is
 refused with <code>mission_refused</code> and <code>mission_refusal</code> and leaves the
 grant redeemable (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section
@@ -3755,8 +3756,9 @@ the base's Issuance Gating: <code>mission_refused</code> at a retry or a
 redemption, <code>invalid_request</code> at the exchange. OAuth 2.0 Mission
 becomes a normative reference. A redemption reads the instance's
 state only after the grant and its presenter are validated, and a
-consumed grant is refused with <code>invalid_grant</code> and neither Mission
-member unless the instance has ended, never with <code>mission_refused</code>.<a href="#appendix-A-2.4.1" class="pilcrow">¶</a></p>
+consumed grant, or one held by an unfinished redemption, is refused
+with <code>invalid_grant</code> and neither Mission member unless the instance
+has ended, never with <code>mission_refused</code>.<a href="#appendix-A-2.4.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.5">
           <p id="appendix-A-2.5.1">An instance created from a Dispatch carrying a proposal records
