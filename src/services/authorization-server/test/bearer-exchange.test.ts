@@ -153,6 +153,17 @@ describe("the same-Mission exchange where a Bearer exchange is permitted (@spec 
     expect(ended.body).not.toHaveProperty("access_token");
   });
 
+  it("refuses a confidential client exchanging another client's subject token that is not sender-constrained, with or without a DPoP proof, invalid_request with no Mission member, even under an ended Mission; its own client is issued a Bearer token", async () => {
+    const subject = await subjectToken(on, PAY_AGENT);
+    expect(decodeJwt(subject.token)).not.toHaveProperty("cnf");
+    const NOT_ITS_CLIENT = "subject_token was not issued to the requesting client";
+    expectRefused(await exchange(on, subject.token, undefined, PAY_SECRET), "invalid_request", NOT_ITS_CLIENT, "another client, no proof");
+    expectRefused(await exchange(on, subject.token, await newKeys(), PAY_SECRET), "invalid_request", NOT_ITS_CLIENT, "another client, DPoP");
+    await expectIssued(on, await exchange(on, subject.token, undefined, PAY_AGENT), subject.token, "Bearer", "its own client");
+    on.as.kernel.transition(subject.missionId, "revoke");
+    expectRefused(await exchange(on, subject.token, undefined, PAY_SECRET), "invalid_request", NOT_ITS_CLIENT, "another client, ended Mission");
+  });
+
   it("issues a DPoP-bound token for a DPoP-bound subject token with a proof under its key, to a confidential or a public client", async () => {
     for (const client of [PAY_SECRET, PAY_PUBLIC]) {
       const k = await newKeys();
@@ -203,6 +214,12 @@ describe("the same-Mission exchange where a Bearer exchange is permitted (@spec 
     const k = await newKeys();
     const subject = await subjectToken(on, PAY_DPOP_REQUIRED, k);
     expectRefused(await exchange(on, subject.token, undefined, PAY_DPOP_REQUIRED), "invalid_dpop_proof", "DPoP proof JWT required", "no proof");
+    // A subject token that is not sender-constrained, which this confidential
+    // client could otherwise exchange without a proof: still refused without one.
+    const unboundClaims: Record<string, unknown> = { ...decodeJwt(subject.token) };
+    delete unboundClaims.cnf;
+    const unbound = await new SignJWT(unboundClaims).setProtectedHeader(decodeProtectedHeader(subject.token) as never).sign(tokenKeys.privateKey);
+    expectRefused(await exchange(on, unbound, undefined, PAY_DPOP_REQUIRED), "invalid_dpop_proof", "DPoP proof JWT required", "unbound subject, no proof");
     await expectIssued(on, await exchange(on, subject.token, k, PAY_DPOP_REQUIRED), subject.token, "DPoP", "with its proof");
   });
 });

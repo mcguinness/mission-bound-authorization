@@ -35,7 +35,8 @@ import { decodeJwt } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
 import { type DeploymentDefinedType, deploymentTypesViolation } from "../src/kernel/authorization-details-metadata.js";
-import { projectThroughEffective, projectThroughEffectiveUnder, projectThroughEffectiveWithOrigin } from "../src/kernel/derive.js";
+import { within } from "../src/kernel/approved-audience.js";
+import { issuedWhole, projectThroughEffective, projectThroughEffectiveUnder, projectThroughEffectiveWithOrigin } from "../src/kernel/derive.js";
 import { PAY, PAY_SCHEMA, payEntry, payValidate, comparedPaymentType, paymentType } from "./payment-type.helper.js";
 import {
   approvedMission,
@@ -151,6 +152,19 @@ describe("the registered comparison applies only to two entries of one registere
     expect(registeredSubset(candidate, reference, types)).toBe(true);
     expect(candidate.max_minor).toBe(25000);
     expect(reference.max_minor).toBe(50000);
+  });
+
+  it("issues a requested entry whole, and relates an entry to an approved entry's audiences, only where it is within that entry by its type's comparison", () => {
+    const types: RegisteredEntryTypes = { [PAY]: comparedPaymentType() };
+    const approved = payEntry(RS_A, 50000);
+    expect(issuedWhole([payEntry(RS_A, 25000)], [approved], types)).toBe(true);
+    expect(within(payEntry(RS_A, 25000), approved as never, types)).toBe(true);
+    for (const beyond of [payEntry(RS_A, 60000), payEntry(RS_B, 25000), { ...payEntry(RS_A, 25000), max_minor: 0 }, voucher()]) {
+      const label = JSON.stringify(beyond);
+      expect(issuedWhole([beyond] as never, [approved], types), label).toBe(false);
+      expect(issuedWhole([payEntry(RS_A, 25000), beyond] as never, [approved], types), label).toBe(false);
+      expect(within(beyond as never, approved as never, types), label).toBe(false);
+    }
   });
 
   it("carries an entry whole into each projection only where it is within an effective entry by its type's comparison, and drops it otherwise", () => {
