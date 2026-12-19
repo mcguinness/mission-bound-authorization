@@ -1,8 +1,10 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { calculateJwkThumbprint, decodeJwt, exportJWK, generateKeyPair, jwtVerify, SignJWT } from 'jose';
+import { Hono } from 'hono';
 import { expect, it } from 'vitest';
 import { authority } from './authority.js';
 import { payments } from './resource.js';
+import { listen } from './transport.js';
 
 const digest = (text: string) => createHash('sha256').update(text).digest('base64url');
 const basic = (who: string) => `Basic ${Buffer.from(`${who}:test`).toString('base64')}`;
@@ -36,14 +38,61 @@ async function wire(
   const text = await res.text();
   return { status: res.status, ...(text ? JSON.parse(text) : {}) };
 }
-async function setup(mode: 'local' | 'introspect', schema: boolean, profile = false, external = false) {
+async function setup(
+  mode: 'local' | 'introspect',
+  schema: boolean,
+  profile = false,
+  external = false,
+  // The resource's introspection cache bound, and an intermediate cache
+  // between the resource and the introspection endpoint. Both off by default.
+  options: { cache?: number; relay?: boolean } = {},
+) {
   let now = T0;
   const origin = await generateKeyPair('ES256');
   const agent = await generateKeyPair('ES256');
   const thumbprint = await calculateJwkThumbprint(await exportJWK(agent.publicKey));
   const trust = { issuer: 'https://origin.example', key: origin.publicKey, holder: agent.publicKey, thumbprint, withdrawn: new Set<string>() };
   const as = await authority(() => now, schema, profile, external ? trust : undefined);
-  const rs = await payments(as.url, as.publicKey, () => now, mode, schema);
+  // The intermediate cache forwards each lookup and keeps the first response
+  // for each token. While `hold` is set it answers from what it kept, with the
+  // AS's Date and an Age (RFC 9111 Section 5.1). `delay` advances the clock
+  // after the AS has answered, as transit would.
+  const relay = {
+    hold: false,
+    delay: 0,
+    kept: new Map<string, { body: string; date: string }>(),
+    url: '',
+    close: async () => {},
+  };
+  if (options.relay) {
+    const app = new Hono();
+    app.post('/introspect', async (c) => {
+      const body = await c.req.text();
+      const token = new URLSearchParams(body).get('token') ?? '';
+      const json = { 'content-type': 'application/json' };
+      const kept = relay.kept.get(token);
+      if (relay.hold && kept)
+        return c.body(kept.body, 200, { ...json, date: kept.date, age: String(now - Date.parse(kept.date) / 1000) });
+      const r = await fetch(`${as.url}/introspect`, {
+        method: 'POST',
+        headers: { authorization: c.req.header('authorization') ?? '', 'content-type': 'application/x-www-form-urlencoded' },
+        body,
+      });
+      const text = await r.text();
+      const date = r.headers.get('date') ?? '';
+      if (!r.ok) return c.body(null, 503);
+      if (!relay.kept.has(token)) relay.kept.set(token, { body: text, date });
+      now += relay.delay;
+      return c.body(text, 200, { ...json, date });
+    });
+    const served = await listen(app);
+    relay.url = served.url;
+    relay.close = served.close;
+  }
+  const rs = await payments(as.url, as.publicKey, () => now, mode, schema, {
+    ...(options.cache !== undefined ? { cache: options.cache } : {}),
+    ...(options.relay ? { introspection: `${relay.url}/introspect` } : {}),
+  });
   as.control.resource = rs.url;
   as.control.opaque = mode === 'introspect';
   const meta = await fetch(`${as.url}/.well-known/oauth-authorization-server`).then((r) =>
@@ -254,8 +303,12 @@ async function setup(mode: 'local' | 'introspect', schema: boolean, profile = fa
     advance: (n: number) => {
       now += n;
     },
+    relay,
+    // Another consumer's lookup through the intermediate cache.
+    prime: (token: string) => wire(`${relay.url}/introspect`, basic('rs'), { token }),
     close: async () => {
       await rs.close();
+      await relay.close();
       await as.close();
     },
   };
@@ -1440,5 +1493,91 @@ it('enriches a merchant alias to its canonical identifier before approval, and t
     } finally {
       await f.close();
     }
+  }
+});
+it('reuses a cached introspection response only while its age is under the bound, never resets that age on a hit, and refuses past it when introspection is unavailable (@spec mission-base#window, #2095, D1422)', async () => {
+  const f = await setup('introspect', false, false, false, { cache: 20 });
+  try {
+    const w = await f.start();
+    // Observed active at T0 and kept.
+    expect((await f.call(w.access_token, 1)).status).toBe(200);
+    // The Mission ends at the AS and the resource is not told. A fresh lookup
+    // would report the token inactive, so each 200 below is a cache hit.
+    f.advance(10);
+    expect((await f.end(w.mission_id)).status).toBe(204);
+    expect((await f.call(w.access_token, 1)).status).toBe(200);
+    f.advance(9);
+    expect((await f.call(w.access_token, 1)).status).toBe(200);
+    // Age 20 from the observation: the hits at 10 and 19 did not reset it.
+    f.advance(1);
+    expect((await f.call(w.access_token, 1)).status).toBe(401);
+    // Past the bound with introspection unavailable, the resource refuses.
+    const v = await f.start();
+    expect((await f.call(v.access_token, 1)).status).toBe(200);
+    f.as.control.online = false;
+    f.advance(19);
+    expect((await f.call(v.access_token, 1)).status).toBe(200);
+    f.advance(1);
+    expect((await f.call(v.access_token, 1)).status).toBe(401);
+    f.as.control.online = true;
+    expect((await f.call(v.access_token, 1)).status).toBe(200);
+  } finally {
+    await f.close();
+  }
+});
+it('counts a cached introspection response\'s age from the authorization server\'s observation, through transit and an intermediate cache (@spec mission-base#window, #2095, D1422)', async () => {
+  const f = await setup('introspect', false, false, false, { cache: 20, relay: true });
+  try {
+    // Transit: the response reaches the resource 15 seconds after the AS observed.
+    const w = await f.start();
+    f.relay.delay = 15;
+    expect((await f.call(w.access_token, 1)).status).toBe(200);
+    f.relay.delay = 0;
+    f.as.control.online = false;
+    f.advance(4);
+    expect((await f.call(w.access_token, 1)).status).toBe(200);
+    f.advance(1);
+    expect((await f.call(w.access_token, 1)).status).toBe(401);
+    f.as.control.online = true;
+    // An intermediate cache keeps another consumer's response and serves it
+    // to the resource 15 seconds later, with Age.
+    const v = await f.start();
+    expect(await f.prime(v.access_token)).toMatchObject({ status: 200, active: true });
+    f.advance(15);
+    f.relay.hold = true;
+    expect((await f.call(v.access_token, 1)).status).toBe(200);
+    f.advance(4);
+    expect((await f.call(v.access_token, 1)).status).toBe(200);
+    // Age 20: the kept copy is too old to establish anything.
+    f.advance(1);
+    expect((await f.call(v.access_token, 1)).status).toBe(401);
+    f.relay.hold = false;
+    expect((await f.call(v.access_token, 1)).status).toBe(200);
+  } finally {
+    await f.close();
+  }
+});
+it('stops relying on a Mission at once when told it ended, and a cached or relayed active response observed before never restores it (@spec mission-base#window, #2095, D1422)', async () => {
+  const f = await setup('introspect', false, false, false, { cache: 20, relay: true });
+  try {
+    const one = await f.start(),
+      two = await f.start();
+    // A second token of W1 that only the intermediate cache has seen.
+    const later = await f.refresh(one.refresh_token);
+    expect(await f.prime(later.access_token)).toMatchObject({ status: 200, active: true });
+    for (const t of [one, two]) expect((await f.call(t.access_token, 1)).status).toBe(200);
+    f.advance(1);
+    expect((await f.end(one.mission_id)).status).toBe(204);
+    f.rs.notify(f.as.url, one.mission_id);
+    // At once, although the resource's cached response is one second old.
+    expect((await f.call(one.access_token, 1)).status).toBe(401);
+    // A relayed active response from before the end restores nothing.
+    f.relay.hold = true;
+    expect((await f.call(later.access_token, 1)).status).toBe(401);
+    f.advance(5);
+    for (const t of [one, later]) expect((await f.call(t.access_token, 1)).status).toBe(401);
+    expect((await f.call(two.access_token, 1)).status).toBe(200);
+  } finally {
+    await f.close();
   }
 });

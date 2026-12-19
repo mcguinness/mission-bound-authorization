@@ -10,6 +10,10 @@ export async function payments(
   clock: () => number,
   mode: 'local' | 'introspect',
   schema: boolean,
+  // Optional. `cache` turns on a bounded introspection cache: its reuse bound
+  // in seconds, at most the 60-second window. `introspection` names the
+  // endpoint to call, the issuer's own by default.
+  options: { cache?: number; introspection?: string } = {},
 ) {
   const app = new Hono();
   const resource = await listen(app);
@@ -19,6 +23,35 @@ export async function payments(
   app.get(metadata, (c) =>
     c.json({ resource: resource.url, mission_required: true, authorization_servers: [issuer] }),
   );
+  // Active introspection responses kept by token, with the instant the AS
+  // observed the state. Empty unless `cache` is set.
+  const cached = new Map<string, { claims: Record<string, unknown>; observed: number }>();
+  async function introspect(token: string) {
+    const bound = options.cache;
+    const hit = bound === undefined ? undefined : cached.get(token);
+    // A hit keeps the age the response already had: it never resets it.
+    if (hit && clock() - hit.observed < bound!) return hit.claims;
+    const sent = clock();
+    const r = await fetch(options.introspection ?? `${issuer}/introspect`, {
+      method: 'POST',
+      headers: { authorization: `Basic ${Buffer.from('rs:test').toString('base64')}` },
+      body: new URLSearchParams({ token }),
+    });
+    if (!r.ok) return null;
+    const claims = await r.json();
+    if (bound === undefined) return claims;
+    cached.delete(token);
+    // The AS observed no later than its Date, and no later than this request's
+    // sending less any Age an intermediate cache added (RFC 9111 Section 4.2.3).
+    const date = Date.parse(r.headers.get('date') ?? '') / 1000;
+    const age = Number(r.headers.get('age') ?? 0);
+    if (!Number.isSafeInteger(age) || age < 0) return null;
+    const observed = Math.min(Number.isFinite(date) ? date : Infinity, sent - age);
+    // A response whose age already reaches the bound establishes nothing.
+    if (clock() - observed >= bound) return null;
+    if (claims.active === true) cached.set(token, { claims, observed });
+    return claims;
+  }
   // Validates the token itself or by introspection; null when it fails.
   async function validate(token: string) {
     try {
@@ -33,11 +66,7 @@ export async function payments(
               currentDate: new Date(clock() * 1000),
             })
           ).payload
-        : await fetch(`${issuer}/introspect`, {
-            method: 'POST',
-            headers: { authorization: `Basic ${Buffer.from('rs:test').toString('base64')}` },
-            body: new URLSearchParams({ token }),
-          }).then(async (r) => (r.ok ? r.json() : null));
+        : await introspect(token);
     } catch {
       return null;
     }

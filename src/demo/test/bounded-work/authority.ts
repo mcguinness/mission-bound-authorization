@@ -982,6 +982,8 @@ export async function authority(
   app.post('/introspect', async (c) => {
     if (!auth(c, 'rs')) return c.body(null, 401);
     if (!control.online) return c.body(null, 503);
+    // The instant of this observation, on the test clock (RFC 9110 Section 6.6.1).
+    c.header('Date', new Date(clock() * 1000).toUTCString());
     const src = tokens.get((await parameters(c))?.token ?? '');
     if (
       src?.grant !== 'urn:ietf:params:oauth:token-type:access_token' ||

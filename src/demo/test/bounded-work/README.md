@@ -46,7 +46,17 @@ digest. Test credentials and record retention last for the run.
 A separate authenticated channel is simulated by the notification
 callback. JWTs use an ephemeral Ed25519 key. The resource uses a
 60-second maximum, zero skew and either per-operation introspection
-or local validation. Its challenges carry `resource_metadata`. The
+or local validation. A test can turn on a bounded introspection cache,
+off by default. It reuses an active response while the response's age
+is under a configured bound, 20 seconds in the tests, so that the
+bound and not the token's `exp` decides. The age counts from the AS's
+observation: the earlier of the response's `Date`, which the AS sets
+from the test clock, and the request's sending less any `Age`
+(RFC 9111 Section 4.2.3). A hit never resets it. A response already
+that old establishes nothing, and an unavailable lookup past the bound
+refuses. A notice that the Mission ended stops reliance at once. A test
+intermediate cache adds transit delay, or serves a kept response with
+`Age`. Its challenges carry `resource_metadata`. The
 deployment classifies the resource as Mission-governed, so the AS
 issues no ordinary token for it. A test clears that classification
 only to mint a credential issued before it. A labelled hook rewrites
