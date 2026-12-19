@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type Provider from "oidc-provider";
-import type { MissionKernel } from "../kernel/kernel.js";
+import { LifecycleConflictError, type MissionKernel, StaleVersionError } from "../kernel/kernel.js";
 import type { MissionRecord } from "../kernel/types.js";
 import type { KoaCtx } from "./provider.js";
 
@@ -124,6 +124,29 @@ export function recordEntityTag(version: number, body: string): string {
   return `"${createHash("sha256").update(`${version}\0${body}`, "utf8").digest("base64url")}"`;
 }
 
+/** One `If-Match` list element: optional whitespace, an optional entity tag, then a comma or the end. */
+const IF_MATCH_ELEMENT = /[ \t]*(?:(W\/)?("[\x21\x23-\x7e\x80-\xff]*")[ \t]*)?(,|$)/y;
+
+/**
+ * RFC 9110, Section 13.1.1: `*`, or the strong entity tags the field lists
+ * (a weak tag never matches under strong comparison). Undefined when the
+ * field does not parse, which makes the condition false (step 3).
+ */
+function ifMatchTags(field: string): "*" | string[] | undefined {
+  if (/^[ \t]*\*[ \t]*$/.test(field)) return "*";
+  const strong: string[] = [];
+  let at = 0;
+  while (at < field.length) {
+    IF_MATCH_ELEMENT.lastIndex = at;
+    const element = IF_MATCH_ELEMENT.exec(field);
+    if (!element) return undefined;
+    if (element[2] !== undefined && element[1] === undefined) strong.push(element[2]);
+    if (element[3] === "") break;
+    at = IF_MATCH_ELEMENT.lastIndex;
+  }
+  return strong;
+}
+
 // @spec mission-base#management, status#mission-status
 export async function serveRecord(
   ctx: KoaCtx, id: string, policy: RecordPolicy, provider: Provider, kernel: MissionKernel,
@@ -214,14 +237,43 @@ export async function serveRecord(
       }
     }
     if (record.issuer !== issuer || !["active", "suspended", "terminated"].includes(record.state)) return fail(503, "unavailable");
-    // @spec status#conditional-revocation (W2, D1422 3b): the JSON body the
-    // record policy's read grant gives the token's client, which owns the
-    // Mission, and its strong entity tag. A signed read carries no tag.
+    // @spec status#conditional-revocation (W2, D1422 3b, D1426): the selected
+    // representation is the JSON body the record policy's read authorization
+    // gives the authenticated party for this Mission: the policy's
+    // `mission:read` grant for the token's client, which owns the Mission,
+    // whatever scopes the request's own token carries. An operator, or a
+    // client without that grant, has none, so no listed tag matches it. A
+    // signed read carries no tag.
     const reader = grant && policy.clients.find((c) => c.id === grant?.id && c.scopes.includes("mission:read"));
     const body = reader && !signed ? JSON.stringify(recordReadBody(record, issuer, reader, implemented)) : undefined;
     const tag = body !== undefined ? recordEntityTag(record.version, body) : undefined;
+    // RFC 9110, Sections 13.1.1 and 13.2.1: evaluated after every check above,
+    // so a request that fails one gets that response. A false condition is
+    // 412 with no body and no tag, the Mission unchanged, even where it has
+    // already ended (D1426: no "already applied" success).
+    const conditional = ctx.req.headersDistinct["if-match"];
+    const condition = conditional === undefined ? undefined : ifMatchTags(conditional.join(", "));
+    const preconditionFailed = () => {
+      ctx.body = null;
+      ctx.status = 412;
+    };
+    if (conditional !== undefined && condition !== "*" && !(tag !== undefined && condition?.includes(tag))) {
+      return preconditionFailed();
+    }
     if (!read) {
-      if (record.state !== "terminated") kernel.transition(id, "revoke");
+      if (record.state !== "terminated") {
+        // @spec status#conditional-revocation (D1426): a listed tag matched
+        // the representation at this version, so the revocation commits only
+        // at that version; a commit since, the expiry clock's included, is
+        // 412. `*` names no version.
+        const atVersion = condition !== undefined && condition !== "*";
+        try {
+          kernel.transition(id, "revoke", atVersion ? { expectedVersion: record.version } : {});
+        } catch (err) {
+          if (atVersion && (err instanceof StaleVersionError || err instanceof LifecycleConflictError)) return preconditionFailed();
+          throw err;
+        }
+      }
       // @spec mission-base#management: the committed ending answers the
       // request, and it gates every lineage. Removing the provider's grant is
       // cleanup: a failure, such as storage that also stops token issuance,
