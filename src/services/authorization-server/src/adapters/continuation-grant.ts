@@ -1804,12 +1804,12 @@ async function retrieveCarryoverResult(
     retrieved = store.retrieve({ replacementId, actor: { sub: client.clientId } });
   } catch (e) {
     if (e instanceof CarryoverRetrievalError) {
-      txError(
-        ctx,
-        400,
-        e.code === "unauthorized" ? "invalid_grant" : "invalid_request",
-        e.message,
-      );
+      // @spec child-delegation#carryover-commit (#2095, D1417 call 4,
+      // superseding D1383's invalid_grant): a retrieval by a client that is
+      // not the replacement's child actor is a Token Exchange refusal,
+      // invalid_request (RFC 8693 Section 2.2.2), with neither Mission member,
+      // as an unknown replacement is.
+      txError(ctx, 400, "invalid_request", e.message);
       return;
     }
     throw e;
@@ -2204,8 +2204,13 @@ async function recoverChildCreation(
     );
     return;
   }
+  // @spec child-delegation#creation-idempotency (#2095, D1417 call 4,
+  // superseding D1383's invalid_grant): a recovery that delivers nothing is a
+  // Token Exchange refusal, invalid_request (RFC 8693 Section 2.2.2), here and
+  // below, with neither Mission member; a recorded child that has ended is
+  // refused with its mission_error first, to the parent's own client.
   if (presenterJkt !== op.cnfJkt) {
-    txError(ctx, 400, "invalid_grant", "possession proof does not match the recorded confirmation key");
+    txError(ctx, 400, "invalid_request", "possession proof does not match the recorded confirmation key");
     return;
   }
   if (op.state === "reserved") {
@@ -2220,7 +2225,7 @@ async function recoverChildCreation(
   }
   const child = op.missionId ? opts.kernel.get(op.missionId) : undefined;
   if (!child) {
-    txError(ctx, 400, "invalid_grant", "recorded child mission not found");
+    txError(ctx, 400, "invalid_request", "recorded child mission not found");
     return;
   }
   // @spec mission#issuance-gating (#1179): the lifecycle refusal stays first,

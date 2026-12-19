@@ -1997,7 +1997,7 @@ describe("carryover completion and result retrieval (@spec child-delegation#carr
     expect(second.mission_subject).toEqual(first.mission_subject);
   });
 
-  it("retrieves the committed replacement result idempotently for its own child actor, and refuses another authenticated client", async () => {
+  it("retrieves the committed replacement result idempotently for its own child actor, and refuses another authenticated client invalid_request with neither Mission member (@spec child-delegation#carryover-commit, #2095, D1417)", async () => {
     const pred = await predecessorWithChild();
     const opened = await expandViaExchange(pred.accessToken, "Widen to add remittance again", [
       "payments:invoice.read",
@@ -2065,8 +2065,11 @@ describe("carryover completion and result retrieval (@spec child-delegation#carr
     });
     const otherBody = (await other.json()) as { error?: string; error_description?: string };
     expect(other.status, JSON.stringify(otherBody)).toBe(400);
-    expect(otherBody.error).toBe("invalid_grant");
+    // D1417 call 4, superseding D1383: a Token Exchange refusal.
+    expect(otherBody.error).toBe("invalid_request");
     expect(otherBody.error_description).toContain("child actor");
+    expect(otherBody).not.toHaveProperty("mission_error");
+    expect(otherBody).not.toHaveProperty("mission_refusal");
 
     // The OLD child's identifier is not a retrievable replacement: a terminated
     // record is never treated as a credential or a result of its replacement.
@@ -2080,7 +2083,7 @@ describe("carryover completion and result retrieval (@spec child-delegation#carr
     expect(oldBody.error).toBe("invalid_request");
   });
 
-  it("a replacement whose stored lifecycle cannot be read is refused to its own child actor 503 temporarily_unavailable with neither Mission member and no grant, while another authenticated client is refused invalid_grant as before, never the 503; once readable, the child actor retrieves it (@spec mission-base#gating, child-delegation#carryover-commit, #2095, D1378)", async () => {
+  it("a replacement whose stored lifecycle cannot be read is refused to its own child actor 503 temporarily_unavailable with neither Mission member and no grant, while another authenticated client is refused invalid_request with no Mission member, never the 503; once readable, the child actor retrieves it (@spec mission-base#gating, child-delegation#carryover-commit, #2095, D1378, D1417)", async () => {
     const pred = await predecessorWithChild();
     // The approval fixture's session runs on the real clock; the expansion
     // and the retrievals run at a fixed instant, one second after the
@@ -2114,8 +2117,9 @@ describe("carryover completion and result retrieval (@spec child-delegation#carr
         const other = await tokenRequest(retrieval);
         const otherBody = (await other.json()) as { error?: string; error_description?: string };
         expect(other.status, JSON.stringify(otherBody)).toBe(400);
-        expect(otherBody.error).toBe("invalid_grant");
+        expect(otherBody.error).toBe("invalid_request");
         expect(otherBody.error_description).toContain("child actor");
+        expect(otherBody).not.toHaveProperty("mission_error");
       } finally {
         as.kernel.db.prepare("UPDATE missions SET state = 'active', termination_json = NULL WHERE id = ?").run(replacementId);
       }
@@ -2157,11 +2161,12 @@ describe("carryover completion and result retrieval (@spec child-delegation#carr
       expect(body.mission_refusal).toBe(missionError === "suspended" ? missionError : undefined);
       expect(body.access_token).toBeUndefined();
 
-      // Another authenticated client is refused as unauthorized before the lifecycle check.
+      // Another authenticated client is refused as unauthorized before the
+      // lifecycle check: invalid_request (D1417 call 4, superseding D1383).
       const other = await tokenRequest(params);
       const otherBody = (await other.json()) as Refusal;
       expect(other.status, JSON.stringify(otherBody)).toBe(400);
-      expect(otherBody.error).toBe("invalid_grant");
+      expect(otherBody.error).toBe("invalid_request");
       expect(otherBody.mission_error).toBeUndefined();
     }
   });
