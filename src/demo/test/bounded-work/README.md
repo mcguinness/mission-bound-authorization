@@ -92,6 +92,34 @@ only where `mission_binding_profile_supported` does, and a schema
 request only where `example_schema_profile_supported` does. Every
 configuration advertises `mission_record_endpoint`.
 
+## Client decisions
+
+`client.ts` also holds the client's work loop, which makes the base's
+client decisions itself. A test observes them through `proxy.ts`, an
+HTTP proxy in front of the AS or the resource that records each request
+and rewrites a chosen response to forge a failure case. The proxy is
+test infrastructure, not a party, and makes no Mission decision. The
+client discovers the AS through the proxy, so every request it sends
+the AS passes there; the approval channel goes direct.
+
+- It never uses a first token response without `mission_id`, or with
+  an altered profile confirmation, for the work: it calls the resource
+  with none of its tokens and revokes both at the RFC 7009 endpoint.
+- Every request it sends with `mission_expires_in` carries
+  `authorization_details`; asked for one without them, it sends
+  nothing. Every exchange names the access token type.
+- `mission_error`, with any value, ends the work: no further token
+  request. A `mission_refusal` keeps the grant. The client retries
+  `suspended` automatically, twice, and stops automatic retries for a
+  reason it does not recognize until its user asks.
+- A Mission Record read showing `terminated`, with any reason, ends the
+  work for good. Another state, recognized or not, stops reliance until
+  the record shows `active`.
+- A `mission_denial` value it does not recognize gives no remedy beyond
+  the error code's: a refresh for `invalid_token`, nothing for
+  `insufficient_scope`. Only `mission_required` sends a new Mission
+  request.
+
 ## Redacted trace
 
 The paths below identify the corresponding calls in `independent.test.ts`.

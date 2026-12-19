@@ -12,6 +12,7 @@ import { Hono } from 'hono';
 import { expect, it } from 'vitest';
 import { authority } from './authority.js';
 import {
+  access,
   accept as check,
   basic,
   client,
@@ -19,13 +20,17 @@ import {
   credential as endpointCredential,
   declares,
   digest,
+  discover,
   end,
   type Expectation,
   exchange,
   pay,
   record,
+  type WorkOptions,
   wire,
+  work,
 } from './client.js';
+import { json, proxy, type Reply, type Seen } from './proxy.js';
 import { payments } from './resource.js';
 import { listen } from './transport.js';
 
@@ -257,7 +262,7 @@ async function setup(
     as,
     rs,
     meta,
-    par, signedInput, push, sources, withdrawn: trust.withdrawn,
+    par, fields, signedInput, push, sources, withdrawn: trust.withdrawn,
     accept,
     approve,
     start,
@@ -1700,5 +1705,312 @@ it('applies the acceptance window to local validation: a token lifetime up to th
     await expect(payments(g.as.url, g.as.jwks, g.now, 'local', false, { window: 301 })).rejects.toThrow('window');
   } finally {
     await g.close();
+  }
+});
+// The client's decisions, observed through proxies in front of the
+// authorization server and the resource. The client discovers the
+// authorization server through its proxy, so it reaches every endpoint there;
+// the approval channel and the test's own reads go direct.
+async function through(f: Awaited<ReturnType<typeof setup>>) {
+  const asp = await proxy(f.as.url);
+  const rsp = await proxy(f.rs.url);
+  const meta = await discover(asp.url);
+  expect(meta.issuer).toBe(f.as.url);
+  expect(meta.token_endpoint).toBe(`${asp.url}/token`);
+  const c = client(meta, f.rs.url, basic('agent'));
+  // A Mission request for 50000, which Alice approves.
+  const begin = async (options: Partial<WorkOptions> = {}) => {
+    const w = work(c, {
+      client_id: 'agent',
+      rs: rsp.url,
+      details: f.detail(50000),
+      approve: async (request_uri) =>
+        (await f.decide((await f.open(request_uri, 'alice')).interaction, 'alice')).code,
+      ...options,
+    });
+    return { w, t: await w.begin() };
+  };
+  return {
+    asp,
+    rsp,
+    c,
+    begin,
+    close: async () => {
+      await asp.close();
+      await rsp.close();
+    },
+  };
+}
+// Rewrites the first token response, as a server that ignores the Mission
+// request or an extension would answer.
+const first =
+  (edit: (body: Record<string, unknown>) => Record<string, unknown>) => (seen: Seen, reply: Reply) =>
+    seen.path === '/token' && seen.fields.grant_type === 'authorization_code' ? json(reply, edit) : undefined;
+it('never uses a first token response without mission_id or with an altered confirmation for the work: no resource call carries its token (@spec mission-base#extension-points, mission-base#requesting, #2095, D1422, D1424)', async () => {
+  for (const profile of [false, true]) {
+    const f = await setup('local', false, profile);
+    const h = await through(f);
+    try {
+      const request = profile ? { mission_intent: f.fields().mission_intent } : {};
+      const confirm = (t: Record<string, unknown>) => {
+        f.accept(t);
+      };
+      const cases: ((r: Record<string, unknown>) => Record<string, unknown>)[] = [
+        (r) => ({ ...r, mission_id: undefined }),
+      ];
+      if (profile)
+        cases.push(
+          (r) => ({ ...r, mission_intent_hash: `sha-256:${digest('other')}` }),
+          (r) => ({ ...r, mission_subject: { iss: f.as.url, sub: 'mallory' } }),
+        );
+      for (const edit of cases) {
+        h.asp.control.rewrite = first(edit);
+        const { w, t } = await h.begin({ request, confirm });
+        h.asp.control.rewrite = undefined;
+        expect(t).toMatchObject({ status: 200, access_token: expect.any(String) });
+        // Asked to pay, the client calls nothing with that token.
+        const outcome = await w.pay(1);
+        expect(h.rsp.log.filter((x) => x.authorization === `Bearer ${t.access_token}`)).toEqual([]);
+        expect(outcome).toEqual({ status: 0 });
+        expect(w.phase).toBe('discarded');
+      }
+      expect(h.rsp.log).toEqual([]);
+      // Control: a confirmed first response is used for the work.
+      const { w, t } = await h.begin({ request, confirm });
+      expect(await w.pay(1)).toEqual({ status: 200 });
+      expect(h.rsp.log.map((x) => x.authorization)).toEqual([`Bearer ${t.access_token}`]);
+    } finally {
+      await h.close();
+      await f.close();
+    }
+  }
+});
+it('revokes at the revocation endpoint the tokens of a first token response it will not use, so the authorization server reports them inactive (@spec mission-base#requesting, #2095, D1422, D1424)', async () => {
+  const f = await setup('local', false);
+  const h = await through(f);
+  try {
+    h.asp.control.rewrite = first((r) => ({ ...r, mission_id: undefined }));
+    const { w, t } = await h.begin();
+    h.asp.control.rewrite = undefined;
+    // The authorization server's own view: the access token is inactive and the
+    // refresh token's lineage, with its Mission, has ended.
+    expect(await wire(f.meta.introspection_endpoint, basic('rs'), { token: t.access_token })).toEqual({
+      status: 200,
+      active: false,
+    });
+    expect(await f.refresh(t.refresh_token)).toEqual({ status: 400, error: 'invalid_grant', mission_error: 'revoked' });
+    // Both through RFC 7009 at the advertised endpoint, under the client's authentication.
+    const revoked = h.asp.log.filter((x) => x.path === '/revoke');
+    expect(revoked.map((x) => [x.fields.token, x.authorization, x.status])).toEqual([
+      [t.access_token, basic('agent'), 200],
+      [t.refresh_token, basic('agent'), 200],
+    ]);
+    expect(w.phase).toBe('discarded');
+  } finally {
+    await h.close();
+    await f.close();
+  }
+});
+it('carries authorization_details in every request it sends with mission_expires_in, and sends no such request without them (@spec mission-base#requesting, #2095, D1422, D1424)', async () => {
+  const f = await setup('local', false);
+  const h = await through(f);
+  try {
+    const { w } = await h.begin();
+    const started = w.phase;
+    // A resource asks for a Mission-bound token: the client sends a new Mission request.
+    h.rsp.control.rewrite = (seen, reply) =>
+      seen.path === '/pay'
+        ? { ...reply, status: 401, headers: new Headers({ 'www-authenticate': 'Bearer error="invalid_token", mission_denial="mission_required"' }), body: '' }
+        : undefined;
+    const remedied = await w.pay(1);
+    // Asked for a Mission request without them, the client sends nothing.
+    const without = await h.c.push({
+      response_type: 'code',
+      client_id: 'agent',
+      resource: f.rs.url,
+      code_challenge_method: 'S256',
+      code_challenge: digest('verifier'),
+      mission_expires_in: '600',
+    });
+    const requests = h.asp.log.filter((x) => x.fields.mission_expires_in !== undefined);
+    for (const x of requests) expect(x.fields.authorization_details).toBe(f.detail(50000));
+    expect(requests.map((x) => [x.path, x.status])).toEqual([
+      ['/par', 201],
+      ['/par', 201],
+    ]);
+    expect(without).toEqual({ status: 0, unsent: 'authorization_details' });
+    expect([started, remedied, w.phase]).toEqual(['active', { status: 401, remedy: 'mission' }, 'awaiting']);
+  } finally {
+    await h.close();
+    await f.close();
+  }
+});
+it('names the access token type as subject_token_type on every exchange it sends (@spec mission-base#exchange, #2095, D1422, D1424)', async () => {
+  const f = await setup('local', false);
+  const h = await through(f);
+  try {
+    const { w, t } = await h.begin();
+    const outcomes = [await w.narrow(f.detail(25000)), await w.narrow(f.detail(10000))];
+    const exchanges = h.asp.log.filter((x) => x.fields.grant_type === exchange);
+    for (const x of exchanges) expect(x.fields.subject_token_type).toBe(access);
+    expect(exchanges.map((x) => x.fields.subject_token)).toEqual([t.access_token, t.access_token]);
+    expect(outcomes.map((o) => [o.status, o.issued_token_type])).toEqual([
+      [200, access],
+      [200, access],
+    ]);
+  } finally {
+    await h.close();
+    await f.close();
+  }
+});
+it('stops the work on a mission_error from the authorization server, with a known or an unknown value, and requests no further token for it (@spec mission-base#gating, #2095, D1422, D1424)', async () => {
+  const f = await setup('local', false);
+  const h = await through(f);
+  try {
+    const declined = [{ status: 0 }, { status: 0 }, { status: 0 }];
+    // A known value: the operator ends W1. The resource is not told, so the
+    // client learns it at its next refresh, once the token has expired.
+    const one = await h.begin();
+    expect((await f.end(one.w.mission)).status).toBe(204);
+    f.advance(60);
+    let mark = h.asp.log.length;
+    expect(await one.w.pay(1)).toEqual({ status: 401, remedy: 'refresh' });
+    const after = [await one.w.pay(1), await one.w.renew(), await one.w.narrow(f.detail(1))];
+    expect(h.asp.log.slice(mark).map((x) => [x.fields.grant_type, x.status])).toEqual([['refresh_token', 400]]);
+    expect(after).toEqual(declined);
+    expect(one.w.phase).toBe('ended');
+    // A value the client does not know, forged while the Mission stays active.
+    const two = await h.begin();
+    f.advance(60);
+    h.asp.control.rewrite = (seen, reply) =>
+      seen.fields.grant_type === 'refresh_token'
+        ? { ...reply, status: 400, body: JSON.stringify({ error: 'invalid_grant', mission_error: 'example_superseded' }) }
+        : undefined;
+    mark = h.asp.log.length;
+    expect(await two.w.pay(1)).toEqual({ status: 401, remedy: 'refresh' });
+    h.asp.control.rewrite = undefined;
+    const later = [await two.w.pay(1), await two.w.renew(), await two.w.narrow(f.detail(1))];
+    expect(h.asp.log.slice(mark).map((x) => [x.fields.grant_type, x.status])).toEqual([['refresh_token', 400]]);
+    expect(later).toEqual(declined);
+    expect(two.w.phase).toBe('ended');
+    // The client stopped on the error alone: the Mission is active and would refresh.
+    expect((await f.get(two.w.mission)).state).toBe('active');
+  } finally {
+    await h.close();
+    await f.close();
+  }
+});
+it('keeps its grant and stops automatic retries on a mission_refusal it does not recognize, retrying automatically only a reason it knows permits it (@spec mission-base#gating, #2095, D1422, D1424)', async () => {
+  const f = await setup('local', false);
+  const h = await through(f);
+  try {
+    const sent = (from: number) => h.asp.log.slice(from).map((x) => x.fields.grant_type ?? x.path);
+    // A reason the client knows permits a retry: `suspended` can clear.
+    const known = await h.begin();
+    f.as.control.suspended.add(known.w.mission);
+    let mark = h.asp.log.length;
+    expect(await known.w.renew()).toEqual({ status: 400, error: 'mission_refused', mission_refusal: 'suspended' });
+    expect(sent(mark)).toEqual(['refresh_token', 'refresh_token', 'refresh_token']);
+    expect(known.w.phase).toBe('held');
+    // The same refusal, rewritten to a reason the client does not recognize.
+    const unknown = await h.begin();
+    f.as.control.suspended.add(unknown.w.mission);
+    h.asp.control.rewrite = (seen, reply) =>
+      seen.fields.grant_type === 'refresh_token' && reply.status === 400
+        ? json(reply, (b) => ({ ...b, mission_refusal: 'example_paused' }))
+        : undefined;
+    mark = h.asp.log.length;
+    const refused = await unknown.w.renew();
+    // Nothing automatic follows. The access token it holds stays usable.
+    const later = [await unknown.w.renew(), await unknown.w.narrow(f.detail(1)), await unknown.w.pay(1)];
+    expect(sent(mark)).toEqual(['refresh_token']);
+    expect(refused).toEqual({ status: 400, error: 'mission_refused', mission_refusal: 'example_paused' });
+    expect(later).toEqual([{ status: 0 }, { status: 0 }, { status: 200 }]);
+    expect(unknown.w.phase).toBe('held');
+    // The grant is kept: once the suspension clears, an explicit retry refreshes.
+    h.asp.control.rewrite = undefined;
+    f.as.control.suspended.delete(unknown.w.mission);
+    expect(await unknown.w.resume()).toMatchObject({ status: 200, mission_id: unknown.w.mission });
+    expect(unknown.w.phase).toBe('active');
+  } finally {
+    await h.close();
+    await f.close();
+  }
+});
+it('treats terminated with any reason, including one it does not recognize, as an ended Mission and never resumes the work, while another state only pauses it (@spec mission-base#lifecycle, #2095, D1422, D1424)', async () => {
+  const f = await setup('local', false);
+  const h = await through(f);
+  try {
+    // The client reads its Missions' records with its own endpoint token.
+    f.as.control.policy.agent = { read: '*' };
+    const reader = await f.credential('agent', 'mission:read');
+    const shown = (value: Record<string, unknown>) => (seen: Seen, reply: Reply) =>
+      seen.method === 'GET' && seen.path.startsWith('/missions/') ? json(reply, (b) => ({ ...b, ...value })) : undefined;
+    // A state other than active, recognized or not, permits no reliance until
+    // the record shows active again.
+    const paused = await h.begin({ reader });
+    h.asp.control.rewrite = shown({ state: 'example_paused' });
+    expect(await paused.w.check()).toMatchObject({ status: 200, state: 'example_paused' });
+    expect(await paused.w.pay(1)).toEqual({ status: 0 });
+    expect(h.rsp.log).toEqual([]);
+    h.asp.control.rewrite = undefined;
+    expect(await paused.w.check()).toMatchObject({ status: 200, state: 'active' });
+    expect(await paused.w.pay(1)).toEqual({ status: 200 });
+    // terminated with a reason the client does not recognize, forged while the
+    // Mission is active at the authorization server.
+    const ended = await h.begin({ reader });
+    h.asp.control.rewrite = shown({
+      state: 'terminated',
+      termination: { reason: 'example_completed', terminated_at: new Date(f.now() * 1000).toISOString() },
+    });
+    expect(await ended.w.check()).toMatchObject({ status: 200, state: 'terminated' });
+    h.asp.control.rewrite = undefined;
+    const [asMark, rsMark] = [h.asp.log.length, h.rsp.log.length];
+    const later = [await ended.w.check(), await ended.w.pay(1), await ended.w.renew(), await ended.w.narrow(f.detail(1))];
+    expect(h.rsp.log.slice(rsMark)).toEqual([]);
+    expect(h.asp.log.slice(asMark)).toEqual([]);
+    expect(later).toEqual([{ status: 0 }, { status: 0 }, { status: 0 }, { status: 0 }]);
+    expect(ended.w.phase).toBe('ended');
+    expect((await f.get(ended.w.mission)).state).toBe('active');
+  } finally {
+    await h.close();
+    await f.close();
+  }
+});
+it('acts only on the error code for a mission_denial value it does not recognize, and seeks no Mission-bound token for it (@spec mission-base#challenge, #2095, D1422, D1424)', async () => {
+  const f = await setup('local', false);
+  const h = await through(f);
+  try {
+    const location = `resource_metadata="${f.rs.url}/.well-known/oauth-protected-resource"`;
+    // What the client sends the authorization server after one forged challenge.
+    const reaction = async (status: number, params: string) => {
+      const { w } = await h.begin();
+      h.rsp.control.rewrite = (seen, reply) =>
+        seen.path === '/pay'
+          ? { ...reply, status, headers: new Headers({ 'www-authenticate': `Bearer ${params}, ${location}` }), body: '' }
+          : undefined;
+      const mark = h.asp.log.length;
+      const outcome = await w.pay(1);
+      h.rsp.control.rewrite = undefined;
+      return { outcome, sent: h.asp.log.slice(mark).map((x) => x.fields.grant_type ?? x.path) };
+    };
+    const bare = await reaction(401, 'error="invalid_token"');
+    const unknown = await reaction(401, 'error="invalid_token", mission_denial="example_unknown"');
+    const scope = await reaction(403, 'error="insufficient_scope"');
+    const scopeUnknown = await reaction(403, 'error="insufficient_scope", mission_denial="example_unknown"');
+    const required = await reaction(401, 'error="invalid_token", mission_denial="mission_required"');
+    // An unrecognized value: exactly what the error code alone gives.
+    expect(unknown.sent).toEqual(bare.sent);
+    expect(scopeUnknown.sent).toEqual(scope.sent);
+    expect([bare.sent, scope.sent]).toEqual([['refresh_token'], []]);
+    expect([unknown.outcome, scopeUnknown.outcome]).toEqual([
+      { status: 401, remedy: 'refresh' },
+      { status: 403, remedy: 'none' },
+    ]);
+    // Control: `mission_required` sends a new Mission request.
+    expect(required.sent).toEqual(['/par']);
+  } finally {
+    await h.close();
+    await f.close();
   }
 });
