@@ -659,7 +659,10 @@ export interface MissionRecord {
    * client submitted as its authority proposal
    * (@spec mission#authority-proposal), recorded exactly as submitted.
    * Present iff a proposal was submitted; a Mission derived in template mode
-   * records none.
+   * records none. @spec derivation#record, mission-base#disclosure (#2095,
+   * D1417 call 2): internal proposal state on every configuration; no read
+   * projects it (`recordReadBody`), and its `proposal_hash` is disclosed
+   * only where Derivation is implemented.
    */
   proposed_authority?: AuthorityEntry[];
   authority_set: AuthorityEntry[];
@@ -781,6 +784,15 @@ export interface MissionRecord {
   authority_source: RecordedAuthoritySource;
   client_id: string;
   policy_version: string;
+  /**
+   * The approval decision's internal transaction identifier: the store's key
+   * for the decision's idempotency, reservations and outcome replay, kept on
+   * every record. @spec commitments#approval-event, mission-base#disclosure
+   * (#2095, D1417 call 2): it is Commitments' `approval_event_id` only where
+   * Commitments is implemented, and a read projects it only through
+   * `recordReadBody` (adapters/mission-record.ts), never under the base-only
+   * configuration.
+   */
   approval_event_id: string;
   created_at: string;
   expires_at: string;

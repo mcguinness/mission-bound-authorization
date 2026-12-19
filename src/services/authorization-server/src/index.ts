@@ -1790,6 +1790,16 @@ export async function buildAuthorizationServer(opts: {
     if (opts.missionRecords?.clients.some((c) => c.approvalEvent === true)) {
       throw new Error("missionLayers base-only implements no Commitments, whose approval_event_id the record policy would disclose");
     }
+    // @spec commitments#disclosure, mission-base#disclosure (#2095, D1417
+    // call 2): and no surface whose response carries the Commitments anchor
+    // (`authority_hash`): the cross-organization chain's tokens and the
+    // Join Assertion.
+    if (capabilityEnabled(opts, "cross-org")) {
+      throw new Error("missionLayers base-only implements no Commitments, whose authority_hash the cross-organization chain carries");
+    }
+    if (opts.joinAssertions) {
+      throw new Error("missionLayers base-only implements no Commitments, whose authority_hash a Join Assertion carries");
+    }
   }
   // @spec progressive#in-ceiling-expansion, mission#approval-authentication
   // (#1255): a configuration refusal, before any key, store or recovery is

@@ -91,6 +91,13 @@ const ALL_MEMBERS = ["mission_supported", ...LAYER_MEMBERS];
 /** The three configurations of the Mission Record assembly. */
 const LAYERS: MissionLayers[] = ["base-only", "intent-optional", "intent-required"];
 
+/** The capabilities, beyond those adding a creation path, beside which the base-only configuration refuses to start: each carries the Commitments anchor. */
+const BASE_ONLY_REFUSED: ProviderCapability[] = ["cross-org"];
+
+/** The capabilities `layers` constructs beside, of `capabilities`. */
+const startable = (layers: MissionLayers, capabilities: readonly ProviderCapability[]) =>
+  layers === "base-only" ? capabilities.filter((c) => !BASE_ONLY_REFUSED.includes(c)) : [...capabilities];
+
 /** The configurations that construct beside a capability adding a creation path, or a Progressive ceiling. */
 const WITH_LAYERS: MissionLayers[] = ["intent-optional", "intent-required"];
 
@@ -226,6 +233,7 @@ describe("each configuration's members are withheld where their rows are not ver
     expect(UNVERIFIED.length).toBeGreaterThan(0);
     for (const capability of UNVERIFIED) {
       for (const layers of LAYERS) {
+        if (startable(layers, [capability]).length === 0) continue;
         expectWithheld(await metadata([...ISSUANCE_ONLY, capability, ...(NEEDS[capability] ?? [])], layered(layers)), `${layers} ${capability}`);
       }
     }
@@ -278,7 +286,7 @@ describe("each configuration's members are withheld where their rows are not ver
       assemblies.push(
         await metadata([], layered(layers)),
         await metadata(ISSUANCE_ONLY, layered(layers, { allowHeadlessAdjudication: true })),
-        await metadata([...ISSUANCE_ONLY, ...UNVERIFIED], layered(layers)),
+        await metadata([...ISSUANCE_ONLY, ...startable(layers, UNVERIFIED)], layered(layers)),
       );
     }
     for (const layers of WITH_LAYERS) {
@@ -298,6 +306,11 @@ describe("each configuration's members are withheld where their rows are not ver
     expect(assemblies.some((meta) => meta.mission_binding_profile_supported === true)).toBe(true);
     const outside = await metadata(ISSUANCE_ONLY, {}, false);
     for (const member of ALL_MEMBERS) expect(outside).not.toHaveProperty(member);
+  });
+
+  it("the base-only configuration refuses to start beside a cross-organization chain or Join Assertions, each of which carries the Commitments anchor authority_hash (@spec commitments#disclosure, mission-base#disclosure, #2095, D1417)", async () => {
+    await expect(metadata([...ISSUANCE_ONLY, "cross-org"], layered("base-only"))).rejects.toThrow(/cross-organization chain carries/);
+    await expect(metadata(ISSUANCE_ONLY, layered("base-only", { joinAssertions: {} }))).rejects.toThrow(/a Join Assertion carries/);
   });
 
   it("refuses to start a configuration that accepts base-only requests without the Mission Record endpoint, or beside direct approval recording, whose record commits an intent anchor (@spec mission-base#requesting, #2095, D1415)", async () => {
