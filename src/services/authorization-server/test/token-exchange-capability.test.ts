@@ -235,6 +235,16 @@ describe("the base's exchange checks in order on the base-only configuration wit
   });
 });
 
+describe("the same-Mission exchange with no request is bounded by the Mission's effective authority as well as the presented token (@spec mission-base#subset, mission-base#exchange, D1424)", () => {
+  it("refuses invalid_grant, issuing nothing, a token the AS signed for more than the Mission approves, though its issuance is recorded; the issued token's own entry is exchanged as it stands", async () => {
+    const { token: at, k } = await subject();
+    const beyond = await resigned(at, { authorization_details: [payEntry(RS_A, 60000)] });
+    const res = await exchange(beyond, k);
+    expectRefused(res, "invalid_grant", "the presented authority is no longer within the Mission's effective authority", "60000 of an approved 50000");
+    expectIssued(await exchange(at, k), [ENTRY], "the issued token");
+  });
+});
+
 describe("the base's exchange checks in order on the base-only configuration with Token Exchange alone, steps 4 to 6 (@spec mission-base#exchange, Stage 3 W1a RC6, D1424)", () => {
   it("step 4 before step 5: an expired subject token under a revoked Mission answers the Mission's end in mission_error; the same expiry under an active Mission answers the token's expiry with no Mission member", async () => {
     const revoked = await subject();

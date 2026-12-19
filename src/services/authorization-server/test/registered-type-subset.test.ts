@@ -35,6 +35,7 @@ import { decodeJwt } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
 import { type DeploymentDefinedType, deploymentTypesViolation } from "../src/kernel/authorization-details-metadata.js";
+import { projectThroughEffective, projectThroughEffectiveUnder, projectThroughEffectiveWithOrigin } from "../src/kernel/derive.js";
 import { PAY, PAY_SCHEMA, payEntry, payValidate, comparedPaymentType, paymentType } from "./payment-type.helper.js";
 import {
   approvedMission,
@@ -92,6 +93,12 @@ describe("the registered comparison applies only to two entries of one registere
     expect(isSubsetEntryUnder(declared(LAX), voucher() as never, payEntry(RS_A, 50000) as never)).toBe(false);
     expect(isSubsetEntryUnder(declared(LAX), READ as never, payEntry(RS_A, 50000) as never)).toBe(false);
     expect(registeredSubset(payEntry(RS_A, 1), payEntry(RS_B, 9), LAX)).toBe(true);
+    // Two types whose definitions admit every entry, the other type's included,
+    // and whose comparisons admit every pair: still never within each other.
+    const OPEN: RegisteredEntryTypes = { [PAY]: { validate: () => undefined, subset: everything }, [OTHER]: { validate: () => undefined, subset: everything } };
+    expect(registeredSubset(voucher(), payEntry(RS_A, 50000), OPEN)).toBe(false);
+    expect(registeredSubset(payEntry(RS_A, 50000), voucher(), OPEN)).toBe(false);
+    expect(registeredSubset(voucher({ value: 2 }), voucher(), OPEN)).toBe(true);
     // Neither registered: the caller's own relation applies.
     expect(registeredSubset(READ, READ, LAX)).toBeUndefined();
   });
@@ -144,6 +151,26 @@ describe("the registered comparison applies only to two entries of one registere
     expect(registeredSubset(candidate, reference, types)).toBe(true);
     expect(candidate.max_minor).toBe(25000);
     expect(reference.max_minor).toBe(50000);
+  });
+
+  it("carries an entry whole into each projection only where it is within an effective entry by its type's comparison, and drops it otherwise", () => {
+    const types: RegisteredEntryTypes = { [PAY]: comparedPaymentType() };
+    const effective = [payEntry(RS_A, 50000)];
+    const withOrigin = (candidate: Json[]) =>
+      projectThroughEffectiveWithOrigin(candidate as never, effective.map((entry, i) => ({ entry: entry as never, origin: i })), types).map((p) => p.entry);
+    const under = (candidate: Json[]) => projectThroughEffectiveUnder(declared(types), candidate as never, effective as never);
+    const projections: [string, (candidate: Json[]) => unknown[]][] = [
+      ["projectThroughEffective", (candidate) => projectThroughEffective(candidate as never, effective as never, types)],
+      ["projectThroughEffectiveWithOrigin", withOrigin],
+      ["projectThroughEffectiveUnder", under],
+    ];
+    for (const [label, project] of projections) {
+      expect(project([payEntry(RS_A, 25000)]), label).toEqual([payEntry(RS_A, 25000)]);
+      expect(project([payEntry(RS_A, 50000)]), label).toEqual([payEntry(RS_A, 50000)]);
+      for (const beyond of [payEntry(RS_A, 60000), payEntry(RS_B, 25000), { ...payEntry(RS_A, 25000), max_minor: 0 }, voucher()]) {
+        expect(project([beyond]), `${label} ${JSON.stringify(beyond)}`).toEqual([]);
+      }
+    }
   });
 });
 
