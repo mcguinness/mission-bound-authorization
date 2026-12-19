@@ -444,6 +444,9 @@ export async function handleDispatchHandoffExchange(opts: AdapterOptions, ctx: K
   };
 }
 
+/** The `mission_refusal` values of a continuing refusal, which leaves the grant usable. */
+const CONTINUING_REFUSALS: ReadonlySet<string> = new Set(["suspended", "ancestor_suspended", "derivations_exhausted"]);
+
 function refuse(ctx: KoaContextWithOIDC, error: string, description: string): void {
   ctx.status = 400;
   ctx.body = { error, error_description: description };
@@ -523,6 +526,31 @@ export async function handleDispatchHandoffRedemption(
     return;
   }
   const { jkt } = verified.proof;
+
+  // @spec mission-template#handoff-redemption, mission-base#gating (#2095,
+  // D1417 call 8): the instance's state, once the grant and its presenter are
+  // validated and before the grant is taken. An ended Mission is refused
+  // invalid_grant with its mission_error, whether or not the grant was
+  // consumed. A continuing refusal (a suspended instance or ancestor) tells
+  // the presenter the grant stays usable, so it is given only for a grant not
+  // yet consumed; a consumed grant is refused as already redeemed, with no
+  // Mission diagnostic. The atomic single-use reservation below, the counted
+  // gate and the release-time check are unchanged.
+  try {
+    kernel.gateActive(record.id);
+  } catch (e) {
+    const refusal = gateRefusal(opts, e, record.id);
+    if (
+      refusal instanceof MissionGrantError &&
+      refusal.missionError !== undefined &&
+      CONTINUING_REFUSALS.has(refusal.missionError) &&
+      kernel.dispatchHandoffs.consumed(grant.jti)
+    ) {
+      refuse(ctx, "invalid_grant", "dispatch handoff grant was already redeemed");
+      return;
+    }
+    throw refusal;
+  }
 
   // 5 (resolved first). The grant's authority narrowed by the current
   //    effective set, resolved through the authority source BEFORE the grant

@@ -2372,7 +2372,7 @@ describe("the release fence on the Dispatch Handoff (@spec mission#issuance-gati
     expect(as.kernel.get(instance.missionId)?.derivation_count).toBe((before ?? 0) + 1);
   });
 
-  it("Dispatch Handoff redemption: a revocation committed after the save-time gate and the signature is refused invalid_grant with mission_error revoked and no token member; the grant stays consumed and its derivation counted, so a retry is refused as already redeemed", async () => {
+  it("Dispatch Handoff redemption: a revocation committed after the save-time gate and the signature is refused invalid_grant with mission_error revoked and no token member; the grant stays consumed and its derivation counted, and a retry is refused invalid_grant with mission_error revoked, the ended Mission read before the grant's consumption (@spec mission-template#handoff-redemption, mission-base#gating, #2095, D1417)", async () => {
     const instance = await dispatchInstance();
     const grant = await grantFor(instance);
     const before = as.kernel.get(instance.missionId)?.derivation_count as number;
@@ -2389,16 +2389,17 @@ describe("the release fence on the Dispatch Handoff (@spec mission#issuance-gati
     expectFenceRefusal(res, "invalid_grant");
     // What is spent: the handler released its derivation reservation and
     // confirmed the grant before the fence, so the refused redemption counted
-    // one derivation and consumed the grant. A retry of the same grant is
-    // refused as already redeemed, without mission_error.
+    // one derivation and consumed the grant. A retry of the same grant meets
+    // the ended Mission first (D1417 call 8): invalid_grant with its
+    // mission_error, the grant still consumed.
     expect(as.kernel.get(instance.missionId)?.derivation_count).toBe(before + 1);
     expect(takenRow(grant)?.state).toBe("consumed");
     const retry = await settled(await redeem(grant));
     expect(retry.status, JSON.stringify(retry.body)).toBe(400);
     expect(retry.body.error).toBe("invalid_grant");
-    expect(retry.body.error_description).toBe("dispatch handoff grant was already redeemed");
-    expect(retry.body.mission_error).toBeUndefined();
+    expect(retry.body.mission_error).toBe("revoked");
     expect(retry.body.access_token).toBeUndefined();
+    expect(takenRow(grant)?.state).toBe("consumed");
     expect(as.kernel.get(instance.missionId)?.derivation_count).toBe(before + 1);
   });
 });

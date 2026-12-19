@@ -78,6 +78,19 @@ export class DispatchHandoffStore {
       .run(jti);
   }
 
+  /**
+   * @spec mission-template#handoff-redemption (#2095, D1417): whether a token
+   * was already issued under `jti`, read without taking it. A refusal that
+   * tells the presenter the grant stays usable is given only for a grant this
+   * says is not consumed; the atomic {@link reserve} still decides single use.
+   */
+  consumed(jti: string): boolean {
+    const row = this.db
+      .prepare("SELECT state FROM dispatch_handoff_consumed WHERE jti = ? AND remember_until_ms >= ?")
+      .get(jti, this.now().getTime()) as { state: string } | undefined;
+    return row?.state === "consumed";
+  }
+
   /** The reservation issued nothing: the grant stays redeemable. A consumed grant is never released. */
   release(jti: string): void {
     this.db.prepare("DELETE FROM dispatch_handoff_consumed WHERE jti = ? AND state = 'reserved'").run(jti);
