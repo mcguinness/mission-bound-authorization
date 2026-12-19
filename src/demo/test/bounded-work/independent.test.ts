@@ -246,6 +246,11 @@ async function setup(mode: 'local' | 'introspect', schema: boolean, profile = fa
         authorization_details: detail(n, extra),
       }),
     audit: (t: string) => wire(`${as.url}/audit/${digest(t)}`, basic('auditor')),
+    // The approval channel step by step: open a pushed request, then decide it.
+    open: (request_uri: string, who: string) =>
+      wire(`${meta.authorization_endpoint}?${new URLSearchParams({ request_uri })}`, basic(who)),
+    decide: (interaction: string, who: string, decision = 'approve') =>
+      wire(meta.authorization_endpoint, basic(who), { interaction, decision }),
     advance: (n: number) => {
       now += n;
     },
@@ -1132,6 +1137,76 @@ it('refuses a signed read without an endpoint token carrying mission:read', asyn
     const res = await read(f.reader);
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe(mime);
+  } finally {
+    await f.close();
+  }
+});
+// The external client's check before it uses a first token response: the
+// approval interaction confirms this issuer, the digest of the signed input the
+// client sent and the Mission that the token response names.
+const confirmed = (
+  confirmation: Record<string, unknown>,
+  t: Record<string, unknown>,
+  issuer: string,
+  input: string,
+) =>
+  confirmation.issuer === issuer &&
+  confirmation.input === input &&
+  typeof confirmation.id === 'string' &&
+  confirmation.id === t.mission_id;
+it('discards a first response whose signed-input confirmation is absent or names another input or Mission, revoking its tokens unused (@spec mission-base#token-response, mission-base#requesting, #2095, D1422)', async () => {
+  const f = await setup('introspect', false, false, true);
+  try {
+    // PAR, Alice's approval and redemption, step by step.
+    const run = async (limit: number) => {
+      const verifier = randomBytes(32).toString('base64url');
+      const signed = await f.signedInput(digest(verifier), 600, limit);
+      const par = await f.push(signed.request);
+      expect(par).toMatchObject({ status: 201 });
+      const shown = await f.open(par.request_uri, 'alice');
+      const confirmation = await f.decide(shown.interaction, 'alice');
+      const t = await f.send({ grant_type: 'authorization_code', code: confirmation.code, code_verifier: verifier });
+      expect(t).toMatchObject({ status: 200 });
+      return { signed, shown, confirmation, t };
+    };
+    // The client never presents an unconfirmed token to the resource. It
+    // revokes both tokens, which ends the Mission the server created.
+    const discard = async (t: Record<string, string>, id: string) => {
+      for (const token of [t.access_token, t.refresh_token])
+        expect(await wire(f.meta.revocation_endpoint, basic('agent'), { token })).toEqual({ status: 200 });
+      expect(await wire(f.meta.introspection_endpoint, basic('rs'), { token: t.access_token })).toEqual({
+        status: 200,
+        active: false,
+      });
+      expect(await f.get(id)).toMatchObject({ state: 'terminated', termination: { cause: 'lineage_revoked' } });
+    };
+    // Control: a server that processes the signed input confirms it.
+    const good = await run(50000);
+    expect(confirmed(good.confirmation, good.t, f.as.url, good.signed.input)).toBe(true);
+    // A server that ignores the signed input admits 90000, above its 75000
+    // ceiling, and answers a base success with no confirmation of the input.
+    f.as.control.ignoreInput = true;
+    const ignored = await run(90000);
+    expect(ignored.shown.input).toBeUndefined();
+    expect(ignored.confirmation).toEqual({ status: 200, id: ignored.t.mission_id, code: expect.any(String) });
+    expect(ignored.t).toMatchObject({ mission_id: ignored.confirmation.id, authorization_details: JSON.parse(f.detail(90000)) });
+    expect(confirmed(ignored.confirmation, ignored.t, f.as.url, ignored.signed.input)).toBe(false);
+    await discard(ignored.t, ignored.confirmation.id);
+    f.as.control.ignoreInput = false;
+    // A confirmation of another request's input and Mission.
+    const [one, two] = await Promise.all([run(50000), run(40000)]);
+    expect(confirmed(two.confirmation, two.t, f.as.url, two.signed.input)).toBe(true);
+    expect(confirmed(two.confirmation, one.t, f.as.url, one.signed.input)).toBe(false);
+    await discard(one.t, one.confirmation.id);
+    // A token response that names another Mission than the one confirmed.
+    f.as.control.tamper = (r) => ({ ...r, mission_id: two.confirmation.id });
+    const swapped = await run(50000);
+    f.as.control.tamper = undefined;
+    expect(swapped.t.mission_id).toBe(two.confirmation.id);
+    expect(confirmed(swapped.confirmation, swapped.t, f.as.url, swapped.signed.input)).toBe(false);
+    await discard(swapped.t, swapped.confirmation.id);
+    // Discarding never touches the Mission that the response misnamed.
+    expect((await f.get(two.confirmation.id)).state).toBe('active');
   } finally {
     await f.close();
   }

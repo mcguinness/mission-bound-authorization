@@ -181,6 +181,10 @@ export async function authority(
     // Failure injection: rewrites the first token response, as a server that
     // ignores the Mission request or an extension would answer.
     tamper: undefined as undefined | ((r: Record<string, unknown>) => Record<string, unknown>),
+    // Failure injection: the server accepts a Request Object as plain JAR,
+    // ignores the signed external input in it and answers a base success,
+    // with no confirmation of the input in the approval interaction.
+    ignoreInput: false,
     // Per-Mission policy for the Mission Record endpoint: the subjects or
     // operator clients that may read or end each Mission ('*' for all).
     policy: {
@@ -252,8 +256,21 @@ export async function authority(
       issuer: 'agent', audience: iss, algorithms: ['ES256'], typ: 'oauth-authz-req+jwt',
       requiredClaims: ['exp', 'iat', 'jti'], currentDate,
     });
-    if (jar.iat! > clock() || jar.aud !== iss || typeof jar.intent_token !== 'string')
-      throw Error('invalid request');
+    if (jar.iat! > clock() || jar.aud !== iss) throw Error('invalid request');
+    const fields: Record<string, string> = {};
+    for (const name of ['client_id', 'response_type', 'code_challenge_method', 'code_challenge', 'resource']) {
+      if (typeof jar[name] !== 'string') throw Error('missing signed input');
+      fields[name] = jar[name];
+    }
+    if (typeof jar.mission_expires_in !== 'number' || !Number.isSafeInteger(jar.mission_expires_in) ||
+        !Array.isArray(jar.authorization_details))
+      throw Error('invalid input');
+    fields.mission_expires_in = String(jar.mission_expires_in);
+    fields.authorization_details = JSON.stringify(jar.authorization_details);
+    // Failure injection: a server that reads the Request Object's parameters
+    // and ignores the signed input in it.
+    if (control.ignoreInput) return { fields };
+    if (typeof jar.intent_token !== 'string') throw Error('invalid request');
     const { payload: token } = await jwtVerify(jar.intent_token, trust.key, {
       issuer: trust.issuer, audience: iss, subject: 'alice', algorithms: ['ES256'], typ: 'intent+jwt',
       requiredClaims: ['exp', 'iat', 'jti'], currentDate,
@@ -264,19 +281,10 @@ export async function authority(
         !token.jti || typeof token.jti !== 'string' || typeof intent?.intent_id !== 'string' || !intent.intent_id ||
         intent.approval_context !== 'attested_instruction' ||
         (token.cnf as { jkt?: unknown })?.jkt !== trust.thumbprint ||
-        !Array.isArray(ceiling) || ceiling.length !== 1 || !entry(ceiling[0], control.resource) ||
-        typeof jar.mission_expires_in !== 'number' || !Number.isSafeInteger(jar.mission_expires_in) ||
-        !Array.isArray(jar.authorization_details))
+        !Array.isArray(ceiling) || ceiling.length !== 1 || !entry(ceiling[0], control.resource))
       throw Error('invalid input');
     const source = { digest: digest(jar.intent_token), instance: token.jti, mandate: intent.intent_id, until: token.exp! };
     if (withdrawn(source) || admitted.has(source.instance)) throw Error('unavailable input');
-    const fields: Record<string, string> = {};
-    for (const name of ['client_id', 'response_type', 'code_challenge_method', 'code_challenge', 'resource']) {
-      if (typeof jar[name] !== 'string') throw Error('missing signed input');
-      fields[name] = jar[name];
-    }
-    fields.mission_expires_in = String(jar.mission_expires_in);
-    fields.authorization_details = JSON.stringify(jar.authorization_details);
     return { fields, source, ceiling: ceiling[0].max_minor };
   }
   const records = `${iss}/missions`;
@@ -468,7 +476,7 @@ export async function authority(
         Date.parse(intent.expires_at) / 1000 <= clock())
     )
       return c.json({ error: 'invalid_request' }, 400);
-    if (input) {
+    if (input?.source) {
       if (a[0].max_minor >= input.ceiling) return c.json({ error: 'invalid_authorization_details' }, 400);
       if (admitted.has(input.source.instance)) return c.json({ error: 'invalid_request' }, 400);
       admitted.add(input.source.instance);
@@ -476,7 +484,7 @@ export async function authority(
     const uri = `urn:ietf:params:oauth:request_uri:${random()}`;
     pending.set(uri, {
       client: who,
-      ...(input ? { source: input.source } : {}),
+      ...(input?.source ? { source: input.source } : {}),
       ...(profile ? { intent } : {}),
       until: clock() + 60,
       entry: a[0],

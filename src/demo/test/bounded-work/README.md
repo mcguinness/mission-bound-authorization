@@ -132,6 +132,11 @@ resource and lifetime. PAR takes the authenticated client's identifier
 and the Request Object. The approval interaction confirms the exact input
 digest and Mission identifier before the client accepts the first response.
 These interaction fields introduce no OAuth response members.
+A test switch makes the server read the Request Object as plain JAR and
+ignore the signed input. It then admits an entry above the signed
+ceiling and answers a base success. The client finds no confirmation of
+its input, or a confirmation of another input or Mission, and revokes
+the tokens without presenting them.
 
 Two concurrent approvals run through narrowing and withdrawal under
 both local and introspected validation. The AS checks a strict payment
