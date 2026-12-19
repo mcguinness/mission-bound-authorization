@@ -1080,14 +1080,16 @@ function boundedWorkImports(files, allowed) {
 }
 const boundedWorkFiles = test => fs.readdirSync(BOUNDED_WORK).filter(f => f.endsWith(".ts") && f.endsWith(".test.ts") === test);
 
+// Every module that is not a test, the client included, imports only the
+// shared set: no fixture party imports another, or any reference code.
 test("the payment resource and approval authority share transport only", () => {
   const servers = boundedWorkFiles(false);
-  for (const file of ["resource.ts", "authority.ts", "transport.ts"]) assert.ok(servers.includes(file), file);
+  for (const file of ["resource.ts", "authority.ts", "transport.ts", "client.ts"]) assert.ok(servers.includes(file), file);
   boundedWorkImports(servers, BOUNDED_WORK_SHARED);
 });
 
-test("the independent bounded-work client imports only the servers it starts and the shared transport", () => {
+test("the independent bounded-work tests import only the fixture's own modules and the shared transport", () => {
   const clients = boundedWorkFiles(true);
   assert.ok(clients.includes("independent.test.ts"));
-  boundedWorkImports(clients, [...BOUNDED_WORK_SHARED, "vitest", "./authority.js", "./resource.js"]);
+  boundedWorkImports(clients, [...BOUNDED_WORK_SHARED, "vitest", "./authority.js", "./resource.js", "./client.js"]);
 });

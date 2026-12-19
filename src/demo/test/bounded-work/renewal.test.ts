@@ -1,17 +1,13 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { calculateJwkThumbprint, decodeJwt, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { expect, it } from 'vitest';
 import { authority } from './authority.js';
+import { access, basic, digest, exchange, pay } from './client.js';
 import { payments } from './resource.js';
 
 // Renewal forms `grant` and `none`, the fixture's workload renewal grant and
 // the ending authorization. Each party reads one test clock fixed at T0.
-const digest = (text: string) => createHash('sha256').update(text).digest('base64url');
-const basic = (who: string, secret = 'test') =>
-  `Basic ${Buffer.from(`${who}:${secret}`).toString('base64')}`;
 const hex = () => randomBytes(16).toString('hex');
-const access = 'urn:ietf:params:oauth:token-type:access_token';
-const exchange = 'urn:ietf:params:oauth:grant-type:token-exchange';
 const jwtBearer = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
 const WIP = 'https://wip.example';
 const T0 = Date.parse('2026-01-15T09:00:00Z') / 1000;
@@ -255,12 +251,7 @@ async function setup(external = false) {
     },
     get: (id: string) => wire(path(id), reader),
     end: (id: string, authorization: string) => wire(path(id), authorization, undefined, 'DELETE'),
-    pay: (jwt: string, amount: number) =>
-      fetch(`${rs.url}/pay`, {
-        method: 'POST',
-        headers: { authorization: `Bearer ${jwt}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ amount, currency: 'USD', merchant: 'shop' }),
-      }),
+    pay: (jwt: string, amount: number) => pay(rs.url, jwt, amount),
     close: async () => {
       await rs.close();
       await as.close();

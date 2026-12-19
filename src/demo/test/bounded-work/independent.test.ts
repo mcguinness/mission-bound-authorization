@@ -1,43 +1,28 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { calculateJwkThumbprint, decodeJwt, exportJWK, generateKeyPair, jwtVerify, SignJWT } from 'jose';
 import { Hono } from 'hono';
 import { expect, it } from 'vitest';
 import { authority } from './authority.js';
+import {
+  accept as check,
+  basic,
+  client,
+  confirmed,
+  credential as endpointCredential,
+  declares,
+  digest,
+  end,
+  type Expectation,
+  exchange,
+  pay,
+  record,
+  wire,
+} from './client.js';
 import { payments } from './resource.js';
 import { listen } from './transport.js';
 
-const digest = (text: string) => createHash('sha256').update(text).digest('base64url');
-const basic = (who: string) => `Basic ${Buffer.from(`${who}:test`).toString('base64')}`;
-const access = 'urn:ietf:params:oauth:token-type:access_token';
-const exchange = 'urn:ietf:params:oauth:grant-type:token-exchange';
 // A fixed instant well before the run date. Every party reads the test clock.
 const T0 = Date.parse('2026-01-15T09:00:00Z') / 1000;
-// The client's check before it sends a Mission request: `mission_supported`
-// for a request using only the base's members, and a profile's own member for
-// a request under that profile: the Binding Profile's, or the member of the
-// external schema profile this fixture models.
-const declares = (meta: Record<string, unknown>, request: 'base' | 'profile' | 'schema') =>
-  meta[
-    request === 'profile'
-      ? 'mission_binding_profile_supported'
-      : request === 'schema'
-        ? 'example_schema_profile_supported'
-        : 'mission_supported'
-  ] === true;
-async function wire(
-  url: string,
-  authorization: string,
-  fields?: Record<string, string>,
-  method = fields ? 'POST' : 'GET',
-) {
-  const res = await fetch(url, {
-    headers: { authorization },
-    method,
-    body: fields ? new URLSearchParams(fields) : undefined,
-  });
-  const text = await res.text();
-  return { status: res.status, ...(text ? JSON.parse(text) : {}) };
-}
 async function setup(
   mode: 'local' | 'introspect',
   schema: boolean,
@@ -136,16 +121,19 @@ async function setup(
         ...extra,
       },
     ]);
-  const send = (p: Record<string, string>) =>
-    wire(meta.token_endpoint, basic('agent'), { resource: rs.url, ...p });
+  // The independent client, authenticated as `agent`, for the payment resource.
+  const own = client(meta, rs.url, basic('agent'));
+  const send = own.token;
   const intent = {
     expires_at: new Date((now + 3600) * 1000).toISOString(),
     goal: 'Pay approved invoices',
     target_resources: [rs.url],
     task_bounds: ['One merchant'],
   };
-  const par = (extra: Record<string, string> = {}, omit: string[] = []) => {
-    const fields: Record<string, string> = {
+  // A Mission request's fields. `extra` and `omit` let a test forge a request
+  // the client itself would not send.
+  const fields = (extra: Record<string, string> = {}, omit: string[] = []) => {
+    const out: Record<string, string> = {
       response_type: 'code',
       client_id: 'agent',
       resource: rs.url,
@@ -161,9 +149,12 @@ async function setup(
         : {}),
       ...extra,
     };
-    for (const name of omit) delete fields[name];
-    return wire(meta.pushed_authorization_request_endpoint, basic('agent'), fields);
+    for (const name of omit) delete out[name];
+    return out;
   };
+  // A test's probe of the PAR endpoint, outside the client.
+  const par = (extra: Record<string, string> = {}, omit: string[] = []) =>
+    wire(meta.pushed_authorization_request_endpoint, basic('agent'), fields(extra, omit));
   async function signedInput(challenge: string, lifetime: number, limit: number, overrides = {}) {
     const instance = randomBytes(16).toString('hex');
     const mandate = randomBytes(16).toString('hex');
@@ -186,11 +177,11 @@ async function setup(
   async function approve(lifetime = 600, limit = 50000) {
     const verifier = randomBytes(32).toString('base64url');
     const signed = external ? await signedInput(digest(verifier), lifetime, limit) : undefined;
-    const { request_uri } = signed ? await push(signed.request) : await par({
+    const { request_uri } = signed ? await push(signed.request) : await own.push(fields({
       authorization_details: detail(limit),
       code_challenge: digest(verifier),
       mission_expires_in: String(lifetime),
-    });
+    }));
     expect(request_uri).toBeTruthy();
     const person = basic(schema ? 'manager' : 'alice');
     const open = () =>
@@ -217,29 +208,14 @@ async function setup(
       sources.set(approved.id, { instance: signed.instance, mandate: signed.mandate });
     }
     expect(await decide()).toEqual(approved);
-    const redeem = (code_verifier = verifier) =>
-      send({ grant_type: 'authorization_code', code: approved.code, code_verifier });
+    const redeem = (code_verifier = verifier) => own.redeem(approved.code, code_verifier);
     return { id: approved.id, redeem };
   }
   const intentHash = `sha-256:${digest(JSON.stringify({ iss: as.url, typ: 'mission-intent', value: intent }))}`;
-  // The client's check before it uses a first token response for the work:
-  // the Mission it requested, and under the profile the Intent and Subject.
-  // Capture the expectation from the authenticated task, independently of
-  // the response. Only explicit account selection permits an unknown sub.
-  type Expectation = { kind: 'known'; account: { iss: string; sub: string } | undefined } | { kind: 'approver-selects' };
-  function accept(t: Record<string, unknown>, expected: Expectation = { kind: 'known', account: { iss: as.url, sub: 'alice' } }) {
-    if (typeof t.mission_id !== 'string' || !t.mission_id) throw Error('no Mission');
-    const subject = t.mission_subject as { iss?: unknown; sub?: unknown } | undefined;
-    if (
-      profile &&
-      (t.mission_intent_hash !== intentHash || subject?.iss !== as.url ||
-        typeof subject.sub !== 'string' || !subject.sub ||
-        (expected.kind === 'known' && (!expected.account ||
-          subject.iss !== expected.account.iss || subject.sub !== expected.account.sub)))
-    )
-      throw Error('unconfirmed');
-    return t;
-  }
+  // The client's check before it uses a first token response for the work.
+  // The task authenticated Alice: the expected account unless a test says otherwise.
+  const accept = (t: Record<string, unknown>, expected: Expectation = { kind: 'known', account: { iss: as.url, sub: 'alice' } }) =>
+    check(t, { profile, issuer: as.url, intentHash }, expected);
   async function start(lifetime = 600, limit = 50000) {
     const { id, redeem } = await approve(lifetime, limit);
     expect(await redeem('wrong')).toMatchObject({ error: 'invalid_grant' });
@@ -256,19 +232,11 @@ async function setup(
     return t;
   }
   const call = (token: string, amount: number, work_id?: string, extra = {}) =>
-    fetch(`${rs.url}/pay`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ amount, currency: 'USD', merchant: 'shop', work_id, ...extra }),
-    });
+    pay(rs.url, token, amount, work_id, extra);
   const path = (id: string) => `${meta.mission_record_endpoint}/${id}`;
   // Endpoint access tokens: audience is the endpoint URL, scope names the operation.
   const credential = async (who: string, scope: string) => {
-    const t = await wire(meta.token_endpoint, basic(who), {
-      grant_type: 'client_credentials',
-      resource: meta.mission_record_endpoint,
-      scope,
-    });
+    const t = await endpointCredential(meta, basic(who), scope);
     expect(t).toMatchObject({ status: 200, scope });
     return `Bearer ${t.access_token}`;
   };
@@ -288,18 +256,12 @@ async function setup(
     reader,
     credential,
     now: () => now,
-    get: (id: string) => wire(path(id), reader),
-    end: (id: string, cred = basic('operator')) => wire(path(id), cred, undefined, 'DELETE'),
+    get: (id: string) => record(meta, reader, id),
+    end: (id: string, cred = basic('operator')) => end(meta, cred, id),
     report: (id: string, cause: string, actor: string) =>
       wire(`${path(id)}/report`, basic(actor), { cause }),
-    refresh: (t: string) => send({ grant_type: 'refresh_token', refresh_token: t }),
-    narrow: (t: string, n: number, extra = {}) =>
-      send({
-        grant_type: exchange,
-        subject_token_type: access,
-        subject_token: t,
-        authorization_details: detail(n, extra),
-      }),
+    refresh: (t: string) => own.refresh(t),
+    narrow: (t: string, n: number, extra = {}) => own.exchange(t, detail(n, extra)),
     audit: (t: string) => wire(`${as.url}/audit/${digest(t)}`, basic('auditor')),
     // The approval channel step by step: open a pushed request, then decide it.
     open: (request_uri: string, who: string) =>
@@ -1200,19 +1162,8 @@ it('refuses a signed read without an endpoint token carrying mission:read', asyn
     await f.close();
   }
 });
-// The external client's check before it uses a first token response: the
-// approval interaction confirms this issuer, the digest of the signed input the
-// client sent and the Mission that the token response names.
-const confirmed = (
-  confirmation: Record<string, unknown>,
-  t: Record<string, unknown>,
-  issuer: string,
-  input: string,
-) =>
-  confirmation.issuer === issuer &&
-  confirmation.input === input &&
-  typeof confirmation.id === 'string' &&
-  confirmation.id === t.mission_id;
+// The external client's check before it uses a first token response is
+// `confirmed` in client.ts.
 it('discards a first response whose signed-input confirmation is absent or names another input or Mission, revoking its tokens unused (@spec mission-base#extension-points, mission-base#requesting, #2095, D1422)', async () => {
   const f = await setup('introspect', false, false, true);
   try {

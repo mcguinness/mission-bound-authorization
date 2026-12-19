@@ -5,11 +5,12 @@ The servers use temporary loopback ports and test credentials. Each
 test supplies its own issuer, resource identifier, public key and clock.
 Every test starts at one fixed instant and passes it to each JWT
 verification. No clock change affects the host. The independent client
-and payment server use the HTTP contract and public keys. Neither
-imports the AS's comparison, record, lifecycle or family code, and
-`scripts/test-family-manifest.mjs` checks those imports. The test
-harness starts the processes' listeners and controls time and failure
-injection.
+(`client.ts`) and payment server use the HTTP contract and public keys.
+Neither imports the AS's comparison, record, lifecycle or family code,
+nor any reference code, and `scripts/test-family-manifest.mjs` checks
+those imports. The test harness starts the processes' listeners,
+controls time and failure injection, and forges the malformed requests
+that probe a server outside the client.
 
 ## Payment type and trust
 
