@@ -22,11 +22,15 @@ import {
   isValidAmount,
   isSubsetEntry,
   isSubsetSet,
+  isSubsetEntryUnder,
   isSubsetSetIgnoringCapabilitySources,
   NARROWING_IN_FULL,
   type NarrowingDeclaration,
   narrowingPermits,
+  type RegisteredEntryTypes,
   refusedEntryMember,
+  registeredSubset,
+  registeredTypeOf,
   resourceMatchViolation,
   resourceWithin,
   sameResourceContract,
@@ -1316,10 +1320,12 @@ function projectCapabilitySources(
 export function projectThroughEffective(
   candidate: readonly AuthorityEntry[],
   effective: readonly AuthorityEntry[],
+  types?: RegisteredEntryTypes,
 ): AuthorityEntry[] {
   return projectThroughEffectiveWithOrigin(
     candidate,
     effective.map((entry) => ({ entry, origin: entry })),
+    types,
   ).map((p) => p.entry);
 }
 
@@ -1336,9 +1342,10 @@ export function projectThroughEffective(
 export function issuedWhole(
   requested: readonly AuthorityEntry[],
   effective: readonly AuthorityEntry[],
+  types?: RegisteredEntryTypes,
 ): boolean {
   return requested.every((entry) =>
-    isSubsetSetIgnoringCapabilitySources([entry], projectThroughEffective([entry], effective)),
+    isSubsetSetIgnoringCapabilitySources([entry], projectThroughEffective([entry], effective, types), types),
   );
 }
 
@@ -1365,16 +1372,28 @@ export interface OriginProjection<O> {
  * bytes against the record cannot establish that (a contained entry can
  * project to another, discharged entry's exact bytes), so the origin is
  * carried through the projection instead.
+ *
+ * @spec mission-base#subset (Stage 3 W1a RC1, D1424): a candidate entry of a
+ * type `types` registers is never rebuilt member by member. It is carried
+ * whole, as it stands, from each effective entry it is within under
+ * {@link registeredSubset}, and dropped where it is within none. No fragment
+ * is ever combined from two entries.
  */
 export function projectThroughEffectiveWithOrigin<O>(
   candidate: readonly AuthorityEntry[],
   effective: ReadonlyArray<{ entry: AuthorityEntry; origin: O }>,
+  types?: RegisteredEntryTypes,
 ): Array<OriginProjection<O>> {
   const out: Array<OriginProjection<O>> = [];
   const byKey = new Map<string, OriginProjection<O>>();
   for (const detail of candidate) {
+    const registered = registeredTypeOf(detail, types) !== undefined;
     for (const eff of effective) {
-      const fragment = intersectForProjection(detail, eff.entry);
+      const fragment = registered
+        ? registeredSubset(detail, eff.entry, types) === true
+          ? detail
+          : null
+        : intersectForProjection(detail, eff.entry);
       if (!fragment) continue;
       // Field construction is order-stable (intersectForProjection builds every
       // fragment the same way), so the serialization is a usable identity.
@@ -1491,6 +1510,13 @@ export function projectThroughEffectiveUnder(
     out.push(entry);
   };
   for (const entry of candidate) {
+    // @spec mission-base#subset (Stage 3 W1a, D1424): an entry of a type the
+    // declaration registers is issued as it stands where it is within an
+    // effective entry under its type's relation, and otherwise not at all.
+    if (registeredTypeOf(entry, declaration.types) !== undefined) {
+      if (effective.some((e) => isSubsetEntryUnder(declaration, entry, e))) add(entry);
+      continue;
+    }
     const fragments = projectThroughEffective([entry], effective);
     const permitted = fragments.filter((f) => narrowingPermits(declaration, f, entry));
     // @spec mission#transformation-capabilities (#2019 review): an entry the

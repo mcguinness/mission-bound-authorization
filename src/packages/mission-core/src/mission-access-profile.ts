@@ -12,7 +12,12 @@
 
 import { type ActObject, validateActChain } from "@mission/actor-chain";
 import { type Confirmation, parseConfirmation } from "./confirmation.js";
-import { type CredentialAuthorityEntry, parseCredentialAuthority } from "./credential-authority.js";
+import {
+  type CredentialAuthorityEntry,
+  parseCredentialAuthority,
+  type RegisteredAuthorityEntry,
+} from "./credential-authority.js";
+import type { RegisteredEntryTypes } from "./registered-entry-types.js";
 import { readTxnMissionClaim, type TxnMissionClaim } from "./txn-authorization.js";
 
 /** RFC 9068 Section 2.1: the JWT access token type. */
@@ -40,6 +45,13 @@ export interface MissionAccessProfile extends CredentialProfileClaims {
   mission: TxnMissionClaim;
   /** The authority the credential itself carries (`authorization_details`), read in full. */
   credentialAuthority: readonly CredentialAuthorityEntry[];
+  /**
+   * @spec mission-base#subset (Stage 3 W1a RC1, D1424): the credential's
+   * entries of a type the reader's caller registers, each meeting its type's
+   * definition, carried unevaluated. Present only where the caller passed
+   * its registrations.
+   */
+  registeredAuthority?: readonly RegisteredAuthorityEntry[];
   /** A delegated token's actor chain, validated under the Actor Profile; absent when self-acting. */
   act?: ActObject;
 }
@@ -84,11 +96,17 @@ export function readCredentialProfileClaims(
 /**
  * The ordinary Mission access-token profile. A present but unreadable
  * `mission` claim refuses; it never demotes the credential to another class.
+ *
+ * @spec mission-base#subset (Stage 3 W1a RC1, D1424): `registered`, which
+ * only an authorization server reading its own tokens passes, admits the
+ * entries of the types it registers, each by its type's own definition
+ * ({@link parseCredentialAuthority}). A resource server passes none.
  */
 export function readMissionAccessProfile(
   typ: unknown,
   payload: Record<string, unknown>,
   nowS: number,
+  registered?: RegisteredEntryTypes,
 ): MissionAccessProfile {
   if (mediaTypeOf(typ) !== MISSION_ACCESS_TOKEN_TYP) {
     throw new CredentialProfileError(`token typ must be ${MISSION_ACCESS_TOKEN_TYP}`);
@@ -99,8 +117,17 @@ export function readMissionAccessProfile(
     throw new CredentialProfileError("token mission claim is missing or malformed");
   }
   let credentialAuthority: readonly CredentialAuthorityEntry[];
+  let registeredAuthority: readonly RegisteredAuthorityEntry[] | undefined;
   try {
-    credentialAuthority = parseCredentialAuthority(payload.authorization_details);
+    if (registered === undefined) {
+      credentialAuthority = parseCredentialAuthority(payload.authorization_details);
+    } else {
+      const read = parseCredentialAuthority(payload.authorization_details, registered);
+      const own = (e: CredentialAuthorityEntry | RegisteredAuthorityEntry) =>
+        e.type === "mission_resource_access";
+      credentialAuthority = read.filter(own) as CredentialAuthorityEntry[];
+      registeredAuthority = read.filter((e) => !own(e)) as RegisteredAuthorityEntry[];
+    }
   } catch (e) {
     throw new CredentialProfileError(`token authorization_details: ${(e as Error).message}`);
   }
@@ -123,6 +150,7 @@ export function readMissionAccessProfile(
     ...base,
     mission,
     credentialAuthority,
+    ...(registeredAuthority !== undefined ? { registeredAuthority } : {}),
     ...(act !== undefined ? { act: act as ActObject } : {}),
   };
 }

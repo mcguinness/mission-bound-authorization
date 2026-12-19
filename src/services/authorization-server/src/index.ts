@@ -1986,7 +1986,10 @@ export async function buildAuthorizationServer(opts: {
     resourceContracts: opts.resourceContracts ?? RESOURCE_CONTRACTS,
     // @spec mission#transformation-capabilities (D733): the same trusted
     // mapping the kernel below reads, retained at this consent.
-    entryAudiences: (entries) => entries.map((entry) => mappedAudiences(opts.scopeProjection ?? SCOPE_PROJECTION, entry)),
+    entryAudiences: (entries) =>
+      entries.map((entry) =>
+        mappedAudiences(opts.scopeProjection ?? SCOPE_PROJECTION, entry, opts.additionalAuthorizationDetailsTypes),
+      ),
     // @spec mission-template#prohibited-classes (#813): the boot seed is no
     // human consent at the approval floor, so under the capability a seed
     // whose Dispatch Policy designates the standing payment refuses startup.
@@ -2105,7 +2108,10 @@ export async function buildAuthorizationServer(opts: {
     // trusted entry-to-audience mapping (the same mapping the provider reads
     // at every issuance), read at each approval or consent event and
     // retained; a derived record inherits instead.
-    entryAudiences: (entry) => mappedAudiences(opts.scopeProjection ?? SCOPE_PROJECTION, entry),
+    // @spec mission-base#subset condition 3 (Stage 3 W1a RC1, D1424): an entry
+    // of a deployment-defined type by the audiences its `locations` name.
+    entryAudiences: (entry) =>
+      mappedAudiences(opts.scopeProjection ?? SCOPE_PROJECTION, entry, opts.additionalAuthorizationDetailsTypes),
     policy: (opts.derivationPolicy ?? DERIVATION_POLICY) as never,
     // @spec derivation-limits#conformance (#2018): the capability switch.
     derivationLimits: capabilityEnabled(opts, "derivation-limits"),

@@ -1942,7 +1942,6 @@ export class MissionKernel {
     return this.opts.resourceContracts ?? RESOURCE_CONTRACTS;
   }
 
-  /** @spec resource-access#qualified-narrowing (#1377, D1025): the declared `narrowing` capability every narrowing site applies. */
   /** @spec mission#transformation-capabilities (#1377, D1037): whether `delegation` is declared for `type`. */
   delegationDeclared(type: string): boolean {
     const caps = this.opts.transformationCapabilities;
@@ -1960,9 +1959,25 @@ export class MissionKernel {
     return this.opts.deploymentTypes;
   }
 
+  /**
+   * @spec resource-access#qualified-narrowing (#1377, D1025): the declared
+   * `narrowing` capability every narrowing site applies.
+   *
+   * @spec mission-base#subset (Stage 3 W1a, D1424): with the deployment-defined
+   * types this server registers as its `types`, so that every site comparing
+   * entries under it compares an entry of such a type by that type's own
+   * definition, and none by a global registration.
+   */
   narrowingDeclaration(): NarrowingDeclaration {
-    return this.opts.narrowing ?? NARROWING_IN_FULL;
+    const declaration = this.opts.narrowing ?? NARROWING_IN_FULL;
+    const types = this.opts.deploymentTypes;
+    if (types === undefined) return declaration;
+    this.registeredNarrowing ??= Object.freeze({ ...declaration, types });
+    return this.registeredNarrowing;
   }
+
+  /** {@link narrowingDeclaration} with the registered types, built once. */
+  private registeredNarrowing: NarrowingDeclaration | undefined;
 
   /**
    * {@link derive}, with each derived entry's delegate eligibility origin
@@ -5178,6 +5193,7 @@ export class MissionKernel {
     return projectThroughEffectiveWithOrigin(
       credentialAuthority,
       this.effectiveEntriesWithOrigin(record),
+      this.opts.deploymentTypes,
     );
   }
 

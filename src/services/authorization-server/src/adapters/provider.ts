@@ -86,6 +86,7 @@ import {
   type MissionAccessProfile,
   projectScope,
   readMissionAccessProfile,
+  type RegisteredEntryTypes,
   type RequestedScope,
   requestedScopeEntries,
   type ScopeProjectionMapping,
@@ -542,7 +543,7 @@ function lineageScope(
   for (const resource of resources) {
     let entries: AuthorityEntry[];
     try {
-      entries = audienceCarriedEntries(record, [resource], rar);
+      entries = audienceCarriedEntries(record, [resource], rar, false, opts.kernel.deploymentTypes());
     } catch {
       continue;
     }
@@ -2516,6 +2517,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
       audienceReferences(record.authority_set, record.approved_audiences),
       audiences,
       carried,
+      kernel.deploymentTypes(),
     );
     if (unapproved) throw new errors.InvalidTarget(unapproved);
     const { emitted, granted } = decideMissionScope(ctx, audiences, carried);
@@ -2696,7 +2698,13 @@ export function buildProvider(opts: AdapterOptions): Provider {
     // the entries the token will carry.
     const target = missionGateTarget(rt.grantId);
     const carried = target
-      ? audienceCarriedEntries(target.record, [resource], Array.isArray(rar) ? rar : [], namesRequestedRar(ctx))
+      ? audienceCarriedEntries(
+          target.record,
+          [resource],
+          Array.isArray(rar) ? rar : [],
+          namesRequestedRar(ctx),
+          kernel.deploymentTypes(),
+        )
       : Array.isArray(rar)
         ? rar
         : [];
@@ -2732,13 +2740,17 @@ export function buildProvider(opts: AdapterOptions): Provider {
     // @spec resource-access#qualified-narrowing (#1377, D1025): within the
     // grant under the declared `narrowing`, and only by equality where it is
     // not permitted for the pair.
+    // @spec mission-base#subset (Stage 3 W1a, D1424): an entry of a
+    // deployment-defined type is within the grant, and issued as it stands,
+    // under its own type's relation.
+    const types = opts.kernel.deploymentTypes();
     if (
       !isSubsetSetUnderIgnoringCapabilitySources(opts.kernel.narrowingDeclaration(), requested, granted) ||
-      !issuedWhole(requested, granted)
+      !issuedWhole(requested, granted, types)
     ) {
       throw new InvalidAuthorizationDetails("requested authorization_details are not within the authority of the grant");
     }
-    return projectThroughEffective(requested, granted);
+    return projectThroughEffective(requested, granted, types);
   }
 
   /**
@@ -2770,7 +2782,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
     if (!target || !Array.isArray(rar)) return rar;
     const aud = resourceServer?.audience;
     const audiences = typeof aud === "string" ? [aud] : Array.isArray(aud) ? (aud as string[]) : [];
-    return audienceCarriedEntries(target.record, audiences, rar, namesRequestedRar(ctx));
+    return audienceCarriedEntries(target.record, audiences, rar, namesRequestedRar(ctx), kernel.deploymentTypes());
   }
 
   /**
@@ -3535,6 +3547,8 @@ export function buildProvider(opts: AdapterOptions): Provider {
           target.record,
           typeof deviceAud === "string" ? [deviceAud] : Array.isArray(deviceAud) ? (deviceAud as string[]) : [],
           (rarThroughEffectiveSet(grant, (m) => requestLevelAuthorityRefusal(_ctx, m)) as unknown[] | undefined) ?? [],
+          false,
+          kernel.deploymentTypes(),
         );
       }
       if (!target.counted) {
@@ -4502,6 +4516,7 @@ export function audienceCarriedEntries(
   audiences: readonly string[],
   carried: readonly unknown[],
   explicit = false,
+  types?: RegisteredEntryTypes,
 ): AuthorityEntry[] {
   // @spec intent#ceiling (Audiences): no resource token for an Intent-bound
   // Mission outside the Intent's audience bound, on any mint path.
@@ -4512,6 +4527,7 @@ export function audienceCarriedEntries(
     audiences,
     carried,
     explicit,
+    types,
   );
   if (projected.refusal !== undefined) throw new errors.InvalidTarget(projected.refusal);
   return projected.issued;
@@ -5007,7 +5023,7 @@ async function handleChildJwtBearerGrant(
           jkt,
           audience,
           bounds: [
-            audienceCarriedEntries(current, [audience], issuable),
+            audienceCarriedEntries(current, [audience], issuable, false, kernel.deploymentTypes()),
             Array.isArray(claims.authorization_details) ? claims.authorization_details : [],
           ],
           exp: claims.exp as number,
@@ -5212,9 +5228,13 @@ export function resourcesForAudiences(
  * shared matcher ({@link entryOverlapsResource}), as at token emission. A
  * finer or `prefix` entry the caller's resource serves is disclosed, and a
  * sibling sharing its characters is not.
+ *
+ * @spec mission-base#subset condition 3 (Stage 3 W1a RC1, D1424): an entry of
+ * a deployment-defined type (`types`) is disclosed where its `locations`
+ * name one of them.
  */
-function disclosedFor(resources: ReadonlySet<string>, entry: AuthorityEntry): boolean {
-  for (const resource of resources) if (entryOverlapsResource(entry, resource)) return true;
+function disclosedFor(resources: ReadonlySet<string>, entry: AuthorityEntry, types?: RegisteredEntryTypes): boolean {
+  for (const resource of resources) if (entryOverlapsResource(entry, resource, types)) return true;
   return false;
 }
 
@@ -7384,7 +7404,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         // fragment's record-entry origin for discharge_selectors.
         const narrowed = kernel.projectCredentialWithOrigin(record, credentialAuthority);
         const resourceSet = resourcesForAudiences(visibleAudiences, principal.audience_resources);
-        const returned = narrowed.filter((e) => disclosedFor(resourceSet, e.entry));
+        const returned = narrowed.filter((e) => disclosedFor(resourceSet, e.entry, kernel.deploymentTypes()));
         const authorization_details = returned.map((e) => e.entry);
         const disclosedMission = withDischargeSelectors(record, mission, returned);
         ctx.body = {
@@ -7426,7 +7446,15 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         // Possession of the `cnf` key stays the resource's to prove.
         let profile: MissionAccessProfile;
         try {
-          profile = readMissionAccessProfile(protectedHeader.typ, payload, Math.floor(Date.now() / 1000));
+          // @spec mission-base#subset (Stage 3 W1a RC1, D1424): this server
+          // reads its own tokens, so an entry of a deployment-defined type it
+          // registers is read by that type's definition.
+          profile = readMissionAccessProfile(
+            protectedHeader.typ,
+            payload,
+            Math.floor(Date.now() / 1000),
+            kernel.deploymentTypes(),
+          );
         } catch {
           ctx.body = inactive;
           return;
@@ -7532,7 +7560,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         // it held authority it was never issued.
         const narrowed = kernel.projectCredentialWithOrigin(record, credentialAuthority);
         const resourceSet = resourcesForAudiences(visible, principal.audience_resources);
-        const returned = narrowed.filter((e) => disclosedFor(resourceSet, e.entry));
+        const returned = narrowed.filter((e) => disclosedFor(resourceSet, e.entry, kernel.deploymentTypes()));
         const authorization_details = returned.map((e) => e.entry);
         const disclosedMission = withDischargeSelectors(record, mission, returned);
 

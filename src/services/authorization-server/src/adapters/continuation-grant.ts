@@ -61,6 +61,9 @@ import {
   isSubsetSetUnderIgnoringCapabilitySources,
   projectScope,
   narrowingPermits,
+  type RegisteredEntryTypes,
+  registeredDefinitionViolation,
+  registeredTypeOf,
 } from "@mission/core";
 import { UniqueViolationError } from "@mission/store";
 import { dpopProofIatAcceptableAt, refuseTokenEndpointProof, type TokenEndpointProofFailure } from "./dpop-replay.js";
@@ -1225,11 +1228,21 @@ export async function handleTokenExchangeGrant(
  * be read in full: a missing or empty `authorization_details`, or an entry
  * without its type, resource and string actions. A caller refuses the
  * exchange on `undefined`; it never substitutes the Mission's authority.
+ *
+ * @spec mission-base#exchange step 1, mission-base#subset (Stage 3 W1a RC1,
+ * D1424): `registered`, which only the same-Mission exchange passes, reads an
+ * entry of a type it registers by that type's own definition instead: such an
+ * entry is read in full when it meets the definition.
  */
-export function presentedTokenAuthority(claims: Record<string, unknown>): AuthorityEntry[] | undefined {
+export function presentedTokenAuthority(
+  claims: Record<string, unknown>,
+  registered?: RegisteredEntryTypes,
+): AuthorityEntry[] | undefined {
   const raw = claims.authorization_details;
   const wellFormed = (e: unknown): boolean => {
     if (typeof e !== "object" || e === null || Array.isArray(e)) return false;
+    const definition = registeredTypeOf(e, registered);
+    if (definition !== undefined) return registeredDefinitionViolation(e, definition) === undefined;
     const entry = e as Record<string, unknown>;
     return (
       typeof entry.type === "string" &&

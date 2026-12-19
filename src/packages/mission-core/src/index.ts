@@ -217,6 +217,7 @@ export {
   entryCoversFacts,
   entryMatchesAction,
   parseCredentialAuthority,
+  type RegisteredAuthorityEntry,
 } from "./credential-authority.js";
 export {
   type ActorCredentialEntry,
@@ -387,6 +388,14 @@ export {
   type PrincipalMappingObservation,
   type PrincipalMappingResolver,
 } from "./origin-principal.js";
+export {
+  locationsInclude,
+  type RegisteredEntryType,
+  type RegisteredEntryTypes,
+  registeredDefinitionViolation,
+  registeredSubset,
+  registeredTypeOf,
+} from "./registered-entry-types.js";
 export {
   isResourceContractRef,
   RESOURCE_CONTRACT_MEMBERS,

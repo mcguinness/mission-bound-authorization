@@ -184,7 +184,9 @@ export async function handleNarrowingExchange(
     txError(ctx, 400, "invalid_request", "subject_token is missing the mission claim");
     return;
   }
-  const presented = presentedTokenAuthority(claims);
+  // @spec mission-base#subset (Stage 3 W1a RC1, D1424): an entry of a
+  // deployment-defined type is read by its type's definition.
+  const presented = presentedTokenAuthority(claims, kernel.deploymentTypes());
   if (!presented) {
     txError(ctx, 400, "invalid_request", "subject_token carries no readable authorization_details");
     return;
@@ -339,7 +341,7 @@ export async function handleNarrowingExchange(
     }
     // @spec mission#subset, mission#error-mapping (#1513; #1508, D625): every
     // requested entry is issued whole, or the request is refused.
-    if (!issuedWhole(request.requested, effective)) {
+    if (!issuedWhole(request.requested, effective, kernel.deploymentTypes())) {
       txError(ctx, 400, "invalid_authorization_details", "requested authorization_details cannot be issued whole");
       return;
     }
@@ -359,6 +361,7 @@ export async function handleNarrowingExchange(
     [target],
     confined,
     request.requested !== undefined,
+    kernel.deploymentTypes(),
   );
   if (forTarget.refusal !== undefined) {
     txError(ctx, 400, "invalid_target", forTarget.refusal);

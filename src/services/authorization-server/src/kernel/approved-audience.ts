@@ -39,6 +39,8 @@ import {
   type AuthorityEntry as CoreAuthorityEntry,
   entryOverlapsResource,
   isSubsetSetIgnoringCapabilitySources,
+  type RegisteredEntryTypes,
+  registeredTypeOf,
   type ScopeProjectionMapping,
 } from "@mission/core";
 import type { AuthorityEntry } from "./types.js";
@@ -47,9 +49,17 @@ import type { AuthorityEntry } from "./types.js";
  * The audiences the trusted mapping assigns `entry` now: every audience the
  * mapping names whose resource tree overlaps the entry's. Read only at an
  * approval or consent event, never at issuance.
+ *
+ * @spec mission-base#subset condition 3 (Stage 3 W1a RC1, D1424): an entry of
+ * a type `types` registers is assigned the audiences its `locations` name
+ * ({@link entryOverlapsResource}).
  */
-export function mappedAudiences(mapping: ScopeProjectionMapping | undefined, entry: AuthorityEntry): string[] {
-  return Object.keys(mapping?.audiences ?? {}).filter((aud) => entryOverlapsResource(entry, aud));
+export function mappedAudiences(
+  mapping: ScopeProjectionMapping | undefined,
+  entry: AuthorityEntry,
+  types?: RegisteredEntryTypes,
+): string[] {
+  return Object.keys(mapping?.audiences ?? {}).filter((aud) => entryOverlapsResource(entry, aud, types));
 }
 
 /**
@@ -77,8 +87,13 @@ export function audienceReferences(
   }));
 }
 
-/** The authority an entry has, for tying it to the entry it derives from (bindings and contract references set aside). */
-function authorityOf(entry: AuthorityEntry): CoreAuthorityEntry {
+/**
+ * The authority an entry has, for tying it to the entry it derives from
+ * (bindings and contract references set aside). An entry of a type `types`
+ * registers is its authority as it stands: its members are its type's own.
+ */
+function authorityOf(entry: AuthorityEntry, types: RegisteredEntryTypes | undefined): CoreAuthorityEntry {
+  if (registeredTypeOf(entry, types) !== undefined) return entry as CoreAuthorityEntry;
   const { capability_sources: _bindings, resource_contract: _contract, ...authority } = entry as AuthorityEntry & {
     resource_contract?: unknown;
   };
@@ -90,13 +105,17 @@ function authorityOf(entry: AuthorityEntry): CoreAuthorityEntry {
  * aside): the relation every per-entry retention a derived record inherits
  * uses, the per-child derivation maximum included (#2026).
  */
-export function within(entry: AuthorityEntry, reference: AuthorityEntry): boolean {
-  return isSubsetSetIgnoringCapabilitySources([authorityOf(entry)], [authorityOf(reference)]);
+export function within(entry: AuthorityEntry, reference: AuthorityEntry, types?: RegisteredEntryTypes): boolean {
+  return isSubsetSetIgnoringCapabilitySources([authorityOf(entry, types)], [authorityOf(reference, types)], types);
 }
 
 /** Whether `entry` falls within at least one of `references`. */
-export function derivesFrom(entry: AuthorityEntry, references: readonly AudienceReference[]): boolean {
-  return references.some((r) => within(entry, r.entry));
+export function derivesFrom(
+  entry: AuthorityEntry,
+  references: readonly AudienceReference[],
+  types?: RegisteredEntryTypes,
+): boolean {
+  return references.some((r) => within(entry, r.entry, types));
 }
 
 /**
@@ -105,32 +124,48 @@ export function derivesFrom(entry: AuthorityEntry, references: readonly Audience
  * references never lend it a wider association. An entry that falls within
  * no reference, or within one whose association cannot be established, has
  * none.
+ *
+ * @spec mission-base#subset condition 3 (Stage 3 W1a RC1, D1424): an entry of
+ * a type `types` registers keeps, of those audiences, only the ones its own
+ * `locations` name. Whether it is within a reference is its type's
+ * comparison; which audiences it is for is decided here, apart, so no
+ * comparison can widen it.
  */
-export function derivedAudiences(entry: unknown, references: readonly AudienceReference[]): string[] {
+export function derivedAudiences(
+  entry: unknown,
+  references: readonly AudienceReference[],
+  types?: RegisteredEntryTypes,
+): string[] {
   if (entry === null || typeof entry !== "object" || Array.isArray(entry)) return [];
   const e = entry as AuthorityEntry;
   let kept: string[] | undefined;
   for (const r of references) {
-    if (!within(e, r.entry)) continue;
+    if (!within(e, r.entry, types)) continue;
     if (r.audiences === undefined) return [];
     kept = kept === undefined ? [...new Set(r.audiences)] : kept.filter((aud) => r.audiences?.includes(aud));
   }
-  return kept ?? [];
+  if (kept === undefined) return [];
+  if (registeredTypeOf(e, types) === undefined) return kept;
+  return kept.filter((aud) => entryOverlapsResource(e, aud, types));
 }
 
 /** {@link derivedAudiences} for each entry of a derived record, index-aligned with it. */
 export function inheritedAudiences(
   entries: readonly AuthorityEntry[],
   references: readonly AudienceReference[],
+  types?: RegisteredEntryTypes,
 ): string[][] {
-  return entries.map((entry) => derivedAudiences(entry, references));
+  return entries.map((entry) => derivedAudiences(entry, references, types));
 }
 
 /** The entries a token for its audiences carries, or the reason it is refused `invalid_target`. */
 export type AudienceProjection = { issued: AuthorityEntry[]; refusal?: undefined } | { issued?: undefined; refusal: string };
 
-const resourceOf = (entry: unknown): string =>
-  String((entry as { resource?: unknown } | null)?.resource ?? "an entry");
+const resourceOf = (entry: unknown): string => {
+  const { resource, locations } = (entry ?? {}) as { resource?: unknown; locations?: unknown };
+  if (resource !== undefined) return String(resource);
+  return Array.isArray(locations) ? `locations ${JSON.stringify(locations)}` : "an entry";
+};
 
 /**
  * @spec mission#token-response (D733 ruling 1): the entries a Mission-bound
@@ -155,10 +190,11 @@ export function audienceProjection(
   audiences: readonly string[],
   carried: readonly unknown[],
   explicit: boolean,
+  types?: RegisteredEntryTypes,
 ): AudienceProjection {
   const auds = [...new Set(audiences)];
   if (auds.length === 0) return { issued: carried as AuthorityEntry[] };
-  const allowed = carried.map((item) => derivedAudiences(item, references));
+  const allowed = carried.map((item) => derivedAudiences(item, references, types));
   if (explicit) {
     for (const [i, item] of carried.entries()) {
       const missing = auds.find((aud) => !allowed[i]?.includes(aud));
@@ -215,10 +251,11 @@ export function unapprovedCarriage(
   references: readonly AudienceReference[],
   audiences: readonly string[],
   carried: readonly unknown[],
+  types?: RegisteredEntryTypes,
 ): string | undefined {
   const auds = [...new Set(audiences)];
   for (const item of carried) {
-    const allowed = derivedAudiences(item, references);
+    const allowed = derivedAudiences(item, references, types);
     const missing = auds.find((aud) => !allowed.includes(aud));
     if (missing !== undefined) {
       return `audience ${missing} is not an original approved audience of the carried entry for ${resourceOf(item)}`;
