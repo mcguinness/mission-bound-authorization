@@ -55,8 +55,8 @@
     "content_sha256": "b83eec26f3409b409f76bd4b9acd1ca686fdabe55ab975e2ba830d24fc67a0c0"
    },
    "draft-mcguinness-oauth-mission-status.md": {
-    "revision": "4eb9d79743c5dabc12857d9fce20c4595ce81113",
-    "content_sha256": "471b16292e518f7ab95e1bd109b4760dd99ef61cb41dd2962cac455babf8a088"
+    "revision": "a0e4a3deaa80491a34e567a5547db93f1798b080",
+    "content_sha256": "d3873e6e1ceec70a55a21a0a1674ba479f48b66f78582578f1447a6131c89e1c"
    },
    "draft-mcguinness-oauth-mission-management.md": {
     "revision": "097f5950cfb05d9a2101fdb3a16d45ee0423cc44",
@@ -263,6 +263,7 @@
    "core.introspection",
    "core.introspected-consumption",
    "status.lifecycle",
+   "status.conditional-revocation",
    "status.lifecycle-revocation-means",
    "status.discharge",
    "status.mission-status",
@@ -26330,9 +26331,16 @@
     "normative": "a Lifecycle endpoint request with `operation=revoke` is refused `invalid_request`"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#2095 fix round: Replaces status.conformance.revoke-only-class (a revoke-only Lifecycle conformance class), a clause the draft no longer states. No witness: the reference Lifecycle endpoint still serves `revoke` (lifecycle-revoke-only.test.ts), contrary to this clause."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "the Lifecycle endpoint in the Mission Record configuration (@spec status#mission-lifecycle-endpoint) > refuses operation=revoke with invalid_request and leaves the Mission unchanged, on the advertised endpoint from a client its suspend serves and on the development route (@spec status#lifecycle-operations, status#mission-lifecycle-endpoint)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "#2095 fix round: Replaces status.conformance.revoke-only-class. Stage 3 W2 slice 1 (D1426): in the Mission Record configuration the Lifecycle endpoint refuses operation=revoke invalid_request and leaves the Mission unchanged, on the advertised endpoint and the development route. Partial: the legacy configuration (no missionRecords) still serves revoke (lifecycle-revoke-only.test.ts) until W2 retires that route."
   },
   {
    "id": "status.conformance.suspend-with-resume",
@@ -27107,9 +27115,16 @@
     "normative": "a signed GET that presents more than one kind of credential, such as an access token together with client authentication, is refused"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#2095 fix round: the signed read's mixed-credential refusal had no row. No witness at the signed GET."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "mixed authentication at the Mission Record endpoint (@spec status#mission-status-authentication, mission-base#management) > refuses a signed GET carrying an access token and the operator's client authentication, in one Authorization field or two, with invalid_request before any token or Mission is looked up, alike for a known and an unknown Mission; a DELETE carrying both changes nothing (@spec status#mission-status-authentication, mission-base#management)",
+     "level": "endpoint",
+     "surface": "verification"
+    }
+   ],
+   "notes": "#2095 fix round: the signed read's mixed-credential refusal had no row. Stage 3 W2 slice 1 (D1426): an access token with the operator's client authentication, in one Authorization field or two, is refused invalid_request before any token or Mission is looked up, for a known and an unknown Mission. The reference implements no client-certificate authentication (mTLS is implemented nowhere in src), so the certificate combinations cannot arise there."
   },
   {
    "id": "status.request.header-credentials-stay",
@@ -120137,6 +120152,359 @@
     }
    ],
    "notes": "#1724 D5 (D847). Proved by five defects: the resolver's expected issuer taken from the response (only the throughout-impostor witness fails; the existing iss-only test is caught by check 4 regardless); metadata naming another issuer accepted; keys from a fixed path at the issuer instead of the metadata's jwks_uri; the Status endpoint guessed from where the metadata was read. The launcher's own issuer check (mas-pilot-launcher.test.ts) is not cited: without it the helper still refuses, so its test fails only on the message."
+  },
+  {
+   "id": "status.conditional.strong-etag",
+   "spec": "draft-mcguinness-oauth-mission-status.md",
+   "anchor": "conditional-revocation",
+   "text": "An AS that supports conditional revocation MUST return a strong entity tag ({{Section 8.8.3 of RFC9110}}) in the `ETag` field of each HTTP 200 JSON response from the base's Mission Record endpoint.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capability",
+    "capability": "status.conditional-revocation"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "every HTTP 200 JSON response from the Mission Record endpoint carries a strong `ETag`"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "the JSON record representation carries a strong entity tag (@spec status#conditional-revocation, W2, D1422) > etag-json: a JSON 200 carries a strong ETag over the committed version and the exact body bytes, and each disclosure view of the same Mission at the same version has its own tag (@spec status#conditional-revocation, W2)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "the JSON record representation carries a strong entity tag (@spec status#conditional-revocation, W2, D1422) > etag-version: a suspension then resumption leaves the body bytes equal and changes the tag, since the version advanced (@spec status#conditional-revocation, W2)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "the JSON record representation carries a strong entity tag (@spec status#conditional-revocation, W2, D1422) > etag-observed-expiry: an expiry observed but not committed changes the tag, while the stored state and version do not move (@spec status#conditional-revocation, W2)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "the JSON record representation carries a strong entity tag (@spec status#conditional-revocation, W2, D1422) > no-etag-signed: the signed Mission Status Response carries no ETag, while the JSON read of the same Mission does (@spec status#conditional-revocation, W2)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Stage 3 W2 slice 1 (D1422 3b, D1426). Reference AS, base Mission Record endpoint (mission-record.ts). The tag is a SHA-256 over the committed state version and the exact body bytes sent; the test recomputes it independently."
+  },
+  {
+   "id": "status.conditional.tag-changes",
+   "spec": "draft-mcguinness-oauth-mission-status.md",
+   "anchor": "conditional-revocation",
+   "text": "The tag changes whenever the representation data or the Mission's state version ({{mission-status-response}}) changes, so representations that differ, such as one with `authority_set` and one without, have different tags.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "status.conditional-revocation"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "the tag differs across disclosure views of one Mission at one version, after a suspension and resumption that leave the bytes equal, and when an uncommitted expiry is observed"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "the JSON record representation carries a strong entity tag (@spec status#conditional-revocation, W2, D1422) > etag-json: a JSON 200 carries a strong ETag over the committed version and the exact body bytes, and each disclosure view of the same Mission at the same version has its own tag (@spec status#conditional-revocation, W2)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "the JSON record representation carries a strong entity tag (@spec status#conditional-revocation, W2, D1422) > etag-version: a suspension then resumption leaves the body bytes equal and changes the tag, since the version advanced (@spec status#conditional-revocation, W2)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "the JSON record representation carries a strong entity tag (@spec status#conditional-revocation, W2, D1422) > etag-observed-expiry: an expiry observed but not committed changes the tag, while the stored state and version do not move (@spec status#conditional-revocation, W2)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Stage 3 W2 slice 1 (D1422 3b, D1426). Reference AS, base Mission Record endpoint (mission-record.ts)."
+  },
+  {
+   "id": "status.conditional.no-etag-signed-or-delete",
+   "spec": "draft-mcguinness-oauth-mission-status.md",
+   "anchor": "conditional-revocation",
+   "text": "A signed Mission Status Response and a response to a `DELETE` carry no `ETag`.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "status.conditional-revocation"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "neither the signed response nor any 204 or 412 response to a DELETE carries an `ETag`"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "the JSON record representation carries a strong entity tag (@spec status#conditional-revocation, W2, D1422) > no-etag-signed: the signed Mission Status Response carries no ETag, while the JSON read of the same Mission does (@spec status#conditional-revocation, W2)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "If-Match on the record DELETE: D1426's six states (@spec status#conditional-revocation, mission-base#management, D1426) > an active Mission, If-Match absent: 204, revoked, no ETag on the response (@spec status#conditional-revocation, D1426)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "If-Match on the record DELETE: D1426's six states (@spec status#conditional-revocation, mission-base#management, D1426) > an active Mission, If-Match current: 204, revoked, no ETag on the response (@spec status#conditional-revocation, D1426)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "If-Match on the record DELETE: D1426's six states (@spec status#conditional-revocation, mission-base#management, D1426) > an active Mission, If-Match stale: 412, unchanged, no ETag on the response (@spec status#conditional-revocation, D1426)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "If-Match on the record DELETE: D1426's six states (@spec status#conditional-revocation, mission-base#management, D1426) > an ended Mission, If-Match absent: 204, unchanged, no ETag on the response (@spec status#conditional-revocation, D1426)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "If-Match on the record DELETE: D1426's six states (@spec status#conditional-revocation, mission-base#management, D1426) > an ended Mission, If-Match current: 204, unchanged, no ETag on the response (@spec status#conditional-revocation, D1426)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "If-Match on the record DELETE: D1426's six states (@spec status#conditional-revocation, mission-base#management, D1426) > an ended Mission, If-Match stale: 412, unchanged, no ETag on the response (@spec status#conditional-revocation, D1426)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "If-Match on the record DELETE: the condition, its order and its atomicity (@spec status#conditional-revocation, W2, D1426) > own-view: the client's tag from its own read view conditions its DELETE under an end-only token; the operator, which has no read authorization, gets 412 with that same tag and 204 with *; no 204 or 412 carries an ETag (@spec status#conditional-revocation, D1426)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Stage 3 W2 slice 1 (D1422 3b, D1426). Reference AS, base Mission Record endpoint (mission-record.ts)."
+  },
+  {
+   "id": "status.conditional.after-checks",
+   "spec": "draft-mcguinness-oauth-mission-status.md",
+   "anchor": "conditional-revocation",
+   "text": "The AS evaluates `If-Match` on `DELETE` as {{Section 13.1.1 of RFC9110}} defines, after the base's authentication and authorization checks, so an unknown Mission, or one the caller is not authorized for, returns HTTP 404 ({{Section 13.2.1 of RFC9110}}).",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "status.conditional-revocation"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "a bogus `If-Match` changes none of the 401, 403, uniform 404 (exclusive control included) or 503 answers; a weak tag or an unparseable value never matches; `*` matches a Mission that exists"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "If-Match on the record DELETE: the condition, its order and its atomicity (@spec status#conditional-revocation, W2, D1426) > after-checks: 401, 403, the uniform 404 (exclusive control included) and the 503 path each precede the precondition, so a bogus tag changes none of them, and the Mission is unchanged (@spec status#conditional-revocation, RFC 9110 13.2.1)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "If-Match on the record DELETE: the condition, its order and its atomicity (@spec status#conditional-revocation, W2, D1426) > strong-only: a weak form of the current tag, and values that do not parse, never match: 412 and unchanged; a well-formed list holding the current tag matches (@spec status#conditional-revocation, RFC 9110 13.1.1)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "If-Match on the record DELETE: the condition, its order and its atomicity (@spec status#conditional-revocation, W2, D1426) > wildcard: If-Match * revokes a Mission that exists, for the client and for the operator (@spec status#conditional-revocation, RFC 9110 13.1.1)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "If-Match on the record GET (@spec status#conditional-revocation, RFC 9110 13.1.1) > a JSON GET with its current tag is 200, with a stale one 412; a signed GET, which has no tag, is 412 for a listed tag and 200 for * (@spec status#conditional-revocation, RFC 9110 13.1.1)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Stage 3 W2 slice 1 (D1422 3b, D1426). Reference AS, base Mission Record endpoint (mission-record.ts)."
+  },
+  {
+   "id": "status.conditional.selected-representation",
+   "spec": "draft-mcguinness-oauth-mission-status.md",
+   "anchor": "conditional-revocation",
+   "text": "The selected representation is the one the AS would return to the same caller on a `GET` under that caller's read authorization; a caller not authorized to read the Mission has none, so no listed tag matches.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "status.conditional-revocation"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "privacy",
+   "observation": {
+    "normative": "the client's own read view's tag conditions its DELETE under an end-only token; a view it no longer reads, or no read authorization, gives 412; the operator, which reads nothing, gets 412 for that tag and 204 for `*`"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "If-Match on the record DELETE: the condition, its order and its atomicity (@spec status#conditional-revocation, W2, D1426) > own-view: the client's tag from its own read view conditions its DELETE under an end-only token; the operator, which has no read authorization, gets 412 with that same tag and 204 with *; no 204 or 412 carries an ETag (@spec status#conditional-revocation, D1426)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "If-Match on the record DELETE: the condition, its order and its atomicity (@spec status#conditional-revocation, W2, D1426) > own-view: the selected representation follows the policy's read view at the DELETE: a tag of a view the client no longer reads gets 412, its current view's tag revokes, and without mission:read in the policy no tag matches and only * passes (@spec status#conditional-revocation, D1426)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Stage 3 W2 slice 1 (D1422 3b, D1426). Reference AS, base Mission Record endpoint (mission-record.ts). D1426: read and revoke authorization stay separate; the view follows the record policy at the DELETE, not the DELETE token's scopes."
+  },
+  {
+   "id": "status.conditional.false-412",
+   "spec": "draft-mcguinness-oauth-mission-status.md",
+   "anchor": "conditional-revocation",
+   "text": "The AS evaluates the condition before the base's `DELETE` processing and, when it is false, MUST respond with HTTP 412 and leave the Mission unchanged, even when the Mission has already ended.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capability",
+    "capability": "status.conditional-revocation"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "no-side-effect",
+   "observation": {
+    "normative": "a false condition answers 412 with no body, the stored state, version and lifecycle events unchanged, for an active and for an ended Mission"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "If-Match on the record DELETE: D1426's six states (@spec status#conditional-revocation, mission-base#management, D1426) > an active Mission, If-Match absent: 204, revoked, no ETag on the response (@spec status#conditional-revocation, D1426)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "If-Match on the record DELETE: D1426's six states (@spec status#conditional-revocation, mission-base#management, D1426) > an active Mission, If-Match current: 204, revoked, no ETag on the response (@spec status#conditional-revocation, D1426)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "If-Match on the record DELETE: D1426's six states (@spec status#conditional-revocation, mission-base#management, D1426) > an active Mission, If-Match stale: 412, unchanged, no ETag on the response (@spec status#conditional-revocation, D1426)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "If-Match on the record DELETE: D1426's six states (@spec status#conditional-revocation, mission-base#management, D1426) > an ended Mission, If-Match absent: 204, unchanged, no ETag on the response (@spec status#conditional-revocation, D1426)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "If-Match on the record DELETE: D1426's six states (@spec status#conditional-revocation, mission-base#management, D1426) > an ended Mission, If-Match current: 204, unchanged, no ETag on the response (@spec status#conditional-revocation, D1426)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "If-Match on the record DELETE: D1426's six states (@spec status#conditional-revocation, mission-base#management, D1426) > an ended Mission, If-Match stale: 412, unchanged, no ETag on the response (@spec status#conditional-revocation, D1426)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "If-Match on the record DELETE: the condition, its order and its atomicity (@spec status#conditional-revocation, W2, D1426) > stale-412: a commit between the read and the DELETE makes its tag stale: 412, the Mission stays suspended and no event is emitted (@spec status#conditional-revocation, W2)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "If-Match on the record DELETE: the condition, its order and its atomicity (@spec status#conditional-revocation, W2, D1426) > strong-only: a weak form of the current tag, and values that do not parse, never match: 412 and unchanged; a well-formed list holding the current tag matches (@spec status#conditional-revocation, RFC 9110 13.1.1)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Stage 3 W2 slice 1 (D1422 3b, D1426). Reference AS, base Mission Record endpoint (mission-record.ts). D1426 six-state table: RFC 9110 13.1.1 optional \"already applied\" 2xx declined."
+  },
+  {
+   "id": "status.conditional.atomic",
+   "spec": "draft-mcguinness-oauth-mission-status.md",
+   "anchor": "conditional-revocation",
+   "text": "The AS MUST evaluate the condition and commit the revocation as one atomic step, so at most one of several requests carrying the same tag ends the Mission.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capability",
+    "capability": "status.conditional-revocation"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "concurrency",
+   "observation": {
+    "normative": "a commit injected between the comparison and the transition, including the expiry clock, makes a matched DELETE 412; of several DELETEs carrying one tag, exactly one is 204 and one termination is recorded"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "If-Match on the record DELETE: the condition, its order and its atomicity (@spec status#conditional-revocation, W2, D1426) > atomic: a commit injected between the comparison and the transition makes the matched DELETE 412, and the Mission stays suspended, not terminated (@spec status#conditional-revocation, W2)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "If-Match on the record DELETE: the condition, its order and its atomicity (@spec status#conditional-revocation, W2, D1426) > atomic-expiry: the clock crossing expires_at between the comparison and the commit makes a matched DELETE 412, and an unconditional one 204; either way the Mission ends expired, never revoked (@spec status#conditional-revocation, mission-base#management, W2)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "If-Match on the record DELETE: the condition, its order and its atomicity (@spec status#conditional-revocation, W2, D1426) > several conditional DELETEs carrying the same tag: exactly one 204, the rest 412, and one termination recorded (@spec status#conditional-revocation, W2)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "Stage 3 W2 slice 1 (D1422 3b, D1426). Reference AS, base Mission Record endpoint (mission-record.ts). The revoke commits by compare-and-set at the version the tag was computed from."
   },
   {
    "id": "submission-evidence.presenter-binding.match-established",
