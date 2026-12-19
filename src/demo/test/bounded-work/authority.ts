@@ -44,7 +44,9 @@ function canonical(x: unknown): string {
     );
   return JSON.stringify(x);
 }
-type Source = { digest: string; mandate: string; instance: string; until: number };
+// A signed external input the AS admitted. `cumulative` is the external
+// extension's limit over every access token issued under its `intent_id`.
+type Source = { digest: string; mandate: string; instance: string; until: number; cumulative?: number };
 type InputTrust = {
   issuer: string;
   key: CryptoKey;
@@ -169,6 +171,10 @@ export async function authority(
   const control = {
     resource: '',
     mint: true,
+    // The external extension's mandatory cumulative-limit check. While it is
+    // unavailable the AS issues nothing under a limited input and changes no
+    // reservation.
+    ledger: true,
     online: true,
     opaque: false,
     // Refresh-token rotation: each refresh replaces the presented token.
@@ -245,6 +251,27 @@ export async function authority(
   const endpoint = await listen(app);
   const iss = endpoint.url;
   const admitted = new Set<string>();
+  // The external extension's cumulative ledger: the total reserved under each
+  // `intent_id`. Each access token issued under a limited input reserves its
+  // `max_minor` when it is issued. Nothing settles or releases a reservation.
+  const ledger = new Map<string, number>();
+  const exhausted = 'example_cumulative_limit';
+  // Synchronous: the caller issues the token in the same turn, or nothing.
+  function reserve(c: Context, m: Mission, e: Entry, exchange: boolean) {
+    const limit = m.source?.cumulative;
+    if (limit === undefined) return undefined;
+    if (!control.ledger) return c.json({ error: 'temporarily_unavailable' }, 503);
+    const used = ledger.get(m.source!.mandate) ?? 0;
+    // A condition of the Mission as a whole: the Mission continues and the
+    // presented grant stays usable.
+    if (used + e.max_minor > limit)
+      return c.json(
+        { error: exchange ? 'invalid_request' : 'mission_refused', mission_refusal: exhausted },
+        400,
+      );
+    ledger.set(m.source!.mandate, used + e.max_minor);
+    return undefined;
+  }
   const withdrawn = (source: Source) =>
     trust?.withdrawn.has(source.instance) || trust?.withdrawn.has(source.mandate);
   // The external issuer signs a ceiling. The registered holder signs the
@@ -283,7 +310,15 @@ export async function authority(
         (token.cnf as { jkt?: unknown })?.jkt !== trust.thumbprint ||
         !Array.isArray(ceiling) || ceiling.length !== 1 || !entry(ceiling[0], control.resource))
       throw Error('invalid input');
-    const source = { digest: digest(jar.intent_token), instance: token.jti, mandate: intent.intent_id, until: token.exp! };
+    // A private claim of the external extension: the closed payment type has
+    // no member for a cumulative limit.
+    const cumulative = token.example_cumulative_max_minor;
+    if (cumulative !== undefined && (!Number.isSafeInteger(cumulative) || (cumulative as number) <= 0))
+      throw Error('invalid input');
+    const source: Source = {
+      digest: digest(jar.intent_token), instance: token.jti, mandate: intent.intent_id, until: token.exp!,
+      ...(cumulative !== undefined ? { cumulative: cumulative as number } : {}),
+    };
     if (withdrawn(source) || admitted.has(source.instance)) throw Error('unavailable input');
     return { fields, source, ceiling: ceiling[0].max_minor };
   }
@@ -478,6 +513,8 @@ export async function authority(
       return c.json({ error: 'invalid_request' }, 400);
     if (input?.source) {
       if (a[0].max_minor >= input.ceiling) return c.json({ error: 'invalid_authorization_details' }, 400);
+      if (a[0].max_minor > (input.source.cumulative ?? Infinity))
+        return c.json({ error: 'invalid_authorization_details' }, 400);
       if (admitted.has(input.source.instance)) return c.json({ error: 'invalid_request' }, 400);
       admitted.add(input.source.instance);
     }
@@ -782,6 +819,8 @@ export async function authority(
     if (usedJti.has(jti)) return bare();
     if (state(m) !== 'active') return gate(c, m, 'renewal');
     if (!control.mint) return c.json({ error: 'temporarily_unavailable' }, 503);
+    const limited = reserve(c, m, e, false);
+    if (limited) return limited;
     usedJti.add(jti);
     tokens.set(jwt, { mission: m, entry: e, deadline: exp, grant: access, ...(jkt ? { jkt } : {}) });
     audit.set(digest(jwt), m.record.id);
@@ -874,6 +913,10 @@ export async function authority(
     if (state(m) !== 'active') return gate(c, m, grant, k);
     if (!control.mint || clock() >= Math.min(src.deadline, exp))
       return c.json({ error: 'temporarily_unavailable' }, 503);
+    // At refresh `mission_refused`, at exchange `invalid_request`, each with
+    // `mission_refusal`. PAR bounds a Mission's entry by the limit.
+    const limited = reserve(c, m, e, exchange);
+    if (limited) return limited;
     const rotating = p.grant_type === 'refresh_token' && control.rotate;
     // Only a `refresh` Mission's lineage carries refresh tokens.
     const refresh = (first && form(m) === 'refresh') || rotating ? random() : undefined;

@@ -1258,3 +1258,59 @@ it('refuses a signed input whose approval context is wrong for its issuer or uns
     await f.close();
   }
 });
+it('holds the external cumulative limit across refresh and exchange with mission_refused while the Mission continues, and an unavailable limit check issues and releases nothing (@spec mission-base#gating, #2095, D1422)', async () => {
+  const f = await setup('local', false, false, true);
+  try {
+    const verifier = randomBytes(32).toString('base64url');
+    // The external extension's private claim: 60000 across every token under
+    // the input's intent_id, beside the 75000 ceiling per Mission entry.
+    const limited = (limit: number, cumulative: number, overrides = {}) =>
+      f.signedInput(digest(verifier), 600, limit, { example_cumulative_max_minor: cumulative, ...overrides });
+    // An entry above the cumulative limit is refused at PAR.
+    expect(await f.push((await limited(50000, 40000)).request)).toEqual({
+      status: 400,
+      error: 'invalid_authorization_details',
+    });
+    // Step-up is the extension's own check, and the fixture does not implement
+    // it: an input that requires it is refused, never issued silently.
+    const stepUp = [{ ...JSON.parse(f.detail(75000))[0], return_to_user_actions: ['pay'] }];
+    expect(await f.push((await limited(25000, 60000, { authorization_details: stepUp })).request)).toEqual({
+      status: 400,
+      error: 'invalid_request',
+    });
+    const par = await f.push((await limited(25000, 60000)).request);
+    const shown = await f.open(par.request_uri, 'alice');
+    const { code, id } = await f.decide(shown.interaction, 'alice');
+    // 25000 reserved.
+    const first = await f.send({ grant_type: 'authorization_code', code, code_verifier: verifier });
+    expect(first).toMatchObject({ status: 200, mission_id: id });
+    // The check is unavailable: no token, no Mission member, nothing consumed.
+    const unavailable = { status: 503, error: 'temporarily_unavailable' };
+    f.as.control.ledger = false;
+    expect(await f.refresh(first.refresh_token)).toEqual(unavailable);
+    expect(await f.narrow(first.access_token, 1)).toEqual(unavailable);
+    f.as.control.ledger = true;
+    // The same refresh token refreshes, and the first reservation still counts:
+    // 50000 reserved, so exactly 10000 remains.
+    const second = await f.refresh(first.refresh_token);
+    expect(second).toMatchObject({ status: 200, mission_id: id });
+    const refused = { status: 400, error: 'mission_refused', mission_refusal: 'example_cumulative_limit' };
+    const exchangeRefused = { status: 400, error: 'invalid_request', mission_refusal: 'example_cumulative_limit' };
+    const ask = (n: number) =>
+      f.send({ grant_type: 'refresh_token', refresh_token: first.refresh_token, authorization_details: f.detail(n) });
+    expect(await f.refresh(first.refresh_token)).toEqual(refused);
+    expect(await ask(10001)).toEqual(refused);
+    expect(await f.narrow(second.access_token, 10001)).toEqual(exchangeRefused);
+    // A refusal kept the refresh token: it obtains the remaining 10000.
+    const last = await ask(10000);
+    expect(last).toMatchObject({ status: 200, mission_id: id, authorization_details: JSON.parse(f.detail(10000)) });
+    expect(await ask(1)).toEqual(refused);
+    expect(await f.narrow(last.access_token, 1)).toEqual(exchangeRefused);
+    // The Mission continues, and tokens already issued remain usable.
+    expect((await f.get(id)).state).toBe('active');
+    expect((await f.call(second.access_token, 25000)).status).toBe(200);
+    expect((await f.call(last.access_token, 10000)).status).toBe(200);
+  } finally {
+    await f.close();
+  }
+});

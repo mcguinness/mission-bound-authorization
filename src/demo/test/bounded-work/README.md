@@ -153,7 +153,19 @@ keeps the digest of the input the approver confirmed. The ordinary
 base deployment rejects the extra input. `intent-token.test.ts` also exercises provenance and
 confirmation failures. This example uses fixed trust and a local
 withdrawal set. It does not implement a general Intent Token issuer,
-Pattern A, delegated inputs or cumulative limits across instances.
+Pattern A, delegated inputs or step-up confirmation.
+
+An input can carry the private claim `example_cumulative_max_minor`.
+The AS then keeps a ledger per `intent_id`. Each access token it
+issues under that input, by code, refresh, exchange or renewal,
+reserves its `max_minor`. Nothing settles or releases a reservation.
+PAR refuses an entry above the limit. A refresh beyond the limit gets
+`mission_refused` and an exchange `invalid_request`, each with
+`mission_refusal` `example_cumulative_limit`. The Mission continues,
+the grant stays usable and issued tokens stay valid. While the check
+is unavailable the AS answers 503 `temporarily_unavailable`, issues
+nothing and changes no reservation. An input that requires step-up
+(`return_to_user_actions`) is refused at PAR.
 
 ## Renewal forms and the workload grant
 
