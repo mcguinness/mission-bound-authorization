@@ -272,6 +272,7 @@ let parent: Issued;
 let suspendedBefore: Issued;
 let suspendedAfter: Issued;
 let exhausted: Issued;
+let lifted: Issued;
 let templateId: string;
 
 beforeAll(async () => {
@@ -296,6 +297,8 @@ beforeAll(async () => {
   suspendedAfter = await issueMission(1800);
   // A derivation limit of one, which the code's redemption spends.
   exhausted = await issueMission(2400, { requested_derivation_limit: 1 });
+  // The same, outlasting the exhausted test, for a limit lifted before its exp.
+  lifted = await issueMission(3000, { requested_derivation_limit: 1 });
   const template = demoReconciliationTemplate(issuer);
   template.dispatchers = [AGENT];
   template.recipients = { ...template.recipients, agents: [SUBAGENT] };
@@ -334,7 +337,10 @@ describe("a continuing refusal leaves an otherwise usable grant with its origina
     const lapsed = await childGrant(parent);
     const lapsedExp = decodeJwt(lapsed.grant).exp as number;
     as.kernel.transition(lapsed.childId, "suspend");
-    continuingRefusal(await redeemAs(lapsed.grant, keys), "suspended", "lapsing child grant");
+    for (let i = 0; i < 3; i++) {
+      continuingRefusal(await redeemAs(lapsed.grant, keys), "suspended", `lapsing child grant, refusal ${i + 1}`);
+      controlledClock.advance(10_000);
+    }
     as.kernel.transition(lapsed.childId, "resume");
     advanceTo(lapsedExp + 1);
     expiredRefusal(await redeemAs(lapsed.grant, keys), "child grant after its exp");
@@ -358,7 +364,10 @@ describe("a continuing refusal leaves an otherwise usable grant with its origina
     const lapsed = await handoff(templateId);
     const lapsedExp = decodeJwt(lapsed.grant).exp as number;
     as.kernel.transition(lapsed.instanceId, "suspend");
-    continuingRefusal(await redeemAs(lapsed.grant, keys), "suspended", "lapsing handoff grant");
+    for (let i = 0; i < 3; i++) {
+      continuingRefusal(await redeemAs(lapsed.grant, keys), "suspended", `lapsing handoff grant, refusal ${i + 1}`);
+      controlledClock.advance(10_000);
+    }
     as.kernel.transition(lapsed.instanceId, "resume");
     advanceTo(lapsedExp + 1);
     expiredRefusal(await redeemAs(lapsed.grant, keys), "handoff grant after its exp");
@@ -406,5 +415,21 @@ describe("a continuing refusal leaves an otherwise usable grant with its origina
     expect(as.kernel.get(exhausted.missionId)?.derivation_count).toBe(counted);
     advanceTo(exp + 1);
     expiredRefusal(await refresh(exhausted), "exhausted refresh after its exp");
+  });
+
+  it("a refresh token at its Mission's exhausted derivation limit, refused mission_refused derivations_exhausted three times, each later, still stored with the same exp, refreshes thirty seconds before that exp once the limit is lifted (@spec mission-base#gating, derivation-limits#limit, #2095, D1417)", async () => {
+    const { exp } = await storedRefresh(lifted);
+    for (let i = 0; i < 3; i++) {
+      continuingRefusal(await refresh(lifted), "derivations_exhausted", `lifted refresh, refusal ${i + 1}`);
+      expect(await storedRefresh(lifted), `refresh token after refusal ${i + 1}`).toEqual({ exp, consumed: undefined });
+      controlledClock.advance(60_000);
+    }
+    // No path of this server lifts a limit; this store write stands in for a
+    // condition that clears, as the Dispatch Handoff release test does.
+    as.kernel.db.prepare("UPDATE missions SET derivation_limit = NULL WHERE id = ?").run(lifted.missionId);
+    advanceTo(exp - 30);
+    const refreshed = await refresh(lifted);
+    expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200);
+    expect((decodeJwt(refreshed.body.access_token as string).mission as Json).id).toBe(lifted.missionId);
   });
 });
