@@ -1409,13 +1409,19 @@ The Mission Issuer resolves the instance from the authenticated
 `mission` claim of the grant that step 1 verifies, and applies steps 2
 through 5 to that instance.
 
-A redemption under an instance that has ended is refused with
-`invalid_grant` and `mission_error`. One refused because of the
-instance while it has not ended, such as a `suspended` instance or an
-exhausted derivation limit, is refused with `mission_refused` and
-`mission_refusal`, and leaves the grant redeemable (step 4)
-({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Issuance
-Gating").
+A grant that fails step 1 or 2, or a DPoP proof that fails validation,
+is refused with the error that failure calls for, such as
+`invalid_grant` ({{Section 3.1 of RFC7523}}) or `invalid_dpop_proof`
+({{Section 5 of RFC9449}}), and neither Mission member, whatever the
+instance's state. A redemption under an instance that has ended is
+refused with `invalid_grant` and `mission_error`, even when the grant
+has been consumed. While the instance has not ended, a consumed grant
+is refused with `invalid_grant` and neither Mission member (step 4),
+and any other redemption refused because of the instance, such as
+under a `suspended` instance or an exhausted derivation limit, is
+refused with `mission_refused` and `mission_refusal` and leaves the
+grant redeemable ({{I-D.draft-mcguinness-oauth-mission-base}}, Section
+"Issuance Gating").
 
 The access token issued at redemption has an audience the Mission
 Issuer assigns from the handed-off authority, carries the entries
