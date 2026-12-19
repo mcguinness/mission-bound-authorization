@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type Provider from "oidc-provider";
 import type { MissionKernel } from "../kernel/kernel.js";
+import type { MissionRecord } from "../kernel/types.js";
 import type { KoaCtx } from "./provider.js";
 
 /** Explicit client-wide grants for this issuer's opaque client credentials
@@ -86,10 +87,36 @@ function acceptedRanges(header: string): string[] {
   });
 }
 
+/**
+ * @spec mission-base#record, mission-base#disclosure, commitments#disclosure
+ * (#2095, D1417 call 2): the Mission Record's JSON form for one reader, the
+ * one place a read projects the record. The base's members, then each
+ * extension's member only where the configuration implements that extension
+ * and the reader is authorized for it: `approval_event_id` only where
+ * Commitments is implemented. The record keeps its internal approval
+ * transaction identifier, and its internal proposal state, whatever this
+ * projects; no proposal member (`proposed_authority`, `proposal_hash`) is
+ * projected here.
+ */
+export function recordReadBody(
+  record: MissionRecord,
+  issuer: string,
+  reader: { approvedAuthority?: boolean | undefined; approvalEvent?: boolean | undefined } | undefined,
+  implemented: { commitments: boolean },
+): Record<string, unknown> {
+  return {
+    id: record.id, issuer, state: record.state, expires_at: record.expires_at,
+    ...(record.termination ? { termination: record.termination } : {}),
+    ...(reader?.approvedAuthority ? { authority_set: record.authority_set } : {}),
+    ...(implemented.commitments && reader?.approvalEvent ? { approval_event_id: record.approval_event_id } : {}),
+  };
+}
+
 // @spec mission-base#management, status#mission-status
 export async function serveRecord(
   ctx: KoaCtx, id: string, policy: RecordPolicy, provider: Provider, kernel: MissionKernel,
   issuer: string, signedType: string | undefined, rateLimited: (client: string, nonce: string) => boolean,
+  implemented: { commitments: boolean } = { commitments: true },
 ): Promise<void> {
   ctx.set("Cache-Control", "no-store");
   ctx.set("Vary", "Accept");
@@ -199,16 +226,11 @@ export async function serveRecord(
       });
       ctx.set("Content-Type", signedType);
     } else {
-      ctx.body = {
-        id, issuer, state: record.state, expires_at: record.expires_at,
-        ...(record.termination ? { termination: record.termination } : {}),
-        ...(grant?.approvedAuthority ? { authority_set: record.authority_set } : {}),
-        // @spec commitments#disclosure, mission-base#disclosure (#2095): the
-        // Mission's approval_event_id, to its own client where the deployment
-        // authorizes it for that fact. The signed Status carries none, and an
-        // operator reads nothing here.
-        ...(grant?.approvalEvent ? { approval_event_id: record.approval_event_id } : {}),
-      };
+      // @spec commitments#disclosure, mission-base#disclosure (#2095): the
+      // Mission's approval_event_id, to its own client where the deployment
+      // implements Commitments and authorizes the client for that fact. The
+      // signed Status carries none, and an operator reads nothing here.
+      ctx.body = recordReadBody(record, issuer, grant, implemented);
     }
     ctx.status = 200;
   } catch {

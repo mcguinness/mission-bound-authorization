@@ -6321,7 +6321,10 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
     const recordPath = ctx.path.match(/^\/missions\/([^/]+)$/);
     if (opts.missionRecords && recordPath?.[1] && (ctx.method === "GET" || ctx.method === "DELETE")) {
       return serveRecord(ctx, recordPath[1], opts.missionRecords, provider, kernel, opts.issuer,
-        enabled("status") ? MISSION_STATUS_RESPONSE_MEDIA_TYPE : undefined, statusRateLimited);
+        enabled("status") ? MISSION_STATUS_RESPONSE_MEDIA_TYPE : undefined, statusRateLimited,
+        // @spec mission-base#disclosure (#2095, D1417 call 2): Commitments'
+        // member only where Commitments is implemented.
+        { commitments: implementsLayers(layersOf(opts)) });
     }
     const statusMatch = ctx.path.match(/^\/missions\/([^/]+)\/status$/);
     if (!opts.missionRecords && statusMatch && ctx.method === "GET" && enabled("status")) {

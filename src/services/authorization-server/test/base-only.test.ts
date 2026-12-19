@@ -49,6 +49,7 @@ import {
   type MissionLayers,
 } from "../src/index.js";
 import { browserApprovalHeaders, floorApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
+import { recordReadBody } from "../src/adapters/mission-record.js";
 import { type LifecycleTestClient, lifecycleRequest, newLifecycleClient } from "./lifecycle-endpoint.helper.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
@@ -412,7 +413,8 @@ beforeAll(async () => {
   auditor = await newLifecycleClient("base-only-auditor");
   lifecycle = await assembly({
     layers: "base-only",
-    capabilities: [...ISSUANCE_ONLY, "lifecycle-extended"],
+    // The Lifecycle endpoint, and the record endpoint's signed read.
+    capabilities: [...ISSUANCE_ONLY, "lifecycle-extended", "status"],
     extraClients: [auditor.metadata],
     extra: {
       lifecycleClientGrants: { [auditor.clientId]: { grants: [MISSION_STATUS_SCOPE, MISSION_LIFECYCLE_SCOPE], disclose: ["provenance"] } },
@@ -654,6 +656,50 @@ describe("the base-only configuration over HTTP (@spec mission-base#requesting, 
     const mission = decodeJwt(answer.text).mission as Json;
     expect(mission).toMatchObject({ id: created.id, state: "suspended" });
     expectNoLayerMember(decodeJwt(answer.text), "lifecycle confirmation");
+  });
+
+  it("carries no Commitments or proposal member on the record endpoint's signed read, while the record keeps its internal approval transaction identifier and proposal (@spec mission-base#disclosure, commitments#disclosure, #2095, D1417)", async () => {
+    const created = lifecycle.as.kernel.approve({
+      proposedAuthority: [READ as never],
+      subject: { iss: lifecycle.issuer, sub: "alice" },
+      approver: { iss: lifecycle.issuer, sub: "bob" },
+      clientId: CLIENT,
+      approvalEventId: `apev_${crypto.randomUUID()}`,
+      requestedLifetimeS: LIFETIME_S,
+    });
+    // Internal state the projection never carries.
+    expect(typeof created.approval_event_id).toBe("string");
+    expect(created.proposed_authority).toEqual([READ]);
+    const nonce = `nonce-base-only-${crypto.randomUUID()}`;
+    const res = await fetch(`${lifecycle.issuer}/missions/${encodeURIComponent(created.id)}`, {
+      headers: {
+        authorization: await recordToken(lifecycle, "mission:read"),
+        accept: "application/mission-status-response+jwt",
+        "mission-nonce": nonce,
+      },
+    });
+    const text = await res.text();
+    expect(res.status, text).toBe(200);
+    const signed = decodeJwt(text);
+    expect(signed.mission).toMatchObject({ id: created.id, state: "active" });
+    expectNoLayerMember(signed, "signed record read");
+  });
+
+  it("projects the record read's approval_event_id only where Commitments is implemented, even to a reader the deployment authorizes for it (@spec mission-base#disclosure, commitments#disclosure, #2095, D1417)", () => {
+    const record = lifecycle.as.kernel.approve({
+      proposedAuthority: [READ as never],
+      subject: { iss: lifecycle.issuer, sub: "alice" },
+      approver: { iss: lifecycle.issuer, sub: "bob" },
+      clientId: CLIENT,
+      approvalEventId: `apev_${crypto.randomUUID()}`,
+      requestedLifetimeS: LIFETIME_S,
+    });
+    const reader = { approvedAuthority: true, approvalEvent: true };
+    const base = recordReadBody(record, lifecycle.issuer, reader, { commitments: false });
+    expect(base).toEqual({ id: record.id, issuer: lifecycle.issuer, state: "active", expires_at: record.expires_at, authority_set: record.authority_set });
+    expectNoLayerMember(base, "base-only record read");
+    expect(recordReadBody(record, lifecycle.issuer, reader, { commitments: true }).approval_event_id).toBe(record.approval_event_id);
+    expect(recordReadBody(record, lifecycle.issuer, { approvedAuthority: true }, { commitments: true })).not.toHaveProperty("approval_event_id");
   });
 
   it("advertises mission_supported and the Mission Record endpoint, and no member of any layer or profile (@spec mission-base#metadata, #2095, D1415)", async () => {
