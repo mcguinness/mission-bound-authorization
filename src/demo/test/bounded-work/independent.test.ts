@@ -1250,6 +1250,9 @@ it('discards a first response whose signed-input confirmation is absent or names
     const [one, two] = await Promise.all([run(50000), run(40000)]);
     expect(confirmed(two.confirmation, two.t, f.as.url, two.signed.input)).toBe(true);
     expect(confirmed(two.confirmation, one.t, f.as.url, one.signed.input)).toBe(false);
+    // Each term on its own: another input's digest, and another issuer.
+    expect(confirmed(two.confirmation, two.t, f.as.url, one.signed.input)).toBe(false);
+    expect(confirmed(two.confirmation, two.t, 'https://other.example', two.signed.input)).toBe(false);
     await discard(one.t, one.confirmation.id);
     // A token response that names another Mission than the one confirmed.
     f.as.control.tamper = (r) => ({ ...r, mission_id: two.confirmation.id });
