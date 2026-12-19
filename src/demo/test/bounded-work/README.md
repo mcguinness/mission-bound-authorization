@@ -173,6 +173,33 @@ gets no second approval, and PAR refuses one once the Mission exists,
 whether its work continues or has ended. A reissue therefore cannot
 restart the cumulative limit or revive ended work.
 
+## Intent Token Pattern B incompatibilities
+
+Each row is a point where Pattern B of
+[draft-chen-oauth-agent-intent-token-05](https://datatracker.ietf.org/doc/html/draft-chen-oauth-agent-intent-token-05)
+does not map onto the base without an extension or a private
+agreement. Section numbers are those of -05. The last column says what
+the fixture realizes.
+
+| -05 | Pattern B | Base | Fixture |
+|---|---|---|---|
+| 4.2 | The client sends the Intent Token in an `intent_token` PAR parameter. | No such parameter. A base server refuses it. | Private agreement. The token travels in a Request Object that the holder signs, and `agent`'s registration requires it. A bare `intent_token` parameter is refused. |
+| 4.2, last paragraph | An AS without stateful sessions rejects a PAR that carries the token. | A server that does not know the member can ignore it inside a Request Object and answer a base success. No base member confirms an extension's input. | Realized in the client, by private agreement. The approval interaction confirms the issuer, the input digest and the Mission. A response without that confirmation is discarded. |
+| 5, step 1 | The AS obtains the Intent Issuer's keys through RFC 8414 metadata. | Outside the base. | Not realized. One pinned key. |
+| 5, step 2 | Revocation of the `jti` or `intent_id`, through a Status List where a PDP is separate, and an entitlement check at the time of use. | No input revocation or entitlement check. Ending a Mission is the base's own mechanism. | Partly. A local withdrawal set by `jti` or `intent_id`, checked at issuance, ends the Mission. No Status List. No entitlement check after approval. |
+| 5, step 3 | Proof of possession of the `cnf` key by DPoP or mTLS. | The base does not bind an input to a client key. | Private agreement. The holder's signature on the Request Object proves the `cnf.jkt` key. No DPoP or mTLS at PAR. |
+| 4.2, step 3; 5, step 4 | An unsupported `approval_context` is rejected. Local policy decides whether consent or step-up is needed. | Approval is the AS's own decision. | Realized. Only `attested_instruction` from the configured host, and Alice always approves at the AS. |
+| 5, step 5 | A request beyond the envelope gets `invalid_target` or `insufficient_scope`. | `invalid_authorization_details` (RFC 9396). | Realized with the base's error code. A Mission entry stays strictly below the ceiling. |
+| 2.2; 5, step 6; Appendix D | A cumulative limit inside `authorization_details`, kept per `intent_id` as reserved, settled and released amounts, per currency. | The closed payment type has no such member. The base has no ledger, and its refusal reason registry has no initial values. | Partly. A private claim, one currency, and each issued token reserves its `max_minor` with no settlement or release. The refusal reason is a private value. |
+| 6 | A downstream token lasts only for the immediate call. | A base access token serves any number of operations until `exp`. | Not realized. The ledger bounds what the AS issues, not what the resource accepts. |
+| 6 | A downstream token SHOULD be sender-constrained and SHOULD carry provenance such as `intent_id`. | The token carries `mission` and the granted entries. | Not realized. Bearer tokens without `intent_id`. The record keeps the input digest. |
+| 5, step 7; Appendix C | Return-to-user step-up before a listed action, or `interaction_required` for an asynchronous task. | Outside the base. | Not realized. An input with `return_to_user_actions` is refused at PAR with `invalid_request`. |
+| 2.2 | A published maximum Intent Token lifetime, enforced on `exp`. | Outside the base. | Not realized. The Mission's `expires_at` stays within the input's `exp`. |
+| 2.2 | `intent_id` stays invariant across reissue, so state carries over. | No input identity. | Realized. One Mission per `intent_id`. A reissue gets no second approval, no fresh limit and no revival. |
+| 4.1; 4.2, step 4 | Pattern A exchanges govern each step of the Pattern B session. | A base exchange takes a Mission-bound access token, not an Intent Token. | Not realized. Pattern A is refused. Narrowing uses the base exchange. |
+| Appendix G | The AS maps (`iss`, `sub`) to a local account by federation policy. | Outside the base. | Fixed configuration. The host's `alice` is the AS's Alice. |
+| Appendix E | Agent Delegation Proofs. | Outside the base. | Not realized. |
+
 ## Renewal forms and the workload grant
 
 `renewal.test.ts` exercises the `grant` and `none` forms. The Mission
