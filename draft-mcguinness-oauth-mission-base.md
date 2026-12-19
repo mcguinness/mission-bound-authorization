@@ -1506,10 +1506,11 @@ outside a Mission ({{governed}}), and a resource server refuses tokens
 without a Mission for Mission-governed operations
 ({{rs-enforcement}}).
 
-**Scope.** A Mission-bound access token carries no `scope`, and a
-resource server grants nothing for a Mission-governed operation on the
-basis of one, so `scope` cannot carry authority the approval did not
-({{subset}}, {{rs-enforcement}}).
+**Scope.** A Mission-bound access token carries no `scope` unless a
+specification bounds it by the Approved Authority, and a resource
+server grants nothing for a Mission-governed operation on the basis of
+`scope` beyond what that specification permits, so `scope` cannot
+carry authority the approval did not ({{subset}}, {{rs-enforcement}}).
 
 # Privacy Considerations {#privacy}
 
