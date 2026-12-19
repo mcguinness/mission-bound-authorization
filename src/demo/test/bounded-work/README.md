@@ -167,6 +167,12 @@ is unavailable the AS answers 503 `temporarily_unavailable`, issues
 nothing and changes no reservation. An input that requires step-up
 (`return_to_user_actions`) is refused at PAR.
 
+Each `intent_id` approves at most one Mission. A reissued input keeps
+the `intent_id` under a new `jti`. A retried request that carries one
+gets no second approval, and PAR refuses one once the Mission exists,
+whether its work continues or has ended. A reissue therefore cannot
+restart the cumulative limit or revive ended work.
+
 ## Renewal forms and the workload grant
 
 `renewal.test.ts` exercises the `grant` and `none` forms. The Mission

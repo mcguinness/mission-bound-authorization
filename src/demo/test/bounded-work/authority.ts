@@ -255,6 +255,9 @@ export async function authority(
   // `intent_id`. Each access token issued under a limited input reserves its
   // `max_minor` when it is issued. Nothing settles or releases a reservation.
   const ledger = new Map<string, number>();
+  // The Mission each `intent_id` approved. One approval per intent_id: a
+  // reissued input carries the same intent_id under a new jti.
+  const mandates = new Map<string, Mission>();
   const exhausted = 'example_cumulative_limit';
   // Synchronous: the caller issues the token in the same turn, or nothing.
   function reserve(c: Context, m: Mission, e: Entry, exchange: boolean) {
@@ -515,6 +518,12 @@ export async function authority(
       if (a[0].max_minor >= input.ceiling) return c.json({ error: 'invalid_authorization_details' }, 400);
       if (a[0].max_minor > (input.source.cumulative ?? Infinity))
         return c.json({ error: 'invalid_authorization_details' }, 400);
+      const work = mandates.get(input.source.mandate);
+      // A reissued input never revives work that ended,
+      if (work && state(work) === 'terminated') return c.json({ error: 'invalid_request' }, 400);
+      // and never opens a second Mission, with a fresh cumulative limit,
+      // beside work that continues.
+      if (work && state(work) !== 'terminated') return c.json({ error: 'invalid_request' }, 400);
       if (admitted.has(input.source.instance)) return c.json({ error: 'invalid_request' }, 400);
       admitted.add(input.source.instance);
     }
@@ -593,6 +602,8 @@ export async function authority(
       return c.json({ code });
     }
     if (req.source && withdrawn(req.source)) return refuse();
+    // A retried request with a reissued input gets no second approval.
+    if (req.source && mandates.has(req.source.mandate)) return refuse();
     const id = random(),
       code = random(),
       deadline = Math.min(
@@ -658,6 +669,7 @@ export async function authority(
       ...(form === 'refresh' ? {} : { ending: { client, owner, wide } }),
     };
     missions.set(id, mission);
+    if (req.source) mandates.set(req.source.mandate, mission);
     tokens.set(code, {
       mission,
       entry: req.entry,

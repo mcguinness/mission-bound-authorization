@@ -1314,3 +1314,47 @@ it('holds the external cumulative limit across refresh and exchange with mission
     await f.close();
   }
 });
+it('a reissued input under the same intent_id gets no second approval on retry, cannot restart the cumulative limit and cannot revive ended work (D1422)', async () => {
+  const f = await setup('local', false, false, true);
+  try {
+    const verifier = randomBytes(32).toString('base64url');
+    const mandate = randomBytes(16).toString('hex');
+    // The host reissues the input: the same intent_id under a new jti
+    // (draft-chen-oauth-agent-intent-token-05, Section 2.2).
+    const reissue = (cumulative: number) =>
+      f.signedInput(digest(verifier), 600, 25000, {
+        intent: { intent_id: mandate, approval_context: 'attested_instruction' },
+        example_cumulative_max_minor: cumulative,
+      });
+    const refused = { status: 400, error: 'invalid_request' };
+    // A retry: the original and a reissued input are both pending.
+    const original = await reissue(60000),
+      retried = await reissue(60000);
+    expect(retried.instance).not.toBe(original.instance);
+    const first = await f.open((await f.push(original.request)).request_uri, 'alice');
+    const second = await f.open((await f.push(retried.request)).request_uri, 'alice');
+    const approved = await f.decide(first.interaction, 'alice');
+    expect(approved).toMatchObject({ status: 200, input: original.input });
+    const denied = { status: 403, error: 'access_denied' };
+    expect(await f.decide(second.interaction, 'alice')).toEqual(denied);
+    expect(await f.decide(second.interaction, 'alice')).toEqual(denied);
+    // 25000 of 60000 reserved.
+    const t = await f.send({ grant_type: 'authorization_code', code: approved.code, code_verifier: verifier });
+    expect(t).toMatchObject({ status: 200, mission_id: approved.id });
+    // A reissued input with a larger limit opens nothing beside the work.
+    expect(await f.push((await reissue(1000000)).request)).toEqual(refused);
+    // The limit is unchanged: one more 25000 fits and the next does not.
+    expect(await f.refresh(t.refresh_token)).toMatchObject({ status: 200, mission_id: approved.id });
+    expect(await f.refresh(t.refresh_token)).toEqual({
+      status: 400,
+      error: 'mission_refused',
+      mission_refusal: 'example_cumulative_limit',
+    });
+    // The operator ends the work, and a reissued input does not revive it.
+    expect((await f.end(approved.id)).status).toBe(204);
+    expect(await f.push((await reissue(60000)).request)).toEqual(refused);
+    expect(await f.refresh(t.refresh_token)).toEqual({ status: 400, error: 'invalid_grant', mission_error: 'revoked' });
+  } finally {
+    await f.close();
+  }
+});
