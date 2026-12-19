@@ -2590,6 +2590,9 @@ apply unchanged.
 - A token's `parent` member omits `authority_hash`, which the Child
   Mission's record keeps.
 
+- Carryover retrieval by a client other than the replacement's child
+  actor is refused with `invalid_request` and neither Mission member.
+
 - The child client checks any independently expected account.
   The `parent` member is registered for the record and claim.
 

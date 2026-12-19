@@ -6558,7 +6558,9 @@ resolve before interoperating.
   (#2072).
 - The normative-definition rule of Authorization Server Metadata
   covers every advertised type that has a defining specification, not
-  only `mission_resource_access` (#2009).
+  only `mission_resource_access` (#2009). Listing a supported type
+  binds an authorization server implementing this document, whatever
+  members it advertises.
 - Approval authentication: the published floor covers high-risk
   authority the Mission Intent carries, a cumulative consumption bound,
   as well as the derived Authority Set (#2032).

@@ -2060,7 +2060,10 @@ the object by that value.
   leaves it running, such as suspension, with `mission_refusal`, under
   the base's Issuance Gating: `mission_refused` at a retry or a
   redemption, `invalid_request` at the exchange. OAuth 2.0 Mission
-  becomes a normative reference.
+  becomes a normative reference. A redemption reads the instance's
+  state only after the grant and its presenter are validated, and a
+  consumed grant is refused with `invalid_grant` and neither Mission
+  member unless the instance has ended, never with `mission_refused`.
 
 - An instance created from a Dispatch carrying a proposal records
   `proposed_authority`, its `proposal_hash` recorded or implied
