@@ -63,8 +63,8 @@
     "content_sha256": "bb075bee309a049937dec49644c8f54e10d47545a328afccf492365ad140a87f"
    },
    "draft-mcguinness-oauth-mission-template.md": {
-    "revision": "90d5fc5294273c09c51a061506014332cc48e4cb",
-    "content_sha256": "eb65b48a374e2b67a8f358bd5764cf5442b9cfd28e0d617b6e33054d7d402b6a"
+    "revision": "64af1dba6400d82066055dfdd0f15a66020fa67c",
+    "content_sha256": "866cbb51e458db42183f09bb47a5cc3570ed8b78e65c23b7917669ffe6d28356"
    },
    "draft-mcguinness-oauth-mission-transaction-authorization.md": {
     "revision": "b7c28f65dae86c9d9810630597e0ca0575520181",
@@ -111,8 +111,8 @@
     "content_sha256": "fc686f5f5c8911967e95a865b3b074db0d400b384282d85054d1539b488be78c"
    },
    "draft-mcguinness-oauth-mission-child-delegation.md": {
-    "revision": "90d5fc5294273c09c51a061506014332cc48e4cb",
-    "content_sha256": "b5e98ed5f7b993733d82823c507ae9e7902dc1d8f1800068c2813840f73aef5f"
+    "revision": "9cea33ad4cfc0596ba4e09f3f34ee56bb5a2da8d",
+    "content_sha256": "fdcc5b2ca5114d03733fc1846bca463d64ec499cd5aa87df2e5268f73947007b"
    },
    "draft-mcguinness-oauth-mission-derivation-limits.md": {
     "revision": "44fc2a4d13864d8c9834d531823659c6c89a58c4",
@@ -14493,7 +14493,7 @@
     },
     {
      "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
-     "name": "carryover completion and result retrieval (@spec child-delegation#carryover-commit) > a replacement whose stored lifecycle cannot be read is refused to its own child actor 503 temporarily_unavailable with neither Mission member and no grant, while another authenticated client is refused invalid_grant as before, never the 503; once readable, the child actor retrieves it (@spec mission-base#gating, child-delegation#carryover-commit, #2095, D1378)",
+     "name": "carryover completion and result retrieval (@spec child-delegation#carryover-commit) > a replacement whose stored lifecycle cannot be read is refused to its own child actor 503 temporarily_unavailable with neither Mission member and no grant, while another authenticated client is refused invalid_request with no Mission member, never the 503; once readable, the child actor retrieves it (@spec mission-base#gating, child-delegation#carryover-commit, #2095, D1378, D1417)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -15273,7 +15273,7 @@
     },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "the release fence on the Dispatch Handoff (@spec mission#issuance-gating, #250) > Dispatch Handoff redemption: a revocation committed after the save-time gate and the signature is refused invalid_grant with mission_error revoked and no token member; the grant stays consumed and its derivation counted, so a retry is refused as already redeemed",
+     "name": "the release fence on the Dispatch Handoff (@spec mission#issuance-gating, #250) > Dispatch Handoff redemption: a revocation committed after the save-time gate and the signature is refused invalid_grant with mission_error revoked and no token member; the grant stays consumed and its derivation counted, and a retry is refused invalid_grant with mission_error revoked, the ended Mission read before the grant's consumption (@spec mission-template#handoff-redemption, mission-base#gating, #2095, D1417)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -17037,7 +17037,7 @@
     },
     {
      "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
-     "name": "carryover completion and result retrieval (@spec child-delegation#carryover-commit) > retrieves the committed replacement result idempotently for its own child actor, and refuses another authenticated client",
+     "name": "carryover completion and result retrieval (@spec child-delegation#carryover-commit) > retrieves the committed replacement result idempotently for its own child actor, and refuses another authenticated client invalid_request with neither Mission member (@spec child-delegation#carryover-commit, #2095, D1417)",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
@@ -17111,7 +17111,7 @@
     },
     {
      "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
-     "name": "carryover completion and result retrieval (@spec child-delegation#carryover-commit) > retrieves the committed replacement result idempotently for its own child actor, and refuses another authenticated client",
+     "name": "carryover completion and result retrieval (@spec child-delegation#carryover-commit) > retrieves the committed replacement result idempotently for its own child actor, and refuses another authenticated client invalid_request with neither Mission member (@spec child-delegation#carryover-commit, #2095, D1417)",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
@@ -65470,10 +65470,10 @@
    "notes": "The activity check is the reserved derivation's state gate; its refusal releases the grant, so a grant presented while its instance is suspended stays redeemable within its lifetime. Proved by disabling the check (dispatch-handoff mutation harness, #1158). D1371: the redemption, a JWT-bearer grant, refuses a suspended instance with mission_refused and mission_refusal; an ended instance is invalid_grant with mission_error (template.handoff.redemption-refusal-signal)."
   },
   {
-   "id": "template.handoff.redemption-refusal-signal",
+   "id": "template.handoff.credential-errors-first",
    "spec": "draft-mcguinness-oauth-mission-template.md",
    "anchor": "handoff-redemption",
-   "text": "A redemption under an instance that has ended is refused with `invalid_grant` and `mission_error`. One refused because of the instance while it has not ended, such as a `suspended` instance or an exhausted derivation limit, is refused with `mission_refused` and `mission_refusal`, and leaves the grant redeemable (step 4)",
+   "text": "A grant that fails step 1 or 2, or a DPoP proof that fails validation, is refused with the error that failure calls for, such as `invalid_grant` ({{Section 3.1 of RFC7523}}) or `invalid_dpop_proof` ({{Section 5 of RFC9449}}), and neither Mission member, whatever the instance's state.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -65484,10 +65484,80 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "a handoff redemption under an ended instance is refused invalid_grant with its mission_error; under a suspended instance, or one whose derivation limit is exhausted, it is refused mission_refused with mission_refusal suspended or derivations_exhausted, issues no token, and the same grant redeems once the instance can be issued to again"
+    "normative": "a handoff grant whose signature fails or whose exp has passed, a grant presented by a client it does not name, and a DPoP proof for another endpoint are refused with their credential error (invalid_grant, invalid_dpop_proof) and neither mission_error nor mission_refusal, under an ended and under a suspended instance, taking nothing"
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/handoff-precedence.test.ts",
+     "name": "a Dispatch Handoff redemption reads the instance's state after validating the grant and its presenter, and before taking the grant (@spec mission-template#handoff-redemption, mission-base#gating, #2095, D1417) > an invalid, expired or wrongly presented grant gets its credential error and no Mission diagnostic, whatever the instance's state: a proof for another endpoint under a suspended instance invalid_dpop_proof, a grant whose signature fails invalid_grant, and a grant past its exp under an ended instance invalid_grant (@spec mission-template#handoff-redemption, mission-base#gating, #2095, D1417)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/handoff-precedence.test.ts",
+     "name": "a Dispatch Handoff redemption reads the instance's state after validating the grant and its presenter, and before taking the grant (@spec mission-template#handoff-redemption, mission-base#gating, #2095, D1417) > a valid grant presented by a client it does not name gets invalid_grant as a redeemer mismatch and no Mission diagnostic, under an ended and under a suspended instance, taking nothing (@spec mission-template#handoff-redemption, mission-base#gating, #2095, D1417)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Stage 2 final round (D1417). Call 8: the instance's state is read only after the grant and its presenter are validated."
+  },
+  {
+   "id": "template.handoff.ended-before-consumption",
+   "spec": "draft-mcguinness-oauth-mission-template.md",
+   "anchor": "handoff-redemption",
+   "text": "A redemption under an instance that has ended is refused with `invalid_grant` and `mission_error`, even when the grant has been consumed.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "template.dispatch"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "a validly presented handoff grant under an ended instance is refused invalid_grant with mission_error, taking and counting nothing, and so is the same grant after it has been consumed"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/handoff-precedence.test.ts",
+     "name": "a Dispatch Handoff redemption reads the instance's state after validating the grant and its presenter, and before taking the grant (@spec mission-template#handoff-redemption, mission-base#gating, #2095, D1417) > a validly presented handoff under an ended instance is refused invalid_grant with mission_error revoked, taking and counting nothing, and so is a consumed one, the ended Mission read before the grant's consumption (@spec mission-template#handoff-redemption, mission-base#gating, #2095, D1417)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
+     "name": "the release fence on the Dispatch Handoff (@spec mission#issuance-gating, #250) > Dispatch Handoff redemption: a revocation committed after the save-time gate and the signature is refused invalid_grant with mission_error revoked and no token member; the grant stays consumed and its derivation counted, and a retry is refused invalid_grant with mission_error revoked, the ended Mission read before the grant's consumption (@spec mission-template#handoff-redemption, mission-base#gating, #2095, D1417)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Stage 2 final round (D1417). Call 8: the ended Mission is read before the grant's consumption."
+  },
+  {
+   "id": "template.handoff.redemption-refusal-signal",
+   "spec": "draft-mcguinness-oauth-mission-template.md",
+   "anchor": "handoff-redemption",
+   "text": "any other redemption refused because of the instance, such as under a `suspended` instance or an exhausted derivation limit, is refused with `mission_refused` and `mission_refusal` and leaves the grant redeemable",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "template.dispatch"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "a handoff redemption of an unconsumed grant under a suspended instance, or one whose derivation limit is exhausted, is refused mission_refused with mission_refusal suspended or derivations_exhausted, issues no token, takes and counts nothing, and the same grant redeems once the instance can be issued to again"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
@@ -65502,13 +65572,48 @@
      "surface": "token-endpoint"
     },
     {
-     "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "the release fence on the Dispatch Handoff (@spec mission#issuance-gating, #250) > Dispatch Handoff redemption: a revocation committed after the save-time gate and the signature is refused invalid_grant with mission_error revoked and no token member; the grant stays consumed and its derivation counted, so a retry is refused as already redeemed",
+     "file": "src/services/authorization-server/test/handoff-precedence.test.ts",
+     "name": "a Dispatch Handoff redemption reads the instance's state after validating the grant and its presenter, and before taking the grant (@spec mission-template#handoff-redemption, mission-base#gating, #2095, D1417) > a valid, otherwise usable handoff under a suspended instance is refused mission_refused with mission_refusal suspended, taking and counting nothing, and redeems once the instance resumes (@spec mission-template#handoff-redemption, mission-base#gating, #2095, D1417)",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "The base specifies both JWT bearer signals. The ended case is witnessed at the release fence. Suspension and limit refusal preserve the grant."
+   "notes": "Stage 2 final round (D1417). Split: the ended case is template.handoff.ended-before-consumption, a consumed grant template.handoff.consumed-never-usable."
+  },
+  {
+   "id": "template.handoff.consumed-never-usable",
+   "spec": "draft-mcguinness-oauth-mission-template.md",
+   "anchor": "handoff-redemption",
+   "text": "While the instance has not ended, a consumed grant is refused with `invalid_grant` and neither Mission member (step 4)",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "template.dispatch"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "a consumed handoff grant is refused invalid_grant with neither mission_error nor mission_refusal under an active instance and under a suspended one, never mission_refused"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/handoff-precedence.test.ts",
+     "name": "a Dispatch Handoff redemption reads the instance's state after validating the grant and its presenter, and before taking the grant (@spec mission-template#handoff-redemption, mission-base#gating, #2095, D1417) > an already consumed handoff under an active instance is refused invalid_grant with no Mission diagnostic (@spec mission-template#handoff-redemption, #2095, D1417)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/handoff-precedence.test.ts",
+     "name": "a Dispatch Handoff redemption reads the instance's state after validating the grant and its presenter, and before taking the grant (@spec mission-template#handoff-redemption, mission-base#gating, #2095, D1417) > a consumed handoff under a suspended instance is never shown as usable: refused invalid_grant as already redeemed, with neither mission_refused, mission_refusal nor mission_error (@spec mission-template#handoff-redemption, mission-base#gating, #2095, D1417)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Stage 2 final round (D1417). Call 8: a consumed grant is never represented as remaining usable."
   },
   {
    "id": "template.handoff.single-use",
@@ -88443,7 +88548,7 @@
    "id": "child-delegation.carryover.authorized-idempotent-retrieval",
    "spec": "draft-mcguinness-oauth-mission-child-delegation.md",
    "anchor": "carryover-commit",
-   "text": "The Mission Issuer MUST provide idempotent retrieval of the committed replacement result through the child-creation completion surface to the authenticated and authorized child actor.",
+   "text": "The Mission Issuer MUST provide idempotent retrieval of the committed replacement result through the child-creation completion surface to the authenticated and authorized child actor. Retrieval by another client is refused with `invalid_request` ({{Section 2.2.2 of RFC8693}}) and neither Mission member.",
    "role": "AS",
    "strength": "MUST",
    "applicability": {
@@ -88454,14 +88559,14 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "The Mission Issuer MUST provide idempotent retrieval of the committed replacement result through the child-creation completion surface to the authenticated and authorized child actor."
+    "normative": "The Mission Issuer MUST provide idempotent retrieval of the committed replacement result through the child-creation completion surface to the authenticated and authorized child actor. Retrieval by another client is refused invalid_request with neither Mission member."
    },
    "level": "cross-component",
    "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
-     "name": "carryover completion and result retrieval (@spec child-delegation#carryover-commit) > retrieves the committed replacement result idempotently for its own child actor, and refuses another authenticated client",
+     "name": "carryover completion and result retrieval (@spec child-delegation#carryover-commit) > retrieves the committed replacement result idempotently for its own child actor, and refuses another authenticated client invalid_request with neither Mission member (@spec child-delegation#carryover-commit, #2095, D1417)",
      "level": "cross-component",
      "surface": "token-endpoint"
     },
@@ -88473,12 +88578,12 @@
     },
     {
      "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
-     "name": "carryover completion and result retrieval (@spec child-delegation#carryover-commit) > a replacement whose stored lifecycle cannot be read is refused to its own child actor 503 temporarily_unavailable with neither Mission member and no grant, while another authenticated client is refused invalid_grant as before, never the 503; once readable, the child actor retrieves it (@spec mission-base#gating, child-delegation#carryover-commit, #2095, D1378)",
+     "name": "carryover completion and result retrieval (@spec child-delegation#carryover-commit) > a replacement whose stored lifecycle cannot be read is refused to its own child actor 503 temporarily_unavailable with neither Mission member and no grant, while another authenticated client is refused invalid_request with no Mission member, never the 503; once readable, the child actor retrieves it (@spec mission-base#gating, child-delegation#carryover-commit, #2095, D1378, D1417)",
      "level": "cross-component",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "The retrieval mode of the child-creation completion surface at the real token endpoint (`carryover_replacement`, no `subject_token`, no new endpoint and no new metadata member). Authorization is the replacement record's own `client_id`: the replacement's child actor authenticates with its own private_key_jwt and DPoP key and retrieves the committed result, a repeat creates no duplicate replacement and repeats no approval, and a different authenticated client holding a valid assertion and proof is refused. The deterministic approval event identifier is a correlation key, never retrieval authorization."
+   "notes": "The retrieval mode of the child-creation completion surface at the real token endpoint (`carryover_replacement`, no `subject_token`, no new endpoint and no new metadata member). Authorization is the replacement record's own `client_id`: the replacement's child actor authenticates with its own private_key_jwt and DPoP key and retrieves the committed result, a repeat creates no duplicate replacement and repeats no approval, and a different authenticated client holding a valid assertion and proof is refused. The deterministic approval event identifier is a correlation key, never retrieval authorization. Stage 2 final round (D1417). Call 4: another client's retrieval is invalid_request, superseding D1383's invalid_grant expectation."
   },
   {
    "id": "child-delegation.carryover.no-token-rebind",
@@ -88508,7 +88613,7 @@
     },
     {
      "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
-     "name": "carryover completion and result retrieval (@spec child-delegation#carryover-commit) > retrieves the committed replacement result idempotently for its own child actor, and refuses another authenticated client",
+     "name": "carryover completion and result retrieval (@spec child-delegation#carryover-commit) > retrieves the committed replacement result idempotently for its own child actor, and refuses another authenticated client invalid_request with neither Mission member (@spec child-delegation#carryover-commit, #2095, D1417)",
      "level": "cross-component",
      "surface": "derivation"
     }
@@ -89835,6 +89940,40 @@
     }
    ],
    "notes": "The creation fingerprint does not bind the presented token, so without this check a narrower token presenting the same request recovered the broader child (shown before the fix). Proved by disabling each check (the kernel bound, the evidence name, the adapter's pass-through, the recovery bound, the unreadable-authority guard): each is killed by the tests cited, measured before #2095 with async-family tokens as the presented token. #1192 review: recovery applies the token's children controls too, counting the recorded child once. #2095 (owner ruling D1378): the presented tokens are narrowed access tokens of the parent Mission (the narrowing exchange); the tests keep their titles in async-delegation.test.ts."
+  },
+  {
+   "id": "child-delegation.creation-idempotency.recovery-refusal-code",
+   "spec": "draft-mcguinness-oauth-mission-child-delegation.md",
+   "anchor": "creation-idempotency",
+   "text": "and is otherwise refused with `invalid_request` ({{Section 2.2.2 of RFC8693}}) and neither Mission member, or as {{child-state}} requires where a condition of that section fails.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "a revalidated recovery of a committed child creation that can deliver nothing, such as one whose recorded child the store no longer holds, is refused invalid_request with neither Mission member and delivers nothing; one whose recorded child has ended is refused with that child's mission_error"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/recovery-codes.test.ts",
+     "name": "a child creation's recovery that delivers nothing answers invalid_request (@spec child-delegation#creation-idempotency, mission-base#gating, #2095, D1417) > recovers a committed child creation, and once the store no longer holds its recorded child refuses the recovery invalid_request with neither Mission member, delivering nothing (@spec child-delegation#creation-idempotency, #2095, D1417)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/recovery-codes.test.ts",
+     "name": "a child creation's recovery that delivers nothing answers invalid_request (@spec child-delegation#creation-idempotency, mission-base#gating, #2095, D1417) > refuses the recovery of a child creation whose recorded child has ended with that child's mission_error, to the parent's own client, delivering nothing (@spec child-delegation#creation-idempotency, mission-base#gating, #2095, D1417)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Stage 2 final round (D1417). Call 4: supersedes D1383's invalid_grant expectation for child creation recovery. The key-mismatch site is not reachable over HTTP, since the creation fingerprint includes the key."
   },
   {
    "id": "child-delegation.creation-idempotency.recovered-delivery-no-refresh-token",
@@ -123239,16 +123378,28 @@
     "normative": "A valid handoff presented under an ended Mission receives invalid_grant with the ending reason."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "the release fence on the Dispatch Handoff (@spec mission#issuance-gating, #250) > Dispatch Handoff redemption: a revocation committed after the save-time gate and the signature is refused invalid_grant with mission_error revoked and no token member; the grant stays consumed and its derivation counted, so a retry is refused as already redeemed",
+     "name": "the release fence on the Dispatch Handoff (@spec mission#issuance-gating, #250) > Dispatch Handoff redemption: a revocation committed after the save-time gate and the signature is refused invalid_grant with mission_error revoked and no token member; the grant stays consumed and its derivation counted, and a retry is refused invalid_grant with mission_error revoked, the ended Mission read before the grant's consumption (@spec mission-template#handoff-redemption, mission-base#gating, #2095, D1417)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/child-delegation-endpoint.test.ts",
+     "name": "the release fence on the child's JWT-bearer redemption (@spec mission#issuance-gating, #250) > child redemption: a child Mission revoked after the save-time gate and the signature is refused invalid_grant with mission_error revoked and no token member",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/handoff-precedence.test.ts",
+     "name": "a Dispatch Handoff redemption reads the instance's state after validating the grant and its presenter, and before taking the grant (@spec mission-template#handoff-redemption, mission-base#gating, #2095, D1417) > a validly presented handoff under an ended instance is refused invalid_grant with mission_error revoked, taking and counting nothing, and so is a consumed one, the ended Mission read before the grant's consumption (@spec mission-template#handoff-redemption, mission-base#gating, #2095, D1417)",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Stage 2 final round (D1417 P0): split by the path it covers. A grant for another client (Dispatch Handoff, child grant)."
+   "notes": "Stage 2 final round (D1417 P0): split by the path it covers. A grant for another client (Dispatch Handoff, child grant). Stage 2 final round (D1417). The Dispatch Handoff at the release fence and before consumption, and the child-bound grant at the release fence."
   },
   {
    "id": "base.gating.refused-keeps-expiry-refresh",
@@ -123271,9 +123422,28 @@
     "normative": "A `mission_refused` refusal preserves the presented credential: its absolute expiry is neither shortened nor extended, a retry before that expiry succeeds once the condition clears, a retry after it is refused, and repeated refusals never reset it."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Stage 2 final round (D1417 P0): split by the path it covers. Refresh under a continuing condition (suspension, an exhausted derivation limit)."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/refused-keeps-expiry.test.ts",
+     "name": "a continuing refusal leaves an otherwise usable grant with its original expiry (@spec mission-base#gating, #2095, D1417) > a refresh token under its suspended Mission is refused mission_refused three times, each later, still stored with the same exp, its Mission's expires_at; once the Mission resumes it refreshes thirty seconds before that exp (@spec mission-base#gating, mission-base#lineage, #2095, D1417)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/refused-keeps-expiry.test.ts",
+     "name": "a continuing refusal leaves an otherwise usable grant with its original expiry (@spec mission-base#gating, #2095, D1417) > a refresh token refused mission_refused under its suspended Mission keeps its exp, and once the Mission resumes it is refused invalid_grant one second after that exp, issuing nothing (@spec mission-base#gating, mission-base#lineage, #2095, D1417)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/refused-keeps-expiry.test.ts",
+     "name": "a continuing refusal leaves an otherwise usable grant with its original expiry (@spec mission-base#gating, #2095, D1417) > a refresh token at its Mission's exhausted derivation limit is refused mission_refused derivations_exhausted three times, each later, still stored with the same exp and counting nothing, and is refused invalid_grant one second after that exp (@spec mission-base#gating, derivation-limits#limit, #2095, D1417)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Stage 2 final round (D1417). Refresh under suspension and under an exhausted derivation limit, on a controlled clock: three refusals each later, the stored token and its exp unchanged, a refresh thirty seconds before that exp once the Mission resumes, and invalid_grant one second after it. The refresh token's exp is the Mission's expires_at at issuance, so the refusal after it cannot be told from the Mission's own expiry. On this server an exhausted limit never clears, so the retry that succeeds is shown under suspension only."
   },
   {
    "id": "base.gating.refused-keeps-expiry-renewal-grant",
@@ -123322,7 +123492,7 @@
     "normative": "A `mission_refused` refusal preserves the presented credential: its absolute expiry is neither shortened nor extended, a retry before that expiry succeeds once the condition clears, a retry after it is refused, and repeated refusals never reset it."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
@@ -123335,9 +123505,21 @@
      "name": "Dispatch Handoff: a redemption that issues no token leaves the grant redeemable (#1163 review) > a derivation refused after the grant is taken releases it; once derivable again, the same grant redeems",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/refused-keeps-expiry.test.ts",
+     "name": "a continuing refusal leaves an otherwise usable grant with its original expiry (@spec mission-base#gating, #2095, D1417) > a child-bound grant presented again under its suspended Child Mission is refused mission_refused three times, each later, and still redeems thirty seconds before its exp once the Child Mission resumes; another, refused the same way, is refused invalid_grant one second after its exp (@spec mission-base#gating, mission-base#another-client, #2095, D1417)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/refused-keeps-expiry.test.ts",
+     "name": "a continuing refusal leaves an otherwise usable grant with its original expiry (@spec mission-base#gating, #2095, D1417) > a Dispatch Handoff grant presented under its suspended instance is refused mission_refused three times, each later, unconsumed, and still redeems thirty seconds before its exp once the instance resumes; another, refused the same way, is refused invalid_grant one second after its exp (@spec mission-base#gating, mission-base#another-client, mission-template#handoff-redemption, #2095, D1417)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Stage 2 final round (D1417 P0): split by the path it covers. A grant for another client presented again under a continuing condition."
+   "notes": "Stage 2 final round (D1417 P0): split by the path it covers. A grant for another client presented again under a continuing condition. Stage 2 final round (D1417). A child-bound grant and a Dispatch Handoff grant, each refused three times, each later, under suspension, redeem thirty seconds before their exp once it clears; another refused the same way is refused invalid_grant one second after its exp."
   },
   {
    "id": "base.another-client.access-token-authority",
