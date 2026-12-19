@@ -1358,3 +1358,25 @@ it('a reissued input under the same intent_id gets no second approval on retry, 
     await f.close();
   }
 });
+it('refuses an invented work reference at the resource and in a Mission request (D1422)', async () => {
+  for (const mode of ['local', 'introspect'] as const) {
+    const f = await setup(mode, true);
+    try {
+      const w = await f.start();
+      // Clients do not invent work_id values (draft-liu-oauth-authorization-schemas-01,
+      // Section 3.3). A task carrying one the AS never assigned fails.
+      const invented = randomBytes(20).toString('base64url');
+      const res = await f.call(w.access_token, 100, invented);
+      expect(res.status).toBe(403);
+      expect(res.headers.get('www-authenticate')).toContain('error="insufficient_scope"');
+      expect((await f.call(w.access_token, 100, w.work_id)).status).toBe(200);
+      // Nor can a Mission request propose one: the AS assigns it at approval.
+      expect(await f.par({ code_challenge: 'example', work_id: invented })).toEqual({
+        status: 400,
+        error: 'invalid_request',
+      });
+    } finally {
+      await f.close();
+    }
+  }
+});

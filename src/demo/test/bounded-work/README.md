@@ -20,7 +20,8 @@ and a positive safe integer `max_minor` in cents. Only the integer can
 decrease. No aggregation, coercion or conversion applies. In the schema
 case the AS binds its assigned `work_id` to exactly one Mission and
 returns it outside the entry. The RS compares the task reference with
-the authenticated value. A different or missing reference fails.
+the authenticated value. A different, missing or invented reference
+fails, and a Mission request cannot propose one.
 
 The client is confidential. The test approval channel authenticates
 Alice or Bob directly, or Alice's manager in the schema case. In the
