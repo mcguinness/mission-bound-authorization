@@ -3089,10 +3089,11 @@ authorization server issues no token for a Mission-governed resource
 outside a Mission (<a href="#governed" class="auto internal xref">Section 6.7</a>), and a resource server refuses tokens
 without a Mission for Mission-governed operations
 (<a href="#rs-enforcement" class="auto internal xref">Section 10</a>).<a href="#section-13-6" class="pilcrow">¶</a></p>
-<p id="section-13-7"><strong>Scope.</strong> A Mission-bound access token carries no <code>scope</code>, and a
-resource server grants nothing for a Mission-governed operation on the
-basis of one, so <code>scope</code> cannot carry authority the approval did not
-(<a href="#subset" class="auto internal xref">Section 6.4</a>, <a href="#rs-enforcement" class="auto internal xref">Section 10</a>).<a href="#section-13-7" class="pilcrow">¶</a></p>
+<p id="section-13-7"><strong>Scope.</strong> A Mission-bound access token carries no <code>scope</code> unless a
+specification bounds it by the Approved Authority, and a resource
+server grants nothing for a Mission-governed operation on the basis of
+<code>scope</code> beyond what that specification permits, so <code>scope</code> cannot
+carry authority the approval did not (<a href="#subset" class="auto internal xref">Section 6.4</a>, <a href="#rs-enforcement" class="auto internal xref">Section 10</a>).<a href="#section-13-7" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="privacy">
