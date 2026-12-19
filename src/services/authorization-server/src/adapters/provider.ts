@@ -1378,6 +1378,15 @@ export interface AdapterOptions {
   /** Access-token lifetime (seconds) for issued mission tokens. Default 300. */
   accessTokenTTL?: number;
   /**
+   * @spec mission-base#exchange (Stage 3 W1a RC4, D1424): whether the
+   * same-Mission Token Exchange admits a request with no DPoP proof, from an
+   * authenticated confidential client, for a subject token that is not
+   * sender-constrained, and issues it a Bearer token. Default off: every such
+   * exchange presents DPoP, as before. A client registered
+   * `dpop_bound_access_tokens` presents DPoP whatever this says.
+   */
+  bearerTokenExchange?: boolean;
+  /**
    * @spec mission#caller-authorization-and-minimization — the registered RFC
    * 7662 introspection principals (config-driven): each caller's authorized
    * audiences and disclosure privileges. Empty means no caller can introspect.

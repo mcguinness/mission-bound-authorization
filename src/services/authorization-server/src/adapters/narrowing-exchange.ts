@@ -45,6 +45,7 @@ import {
   REFRESH_TOKEN_TOKEN_TYPE,
   TOKEN_EXCHANGE_GRANT_TYPE,
   txError,
+  type VerifiedTokenEndpointProof,
   verifyAccessTokenSubject,
   verifyTokenEndpointDpop,
 } from "./continuation-grant.js";
@@ -106,6 +107,25 @@ function deploymentEntryRefusal(
   const violation = registeredDefinitionViolation(entry, { validate: (e) => definition.validate(e, written) });
   if (violation !== undefined) return `authorization_details entry fails the definition of its type: ${violation}`;
   return undefined;
+}
+
+/**
+ * @spec mission-base#exchange holder rules (Stage 3 W1a RC4, D1424): whether
+ * the client authenticated at the token endpoint as a confidential client:
+ * by a registered method that proves a secret or a key. A public client
+ * (`none`), or one registered with a method this list does not name, is not.
+ */
+const CONFIDENTIAL_TOKEN_ENDPOINT_AUTH_METHODS: ReadonlySet<string> = new Set([
+  "client_secret_basic",
+  "client_secret_post",
+  "client_secret_jwt",
+  "private_key_jwt",
+  "tls_client_auth",
+  "self_signed_tls_client_auth",
+]);
+
+function isConfidentialClient(client: { clientAuthMethod?: unknown }): boolean {
+  return typeof client.clientAuthMethod === "string" && CONFIDENTIAL_TOKEN_ENDPOINT_AUTH_METHODS.has(client.clientAuthMethod);
 }
 
 function parseNarrowingRequest(ctx: KoaContextWithOIDC): NarrowingRequest | undefined {
@@ -186,15 +206,27 @@ export async function handleNarrowingExchange(
 
   // The token endpoint's own check: a complete, fresh DPoP proof
   // (@spec RFC 9449 Section 4.3), before anything of the exchange.
-  const proofJws = ctx.get("DPoP");
-  if (!proofJws) {
-    txError(ctx, 400, "invalid_dpop_proof", "DPoP proof JWT required");
-    return;
-  }
-  const proof = await verifyTokenEndpointDpop(opts, proofJws);
-  if (!proof.ok) {
-    refuseTokenEndpointProof(ctx, proof);
-    return;
+  // @spec mission-base#exchange (Stage 3 W1a RC4, D1424): a request with no
+  // `DPoP` header at all is admitted only where the configuration permits a
+  // Bearer exchange and the client is not registered
+  // `dpop_bound_access_tokens` (RFC 9449 Section 5.2); step 3 then admits it
+  // only for a subject token that is not sender-constrained, from a
+  // confidential client. A header that is present is verified, whatever its
+  // value: an invalid proof is refused, never read as an absent one.
+  const bearerPermitted = opts.bearerTokenExchange === true && client.dpopBoundAccessTokens !== true;
+  let proved: VerifiedTokenEndpointProof | undefined;
+  if (!(bearerPermitted && ctx.headers.dpop === undefined)) {
+    const proofJws = ctx.get("DPoP");
+    if (!proofJws) {
+      txError(ctx, 400, "invalid_dpop_proof", "DPoP proof JWT required");
+      return;
+    }
+    const proof = await verifyTokenEndpointDpop(opts, proofJws);
+    if (!proof.ok) {
+      refuseTokenEndpointProof(ctx, proof);
+      return;
+    }
+    proved = proof.proof;
   }
 
   const request = parseNarrowingRequest(ctx);
@@ -236,22 +268,41 @@ export async function handleNarrowingExchange(
   // 3. The client holds the token: the proof is under the token's own key.
   // This AS binds every Mission access token to a DPoP key; a token bound by
   // another mechanism names a key this exchange cannot verify.
+  // @spec mission-base#exchange holder rules (Stage 3 W1a RC4, D1424): where
+  // the configuration permits a Bearer exchange, a subject token that is not
+  // sender-constrained is held by its client's authentication instead, so
+  // only a confidential client exchanges it; the issued token is bound to the
+  // request's proof where there is one, and is a Bearer token where there is
+  // none.
   const cnf = claims.cnf;
-  const cnfJkt = (cnf as { jkt?: unknown } | undefined)?.jkt;
-  if (typeof cnfJkt !== "string" || !cnfJkt) {
-    const constrained = cnf !== null && typeof cnf === "object" && Object.keys(cnf).length > 0;
-    txError(
-      ctx,
-      400,
-      "invalid_request",
-      constrained ? "subject_token's sender constraint is not a DPoP key this exchange can verify" : "subject_token is not sender-constrained (no cnf)",
-    );
-    return;
-  }
-  const { jkt } = proof.proof;
-  if (jkt !== cnfJkt) {
-    txError(ctx, 400, "invalid_request", "possession proof does not match the subject_token confirmation key");
-    return;
+  let jkt: string | undefined;
+  if (cnf === undefined && opts.bearerTokenExchange === true) {
+    if (!isConfidentialClient(client)) {
+      txError(ctx, 400, "invalid_request", "a subject_token that is not sender-constrained is exchanged only by an authenticated confidential client");
+      return;
+    }
+    jkt = proved?.jkt;
+  } else {
+    const cnfJkt = (cnf as { jkt?: unknown } | undefined)?.jkt;
+    if (typeof cnfJkt !== "string" || !cnfJkt) {
+      const constrained = cnf !== null && typeof cnf === "object" && Object.keys(cnf).length > 0;
+      txError(
+        ctx,
+        400,
+        "invalid_request",
+        constrained ? "subject_token's sender constraint is not a DPoP key this exchange can verify" : "subject_token is not sender-constrained (no cnf)",
+      );
+      return;
+    }
+    if (proved === undefined) {
+      txError(ctx, 400, "invalid_request", "subject_token is DPoP-bound; the request carries no DPoP proof of its key");
+      return;
+    }
+    if (proved.jkt !== cnfJkt) {
+      txError(ctx, 400, "invalid_request", "possession proof does not match the subject_token confirmation key");
+      return;
+    }
+    jkt = proved.jkt;
   }
   // Only now the record. @spec mission#self-exchange rule 1: a no-actor
   // exchange is open only to the Mission's approved agent.
@@ -453,7 +504,7 @@ export async function handleNarrowingExchange(
   );
   if (lifetime === undefined) return;
   at.resourceServer = newResourceServer(provider, target, resourceServerInfoFor(target, lifetime));
-  at.jkt = jkt;
+  if (jkt !== undefined) at.jkt = jkt;
   // Counted once here; the save-time gate re-checks state without counting again.
   markDelegationMint(at, {});
 
@@ -472,7 +523,7 @@ export async function handleNarrowingExchange(
   ctx.body = {
     access_token: jwt,
     issued_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-    token_type: "DPoP",
+    token_type: jkt === undefined ? "Bearer" : "DPoP",
     expires_in: lifetime,
     ...((at as { scope?: string }).scope ? { scope: (at as { scope?: string }).scope } : {}),
     // @spec mission#mission-response-parameters: the committed record values, verbatim.

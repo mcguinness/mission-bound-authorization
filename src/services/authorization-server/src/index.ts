@@ -1572,6 +1572,14 @@ export async function buildAuthorizationServer(opts: {
    */
   missionLayers?: MissionLayers;
   /**
+   * @spec mission-base#exchange (Stage 3 W1a RC4, D1424): the same-Mission
+   * Token Exchange admits a request with no DPoP proof from an authenticated
+   * confidential client for a subject token that is not sender-constrained,
+   * and issues a Bearer token ({@link AdapterOptions.bearerTokenExchange}).
+   * Default off; the base-only interoperability configuration turns it on.
+   */
+  bearerTokenExchange?: boolean;
+  /**
    * @spec runtime#input-authority-dependency (#830, D798): a declared
    * authority dependency (config/authority-dependencies.json) and the
    * identity-state resolver that observes it. Every issuance gate consults it
@@ -2463,6 +2471,7 @@ export async function buildAuthorizationServer(opts: {
     governedResources: opts.governedResources ?? GOVERNED_RESOURCES,
     ...(opts.missionRecords ? { missionRecords: opts.missionRecords } : {}),
     ...(opts.missionLayers ? { missionLayers: opts.missionLayers } : {}),
+    ...(opts.bearerTokenExchange === true ? { bearerTokenExchange: true } : {}),
     ...(dependency ? { authorityDependencyDeclared: true } : {}),
     ...(opts.testClientCredentials === true ? { testClientCredentials: true } : {}),
     // @spec mission#delegation-constraints (#869): the issuance index, which
