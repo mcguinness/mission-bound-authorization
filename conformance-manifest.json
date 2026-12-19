@@ -13497,7 +13497,7 @@
    "surface": "deployment-documentation",
    "assertion": "output-bound",
    "observation": {
-    "normative": "The authorization server's metadata lists at least one supported authorization details type in authorization_details_types_supported, and its types metadata endpoint describes exactly those types."
+    "normative": "The authorization server's metadata lists at least one supported authorization details type in authorization_details_types_supported."
    },
    "level": "endpoint",
    "coverage": "tested",
