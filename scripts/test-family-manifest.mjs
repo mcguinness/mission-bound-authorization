@@ -1088,7 +1088,9 @@ test("the payment resource and approval authority share transport only", () => {
   boundedWorkImports(servers, BOUNDED_WORK_SHARED);
 });
 
-test("the independent bounded-work tests import only the fixture's own modules and the shared transport", () => {
+// The tests also import the fixture's client, proxy and auditor modules,
+// which the test above holds to the shared set.
+test("the independent bounded-work client imports only the servers it starts and the shared transport", () => {
   const clients = boundedWorkFiles(true);
   assert.ok(clients.includes("independent.test.ts"));
   boundedWorkImports(clients, [...BOUNDED_WORK_SHARED, "vitest", "./authority.js", "./resource.js", "./client.js", "./proxy.js", "./auditor.js"]);
