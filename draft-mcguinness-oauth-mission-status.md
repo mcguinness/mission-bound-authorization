@@ -1513,6 +1513,34 @@ separate request or additional scope is needed.
 The AS commits one termination with the same version and event rules as a record
 DELETE. Repetition preserves the first committed termination.
 
+## Conditional Revocation {#conditional-revocation}
+
+An AS that supports conditional revocation MUST return a strong
+entity tag ({{Section 8.8.3 of RFC9110}}) in the `ETag` field of each
+HTTP 200 JSON response from the base's Mission Record endpoint. The
+tag changes whenever the representation data or the Mission's state
+version ({{mission-status-response}}) changes, so representations
+that differ, such as one with `authority_set` and one without, have
+different tags. A signed Mission Status Response and a response to a
+`DELETE` carry no `ETag`.
+
+The AS evaluates `If-Match` on `DELETE` as
+{{Section 13.1.1 of RFC9110}} defines, after the base's
+authentication and authorization checks, so an unknown Mission, or
+one the caller is not authorized for, returns HTTP 404
+({{Section 13.2.1 of RFC9110}}). The selected
+representation is the one the AS would return to the same caller on
+a `GET` under that caller's read authorization; a caller not
+authorized to read the Mission has none, so no listed tag matches.
+The AS evaluates the condition before the base's `DELETE` processing
+and, when it is false, MUST respond with HTTP 412 and leave the
+Mission unchanged, even when the Mission has already ended. The AS
+MUST evaluate the condition and commit the revocation as one atomic
+step, so at most one of several requests carrying the same tag ends
+the Mission. A `DELETE` without `If-Match` is the base's
+unconditional revocation. A client sends `If-Match` only with a tag
+this endpoint returned and, on HTTP 412, reads the Mission again.
+
 ## Deferred Lifecycle Capabilities {#deferred-lifecycle}
 
 This endpoint operates on one Mission at a time. Mission enumeration
@@ -1802,6 +1830,9 @@ An implementation claiming an extension MUST meet its requirements:
   when that member lists `private_key_jwt`, and, when the endpoint
   accepts the access-token path, its Protected Resource Metadata
   ({{lifecycle-authentication}}).
+- **Conditional revocation**: return the strong `ETag` and evaluate
+  `If-Match` at the base's Mission Record endpoint as
+  {{conditional-revocation}} provides.
 
 - **Revocation propagation**: advertise `mission_max_stale_seconds`
   and size Mission-bound access-token TTLs as
@@ -2166,6 +2197,11 @@ Termination Reasons registry
   transitions. Suspension is serialized with refresh rotation, a
   continuing refusal is distinct from a termination reason, and
   `suspended` and `completed` are registered in the base's registries.
+- A record `DELETE` can be conditional: the JSON record representation
+  carries a strong `ETag`, and `If-Match` is evaluated after
+  authorization and atomically with the revocation. A stale tag is
+  refused with HTTP 412, also for a Mission that has already ended; a
+  caller without read authorization matches only `*`.
 - Mission Status Operation and Revocation Propagation cite the OAuth
   binding's Resource Server Enforcement, Issuance Gating, and Mission
   State via Token Introspection sections, where the stateless baseline
