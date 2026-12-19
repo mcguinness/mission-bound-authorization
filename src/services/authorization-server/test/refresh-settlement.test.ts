@@ -308,6 +308,31 @@ describe("the code exchange confirms the Intent and the Subject, and a refresh d
   });
 });
 
+describe("a refresh response carries the Mission's committed identifier and expiry, and no first-issuance member (@spec mission-base#token-response, mission-intent#confirming, mission-approval-ceremony#confirming, D1424)", () => {
+  it("carries mission_id and mission_expires_at exactly as the code exchange and the record give them, on a refresh, rotating or not, under a configuration implementing the Intent and Approval Ceremony layers, and neither mission_intent_hash nor mission_subject", async () => {
+    const m = await issue();
+    const record = as.kernel.get(m.missionId);
+    expect(record?.expires_at).toEqual(expect.any(String));
+    expect(m.exchanged.mission_id).toBe(m.missionId);
+    expect(m.exchanged.mission_expires_at).toBe(record?.expires_at);
+
+    const kept = await refresh(m.refreshToken, m.keys);
+    expect(kept.status, JSON.stringify(kept.body)).toBe(200);
+    expect(kept.body.mission_id).toBe(m.missionId);
+    expect(kept.body.mission_expires_at).toBe(record?.expires_at);
+    for (const member of ["mission_intent_hash", "mission_subject"]) expect(kept.body).not.toHaveProperty(member);
+
+    pastSeventyPercent();
+    const rotated = await refresh((kept.body.refresh_token as string | undefined) ?? m.refreshToken, m.keys);
+    expect(rotated.status, JSON.stringify(rotated.body)).toBe(200);
+    expect(rotated.body.refresh_token).toBeDefined();
+    expect(rotated.body.mission_id).toBe(m.missionId);
+    expect(rotated.body.mission_expires_at).toBe(record?.expires_at);
+    for (const member of ["mission_intent_hash", "mission_subject"]) expect(rotated.body).not.toHaveProperty(member);
+    expect(as.kernel.get(m.missionId)?.expires_at).toBe(record?.expires_at);
+  });
+});
+
 describe("a concurrent presentation of the current refresh token is transient (@spec mission-base#gating, #2095)", () => {
   it("while one refresh rotates the token, a second presentation of it is refused 503 temporarily_unavailable with Retry-After and neither Mission member; the rotation completes and its successor refreshes", async () => {
     const m = await issue();

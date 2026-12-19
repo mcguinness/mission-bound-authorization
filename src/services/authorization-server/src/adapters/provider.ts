@@ -4349,28 +4349,34 @@ export function buildProvider(opts: AdapterOptions): Provider {
   // seam the Retry-After wrapper above already relies on) with
   // `ctx.oidc.entities.AccessToken` populated and its `grantId` bound.
   //
-  // Gated on `authorization_code` deliberately. That single-use redemption IS
-  // the creation-completing body, where the member is a MUST. Every custom grant
-  // (dispatch, the token exchanges, DTR) rides the same route and stamps its own
-  // body at its own handler, and a `refresh_token` redemption is an ordinary
-  // Mission-bound token response, where the member is a SHOULD this deployment
-  // does not take up. A grant with no Mission (an ordinary OAuth grant) is left
-  // untouched.
+  // The creation-completing grants: `authorization_code`, whose single-use
+  // redemption IS the creation-completing body, where the member is a MUST,
+  // and (@spec device-authorization#issuance, #1202) the device access token
+  // response that creates the Mission, the same single-use body. Every custom
+  // grant (dispatch, the token exchanges, DTR) rides the same route and stamps
+  // its own body at its own handler. A grant with no Mission (an ordinary
+  // OAuth grant) is left untouched.
   //
-  // @spec device-authorization#issuance (#1202): the device access token
-  // response that creates the Mission is the same single-use,
-  // creation-completing body, where `mission_id` is a MUST too.
+  // @spec mission-base#token-response (Stage 3 W1a RC5, D1424): a successful
+  // `refresh_token` redemption under a Mission is another token response,
+  // where the two members are a SHOULD this deployment takes up: the same
+  // committed values, and nothing more. The first-issuance confirmations
+  // (and the device grant's `authorization_details`) stay on the
+  // creation-completing grants alone.
   provider.use(async (ctx, next) => {
     await next();
     if (ctx.oidc?.route !== "token") return;
     const grantType = ctx.oidc.params?.grant_type;
-    if (grantType !== "authorization_code" && grantType !== DEVICE_CODE_GRANT_TYPE) return;
+    const firstIssuance = grantType === "authorization_code" || grantType === DEVICE_CODE_GRANT_TYPE;
+    if (!firstIssuance && grantType !== "refresh_token") return;
     const body = ctx.body as Record<string, unknown> | undefined;
     if (ctx.status !== 200 || !body || typeof body.access_token !== "string") return;
     const at = ctx.oidc.entities?.AccessToken as { grantId?: string; rar?: unknown } | undefined;
     const grantId = at?.grantId;
     if (!grantId) return;
-    const record = opts.kernel.findByGrant(grantId);
+    // A refresh lineage resolves its Mission as its gate does: the Mission
+    // whose grant it is, or the one its grant is bound to.
+    const record = firstIssuance ? opts.kernel.findByGrant(grantId) : missionGateTarget(grantId)?.record;
     if (!record) return;
     // @spec device-authorization#issuance: oidc-provider's device_code grant
     // renders no `authorization_details` (lib/actions/grants/device_code.js
@@ -4381,6 +4387,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
     // effective expiry is read back from the record, never recomputed while
     // rendering, so a replayed or recovered completion returns the same string.
     body.mission_expires_at = record.expires_at;
+    if (!firstIssuance) return;
     // @spec mission-intent#confirming, mission-approval-ceremony#confirming
     // @spec mission-base#token-response (#2095, D1415): only the layers this
     // configuration implements, so a base-only configuration adds none.
