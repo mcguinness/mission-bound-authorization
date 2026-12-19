@@ -63,8 +63,8 @@
     "content_sha256": "bb075bee309a049937dec49644c8f54e10d47545a328afccf492365ad140a87f"
    },
    "draft-mcguinness-oauth-mission-template.md": {
-    "revision": "6f4bf8d029d0a1959e0a295e2fb182c94763a3e9",
-    "content_sha256": "c0af7dc8d2132a4095c201221f8135b91a2785ca8d6cebcce5f47e097cf9ddcf"
+    "revision": "772e65079adedab490a4448dd5b3b7acb064e10b",
+    "content_sha256": "e6960d7e5e858d8302b72b476fae479fc562f7ff5a99932133284d4de51143d6"
    },
    "draft-mcguinness-oauth-mission-transaction-authorization.md": {
     "revision": "b7c28f65dae86c9d9810630597e0ca0575520181",
@@ -65612,7 +65612,7 @@
    "id": "template.handoff.consumed-never-usable",
    "spec": "draft-mcguinness-oauth-mission-template.md",
    "anchor": "handoff-redemption",
-   "text": "While the instance has not ended, a consumed grant is refused with `invalid_grant` and neither Mission member (step 4)",
+   "text": "While the instance has not ended, a consumed grant, or one held by an unfinished redemption, is refused with `invalid_grant` and neither Mission member (step 4)",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -65647,7 +65647,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Stage 2 final round (D1417). Call 8: a consumed grant is never represented as remaining usable. Stage 2 final round review (D1417). B1: a grant another redemption holds unconfirmed could still be consumed by it, so it is answered as the reservation path answers it."
+   "notes": "Stage 2 final round (D1417). Call 8: a consumed grant is never represented as remaining usable. Stage 2 final round review (D1417). B1: a grant another redemption holds unconfirmed could still be consumed by it, so it is answered as the reservation path answers it. D1419: Template states the held grant."
   },
   {
    "id": "template.handoff.single-use",
