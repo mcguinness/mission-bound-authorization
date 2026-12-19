@@ -638,6 +638,9 @@ describe("migration: nullable anchor columns (@spec mission#record-content-membe
       for (const [i, id] of ids.entries()) {
         expect(canonicalize(stored(kernel, id) as never)).toBe(canonicalize(records[i] as never));
       }
+      // The open has already rebuilt intent_json nullable, before any Mission commits.
+      const columns = kernel.db.prepare("PRAGMA table_info(missions)").all() as Array<{ name: string; notnull: number }>;
+      expect(columns.find((c) => c.name === "intent_json")?.notnull, "intent_json after the open").toBe(0);
       const { intent: _intent, ...input } = approveInput(PROPOSAL);
       const created = kernel.approve({ ...input, requestedLifetimeS: 3600 });
       expect(stored(kernel, created.id)).not.toHaveProperty("intent");
