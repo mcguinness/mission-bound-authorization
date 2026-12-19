@@ -1250,7 +1250,10 @@ profile.<a href="#section-abstract-1" class="pilcrow">¶</a></p>
                 <p id="section-toc.1-1.5.2.8.1"><a href="#section-5.8" class="auto internal xref">5.8</a>.  <a href="#name-relationship-to-rfc-7009" class="internal xref">Relationship to RFC 7009</a></p>
 </li>
               <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.5.2.9">
-                <p id="section-toc.1-1.5.2.9.1"><a href="#section-5.9" class="auto internal xref">5.9</a>.  <a href="#name-deferred-lifecycle-capabili" class="internal xref">Deferred Lifecycle Capabilities</a></p>
+                <p id="section-toc.1-1.5.2.9.1"><a href="#section-5.9" class="auto internal xref">5.9</a>.  <a href="#name-conditional-revocation" class="internal xref">Conditional Revocation</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.5.2.10">
+                <p id="section-toc.1-1.5.2.10.1"><a href="#section-5.10" class="auto internal xref">5.10</a>. <a href="#name-deferred-lifecycle-capabili" class="internal xref">Deferred Lifecycle Capabilities</a></p>
 </li>
             </ul>
 </li>
@@ -3073,18 +3076,49 @@ The AS commits one termination with the same version and event rules as a record
 DELETE. Repetition preserves the first committed termination.<a href="#section-5.8-1" class="pilcrow">¶</a></p>
 </section>
 </div>
-<div id="deferred-lifecycle">
+<div id="conditional-revocation">
 <section id="section-5.9">
-        <h3 id="name-deferred-lifecycle-capabili">
-<a href="#section-5.9" class="section-number selfRef">5.9. </a><a href="#name-deferred-lifecycle-capabili" class="section-name selfRef">Deferred Lifecycle Capabilities</a>
+        <h3 id="name-conditional-revocation">
+<a href="#section-5.9" class="section-number selfRef">5.9. </a><a href="#name-conditional-revocation" class="section-name selfRef">Conditional Revocation</a>
         </h3>
-<p id="section-5.9-1">This endpoint operates on one Mission at a time. Mission enumeration
+<p id="section-5.9-1">An AS that supports conditional revocation <span class="bcp14">MUST</span> return a strong
+entity tag (<span><a href="https://rfc-editor.org/rfc/rfc9110#section-8.8.3" class="relref">Section 8.8.3</a> of [<a href="#RFC9110" class="cite xref">RFC9110</a>]</span>) in the <code>ETag</code> field of each
+HTTP 200 JSON response from the base's Mission Record endpoint. The
+tag changes whenever the representation data or the Mission's state
+version (<a href="#mission-status-response" class="auto internal xref">Section 3.5</a>) changes, so representations
+that differ, such as one with <code>authority_set</code> and one without, have
+different tags. A signed Mission Status Response and a response to a
+<code>DELETE</code> carry no <code>ETag</code>.<a href="#section-5.9-1" class="pilcrow">¶</a></p>
+<p id="section-5.9-2">The AS evaluates <code>If-Match</code> on <code>DELETE</code> as
+<span><a href="https://rfc-editor.org/rfc/rfc9110#section-13.1.1" class="relref">Section 13.1.1</a> of [<a href="#RFC9110" class="cite xref">RFC9110</a>]</span> defines, after the base's
+authentication and authorization checks, so an unknown Mission, or
+one the caller is not authorized for, returns HTTP 404
+(<span><a href="https://rfc-editor.org/rfc/rfc9110#section-13.2.1" class="relref">Section 13.2.1</a> of [<a href="#RFC9110" class="cite xref">RFC9110</a>]</span>). The selected
+representation is the one the AS would return to the same caller on
+a <code>GET</code> under that caller's read authorization; a caller not
+authorized to read the Mission has none, so no listed tag matches.
+The AS evaluates the condition before the base's <code>DELETE</code> processing
+and, when it is false, <span class="bcp14">MUST</span> respond with HTTP 412 and leave the
+Mission unchanged, even when the Mission has already ended. The AS
+<span class="bcp14">MUST</span> evaluate the condition and commit the revocation as one atomic
+step, so at most one of several requests carrying the same tag ends
+the Mission. A <code>DELETE</code> without <code>If-Match</code> is the base's
+unconditional revocation. A client sends <code>If-Match</code> only with a tag
+this endpoint returned and, on HTTP 412, reads the Mission again.<a href="#section-5.9-2" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="deferred-lifecycle">
+<section id="section-5.10">
+        <h3 id="name-deferred-lifecycle-capabili">
+<a href="#section-5.10" class="section-number selfRef">5.10. </a><a href="#name-deferred-lifecycle-capabili" class="section-name selfRef">Deferred Lifecycle Capabilities</a>
+        </h3>
+<p id="section-5.10-1">This endpoint operates on one Mission at a time. Mission enumeration
 and bulk lifecycle operations for incident response, such as revoking
 every Mission for a compromised Subject, client, or tenant, are left
-to companion profiles.<a href="#section-5.9-1" class="pilcrow">¶</a></p>
-<p id="section-5.9-2">Approver transfer or re-anchoring (changing the party that anchors a
+to companion profiles.<a href="#section-5.10-1" class="pilcrow">¶</a></p>
+<p id="section-5.10-2">Approver transfer or re-anchoring (changing the party that anchors a
 Mission's consent) and administrative monotonic narrowing (such as
-shortening a Mission's <code>expires_at</code>) remain deferred to future work.<a href="#section-5.9-2" class="pilcrow">¶</a></p>
+shortening a Mission's <code>expires_at</code>) remain deferred to future work.<a href="#section-5.10-2" class="pilcrow">¶</a></p>
 </section>
 </div>
 </section>
@@ -3413,9 +3447,14 @@ accepts the access-token path, its Protected Resource Metadata
 (<a href="#lifecycle-authentication" class="auto internal xref">Section 5.3</a>).<a href="#section-9-3.3.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-9-3.4">
-          <p id="section-9-3.4.1"><strong>Revocation propagation</strong>: advertise <code>mission_max_stale_seconds</code>
+          <p id="section-9-3.4.1"><strong>Conditional revocation</strong>: return the strong <code>ETag</code> and evaluate
+<code>If-Match</code> at the base's Mission Record endpoint as
+<a href="#conditional-revocation" class="auto internal xref">Section 5.9</a> provides.<a href="#section-9-3.4.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-9-3.5">
+          <p id="section-9-3.5.1"><strong>Revocation propagation</strong>: advertise <code>mission_max_stale_seconds</code>
 and size Mission-bound access-token TTLs as
-<a href="#revocation-enforcement-classes" class="auto internal xref">Section 6</a> provides.<a href="#section-9-3.4.1" class="pilcrow">¶</a></p>
+<a href="#revocation-enforcement-classes" class="auto internal xref">Section 6</a> provides.<a href="#section-9-3.5.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 <p id="section-9-4">A Mission Issuer that claims any extension above meets the following
@@ -4221,52 +4260,59 @@ continuing refusal is distinct from a termination reason, and
 <code>suspended</code> and <code>completed</code> are registered in the base's registries.<a href="#appendix-A-3.2.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-3.3">
-          <p id="appendix-A-3.3.1">Mission Status Operation and Revocation Propagation cite the OAuth
+          <p id="appendix-A-3.3.1">A record <code>DELETE</code> can be conditional: the JSON record representation
+carries a strong <code>ETag</code>, and <code>If-Match</code> is evaluated after
+authorization and atomically with the revocation. A stale tag is
+refused with HTTP 412, also for a Mission that has already ended; a
+caller without read authorization matches only <code>*</code>.<a href="#appendix-A-3.3.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-3.4">
+          <p id="appendix-A-3.4.1">Mission Status Operation and Revocation Propagation cite the OAuth
 binding's Resource Server Enforcement, Issuance Gating, and Mission
 State via Token Introspection sections, where the stateless baseline
 and the token-lifetime bound are stated, together with or instead of
-its Revocation section. No requirement changed (#1892).<a href="#appendix-A-3.3.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="appendix-A-3.4">
-          <p id="appendix-A-3.4.1">The Mission Status Request gives the client authentication
-parameters of mTLS and private-key JWT as examples; a method that
-carries its credentials in HTTP header fields keeps them there.<a href="#appendix-A-3.4.1" class="pilcrow">¶</a></p>
+its Revocation section. No requirement changed (#1892).<a href="#appendix-A-3.4.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-3.5">
-          <p id="appendix-A-3.5.1">IANA Considerations adds the Mission Status and Mission Lifecycle
-endpoints as usage locations for <code>invalid_request</code> and
-<code>invalid_client</code>.<a href="#appendix-A-3.5.1" class="pilcrow">¶</a></p>
+          <p id="appendix-A-3.5.1">The Mission Status Request gives the client authentication
+parameters of mTLS and private-key JWT as examples; a method that
+carries its credentials in HTTP header fields keeps them there.<a href="#appendix-A-3.5.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-3.6">
-          <p id="appendix-A-3.6.1">A metadata-only change and a schedule are issuer-held state
+          <p id="appendix-A-3.6.1">IANA Considerations adds the Mission Status and Mission Lifecycle
+endpoints as usage locations for <code>invalid_request</code> and
+<code>invalid_client</code>.<a href="#appendix-A-3.6.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-3.7">
+          <p id="appendix-A-3.7.1">A metadata-only change and a schedule are issuer-held state
 associated with the Mission, outside its Mission Record; an AS may
 store them with the record, and a signed or exchanged Mission
 Record does not carry them. Authorization, atomicity, versioning
-and scheduling rules are unchanged (#1879).<a href="#appendix-A-3.6.1" class="pilcrow">¶</a></p>
+and scheduling rules are unchanged (#1879).<a href="#appendix-A-3.7.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-3.7">
-          <p id="appendix-A-3.7.1">Each rule that was stated twice has one normative home, and the
+        <li class="normal" id="appendix-A-3.8">
+          <p id="appendix-A-3.8.1">Each rule that was stated twice has one normative home, and the
 other statement points to it: the freshness cap and reliance bound
 (Caching), the response checks, the <code>nonce</code> check and the RFC 9701
 and unsigned-response prohibitions (Response), and the TLS rule
 (Mission Status Operation). The Anti-Oracle timing rule is one
-sentence. No requirement changed.<a href="#appendix-A-3.7.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="appendix-A-3.8">
-          <p id="appendix-A-3.8.1">The conformance classes name the Protected Resource Metadata of the
-access-token path, and the Introspection projection class follows
-that section on <code>fresh_until</code> and RFC 9701 signing.<a href="#appendix-A-3.8.1" class="pilcrow">¶</a></p>
+sentence. No requirement changed.<a href="#appendix-A-3.8.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-3.9">
-          <p id="appendix-A-3.9.1">Terminology: "transition event" and "error code" throughout, "the
+          <p id="appendix-A-3.9.1">The conformance classes name the Protected Resource Metadata of the
+access-token path, and the Introspection projection class follows
+that section on <code>fresh_until</code> and RFC 9701 signing.<a href="#appendix-A-3.9.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-3.10">
+          <p id="appendix-A-3.10.1">Terminology: "transition event" and "error code" throughout, "the
 AS" for the body uses of "Mission Issuer", a <code>jwks_uri</code> response in
 Signing-Key Retention, and endpoint-neutral error-table
 descriptions. The Privacy Considerations disclosure heading names
-the Mission Status operation and introspection.<a href="#appendix-A-3.9.1" class="pilcrow">¶</a></p>
+the Mission Status operation and introspection.<a href="#appendix-A-3.10.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-3.10">
-          <p id="appendix-A-3.10.1">The Lifecycle <code>mission_id</code> member and base-operations list point to
-the Mission Status request and the Legal Transitions table.<a href="#appendix-A-3.10.1" class="pilcrow">¶</a></p>
+        <li class="normal" id="appendix-A-3.11">
+          <p id="appendix-A-3.11.1">The Lifecycle <code>mission_id</code> member and base-operations list point to
+the Mission Status request and the Legal Transitions table.<a href="#appendix-A-3.11.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 <p id="appendix-A-4">-00<a href="#appendix-A-4" class="pilcrow">¶</a></p>
