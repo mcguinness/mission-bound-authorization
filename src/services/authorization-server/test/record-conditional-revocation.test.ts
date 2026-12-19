@@ -22,6 +22,9 @@
  * Mixed authentication at the record route is refused before any lookup
  * (status.auth.mixed-authentication-refused).
  *
+ * The Lifecycle endpoint refuses `operation=revoke` in this configuration
+ * (status.lifecycle.revoke-operation-refused).
+ *
  * The file runs on a controlled clock (D1091); expiry cases move it across
  * `expires_at`.
  */
@@ -33,12 +36,13 @@ const controlledClock = await vi.hoisted(async () => {
 import { createHash } from "node:crypto";
 import { createServer, request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { DERIVATION_POLICY } from "@mission/demo-data";
+import { DERIVATION_POLICY, DEV_SERVICE_TOKEN } from "@mission/demo-data";
 import { importJWK, SignJWT, type CryptoKey } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildAuthorizationServer, type BuiltAs } from "../src/index.js";
 import type { MissionRecord } from "../src/kernel/types.js";
 import { TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
+import { lifecycleRequest, newLifecycleClient, type LifecycleTestClient } from "./lifecycle-endpoint.helper.js";
 
 const CLIENT = "ap-agent";
 /** A Mission's client the operator does not serve, for the uniform 404. */
@@ -69,6 +73,7 @@ let server: Server;
 let issuer = "";
 let records = "";
 let agentKey: CryptoKey;
+let lifecycleConsole: LifecycleTestClient;
 
 beforeAll(async () => {
   server = createServer();
@@ -78,11 +83,14 @@ beforeAll(async () => {
   });
   issuer = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   records = `${issuer}/missions`;
+  lifecycleConsole = await newLifecycleClient("record-lifecycle-console");
   as = await buildAuthorizationServer({
     missionRecords: {
       clients: [OWN],
       operators: [{ ...OPERATOR, owners: [CLIENT] }],
     },
+    testClients: [lifecycleConsole.metadata],
+    lifecycleClientGrants: { [lifecycleConsole.clientId]: ["mission_lifecycle"] },
     issuer,
     allowHeadlessAdjudication: true,
     serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
@@ -592,5 +600,29 @@ describe("mixed authentication at the Mission Record endpoint (@spec status#miss
     expect(stored(record.id)).toEqual(before);
     // Each credential alone is accepted.
     expect((await get(read, record.id, { accept: SIGNED, "mission-nonce": crypto.randomUUID() })).status).toBe(200);
+  });
+});
+
+describe("the Lifecycle endpoint in the Mission Record configuration (@spec status#mission-lifecycle-endpoint)", () => {
+  it("refuses operation=revoke with invalid_request and leaves the Mission unchanged, on the advertised endpoint from a client its suspend serves and on the development route (@spec status#lifecycle-operations, status#mission-lifecycle-endpoint)", async () => {
+    const record = mission();
+    const before = stored(record.id);
+    const eventCount = events(record.id).length;
+    const refused = await lifecycleRequest(issuer, lifecycleConsole, { mission_id: record.id, operation: "revoke", nonce: crypto.randomUUID() });
+    expect(refused.status, refused.text).toBe(400);
+    expect(refused.json).toMatchObject({ error: "invalid_request" });
+    const dev = await fetch(`${records}/${record.id}/lifecycle`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
+      body: JSON.stringify({ operation: "revoke", nonce: crypto.randomUUID() }),
+    });
+    expect(dev.status).toBe(400);
+    expect(await dev.json()).toMatchObject({ error: "invalid_request" });
+    expect(stored(record.id)).toEqual(before);
+    expect(events(record.id).length).toBe(eventCount);
+    // The same client is authorized for the operations the endpoint serves.
+    const suspended = await lifecycleRequest(issuer, lifecycleConsole, { mission_id: record.id, operation: "suspend", nonce: crypto.randomUUID() });
+    expect(suspended.status, suspended.text).toBe(200);
+    expect(stored(record.id).state).toBe("suspended");
   });
 });
