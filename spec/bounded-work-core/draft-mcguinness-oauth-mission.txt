@@ -210,10 +210,11 @@ Table of Contents
      20.4.  OAuth Token Introspection Response Registration
      20.5.  OAuth Authorization Server Metadata Registration
      20.6.  OAuth Protected Resource Metadata Registration
-     20.7.  OAuth URI Registration
-     20.8.  Mission Lifecycle States Registry
-     20.9.  Mission Termination Reasons Registry
-     20.10. Mission Intent Members Registry
+     20.7.  OAuth Mission Denial Values Registration
+     20.8.  OAuth URI Registration
+     20.9.  Mission Lifecycle States Registry
+     20.10. Mission Termination Reasons Registry
+     20.11. Mission Intent Members Registry
    21. References
      21.1.  Normative References
      21.2.  Informative References
@@ -1043,10 +1044,12 @@ Table of Contents
 4.3.3.  Mission-Governed Resources and Clients
 
    Submitting authorization_details without mission_intent is an
-   ordinary [RFC9396] request that this document does not govern.  Two
-   AS-side rules keep a governed task from being downgraded to such a
-   request (Section 12 states the client-side rules and Section 17.1.2
-   the threat):
+   ordinary [RFC9396] request, or, where it carries mission_expires_in,
+   a Mission request under the base
+   ([I-D.draft-mcguinness-oauth-mission-base]) that this document does
+   not govern.  Two AS-side rules keep a governed task from being
+   downgraded to such a request (Section 12 states the client-side rules
+   and Section 17.1.2 the threat):
 
    1.  Where a resource is Mission-governed, its AS MUST NOT issue a
        token for that resource outside a Mission, on any grant type.
@@ -3422,7 +3425,7 @@ Table of Contents
    delegate to obtain delegated tokens.  It is a grant for another
    client ([I-D.draft-mcguinness-oauth-mission-base], Section "Grants
    for Another Client") of the token type urn:ietf:params:oauth:token-
-   type:mission-designation (Section 20.7).  The holder of a Mission-
+   type:mission-designation (Section 20.8).  The holder of a Mission-
    bound access token obtains it by Token Exchange ([RFC8693]): it
    presents that token as the subject_token, proves possession of the
    token's confirmation key, names the delegate's client identifier as
@@ -4019,8 +4022,9 @@ Table of Contents
    tell from them whether a new approval would help.  A Mission-aware
    Resource Server SHOULD therefore indicate which of the two cases
    applies by including, alongside error ([RFC6750]), the mission_denial
-   attribute that this document defines for the WWW-Authenticate
-   response header field, with one of two values:
+   attribute ([I-D.draft-mcguinness-oauth-mission-base],
+   Section "Challenge Attributes") with one of two values this document
+   registers:
 
    insufficient_authority:  The action is outside the token's carried
       authority; more requires a new approval.
@@ -4407,12 +4411,13 @@ Table of Contents
 
                   Table 2: Mission lifecycle transitions
 
-   The Mission Lifecycle States registry (Section 20.8) holds these
-   states, and the Mission Termination Reasons registry (Section 20.9)
+   The Mission Lifecycle States registry (Section 20.9) holds these
+   states, and the Mission Termination Reasons registry (Section 20.10)
    holds the reasons.  A companion profile MAY register an additional
-   state for a lifecycle it introduces (for example, a paused state).  A
-   companion profile that defines a further way for a Mission to end
-   registers a termination reason, not a state.
+   state for a lifecycle it introduces (for example, a paused state),
+   with the refusal value the base requires for it.  A companion profile
+   that defines a further way for a Mission to end registers a
+   termination reason, not a state.
 
    Wherever a Mission state is reported, including the Mission Record
    and the introspection mission member, a consumer MUST treat only the
@@ -4440,7 +4445,7 @@ Table of Contents
    Mission in any other state carries none.  Its members are:
 
    reason:  REQUIRED.  A string, a value of the Mission Termination
-      Reasons registry (Section 20.9): revoked or expired in this
+      Reasons registry (Section 20.10): revoked or expired in this
       document, or a reason a companion profile registers.
 
    terminated_at:  REQUIRED, except as described below.  A string.  An
@@ -4889,9 +4894,11 @@ Table of Contents
 
 12.  Authorization Server Metadata
 
-   The AS advertises mission_supported and mission_record_endpoint as
-   defined in [I-D.draft-mcguinness-oauth-mission-base].  The issuer-
-   wide declaration mission_binding_profile_supported and the individual
+   The AS advertises mission_record_endpoint, and advertises
+   mission_supported only where it also accepts a Mission request that
+   uses only the base, each as defined in
+   [I-D.draft-mcguinness-oauth-mission-base].  The issuer-wide
+   declaration mission_binding_profile_supported and the individual
    layer declarations have the meanings in
    [I-D.draft-mcguinness-oauth-mission-binding-profile].  If any
    creation path omits the profile guarantees the AS withholds the
@@ -4909,12 +4916,13 @@ Table of Contents
    authority beyond the Mission's.  The rule does not restrict the
    client's workflows unrelated to the Mission (Section 17.1.2).
 
-   An AS that advertises support for this document MUST include at least
-   one AS-supported type in its authorization_details_types_supported
-   metadata ([RFC9396]).  Where a type among them has a defining
-   specification, that specification, not out-of-band documentation, is
-   the type's normative definition; for mission_resource_access, it is
-   the Mission Resource Access Profile
+   An AS that advertises mission_binding_profile_supported or
+   mission_supported under this document MUST include at least one AS-
+   supported type in its authorization_details_types_supported metadata
+   ([RFC9396]).  Where a type among them has a defining specification,
+   that specification, not out-of-band documentation, is the type's
+   normative definition; for mission_resource_access, it is the Mission
+   Resource Access Profile
    ([I-D.draft-mcguinness-oauth-mission-resource-access]).
 
    An AS that advertises mission_binding_profile_supported: true MUST
@@ -5030,7 +5038,7 @@ Table of Contents
    *  *Mission Intent members.* The Mission Intent's top level
       (Section 4) is open to members a companion profile defines, under
       a short name it registers in the Mission Intent Members registry
-      (Section 20.10) before use, or under a collision-resistant name.
+      (Section 20.11) before use, or under a collision-resistant name.
       The owning specification defines, produces, and enforces each such
       member, and a recognized member never grants or widens authority
       beyond what that specification states.  Closed-top-level
@@ -5060,10 +5068,10 @@ Table of Contents
    *  *Lifecycle state and termination reason.* The lifecycle state
       space (Section 10) is open to additional states that companion
       profiles register in the Mission Lifecycle States registry
-      (Section 20.8) for lifecycles they introduce.  The termination
+      (Section 20.9) for lifecycles they introduce.  The termination
       reasons (Section 10.1) are likewise open to reasons that companion
       profiles register in the Mission Termination Reasons registry
-      (Section 20.9).  Under the forward-compatibility rule of
+      (Section 20.10).  Under the forward-compatibility rule of
       Section 10, only active permits issuance.  A companion interface
       changing Mission state leaves Section 10.2 in force; a terminated
       Mission stays terminal.
@@ -5111,8 +5119,8 @@ Table of Contents
    *  *Registry-backed.* A namespace whose values determine fail-closed
       behavior and span multiple documents is backed by an IANA
       registry.  This document creates the Mission Lifecycle States
-      (Section 20.8), Mission Termination Reasons (Section 20.9), and
-      Mission Intent Members (Section 20.10) registries and seeds each
+      (Section 20.9), Mission Termination Reasons (Section 20.10), and
+      Mission Intent Members (Section 20.11) registries and seeds each
       with the values it defines; every further document that defines a
       value requests that value's registration, carrying any Internet-
       Draft reference as a publication dependency under the registry's
@@ -6030,10 +6038,6 @@ Table of Contents
    Approval Ceremony registers mission_subject.  These parameters have
    the same meaning on every path using this binding.
 
-   The mission_denial attribute uses the extensible auth-param space of
-   the WWW-Authenticate scheme ([RFC6750], Section 9.1), for which no
-   IANA registry exists; no action is required for it.
-
 20.2.  OAuth Extensions Error Registration
 
    Intent registers invalid_mission_intent_evidence in the "OAuth
@@ -6088,7 +6092,15 @@ Table of Contents
 
    The base registers mission_required.
 
-20.7.  OAuth URI Registration
+20.7.  OAuth Mission Denial Values Registration
+
+   This document requests registration of insufficient_authority and
+   constraint_unrecognized in the "OAuth Mission Denial Values" registry
+   ([I-D.draft-mcguinness-oauth-mission-base]), with the semantics
+   Section 9.1.4 gives them.  The Change Controller is the IETF and the
+   reference is Section 9.1.4.
+
+20.8.  OAuth URI Registration
 
    This document requests registration of the following value in the
    "OAuth URI" registry established by [RFC6755]:
@@ -6101,17 +6113,17 @@ Table of Contents
 
    Specification Document:  this document, Section 8.1
 
-20.8.  Mission Lifecycle States Registry
+20.9.  Mission Lifecycle States Registry
 
    The base maintains the Mission Lifecycle States registry.  Only
    active permits reliance (Section 10).
 
-20.9.  Mission Termination Reasons Registry
+20.10.  Mission Termination Reasons Registry
 
    Use the base's Mission Termination Reasons registry for additional
    terminal events (Section 10.1).
 
-20.10.  Mission Intent Members Registry
+20.11.  Mission Intent Members Registry
 
    IANA is requested to create the "Mission Intent Members" registry.
    The registration policy is Specification Required [RFC8126].

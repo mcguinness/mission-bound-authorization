@@ -1288,8 +1288,10 @@ support.<a href="#section-1-3" class="pilcrow">¶</a></p>
       <h2 id="name-relationship-to-the-oauth-b">
 <a href="#section-2" class="section-number selfRef">2. </a><a href="#name-relationship-to-the-oauth-b" class="section-name selfRef">Relationship to the OAuth Binding</a>
       </h2>
-<p id="section-2-1">This document depends normatively on the OAuth binding and on
-<span>[<a href="#RFC8628" class="cite xref">RFC8628</a>]</span>. It reuses, without restating, the OAuth binding's
+<p id="section-2-1">This document depends normatively on the OAuth binding, on OAuth 2.0
+Mission <span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, which that
+binding applies, and on <span>[<a href="#RFC8628" class="cite xref">RFC8628</a>]</span>. It reuses, without restating,
+the OAuth binding's
 Mission Intent, Submission envelope, Submission Processing Order,
 authority proposal, derivation, approval event, integrity anchors,
 Mission Record, grant binding, issuance gating, and token rules, and
@@ -1308,7 +1310,9 @@ codes. It uses three seams the OAuth binding defines
 </li>
         <li class="normal" id="section-2-2.3">
           <p id="section-2-2.3.1">a profile-defined reusable grant whose redemption starts a grant lineage
-(Section "Binding the Mission to the Grant").<a href="#section-2-2.3.1" class="pilcrow">¶</a></p>
+(Section "Binding the Mission to the Grant"), as a creation path
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "Other Creation
+Paths").<a href="#section-2-2.3.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 </section>
@@ -1637,9 +1641,10 @@ Mission's grant lineage, and, under the <code>refresh</code> renewal form, the
 lineage's first refresh token inherits that binding atomically with
 its issuance. At that commit the AS also decides the Mission's
 renewal form, and any ending authorization, for its client, as
-OAuth 2.0 Mission, which the OAuth binding applies, requires of a
-creation path (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>, Section
-"Binding the Mission to the Grant"). Issuance gating applies to
+OAuth 2.0 Mission requires of a creation path
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Sections "Other Creation
+Paths", "Mission Grant Lineage" and "Lifecycle"). Issuance gating
+applies to
 the first redemption as to any later derivation. The OAuth binding's
 token rules apply unchanged (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>,
 Section "Mission-Bound Token Issuance"); they require a public client's
@@ -1806,6 +1811,10 @@ action.<a href="#section-12-3" class="pilcrow">¶</a></p>
 <dt id="I-D.draft-mcguinness-oauth-mission">[I-D.draft-mcguinness-oauth-mission]</dt>
         <dd>
 <span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"Mission-Bound Authorization for OAuth 2.0"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission.html">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission.html</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="I-D.draft-mcguinness-oauth-mission-base">[I-D.draft-mcguinness-oauth-mission-base]</dt>
+        <dd>
+<span class="refAuthor">McGuinness, K.</span>, <span class="refTitle">"OAuth 2.0 Mission"</span>, <time datetime="2026" class="refDate">2026</time>, <span>&lt;<a href="https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html">https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html</a>&gt;</span>. </dd>
 <dd class="break"></dd>
 <dt id="RFC2119">[RFC2119]</dt>
         <dd>

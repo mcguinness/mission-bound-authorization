@@ -974,8 +974,11 @@ Table of Contents
       only the recorded first delivery while its token is unexpired, the
       successor is active, the client proves the key the token is bound
       to, and the token's authority is within the successor's current
-      authority, and is otherwise refused; it mints no replacement token
-      or refresh token and counts nothing.
+      authority, and is otherwise refused as the expansion profile's
+      recovery refuses it, with invalid_request or invalid_target
+      ([I-D.draft-mcguinness-oauth-mission-expansion], Section "Recovery
+      Is Delivery"); it mints no replacement token or refresh token and
+      counts nothing.
 
    The ceiling consent's disclosure (Section 3) MUST state this
    inheritance, as Mission Derivation Limits requires of a standing

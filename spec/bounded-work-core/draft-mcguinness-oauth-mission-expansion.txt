@@ -1829,7 +1829,12 @@ Table of Contents
       successor is active, the client proves the key the token is bound
       to, and the token's authority is within the successor's current
       authority, and mints no replacement token and no refresh token, so
-      a retry of such an operation is otherwise refused.
+      a retry of such an operation is otherwise refused with
+      invalid_request (Section 2.2.2 of [RFC8693]), or invalid_target as
+      below.  The refusal carries a Mission member only where the
+      successor is not active, as
+      [I-D.draft-mcguinness-oauth-mission-base], Section "Issuance
+      Gating" assigns it.
 
    Recovery of an access token MUST preserve its original audience.  If
    no authority remains for that audience, the issuer refuses with
@@ -2350,20 +2355,17 @@ Table of Contents
    ([I-D.draft-mcguinness-oauth-mission-base]), under that registry's
    Specification Required policy:
 
-    +============+==============+============+============+===========+
-    | Value      | Semantics    | Members    | Change     | Reference |
-    |            |              |            | Controller |           |
-    +============+==============+============+============+===========+
-    | superseded | A successor  | successor  | IETF       | this      |
-    |            | Mission      | (REQUIRED) |            | document, |
-    |            | replaced the |            |            | Section 7 |
-    |            | predecessor  |            |            |           |
-    |            | through a    |            |            |           |
-    |            | replacement  |            |            |           |
-    |            | expansion.   |            |            |           |
-    +------------+--------------+------------+------------+-----------+
+     +============+========================+============+===========+
+     | Value      | Semantics              | Change     | Reference |
+     |            |                        | Controller |           |
+     +============+========================+============+===========+
+     | superseded | A successor Mission    | IETF       | this      |
+     |            | replaced the           |            | document, |
+     |            | predecessor through a  |            | Section 7 |
+     |            | replacement expansion. |            |           |
+     +------------+------------------------+------------+-----------+
 
-                                  Table 2
+                                 Table 2
 
 16.2.  Mission Denial Reasons Registry
 
@@ -2384,15 +2386,16 @@ Table of Contents
    *  a Reference that fixes which specification defines it.
 
    The registry covers values of the mission_denial_reason parameter
-   only (Section 12).  The resource server WWW-Authenticate
-   mission_denial attribute ([I-D.draft-mcguinness-oauth-mission],
-   Section "Resource Server Enforcement") and AuthZEN decision-context
-   denial reasons ([I-D.draft-mcguinness-mission-authzen]) are separate
-   specification-defined value spaces, outside this registry's scope.  A
-   companion that adds a denial value states whether it adds a row to
-   this carrier's registry or defines a value in a separate space.  A
-   shared spelling across carriers is a coincidence, never shared
-   semantics, unless the defining documents state the mapping.
+   only (Section 12).  The values of the resource server's
+   mission_denial attribute, which the OAuth Mission Denial Values
+   registry of OAuth 2.0 Mission holds
+   ([I-D.draft-mcguinness-oauth-mission-base]), and AuthZEN decision-
+   context denial reasons ([I-D.draft-mcguinness-mission-authzen]) are
+   separate value spaces, outside this registry's scope.  A companion
+   that adds a denial value states whether it adds a row to this
+   carrier's registry or defines a value in a separate space.  A shared
+   spelling across carriers is a coincidence, never shared semantics,
+   unless the defining documents state the mapping.
 
    Consumers treat an unrecognized value as a denial with no further
    semantics (Section 12).  A Designated Expert MUST reject a

@@ -2891,8 +2891,9 @@ Table of Contents
    redemption time with its clock-skew leeway, plus the new artifact's
    lifetime, plus that of each further unchecked exchange, capped by the
    expiry ceilings that already apply.  A grant redeemed at a consuming
-   Authorization Server without a Mission-state integration is the
-   family's case ([I-D.draft-mcguinness-oauth-mission-issuance-grant]).
+   Authorization Server is not such an exchange: that server establishes
+   the Mission's state at release
+   ([I-D.draft-mcguinness-oauth-mission-issuance-grant]).
 
    The horizons also give the deployment its freshness dial, whose TTL-
    only end is a first-class posture, not a fallback.  A deployment that
@@ -3119,17 +3120,16 @@ Table of Contents
    remains the Mission Issuer while estate authorization servers redeem
    Mission Issuance Grants for Mission-bound tokens, restoring the
    token-layer chokepoint without moving approval.  The MAS mints a
-   grant only for an active Mission.  A consuming AS with a Mission-
-   state integration also checks the Mission at redemption.  No
-   consuming AS issues a refresh token: renewal is a new MAS grant, the
-   Mission's grant renewal form
+   grant only for an active Mission, and every consuming AS checks the
+   Mission again at redemption: one that cannot establish the Mission's
+   state issues nothing from the grant and cannot advertise the profile
    ([I-D.draft-mcguinness-oauth-mission-issuance-grant],
-   Section "Renewal").  Without a Mission-state integration, the
-   consuming AS's revocation latency, the summed residual of
-   Section 10.4, includes every interval during which the path can
-   proceed without another state check, including pending authorization
-   requests and authorization codes under PAR carriage, as Issuance
-   Grant's Security Considerations specifies.
+   Section "Unavailable Mission State").  No consuming AS issues a
+   refresh token: renewal is a new MAS grant, the Mission's grant
+   renewal form ([I-D.draft-mcguinness-oauth-mission-issuance-grant],
+   Section "Renewal").  A revocation committed before release blocks
+   redemption, including after PAR carriage, as Issuance Grant's
+   Security Considerations specifies.
 
 11.  Mission Assurance Levels
 
@@ -3236,9 +3236,8 @@ Table of Contents
       states that.  The issuance join
       ([I-D.draft-mcguinness-oauth-mission-issuance-grant]) restores
       gated issuance at each consuming Authorization Server, and
-      Baseline with it.  At a consuming Authorization Server that checks
-      no Mission state at redemption, the bound is the grant's remaining
-      redemption time plus the issued token's lifetime (Section 10.4).
+      Baseline with it.  Each checks the Mission's state at redemption,
+      so the bound is the issued token's lifetime (Section 10.4).
 
       *AAuth*: the nearest comparison, stated as capabilities rather
       than a level, is native approval, exact-byte commitment, active or
@@ -4014,31 +4013,28 @@ Table of Contents
    |        |            |             | profile)        |otherwise no |
    |        |            |             |                 |bound        |
    +--------+------------+-------------+-----------------+-------------+
-   |Baseline|MAS as      |Baseline,    | New grant       |An           |
-   |Issuance|estate      |from         | minting: the    |outstanding  |
-   |        |control     |Derivation   | Mission         |grant redeems|
-   |        |plane,      |Gating at the| Issuer's        |once, within |
-   |        |issuance    |Mission      | Derivation      |its          |
-   |        |join at each|Issuer       | Gating          |300-second   |
-   |        |consuming AS|("Derivation | evaluates the   |lifetime, at |
-   |        |            |Gating") and,| Effective       |a consuming  |
-   |        |            |at a         | Authority Set,  |AS without a |
-   |        |            |consuming AS | so a grant      |Mission-state|
-   |        |            |with a       | minted after    |integration, |
-   |        |            |Mission-state| the transition  |which checks |
-   |        |            |integration, | excludes        |no Mission   |
-   |        |            |from         | contained       |state at     |
-   |        |            |projecting   | authority       |redemption;  |
-   |        |            |each         | ("Derivation    |tokens       |
-   |        |            |redemption   | Gating"); and,  |already      |
-   |        |            |through the  | at a consuming  |issued run to|
-   |        |            |Effective    | AS with a       |their own exp|
-   |        |            |Authority Set| Mission-state   |(issuance    |
-   |        |            |(note 5)     | integration,    |grant,       |
-   |        |            |             | each            |"Redemption")|
-   |        |            |             | redemption      |             |
-   |        |            |             | once its state  |             |
-   |        |            |             | source          |             |
+   |Baseline|MAS as      |Baseline,    | New grant       |Tokens       |
+   |Issuance|estate      |from         | minting: the    |already      |
+   |        |control     |Derivation   | Mission         |issued, to   |
+   |        |plane,      |Gating at the| Issuer's        |their own exp|
+   |        |issuance    |Mission      | Derivation      |(issuance    |
+   |        |join at each|Issuer       | Gating          |grant,       |
+   |        |consuming AS|("Derivation | evaluates the   |"Redemption")|
+   |        |            |Gating") and | Effective       |             |
+   |        |            |from         | Authority Set,  |             |
+   |        |            |projecting   | so a grant      |             |
+   |        |            |each         | minted after    |             |
+   |        |            |redemption at| the transition  |             |
+   |        |            |the consuming| excludes        |             |
+   |        |            |AS through   | contained       |             |
+   |        |            |the Effective| authority       |             |
+   |        |            |Authority Set| ("Derivation    |             |
+   |        |            |(note 5)     | Gating"); and   |             |
+   |        |            |             | each            |             |
+   |        |            |             | redemption at   |             |
+   |        |            |             | the consuming   |             |
+   |        |            |             | AS once its     |             |
+   |        |            |             | state source    |             |
    |        |            |             | reflects the    |             |
    |        |            |             | transition      |             |
    |        |            |             | (issuance       |             |
@@ -4092,21 +4088,18 @@ Table of Contents
        ([I-D.draft-mcguinness-oauth-mission-containment],
        Section "Containment Properties").
 
-   5.  Under the MAS as estate control plane, a consuming AS either has
-       a Mission-state integration or has none
+   5.  Under the MAS as estate control plane, every consuming AS has a
+       Mission-state integration: one that cannot establish the
+       Mission's state issues nothing from the grant and cannot
+       advertise the profile
        ([I-D.draft-mcguinness-oauth-mission-issuance-grant],
-       Section "Redemption").  One that has it projects every redemption
-       through the Mission's current Effective Authority Set, so its
-       issuance excludes contained authority within its published
+       Section "Unavailable Mission State").  Each projects every
+       redemption through the Mission's current Effective Authority Set,
+       so its issuance excludes contained authority within its published
        staleness bound.  A lifecycle-state check alone, under which a
        contained Mission still reads active, is not such an integration.
-       One that has none checks no Mission state at redemption and
-       relies on the Mission Issuer's minting gate, so a grant minted
-       before the transition can still redeem within its 300-second
-       lifetime, and the token it yields then runs to its own exp: the
-       residual is the two summed (Section 10.4).  Neither issues a
-       refresh token: renewal is a new MAS grant, the Mission's grant
-       renewal form
+       No consuming AS issues a refresh token: renewal is a new MAS
+       grant, the Mission's grant renewal form
        ([I-D.draft-mcguinness-oauth-mission-issuance-grant],
        Section "Renewal").
 
@@ -4281,8 +4274,8 @@ Table of Contents
    | third-party,  |            |                                     |
    | SaaS)         |            |                                     |
    +---------------+------------+-------------------------------------+
-   | Many          | MAS as     | Each AS adds grant redemption only  |
-   | authorization | estate     |                                     |
+   | Many          | MAS as     | Each AS adds grant redemption and a |
+   | authorization | estate     | Mission-state integration           |
    | servers, one  | control    |                                     |
    | governance    | plane;     |                                     |
    | point         | issuance   |                                     |
@@ -6491,10 +6484,10 @@ Appendix J.  Document History
    *  Runtime-Enforced names its normative dependencies outside the
       family: two AuthZEN working-group drafts, and, with the OAuth
       binding, an OAuth working-group draft and two individual drafts.
-      The issuance-join summary states both consuming-AS modes and, for
-      the mode without a Mission-state integration, points to Issuance
-      Grant's Security Considerations for every interval its revocation
-      latency includes.  No requirement changed (#1090).
+      The issuance-join summary states that every consuming AS checks
+      the Mission at redemption and that one unable to establish its
+      state issues nothing from the grant, as Issuance Grant requires.
+      No requirement changed (#1090).
 
    *  Standing consent is cited from Approval Governance's Approval
       Basis Contract.  No requirement changed (#1915).
@@ -6727,10 +6720,10 @@ Appendix J.  Document History
       capabilities.
 
    *  The issuance-join row of the composed kill-switch table and its
-      note follow the Mission Issuance Grant's two consuming-AS modes:
-      with a Mission-state integration, redemption is projected through
-      the Effective Authority Set; without one, nothing is checked at
-      redemption.  Neither mode issues refresh tokens.  The earlier
+      note follow the Mission Issuance Grant: every consuming AS
+      projects redemption through the Effective Authority Set, and one
+      unable to establish the Mission's state issues nothing from the
+      grant.  No consuming AS issues refresh tokens.  The earlier
       "active-only" redemption check no longer exists there.
 
    *  AAuth alignment, with no change to any profile's requirements.

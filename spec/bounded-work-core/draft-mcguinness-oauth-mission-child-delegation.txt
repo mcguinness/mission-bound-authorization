@@ -752,10 +752,13 @@ Table of Contents
    a later redemption issues another refresh token of that lineage,
    which replaces none.  Under another form, a later presentation of the
    grant replays the recorded first response while its token is
-   unexpired, the Child Mission is active, the child actor proves the
-   key the token is bound to, and the token's authority is within both
-   the presented grant and the Child Mission's current authority, and is
-   otherwise refused, so it issues nothing new and counts no derivation.
+   unexpired and expires no later than the presented grant, the Child
+   Mission is active, the child actor proves the key the token is bound
+   to, and the token's authority is within both the presented grant and
+   the Child Mission's current authority, and is otherwise refused with
+   invalid_grant (Section 3.1 of [RFC7523]) and neither Mission member,
+   or as Section 9.1 requires where the Child Mission is not active, so
+   it issues nothing new and counts no derivation.
 
    The child client MUST verify mission_intent_hash against the
    submitted Intent and mission_subject against any independently
@@ -877,10 +880,13 @@ Table of Contents
       the requester re-establishes the recorded authorization context
       and, when the Child Mission's renewal form is none, the child
       actor has not redeemed a grant (Section 5.7), and is otherwise
-      refused.  Re-minting is a delivery event with ordinary issuance
-      accounting; it MUST NOT create a second Child Mission, count a
-      second time against max_children (Section 8.1), or record a second
-      Child Evidence object (Section 11).
+      refused with invalid_request (Section 2.2.2 of [RFC8693]) and
+      neither Mission member, or as Section 9.1 requires where a
+      condition of that section fails.  Re-minting is a delivery event
+      with ordinary issuance accounting; it MUST NOT create a second
+      Child Mission, count a second time against max_children
+      (Section 8.1), or record a second Child Evidence object
+      (Section 11).
 
    A recovered delivery to the parent carries no refresh token, since
    the parent is not the Child Mission's client (Section 5.1).
@@ -2380,10 +2386,11 @@ Table of Contents
 
    *  mission_child_delegation_supported
 
-   This document requests registration of parent on the Mission Record
-   and the mission claim in the "OAuth Mission Members" registry
-   ([I-D.draft-mcguinness-oauth-mission-base]).  The Change Controller
-   is the IETF and the reference is Section 6.
+   This document requests registration in the "OAuth Mission Members"
+   registry ([I-D.draft-mcguinness-oauth-mission-base]) of parent on the
+   Mission Record, the mission claim and termination, and of origin,
+   origin_reason and carried_to on termination.  The Change Controller
+   is the IETF.  The references are Section 6 and Section 9.1.
 
    This document defines one closed set of symbolic codes: the child
    creation denial reasons (Section 5.11).  They ride the shared
@@ -2403,24 +2410,19 @@ Table of Contents
    It requests registration of one reason in the Mission Termination
    Reasons registry ([I-D.draft-mcguinness-oauth-mission-base]):
 
-    +===================+==========+=============+==========+=========+
-    | Value             |Semantics |Members      |Change    |Reference|
-    |                   |          |             |Controller|         |
-    +===================+==========+=============+==========+=========+
-    | parent_terminated |A terminal|parent       |IETF      |this     |
-    |                   |cascade   |(REQUIRED),  |          |document,|
-    |                   |trigger on|origin       |          |Section  |
-    |                   |the Child |(OPTIONAL),  |          |9.1      |
-    |                   |Mission's |origin_reason|          |         |
-    |                   |Parent    |(OPTIONAL),  |          |         |
-    |                   |Mission   |carried_to   |          |         |
-    |                   |terminated|(CONDITIONAL)|          |         |
-    |                   |it under  |             |          |         |
-    |                   |immediate |             |          |         |
-    |                   |cascade.  |             |          |         |
-    +-------------------+----------+-------------+----------+---------+
+   +===================+=====================+============+===========+
+   | Value             | Semantics           | Change     | Reference |
+   |                   |                     | Controller |           |
+   +===================+=====================+============+===========+
+   | parent_terminated | A terminal cascade  | IETF       | this      |
+   |                   | trigger on the      |            | document, |
+   |                   | Child Mission's     |            | Section   |
+   |                   | Parent Mission      |            | 9.1       |
+   |                   | terminated it under |            |           |
+   |                   | immediate cascade.  |            |           |
+   +-------------------+---------------------+------------+-----------+
 
-                                  Table 2
+                                 Table 2
 
 19.2.  Media Type Registration
 

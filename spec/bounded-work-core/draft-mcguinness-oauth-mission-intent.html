@@ -1748,6 +1748,12 @@ this document. Absent means
 </dl>
 <p id="section-7-3">A client sends <code>mission_intent</code> only to an authorization server that
 advertises it, and still confirms each Mission (<a href="#confirming" class="auto internal xref">Section 5</a>).<a href="#section-7-3" class="pilcrow">¶</a></p>
+<p id="section-7-4">An authorization server that advertises <code>mission_intent_supported</code>
+applies its base to each Intent-bound Mission, including the Mission
+Record endpoint, which it advertises as <code>mission_record_endpoint</code>
+whether or not it advertises <code>mission_supported</code>
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>,
+Section "Authorization Server Metadata").<a href="#section-7-4" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="security">

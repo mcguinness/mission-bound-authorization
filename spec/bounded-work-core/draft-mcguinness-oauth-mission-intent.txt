@@ -466,6 +466,13 @@ Table of Contents
    A client sends mission_intent only to an authorization server that
    advertises it, and still confirms each Mission (Section 5).
 
+   An authorization server that advertises mission_intent_supported
+   applies its base to each Intent-bound Mission, including the Mission
+   Record endpoint, which it advertises as mission_record_endpoint
+   whether or not it advertises mission_supported
+   ([I-D.draft-mcguinness-oauth-mission-base], Section "Authorization
+   Server Metadata").
+
 8.  Security Considerations
 
    *The Intent is not authority.* Before approval the Intent is

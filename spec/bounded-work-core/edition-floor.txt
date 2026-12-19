@@ -9,8 +9,8 @@ remains the normative text; consult its own front matter for
 authorship, status, and boilerplate.
 
 Edition: floor
-Generated: 2026-12-18T21:36:18Z
-Source repository commit: 09d784b3a6fa12c4a3df09889b9d77e28043ab4c
+Generated: 2026-12-19T00:01:52Z
+Source repository commit: 4532c874a8f6b198a788ce6d13e35a9bd477f040
 Member count: 7
 
 Reading order:
@@ -2915,8 +2915,9 @@ Table of Contents
    redemption time with its clock-skew leeway, plus the new artifact's
    lifetime, plus that of each further unchecked exchange, capped by the
    expiry ceilings that already apply.  A grant redeemed at a consuming
-   Authorization Server without a Mission-state integration is the
-   family's case ([I-D.draft-mcguinness-oauth-mission-issuance-grant]).
+   Authorization Server is not such an exchange: that server establishes
+   the Mission's state at release
+   ([I-D.draft-mcguinness-oauth-mission-issuance-grant]).
 
    The horizons also give the deployment its freshness dial, whose TTL-
    only end is a first-class posture, not a fallback.  A deployment that
@@ -3143,17 +3144,16 @@ Table of Contents
    remains the Mission Issuer while estate authorization servers redeem
    Mission Issuance Grants for Mission-bound tokens, restoring the
    token-layer chokepoint without moving approval.  The MAS mints a
-   grant only for an active Mission.  A consuming AS with a Mission-
-   state integration also checks the Mission at redemption.  No
-   consuming AS issues a refresh token: renewal is a new MAS grant, the
-   Mission's grant renewal form
+   grant only for an active Mission, and every consuming AS checks the
+   Mission again at redemption: one that cannot establish the Mission's
+   state issues nothing from the grant and cannot advertise the profile
    ([I-D.draft-mcguinness-oauth-mission-issuance-grant],
-   Section "Renewal").  Without a Mission-state integration, the
-   consuming AS's revocation latency, the summed residual of
-   Section 10.4, includes every interval during which the path can
-   proceed without another state check, including pending authorization
-   requests and authorization codes under PAR carriage, as Issuance
-   Grant's Security Considerations specifies.
+   Section "Unavailable Mission State").  No consuming AS issues a
+   refresh token: renewal is a new MAS grant, the Mission's grant
+   renewal form ([I-D.draft-mcguinness-oauth-mission-issuance-grant],
+   Section "Renewal").  A revocation committed before release blocks
+   redemption, including after PAR carriage, as Issuance Grant's
+   Security Considerations specifies.
 
 11.  Mission Assurance Levels
 
@@ -3260,9 +3260,8 @@ Table of Contents
       states that.  The issuance join
       ([I-D.draft-mcguinness-oauth-mission-issuance-grant]) restores
       gated issuance at each consuming Authorization Server, and
-      Baseline with it.  At a consuming Authorization Server that checks
-      no Mission state at redemption, the bound is the grant's remaining
-      redemption time plus the issued token's lifetime (Section 10.4).
+      Baseline with it.  Each checks the Mission's state at redemption,
+      so the bound is the issued token's lifetime (Section 10.4).
 
       *AAuth*: the nearest comparison, stated as capabilities rather
       than a level, is native approval, exact-byte commitment, active or
@@ -4038,31 +4037,28 @@ Table of Contents
    |        |            |             | profile)        |otherwise no |
    |        |            |             |                 |bound        |
    +--------+------------+-------------+-----------------+-------------+
-   |Baseline|MAS as      |Baseline,    | New grant       |An           |
-   |Issuance|estate      |from         | minting: the    |outstanding  |
-   |        |control     |Derivation   | Mission         |grant redeems|
-   |        |plane,      |Gating at the| Issuer's        |once, within |
-   |        |issuance    |Mission      | Derivation      |its          |
-   |        |join at each|Issuer       | Gating          |300-second   |
-   |        |consuming AS|("Derivation | evaluates the   |lifetime, at |
-   |        |            |Gating") and,| Effective       |a consuming  |
-   |        |            |at a         | Authority Set,  |AS without a |
-   |        |            |consuming AS | so a grant      |Mission-state|
-   |        |            |with a       | minted after    |integration, |
-   |        |            |Mission-state| the transition  |which checks |
-   |        |            |integration, | excludes        |no Mission   |
-   |        |            |from         | contained       |state at     |
-   |        |            |projecting   | authority       |redemption;  |
-   |        |            |each         | ("Derivation    |tokens       |
-   |        |            |redemption   | Gating"); and,  |already      |
-   |        |            |through the  | at a consuming  |issued run to|
-   |        |            |Effective    | AS with a       |their own exp|
-   |        |            |Authority Set| Mission-state   |(issuance    |
-   |        |            |(note 5)     | integration,    |grant,       |
-   |        |            |             | each            |"Redemption")|
-   |        |            |             | redemption      |             |
-   |        |            |             | once its state  |             |
-   |        |            |             | source          |             |
+   |Baseline|MAS as      |Baseline,    | New grant       |Tokens       |
+   |Issuance|estate      |from         | minting: the    |already      |
+   |        |control     |Derivation   | Mission         |issued, to   |
+   |        |plane,      |Gating at the| Issuer's        |their own exp|
+   |        |issuance    |Mission      | Derivation      |(issuance    |
+   |        |join at each|Issuer       | Gating          |grant,       |
+   |        |consuming AS|("Derivation | evaluates the   |"Redemption")|
+   |        |            |Gating") and | Effective       |             |
+   |        |            |from         | Authority Set,  |             |
+   |        |            |projecting   | so a grant      |             |
+   |        |            |each         | minted after    |             |
+   |        |            |redemption at| the transition  |             |
+   |        |            |the consuming| excludes        |             |
+   |        |            |AS through   | contained       |             |
+   |        |            |the Effective| authority       |             |
+   |        |            |Authority Set| ("Derivation    |             |
+   |        |            |(note 5)     | Gating"); and   |             |
+   |        |            |             | each            |             |
+   |        |            |             | redemption at   |             |
+   |        |            |             | the consuming   |             |
+   |        |            |             | AS once its     |             |
+   |        |            |             | state source    |             |
    |        |            |             | reflects the    |             |
    |        |            |             | transition      |             |
    |        |            |             | (issuance       |             |
@@ -4116,21 +4112,18 @@ Table of Contents
        ([I-D.draft-mcguinness-oauth-mission-containment],
        Section "Containment Properties").
 
-   5.  Under the MAS as estate control plane, a consuming AS either has
-       a Mission-state integration or has none
+   5.  Under the MAS as estate control plane, every consuming AS has a
+       Mission-state integration: one that cannot establish the
+       Mission's state issues nothing from the grant and cannot
+       advertise the profile
        ([I-D.draft-mcguinness-oauth-mission-issuance-grant],
-       Section "Redemption").  One that has it projects every redemption
-       through the Mission's current Effective Authority Set, so its
-       issuance excludes contained authority within its published
+       Section "Unavailable Mission State").  Each projects every
+       redemption through the Mission's current Effective Authority Set,
+       so its issuance excludes contained authority within its published
        staleness bound.  A lifecycle-state check alone, under which a
        contained Mission still reads active, is not such an integration.
-       One that has none checks no Mission state at redemption and
-       relies on the Mission Issuer's minting gate, so a grant minted
-       before the transition can still redeem within its 300-second
-       lifetime, and the token it yields then runs to its own exp: the
-       residual is the two summed (Section 10.4).  Neither issues a
-       refresh token: renewal is a new MAS grant, the Mission's grant
-       renewal form
+       No consuming AS issues a refresh token: renewal is a new MAS
+       grant, the Mission's grant renewal form
        ([I-D.draft-mcguinness-oauth-mission-issuance-grant],
        Section "Renewal").
 
@@ -4305,8 +4298,8 @@ Table of Contents
    | third-party,  |            |                                     |
    | SaaS)         |            |                                     |
    +---------------+------------+-------------------------------------+
-   | Many          | MAS as     | Each AS adds grant redemption only  |
-   | authorization | estate     |                                     |
+   | Many          | MAS as     | Each AS adds grant redemption and a |
+   | authorization | estate     | Mission-state integration           |
    | servers, one  | control    |                                     |
    | governance    | plane;     |                                     |
    | point         | issuance   |                                     |
@@ -6515,10 +6508,10 @@ Appendix J.  Document History
    *  Runtime-Enforced names its normative dependencies outside the
       family: two AuthZEN working-group drafts, and, with the OAuth
       binding, an OAuth working-group draft and two individual drafts.
-      The issuance-join summary states both consuming-AS modes and, for
-      the mode without a Mission-state integration, points to Issuance
-      Grant's Security Considerations for every interval its revocation
-      latency includes.  No requirement changed (#1090).
+      The issuance-join summary states that every consuming AS checks
+      the Mission at redemption and that one unable to establish its
+      state issues nothing from the grant, as Issuance Grant requires.
+      No requirement changed (#1090).
 
    *  Standing consent is cited from Approval Governance's Approval
       Basis Contract.  No requirement changed (#1915).
@@ -6751,10 +6744,10 @@ Appendix J.  Document History
       capabilities.
 
    *  The issuance-join row of the composed kill-switch table and its
-      note follow the Mission Issuance Grant's two consuming-AS modes:
-      with a Mission-state integration, redemption is projected through
-      the Effective Authority Set; without one, nothing is checked at
-      redemption.  Neither mode issues refresh tokens.  The earlier
+      note follow the Mission Issuance Grant: every consuming AS
+      projects redemption through the Effective Authority Set, and one
+      unable to establish the Mission's state issues nothing from the
+      grant.  No consuming AS issues refresh tokens.  The earlier
       "active-only" redemption check no longer exists there.
 
    *  AAuth alignment, with no change to any profile's requirements.
@@ -8727,10 +8720,11 @@ Table of Contents
      20.4.  OAuth Token Introspection Response Registration
      20.5.  OAuth Authorization Server Metadata Registration
      20.6.  OAuth Protected Resource Metadata Registration
-     20.7.  OAuth URI Registration
-     20.8.  Mission Lifecycle States Registry
-     20.9.  Mission Termination Reasons Registry
-     20.10. Mission Intent Members Registry
+     20.7.  OAuth Mission Denial Values Registration
+     20.8.  OAuth URI Registration
+     20.9.  Mission Lifecycle States Registry
+     20.10. Mission Termination Reasons Registry
+     20.11. Mission Intent Members Registry
    21. References
      21.1.  Normative References
      21.2.  Informative References
@@ -9560,10 +9554,12 @@ Table of Contents
 4.3.3.  Mission-Governed Resources and Clients
 
    Submitting authorization_details without mission_intent is an
-   ordinary [RFC9396] request that this document does not govern.  Two
-   AS-side rules keep a governed task from being downgraded to such a
-   request (Section 12 states the client-side rules and Section 17.1.2
-   the threat):
+   ordinary [RFC9396] request, or, where it carries mission_expires_in,
+   a Mission request under the base
+   ([I-D.draft-mcguinness-oauth-mission-base]) that this document does
+   not govern.  Two AS-side rules keep a governed task from being
+   downgraded to such a request (Section 12 states the client-side rules
+   and Section 17.1.2 the threat):
 
    1.  Where a resource is Mission-governed, its AS MUST NOT issue a
        token for that resource outside a Mission, on any grant type.
@@ -11939,7 +11935,7 @@ Table of Contents
    delegate to obtain delegated tokens.  It is a grant for another
    client ([I-D.draft-mcguinness-oauth-mission-base], Section "Grants
    for Another Client") of the token type urn:ietf:params:oauth:token-
-   type:mission-designation (Section 20.7).  The holder of a Mission-
+   type:mission-designation (Section 20.8).  The holder of a Mission-
    bound access token obtains it by Token Exchange ([RFC8693]): it
    presents that token as the subject_token, proves possession of the
    token's confirmation key, names the delegate's client identifier as
@@ -12536,8 +12532,9 @@ Table of Contents
    tell from them whether a new approval would help.  A Mission-aware
    Resource Server SHOULD therefore indicate which of the two cases
    applies by including, alongside error ([RFC6750]), the mission_denial
-   attribute that this document defines for the WWW-Authenticate
-   response header field, with one of two values:
+   attribute ([I-D.draft-mcguinness-oauth-mission-base],
+   Section "Challenge Attributes") with one of two values this document
+   registers:
 
    insufficient_authority:  The action is outside the token's carried
       authority; more requires a new approval.
@@ -12924,12 +12921,13 @@ Table of Contents
 
                   Table 2: Mission lifecycle transitions
 
-   The Mission Lifecycle States registry (Section 20.8) holds these
-   states, and the Mission Termination Reasons registry (Section 20.9)
+   The Mission Lifecycle States registry (Section 20.9) holds these
+   states, and the Mission Termination Reasons registry (Section 20.10)
    holds the reasons.  A companion profile MAY register an additional
-   state for a lifecycle it introduces (for example, a paused state).  A
-   companion profile that defines a further way for a Mission to end
-   registers a termination reason, not a state.
+   state for a lifecycle it introduces (for example, a paused state),
+   with the refusal value the base requires for it.  A companion profile
+   that defines a further way for a Mission to end registers a
+   termination reason, not a state.
 
    Wherever a Mission state is reported, including the Mission Record
    and the introspection mission member, a consumer MUST treat only the
@@ -12957,7 +12955,7 @@ Table of Contents
    Mission in any other state carries none.  Its members are:
 
    reason:  REQUIRED.  A string, a value of the Mission Termination
-      Reasons registry (Section 20.9): revoked or expired in this
+      Reasons registry (Section 20.10): revoked or expired in this
       document, or a reason a companion profile registers.
 
    terminated_at:  REQUIRED, except as described below.  A string.  An
@@ -13406,9 +13404,11 @@ Table of Contents
 
 12.  Authorization Server Metadata
 
-   The AS advertises mission_supported and mission_record_endpoint as
-   defined in [I-D.draft-mcguinness-oauth-mission-base].  The issuer-
-   wide declaration mission_binding_profile_supported and the individual
+   The AS advertises mission_record_endpoint, and advertises
+   mission_supported only where it also accepts a Mission request that
+   uses only the base, each as defined in
+   [I-D.draft-mcguinness-oauth-mission-base].  The issuer-wide
+   declaration mission_binding_profile_supported and the individual
    layer declarations have the meanings in
    [I-D.draft-mcguinness-oauth-mission-binding-profile].  If any
    creation path omits the profile guarantees the AS withholds the
@@ -13426,12 +13426,13 @@ Table of Contents
    authority beyond the Mission's.  The rule does not restrict the
    client's workflows unrelated to the Mission (Section 17.1.2).
 
-   An AS that advertises support for this document MUST include at least
-   one AS-supported type in its authorization_details_types_supported
-   metadata ([RFC9396]).  Where a type among them has a defining
-   specification, that specification, not out-of-band documentation, is
-   the type's normative definition; for mission_resource_access, it is
-   the Mission Resource Access Profile
+   An AS that advertises mission_binding_profile_supported or
+   mission_supported under this document MUST include at least one AS-
+   supported type in its authorization_details_types_supported metadata
+   ([RFC9396]).  Where a type among them has a defining specification,
+   that specification, not out-of-band documentation, is the type's
+   normative definition; for mission_resource_access, it is the Mission
+   Resource Access Profile
    ([I-D.draft-mcguinness-oauth-mission-resource-access]).
 
    An AS that advertises mission_binding_profile_supported: true MUST
@@ -13547,7 +13548,7 @@ Table of Contents
    *  *Mission Intent members.* The Mission Intent's top level
       (Section 4) is open to members a companion profile defines, under
       a short name it registers in the Mission Intent Members registry
-      (Section 20.10) before use, or under a collision-resistant name.
+      (Section 20.11) before use, or under a collision-resistant name.
       The owning specification defines, produces, and enforces each such
       member, and a recognized member never grants or widens authority
       beyond what that specification states.  Closed-top-level
@@ -13577,10 +13578,10 @@ Table of Contents
    *  *Lifecycle state and termination reason.* The lifecycle state
       space (Section 10) is open to additional states that companion
       profiles register in the Mission Lifecycle States registry
-      (Section 20.8) for lifecycles they introduce.  The termination
+      (Section 20.9) for lifecycles they introduce.  The termination
       reasons (Section 10.1) are likewise open to reasons that companion
       profiles register in the Mission Termination Reasons registry
-      (Section 20.9).  Under the forward-compatibility rule of
+      (Section 20.10).  Under the forward-compatibility rule of
       Section 10, only active permits issuance.  A companion interface
       changing Mission state leaves Section 10.2 in force; a terminated
       Mission stays terminal.
@@ -13628,8 +13629,8 @@ Table of Contents
    *  *Registry-backed.* A namespace whose values determine fail-closed
       behavior and span multiple documents is backed by an IANA
       registry.  This document creates the Mission Lifecycle States
-      (Section 20.8), Mission Termination Reasons (Section 20.9), and
-      Mission Intent Members (Section 20.10) registries and seeds each
+      (Section 20.9), Mission Termination Reasons (Section 20.10), and
+      Mission Intent Members (Section 20.11) registries and seeds each
       with the values it defines; every further document that defines a
       value requests that value's registration, carrying any Internet-
       Draft reference as a publication dependency under the registry's
@@ -14547,10 +14548,6 @@ Table of Contents
    Approval Ceremony registers mission_subject.  These parameters have
    the same meaning on every path using this binding.
 
-   The mission_denial attribute uses the extensible auth-param space of
-   the WWW-Authenticate scheme ([RFC6750], Section 9.1), for which no
-   IANA registry exists; no action is required for it.
-
 20.2.  OAuth Extensions Error Registration
 
    Intent registers invalid_mission_intent_evidence in the "OAuth
@@ -14605,7 +14602,15 @@ Table of Contents
 
    The base registers mission_required.
 
-20.7.  OAuth URI Registration
+20.7.  OAuth Mission Denial Values Registration
+
+   This document requests registration of insufficient_authority and
+   constraint_unrecognized in the "OAuth Mission Denial Values" registry
+   ([I-D.draft-mcguinness-oauth-mission-base]), with the semantics
+   Section 9.1.4 gives them.  The Change Controller is the IETF and the
+   reference is Section 9.1.4.
+
+20.8.  OAuth URI Registration
 
    This document requests registration of the following value in the
    "OAuth URI" registry established by [RFC6755]:
@@ -14618,17 +14623,17 @@ Table of Contents
 
    Specification Document:  this document, Section 8.1
 
-20.8.  Mission Lifecycle States Registry
+20.9.  Mission Lifecycle States Registry
 
    The base maintains the Mission Lifecycle States registry.  Only
    active permits reliance (Section 10).
 
-20.9.  Mission Termination Reasons Registry
+20.10.  Mission Termination Reasons Registry
 
    Use the base's Mission Termination Reasons registry for additional
    terminal events (Section 10.1).
 
-20.10.  Mission Intent Members Registry
+20.11.  Mission Intent Members Registry
 
    IANA is requested to create the "Mission Intent Members" registry.
    The registration policy is Specification Required [RFC8126].
@@ -16990,11 +16995,14 @@ Table of Contents
    acceptance window and any tighter bound in Section 6 govern existing
    credentials.
 
-   The AS MUST serialize suspension with refresh issuance and rotation.
-   If suspension wins, preserve the otherwise usable token without
-   rotation.  If refresh wins, preserve its successor.  Neither order
-   extends the lifetime or bypasses reuse detection.  Resume cannot
-   revive an independently revoked or expired credential.
+   At refresh the AS MUST decide whether to issue and whether to rotate
+   the refresh token atomically with respect to the Mission's entry into
+   suspended.  If suspension takes effect first, the AS MUST refuse the
+   refresh without consuming, rotating or revoking its otherwise usable
+   token.  If the refresh succeeds first, suspension preserves the
+   refresh token that refresh issued.  Neither order extends a token's
+   lifetime or bypasses reuse detection.  Resume cannot revive an
+   independently revoked or expired credential.
 
    After grant validation, suspension at refresh yields mission_refused
    with mission_refusal set to suspended.  At exchange use
@@ -17712,9 +17720,9 @@ Table of Contents
    This section is OPTIONAL and applies only to a deployment that adopts
    one or more of the extensions above.  An AS advertises the surfaces
    it supports through the following authorization server metadata
-   members [RFC8414], in addition to the base's mission_supported and
-   mission_record_endpoint ([I-D.draft-mcguinness-oauth-mission-base],
-   Section "Authorization Server Metadata").
+   members [RFC8414], in addition to the base's mission_record_endpoint
+   ([I-D.draft-mcguinness-oauth-mission-base], Section "Authorization
+   Server Metadata").
 
    mission_status_supported:
       OPTIONAL.  Boolean.  True advertises signed GET on the Mission
@@ -18035,17 +18043,18 @@ Table of Contents
 
    This document requests IANA actions for OAuth AS metadata members,
    OAuth extensions error codes, a media type, and one entry in each of
-   two further registries of [I-D.draft-mcguinness-oauth-mission-base].
-   It defines no registry of its own: endpoint authentication methods
-   are values of the existing OAuth Token Endpoint Authentication
-   Methods registry [RFC7591] (Section 8), and Mission Lifecycle
-   operation values have no IANA registry: a companion profile registers
-   an extension operation by defining it in its own specification
-   (Section 5.1).  Of the lifecycle values (Section 5), suspended is a
-   state, which a refusal names in mission_refusal, and completed is a
-   termination reason, which mission_error carries; Section 12.4
-   registers them in the base's Mission Lifecycle States and Mission
-   Termination Reasons registries.
+   three further registries of
+   [I-D.draft-mcguinness-oauth-mission-base].  It defines no registry of
+   its own: endpoint authentication methods are values of the existing
+   OAuth Token Endpoint Authentication Methods registry [RFC7591]
+   (Section 8), and Mission Lifecycle operation values have no IANA
+   registry: a companion profile registers an extension operation by
+   defining it in its own specification (Section 5.1).  Of the lifecycle
+   values (Section 5), suspended is a state and the mission_refusal
+   value of a refusal in it, and completed is a termination reason,
+   which mission_error carries; Section 12.4 registers them in the
+   base's Mission Lifecycle States, OAuth Mission Refusal Reasons and
+   Mission Termination Reasons registries.
 
    This document registers no Well-Known URI: its metadata members
    (Section 8) are published at /.well-known/oauth-authorization-server
@@ -18277,32 +18286,46 @@ Table of Contents
    ([I-D.draft-mcguinness-oauth-mission-base]), under that registry's
    Specification Required policy:
 
-   +===========+==========+==================+============+===========+
-   | Value     | Terminal | Semantics        | Change     | Reference |
-   |           |          |                  | Controller |           |
-   +===========+==========+==================+============+===========+
-   | suspended | no       | A paused Mission | IETF       | this      |
-   |           |          | that derives no  |            | document, |
-   |           |          | tokens until     |            | Section 5 |
-   |           |          | resumed.         |            |           |
-   +-----------+----------+------------------+------------+-----------+
+      +===========+=======================+============+===========+
+      | Value     | Semantics             | Change     | Reference |
+      |           |                       | Controller |           |
+      +===========+=======================+============+===========+
+      | suspended | A paused Mission that | IETF       | this      |
+      |           | derives no tokens     |            | document, |
+      |           | until resumed.        |            | Section 5 |
+      +-----------+-----------------------+------------+-----------+
 
               Table 4: Mission Lifecycle States registration
+
+   It also requests registration of the value a refusal in that state
+   carries in the OAuth Mission Refusal Reasons registry
+   ([I-D.draft-mcguinness-oauth-mission-base]), under the same policy:
+
+      +===========+=======================+============+===========+
+      | Value     | Semantics             | Change     | Reference |
+      |           |                       | Controller |           |
+      +===========+=======================+============+===========+
+      | suspended | Issuance is refused   | IETF       | this      |
+      |           | while the Mission is  |            | document, |
+      |           | suspended; resumption |            | Section 5 |
+      |           | lifts the refusal.    |            |           |
+      +-----------+-----------------------+------------+-----------+
+
+           Table 5: OAuth Mission Refusal Reasons registration
 
    It also requests registration of one reason in the Mission
    Termination Reasons registry
    ([I-D.draft-mcguinness-oauth-mission-base]), under the same policy:
 
-     +===========+===============+=========+============+===========+
-     | Value     | Semantics     | Members | Change     | Reference |
-     |           |               |         | Controller |           |
-     +===========+===============+=========+============+===========+
-     | completed | The Mission   | none    | IETF       | this      |
-     |           | completed     |         |            | document, |
-     |           | successfully. |         |            | Section 5 |
-     +-----------+---------------+---------+------------+-----------+
+    +===========+=======================+============+================+
+    | Value     | Semantics             | Change     | Reference      |
+    |           |                       | Controller |                |
+    +===========+=======================+============+================+
+    | completed | The Mission completed | IETF       | this document, |
+    |           | successfully.         |            | Section 5      |
+    +-----------+-----------------------+------------+----------------+
 
-            Table 5: Mission Termination Reasons registration
+             Table 6: Mission Termination Reasons registration
 
 13.  References
 

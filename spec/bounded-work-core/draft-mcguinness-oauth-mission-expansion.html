@@ -3574,7 +3574,12 @@ only the recorded first delivery while its token is unexpired, the
 successor is active, the client proves the key the token is bound
 to, and the token's authority is within the successor's current
 authority, and mints no replacement token and no refresh token, so
-a retry of such an operation is otherwise refused.<a href="#section-11.3-2.4.1" class="pilcrow">¶</a></p>
+a retry of such an operation is otherwise refused with
+<code>invalid_request</code> (<span><a href="https://rfc-editor.org/rfc/rfc8693#section-2.2.2" class="relref">Section 2.2.2</a> of [<a href="#RFC8693" class="cite xref">RFC8693</a>]</span>), or <code>invalid_target</code>
+as below. The refusal carries a Mission member only where the
+successor is not active, as
+<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Section "Issuance
+Gating" assigns it.<a href="#section-11.3-2.4.1" class="pilcrow">¶</a></p>
 </li>
         </ul>
 <p id="section-11.3-3">Recovery of an access token <span class="bcp14">MUST</span> preserve its original audience.
@@ -4248,7 +4253,6 @@ Specification Required policy:<a href="#section-16.1-1" class="pilcrow">¶</a></
             <tr>
               <th class="text-left" rowspan="1" colspan="1">Value</th>
               <th class="text-left" rowspan="1" colspan="1">Semantics</th>
-              <th class="text-left" rowspan="1" colspan="1">Members</th>
               <th class="text-left" rowspan="1" colspan="1">Change Controller</th>
               <th class="text-left" rowspan="1" colspan="1">Reference</th>
             </tr>
@@ -4259,8 +4263,6 @@ Specification Required policy:<a href="#section-16.1-1" class="pilcrow">¶</a></
                 <code>superseded</code>
 </td>
               <td class="text-left" rowspan="1" colspan="1">A successor Mission replaced the predecessor through a replacement expansion.</td>
-              <td class="text-left" rowspan="1" colspan="1">
-                <code>successor</code> (<span class="bcp14">REQUIRED</span>)</td>
               <td class="text-left" rowspan="1" colspan="1">IETF</td>
               <td class="text-left" rowspan="1" colspan="1">this document, <a href="#superseded-state" class="auto internal xref">Section 7</a>
 </td>
@@ -4294,15 +4296,17 @@ denial from every other registered value; and<a href="#section-16.2-3.2.1" class
 </li>
         </ul>
 <p id="section-16.2-4">The registry covers values of the <code>mission_denial_reason</code> parameter
-only (<a href="#denial-reasons" class="auto internal xref">Section 12</a>). The resource server <code>WWW-Authenticate</code>
-          <code>mission_denial</code> attribute (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>,
-Section "Resource Server Enforcement") and AuthZEN decision-context
-denial reasons (<span>[<a href="#I-D.draft-mcguinness-mission-authzen" class="cite xref">I-D.draft-mcguinness-mission-authzen</a>]</span>) are separate
-specification-defined value spaces, outside this registry's scope. A
-companion that adds a denial value states whether it adds a row to
-this carrier's registry or defines a value in a separate space. A
-shared spelling across carriers is a coincidence, never shared
-semantics, unless the defining documents state the mapping.<a href="#section-16.2-4" class="pilcrow">¶</a></p>
+only (<a href="#denial-reasons" class="auto internal xref">Section 12</a>). The values of the resource server's
+<code>mission_denial</code> attribute, which the OAuth Mission Denial Values
+registry of OAuth 2.0 Mission holds
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>), and AuthZEN
+decision-context denial reasons
+(<span>[<a href="#I-D.draft-mcguinness-mission-authzen" class="cite xref">I-D.draft-mcguinness-mission-authzen</a>]</span>) are separate value spaces,
+outside this registry's scope. A companion that adds a denial value
+states whether it adds a row to this carrier's registry or defines a
+value in a separate space. A shared spelling across carriers is a
+coincidence, never shared semantics, unless the defining documents
+state the mapping.<a href="#section-16.2-4" class="pilcrow">¶</a></p>
 <p id="section-16.2-5">Consumers treat an unrecognized value as a denial with no further
 semantics (<a href="#denial-reasons" class="auto internal xref">Section 12</a>). A Designated Expert <span class="bcp14">MUST</span> reject a
 registration whose governing specification attempts to redefine this

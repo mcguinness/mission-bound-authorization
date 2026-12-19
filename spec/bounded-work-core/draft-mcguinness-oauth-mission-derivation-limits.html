@@ -1639,9 +1639,9 @@ Section "Issuance Gating"). The AS adds <code>mission_refusal</code> with the va
 <code>derivations_exhausted</code> to the token error response
 (<span><a href="https://rfc-editor.org/rfc/rfc6749#section-5.2" class="relref">Section 5.2</a> of [<a href="#RFC6749" class="cite xref">RFC6749</a>]</span>) with the error code of the path:
 <code>mission_refused</code> at refresh and <code>invalid_request</code> at Token Exchange,
-unless the specification that defines the path or its issuer
-relationship names another code, such as
-<code>mission_refused</code> at a Template handoff redemption
+as the base assigns them, unless the specification that defines the
+path or its issuer relationship names another code; a Template
+handoff redemption uses <code>mission_refused</code>
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-template" class="cite xref">I-D.draft-mcguinness-oauth-mission-template</a>]</span>, Section
 "Redemption"). The refusal preserves a usable grant and is not
 counted (<a href="#counted-operations" class="auto internal xref">Section 4.1</a>). A refused first issuance through an

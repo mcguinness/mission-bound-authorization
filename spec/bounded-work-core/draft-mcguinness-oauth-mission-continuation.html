@@ -1368,7 +1368,13 @@ in which it was established. A session-anchored rooting <span class="bcp14">MUST
 its session; when the session ends, the anchor and every continuation
 handle under it cease to resolve. A continuation <span class="bcp14">MUST NOT</span> be rooted in
 a bare access token; the root is the Mission's grant or an
-authenticated session bound to it.<a href="#section-4-2.2.1" class="pilcrow">¶</a></p>
+authenticated session bound to it. Under the Mission's <code>none</code>
+renewal form (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>, Sections
+"Mission Grant Lineage" and "Other Issuers"), that grant or session
+establishes the acting identity and the authorization context but
+never an issuance period: each continued credential chains from an
+originating Mission token, a token issued under the Mission, whose
+expiry bounds it (Lifetime).<a href="#section-4-2.2.1" class="pilcrow">¶</a></p>
 </dd>
         <dd class="break"></dd>
 <dt id="section-4-2.3">Subset derivation:</dt>
@@ -1394,11 +1400,16 @@ atomic with issuance. Issuance under a non-<code>active</code> Mission or ancest
 <code>expires_at</code>. Where a transport defines its own maximum lifetime, that
 maximum <span class="bcp14">MUST</span> be clamped to the Mission's expiry. An ID-JAG issued
 from an Identity Continuation Assertion <span class="bcp14">MUST</span> also expire no later
-than the assertion's <code>exp</code>. Clock tolerance cannot extend this
-bound. If less than one whole second remains under these limits
-while the Mission is active, the issuer refuses the exchange with
-<code>invalid_request</code> and neither Mission member before reserving the
-assertion, recording a hop or counting a derivation.<a href="#section-4-2.8.1" class="pilcrow">¶</a></p>
+than the assertion's <code>exp</code>. Under the <code>none</code> renewal form, a
+continued credential <span class="bcp14">MUST</span> also expire no later than the originating
+Mission token and each credential in its chain from that token, and
+its issuer <span class="bcp14">MUST</span> establish that chain. Clock tolerance cannot extend
+these bounds. If less than one whole second remains under these
+limits while the Mission is active, the issuer refuses the exchange
+with <code>invalid_request</code> and neither Mission member before reserving
+the assertion, recording a hop or counting a derivation. Under
+<code>none</code>, an issuer that cannot establish the chain and its expiries
+refuses the exchange the same way.<a href="#section-4-2.8.1" class="pilcrow">¶</a></p>
 </dd>
         <dd class="break"></dd>
 <dt id="section-4-2.9">Termination:</dt>
@@ -1413,8 +1424,9 @@ access token is such an issuance and requires an active Mission.<a href="#sectio
 </dd>
       <dd class="break"></dd>
 </dl>
-<p id="section-4-3">Continuation is bounded in time by the Mission's expiry; that expiry is
-the continuity ceiling. The Mission's <code>derivation_limit</code>
+<p id="section-4-3">Continuation is bounded in time by the Mission's expiry and, under
+<code>none</code>, by the originating Mission token's; the earlier is the
+continuity ceiling. The Mission's <code>derivation_limit</code>
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-derivation-limits" class="cite xref">I-D.draft-mcguinness-oauth-mission-derivation-limits</a>]</span>), where established,
 remains a bound on distinct derivations and is not a separate continuity
 ceiling. A continuation that issues a distinct new grant, such as an
@@ -1523,7 +1535,10 @@ not a Mission grant binding. For this transport the receiving issuer
 issues no refresh token.
 Each local issuance rechecks the active Mission with the origin
 and expires no later than the grant. A renewed continuation needs
-a fresh grant and proof. The separate cross-domain projection
+a fresh grant and proof. Under the <code>none</code> renewal form, that grant
+expires no later than the originating Mission token and each
+credential in its chain from that token
+(<a href="#authorization-continuity" class="auto internal xref">Section 4</a>). The separate cross-domain projection
 transport uses its own carrying token.<a href="#section-6.1-3" class="pilcrow">¶</a></p>
 <p id="section-6.1-4">The root exchange can coincide with a cross-domain projection exchange
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-cross-domain" class="cite xref">I-D.draft-mcguinness-oauth-mission-cross-domain</a>]</span>) where both

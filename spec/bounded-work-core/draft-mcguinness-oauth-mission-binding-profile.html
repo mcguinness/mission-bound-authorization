@@ -1442,13 +1442,16 @@ every required composed document and applies this profile's choices
 </dd>
       <dd class="break"></dd>
 </dl>
-<p id="section-4-3">It also advertises each composed document's own member:
-<code>mission_supported</code>, <code>mission_intent_supported</code>,
-<code>mission_approval_ceremony_supported</code>, and
-<code>mission_commitments_supported</code>. Those four show only that the
-documents are implemented, not that their choices apply to every
-Mission: a server can implement all four and still issue Missions
-without an Intent. A client relies on this profile's promises only at
+<p id="section-4-3">It also advertises each required layer's own member:
+<code>mission_intent_supported</code>, <code>mission_approval_ceremony_supported</code>,
+and <code>mission_commitments_supported</code>. It does not advertise the base's
+<code>mission_supported</code> (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>,
+Section "Authorization Server Metadata"), since it refuses a Mission
+request without <code>mission_intent</code> (<a href="#choices" class="auto internal xref">Section 3</a>). The layer members show
+only that the layers are implemented, not that their choices apply to
+every Mission: a server can implement all three layers and still
+accept a Mission request without an Intent, which it declares with
+<code>mission_supported</code>. A client relies on this profile's promises only at
 an authorization server that advertises
 <code>mission_binding_profile_supported</code>, and still confirms each Mission
 through <code>mission_intent_hash</code> and <code>mission_subject</code> (<a href="#choices" class="auto internal xref">Section 3</a>), and
@@ -1459,7 +1462,7 @@ the authorization server's policy for other Missions, which the
 metadata member declares.<a href="#section-4-3" class="pilcrow">¶</a></p>
 <p id="section-4-4">A conforming authorization server offers one operation that reads,
 and one that revokes, a Mission by its identifier: the base's Mission
-Record endpoint.<a href="#section-4-4" class="pilcrow">¶</a></p>
+Record endpoint, which it advertises as <code>mission_record_endpoint</code>.<a href="#section-4-4" class="pilcrow">¶</a></p>
 <p id="section-4-5">A resource server declares Mission-governed operations with
 <code>mission_required</code> in its protected resource metadata <span>[<a href="#RFC9728" class="cite xref">RFC9728</a>]</span>, as
 the base defines.<a href="#section-4-5" class="pilcrow">¶</a></p>
@@ -1589,11 +1592,12 @@ citing specification checks the composed section it cites. In
 particular, a specification that relies on the original proposal
 requires the optional Derivation layer and a request that supplied
 a proposal.<a href="#section-5-3" class="pilcrow">¶</a></p>
-<p id="section-5-4">Other cited parts map as follows. Authorization Server Metadata and
-Protected Resource Metadata are the base's "Authorization Server
-Metadata" and "Resource Server Enforcement", with the members renamed
-<code>mission_supported</code> and <code>mission_required</code>. Authority Proposal is
-composed through the optional OAuth 2.0 Mission Derivation.
+<p id="section-5-4">Other cited parts map as follows. Authorization Server Metadata is
+this profile's <a href="#conformance" class="auto internal xref">Section 4</a>, with the member renamed
+<code>mission_binding_profile_supported</code>, and Protected Resource Metadata
+is the base's "Resource Server Enforcement", with the member renamed
+<code>mission_required</code>. Authority Proposal is composed through the
+optional OAuth 2.0 Mission Derivation.
 Delegation Constraints, Claim Reservation, and Error and Challenge
 Mapping are not composed (<a href="#not-composed" class="auto internal xref">Section 6</a>).<a href="#section-5-4" class="pilcrow">¶</a></p>
 <p id="section-5-5">The composed documents are the one home of the Mission wire contract:
@@ -1602,8 +1606,10 @@ this profile), the token response members, the <code>mission</code> claim, the
 refusal signals (<code>mission_error</code> only for an ended Mission, and
 <code>mission_refusal</code> with the error for the issuance path while it
 continues),
-discovery (<code>mission_supported</code>, <code>mission_required</code>, and this profile's
-<code>mission_binding_profile_supported</code>), and the registries. They keep
+discovery (<code>mission_required</code>, this profile's
+<code>mission_binding_profile_supported</code>, and the base's
+<code>mission_supported</code>, which this profile's server does not
+advertise), and the registries. They keep
 the names of Mission-Bound Authorization for OAuth 2.0 wherever the
 meaning survives. That document keeps only the capabilities this
 profile leaves there (<a href="#not-composed" class="auto internal xref">Section 6</a>) and cites the composed

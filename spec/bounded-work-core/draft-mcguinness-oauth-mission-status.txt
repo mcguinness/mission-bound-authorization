@@ -917,11 +917,14 @@ Table of Contents
    acceptance window and any tighter bound in Section 6 govern existing
    credentials.
 
-   The AS MUST serialize suspension with refresh issuance and rotation.
-   If suspension wins, preserve the otherwise usable token without
-   rotation.  If refresh wins, preserve its successor.  Neither order
-   extends the lifetime or bypasses reuse detection.  Resume cannot
-   revive an independently revoked or expired credential.
+   At refresh the AS MUST decide whether to issue and whether to rotate
+   the refresh token atomically with respect to the Mission's entry into
+   suspended.  If suspension takes effect first, the AS MUST refuse the
+   refresh without consuming, rotating or revoking its otherwise usable
+   token.  If the refresh succeeds first, suspension preserves the
+   refresh token that refresh issued.  Neither order extends a token's
+   lifetime or bypasses reuse detection.  Resume cannot revive an
+   independently revoked or expired credential.
 
    After grant validation, suspension at refresh yields mission_refused
    with mission_refusal set to suspended.  At exchange use
@@ -1639,9 +1642,9 @@ Table of Contents
    This section is OPTIONAL and applies only to a deployment that adopts
    one or more of the extensions above.  An AS advertises the surfaces
    it supports through the following authorization server metadata
-   members [RFC8414], in addition to the base's mission_supported and
-   mission_record_endpoint ([I-D.draft-mcguinness-oauth-mission-base],
-   Section "Authorization Server Metadata").
+   members [RFC8414], in addition to the base's mission_record_endpoint
+   ([I-D.draft-mcguinness-oauth-mission-base], Section "Authorization
+   Server Metadata").
 
    mission_status_supported:
       OPTIONAL.  Boolean.  True advertises signed GET on the Mission
@@ -1962,17 +1965,18 @@ Table of Contents
 
    This document requests IANA actions for OAuth AS metadata members,
    OAuth extensions error codes, a media type, and one entry in each of
-   two further registries of [I-D.draft-mcguinness-oauth-mission-base].
-   It defines no registry of its own: endpoint authentication methods
-   are values of the existing OAuth Token Endpoint Authentication
-   Methods registry [RFC7591] (Section 8), and Mission Lifecycle
-   operation values have no IANA registry: a companion profile registers
-   an extension operation by defining it in its own specification
-   (Section 5.1).  Of the lifecycle values (Section 5), suspended is a
-   state, which a refusal names in mission_refusal, and completed is a
-   termination reason, which mission_error carries; Section 12.4
-   registers them in the base's Mission Lifecycle States and Mission
-   Termination Reasons registries.
+   three further registries of
+   [I-D.draft-mcguinness-oauth-mission-base].  It defines no registry of
+   its own: endpoint authentication methods are values of the existing
+   OAuth Token Endpoint Authentication Methods registry [RFC7591]
+   (Section 8), and Mission Lifecycle operation values have no IANA
+   registry: a companion profile registers an extension operation by
+   defining it in its own specification (Section 5.1).  Of the lifecycle
+   values (Section 5), suspended is a state and the mission_refusal
+   value of a refusal in it, and completed is a termination reason,
+   which mission_error carries; Section 12.4 registers them in the
+   base's Mission Lifecycle States, OAuth Mission Refusal Reasons and
+   Mission Termination Reasons registries.
 
    This document registers no Well-Known URI: its metadata members
    (Section 8) are published at /.well-known/oauth-authorization-server
@@ -2204,32 +2208,46 @@ Table of Contents
    ([I-D.draft-mcguinness-oauth-mission-base]), under that registry's
    Specification Required policy:
 
-   +===========+==========+==================+============+===========+
-   | Value     | Terminal | Semantics        | Change     | Reference |
-   |           |          |                  | Controller |           |
-   +===========+==========+==================+============+===========+
-   | suspended | no       | A paused Mission | IETF       | this      |
-   |           |          | that derives no  |            | document, |
-   |           |          | tokens until     |            | Section 5 |
-   |           |          | resumed.         |            |           |
-   +-----------+----------+------------------+------------+-----------+
+      +===========+=======================+============+===========+
+      | Value     | Semantics             | Change     | Reference |
+      |           |                       | Controller |           |
+      +===========+=======================+============+===========+
+      | suspended | A paused Mission that | IETF       | this      |
+      |           | derives no tokens     |            | document, |
+      |           | until resumed.        |            | Section 5 |
+      +-----------+-----------------------+------------+-----------+
 
               Table 4: Mission Lifecycle States registration
+
+   It also requests registration of the value a refusal in that state
+   carries in the OAuth Mission Refusal Reasons registry
+   ([I-D.draft-mcguinness-oauth-mission-base]), under the same policy:
+
+      +===========+=======================+============+===========+
+      | Value     | Semantics             | Change     | Reference |
+      |           |                       | Controller |           |
+      +===========+=======================+============+===========+
+      | suspended | Issuance is refused   | IETF       | this      |
+      |           | while the Mission is  |            | document, |
+      |           | suspended; resumption |            | Section 5 |
+      |           | lifts the refusal.    |            |           |
+      +-----------+-----------------------+------------+-----------+
+
+           Table 5: OAuth Mission Refusal Reasons registration
 
    It also requests registration of one reason in the Mission
    Termination Reasons registry
    ([I-D.draft-mcguinness-oauth-mission-base]), under the same policy:
 
-     +===========+===============+=========+============+===========+
-     | Value     | Semantics     | Members | Change     | Reference |
-     |           |               |         | Controller |           |
-     +===========+===============+=========+============+===========+
-     | completed | The Mission   | none    | IETF       | this      |
-     |           | completed     |         |            | document, |
-     |           | successfully. |         |            | Section 5 |
-     +-----------+---------------+---------+------------+-----------+
+    +===========+=======================+============+================+
+    | Value     | Semantics             | Change     | Reference      |
+    |           |                       | Controller |                |
+    +===========+=======================+============+================+
+    | completed | The Mission completed | IETF       | this document, |
+    |           | successfully.         |            | Section 5      |
+    +-----------+-----------------------+------------+----------------+
 
-            Table 5: Mission Termination Reasons registration
+             Table 6: Mission Termination Reasons registration
 
 13.  References
 

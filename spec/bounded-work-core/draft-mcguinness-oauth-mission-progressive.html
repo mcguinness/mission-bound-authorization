@@ -2278,8 +2278,11 @@ successor's <code>derivation_limit</code>. Under another form, a retry returns
 only the recorded first delivery while its token is unexpired, the
 successor is active, the client proves the key the token is bound
 to, and the token's authority is within the successor's current
-authority, and is otherwise refused; it mints no replacement token
-or refresh token and counts nothing.<a href="#section-3.1.8-2.4.1" class="pilcrow">¶</a></p>
+authority, and is otherwise refused as the expansion profile's
+recovery refuses it, with <code>invalid_request</code> or <code>invalid_target</code>
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-expansion" class="cite xref">I-D.draft-mcguinness-oauth-mission-expansion</a>]</span>, Section "Recovery
+Is Delivery"); it mints no replacement token or refresh token and
+counts nothing.<a href="#section-3.1.8-2.4.1" class="pilcrow">¶</a></p>
 </li>
           </ul>
 <p id="section-3.1.8-3">The ceiling consent's disclosure (<a href="#progressive-authorization" class="auto internal xref">Section 3</a>) <span class="bcp14">MUST</span>

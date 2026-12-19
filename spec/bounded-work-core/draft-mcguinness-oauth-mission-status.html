@@ -2315,11 +2315,14 @@ gates on <code>active</code>.<a href="#section-5-4" class="pilcrow">¶</a></p>
 <code>terminated</code> with reason <code>completed</code> ends the Mission. The base
 acceptance window and any tighter bound in
 <a href="#revocation-enforcement-classes" class="auto internal xref">Section 6</a> govern existing credentials.<a href="#section-5-5" class="pilcrow">¶</a></p>
-<p id="section-5-6">The AS <span class="bcp14">MUST</span> serialize suspension with refresh issuance and rotation.
-If suspension wins, preserve the otherwise usable token without
-rotation. If refresh wins, preserve its successor. Neither order
-extends the lifetime or bypasses reuse detection. Resume cannot
-revive an independently revoked or expired credential.<a href="#section-5-6" class="pilcrow">¶</a></p>
+<p id="section-5-6">At refresh the AS <span class="bcp14">MUST</span> decide whether to issue and whether to rotate
+the refresh token atomically with respect to the Mission's entry into
+<code>suspended</code>. If suspension takes effect first, the AS <span class="bcp14">MUST</span> refuse the
+refresh without consuming, rotating or revoking its otherwise usable
+token. If the refresh succeeds first, suspension preserves the refresh
+token that refresh issued. Neither order extends a token's lifetime or
+bypasses reuse detection. Resume cannot revive an independently
+revoked or expired credential.<a href="#section-5-6" class="pilcrow">¶</a></p>
 <p id="section-5-7">After grant validation, suspension at refresh yields
 <code>mission_refused</code> with <code>mission_refusal</code> set to <code>suspended</code>. At
 exchange use <code>invalid_request</code> with the same member. Completion
@@ -3187,8 +3190,8 @@ reconciliation.<a href="#section-7-4" class="pilcrow">¶</a></p>
 <p id="section-8-1">This section is <span class="bcp14">OPTIONAL</span> and applies only to a deployment that adopts
 one or more of the extensions above. An AS advertises the surfaces it
 supports through the following authorization server metadata members
-<span>[<a href="#RFC8414" class="cite xref">RFC8414</a>]</span>, in addition to the base's <code>mission_supported</code> and
-<code>mission_record_endpoint</code> (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>,
+<span>[<a href="#RFC8414" class="cite xref">RFC8414</a>]</span>, in addition to the base's <code>mission_record_endpoint</code>
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>,
 Section "Authorization Server Metadata").<a href="#section-8-1" class="pilcrow">¶</a></p>
 <span class="break"></span><dl class="dlNewline" id="section-8-2">
         <dt id="section-8-2.1">
@@ -3597,18 +3600,20 @@ for <code>Mission-Nonce</code> and <code>Mission-Audience</code>. Both fields ar
 in <a href="#mission-status-request" class="auto internal xref">Section 3.1</a>. The change controller is the IETF.<a href="#section-12-2" class="pilcrow">¶</a></p>
 <p id="section-12-3">This document requests IANA actions for OAuth AS metadata members,
 OAuth extensions error codes, a media type, and one entry in each of
-two further registries of <span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>. It
-defines no registry of its own:
+three further registries of
+<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>. It defines no registry of
+its own:
 endpoint authentication methods are values of the existing OAuth Token
 Endpoint Authentication Methods registry <span>[<a href="#RFC7591" class="cite xref">RFC7591</a>]</span>
 (<a href="#as-metadata" class="auto internal xref">Section 8</a>), and Mission Lifecycle <code>operation</code> values have no
 IANA registry: a companion profile registers an extension operation
 by defining it in its own specification (<a href="#lifecycle-operations" class="auto internal xref">Section 5.1</a>).
 Of the lifecycle values (<a href="#mission-lifecycle-endpoint" class="auto internal xref">Section 5</a>), <code>suspended</code>
-is a state, which a refusal names in <code>mission_refusal</code>, and
+is a state and the <code>mission_refusal</code> value of a refusal in it, and
 <code>completed</code> is a termination reason, which <code>mission_error</code> carries;
 <a href="#iana-lifecycle-registrations" class="auto internal xref">Section 12.4</a> registers them in the base's Mission
-Lifecycle States and Mission Termination Reasons registries.<a href="#section-12-3" class="pilcrow">¶</a></p>
+Lifecycle States, OAuth Mission Refusal Reasons and Mission
+Termination Reasons registries.<a href="#section-12-3" class="pilcrow">¶</a></p>
 <p id="section-12-4">This document registers no Well-Known URI: its metadata members
 (<a href="#as-metadata" class="auto internal xref">Section 8</a>) are published at
 <code>/.well-known/oauth-authorization-server</code> <span>[<a href="#RFC8414" class="cite xref">RFC8414</a>]</span>.<a href="#section-12-4" class="pilcrow">¶</a></p>
@@ -3950,7 +3955,6 @@ Specification Required policy:<a href="#section-12.4-1" class="pilcrow">¶</a></
 <thead>
             <tr>
               <th class="text-left" rowspan="1" colspan="1">Value</th>
-              <th class="text-left" rowspan="1" colspan="1">Terminal</th>
               <th class="text-left" rowspan="1" colspan="1">Semantics</th>
               <th class="text-left" rowspan="1" colspan="1">Change Controller</th>
               <th class="text-left" rowspan="1" colspan="1">Reference</th>
@@ -3961,7 +3965,6 @@ Specification Required policy:<a href="#section-12.4-1" class="pilcrow">¶</a></
               <td class="text-left" rowspan="1" colspan="1">
                 <code>suspended</code>
 </td>
-              <td class="text-left" rowspan="1" colspan="1">no</td>
               <td class="text-left" rowspan="1" colspan="1">A paused Mission that derives no tokens until resumed.</td>
               <td class="text-left" rowspan="1" colspan="1">IETF</td>
               <td class="text-left" rowspan="1" colspan="1">this document, <a href="#mission-lifecycle-endpoint" class="auto internal xref">Section 5</a>
@@ -3969,19 +3972,46 @@ Specification Required policy:<a href="#section-12.4-1" class="pilcrow">¶</a></
             </tr>
           </tbody>
         </table>
-<p id="section-12.4-3">It also requests registration of one reason in the Mission
-Termination Reasons registry
+<p id="section-12.4-3">It also requests registration of the value a refusal in that state
+carries in the OAuth Mission Refusal Reasons registry
 (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>), under the same policy:<a href="#section-12.4-3" class="pilcrow">¶</a></p>
-<span id="name-mission-termination-reasons"></span><table class="center" id="table-5">
+<span id="name-oauth-mission-refusal-reaso"></span><table class="center" id="table-5">
           <caption>
 <a href="#table-5" class="selfRef">Table 5</a>:
+<a href="#name-oauth-mission-refusal-reaso" class="selfRef">OAuth Mission Refusal Reasons registration</a>
+          </caption>
+<thead>
+            <tr>
+              <th class="text-left" rowspan="1" colspan="1">Value</th>
+              <th class="text-left" rowspan="1" colspan="1">Semantics</th>
+              <th class="text-left" rowspan="1" colspan="1">Change Controller</th>
+              <th class="text-left" rowspan="1" colspan="1">Reference</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>suspended</code>
+</td>
+              <td class="text-left" rowspan="1" colspan="1">Issuance is refused while the Mission is <code>suspended</code>; resumption lifts the refusal.</td>
+              <td class="text-left" rowspan="1" colspan="1">IETF</td>
+              <td class="text-left" rowspan="1" colspan="1">this document, <a href="#mission-lifecycle-endpoint" class="auto internal xref">Section 5</a>
+</td>
+            </tr>
+          </tbody>
+        </table>
+<p id="section-12.4-5">It also requests registration of one reason in the Mission
+Termination Reasons registry
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>), under the same policy:<a href="#section-12.4-5" class="pilcrow">¶</a></p>
+<span id="name-mission-termination-reasons"></span><table class="center" id="table-6">
+          <caption>
+<a href="#table-6" class="selfRef">Table 6</a>:
 <a href="#name-mission-termination-reasons" class="selfRef">Mission Termination Reasons registration</a>
           </caption>
 <thead>
             <tr>
               <th class="text-left" rowspan="1" colspan="1">Value</th>
               <th class="text-left" rowspan="1" colspan="1">Semantics</th>
-              <th class="text-left" rowspan="1" colspan="1">Members</th>
               <th class="text-left" rowspan="1" colspan="1">Change Controller</th>
               <th class="text-left" rowspan="1" colspan="1">Reference</th>
             </tr>
@@ -3992,7 +4022,6 @@ Termination Reasons registry
                 <code>completed</code>
 </td>
               <td class="text-left" rowspan="1" colspan="1">The Mission completed successfully.</td>
-              <td class="text-left" rowspan="1" colspan="1">none</td>
               <td class="text-left" rowspan="1" colspan="1">IETF</td>
               <td class="text-left" rowspan="1" colspan="1">this document, <a href="#mission-lifecycle-endpoint" class="auto internal xref">Section 5</a>
 </td>

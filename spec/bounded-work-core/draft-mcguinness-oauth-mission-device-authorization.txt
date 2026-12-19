@@ -135,13 +135,14 @@ Table of Contents
 
 2.  Relationship to the OAuth Binding
 
-   This document depends normatively on the OAuth binding and on
-   [RFC8628].  It reuses, without restating, the OAuth binding's Mission
-   Intent, Submission envelope, Submission Processing Order, authority
-   proposal, derivation, approval event, integrity anchors, Mission
-   Record, grant binding, issuance gating, and token rules, and RFC
-   8628's request, response, user interaction, polling, and error codes.
-   It uses three seams the OAuth binding defines
+   This document depends normatively on the OAuth binding, on OAuth 2.0
+   Mission [I-D.draft-mcguinness-oauth-mission-base], which that binding
+   applies, and on [RFC8628].  It reuses, without restating, the OAuth
+   binding's Mission Intent, Submission envelope, Submission Processing
+   Order, authority proposal, derivation, approval event, integrity
+   anchors, Mission Record, grant binding, issuance gating, and token
+   rules, and RFC 8628's request, response, user interaction, polling,
+   and error codes.  It uses three seams the OAuth binding defines
    ([I-D.draft-mcguinness-oauth-mission]):
 
    *  an alternative back-channel carriage of the Submission envelope
@@ -152,7 +153,9 @@ Table of Contents
       [I-D.draft-mcguinness-oauth-mission-approval] also uses; and
 
    *  a profile-defined reusable grant whose redemption starts a grant
-      lineage (Section "Binding the Mission to the Grant").
+      lineage (Section "Binding the Mission to the Grant"), as a
+      creation path ([I-D.draft-mcguinness-oauth-mission-base],
+      Section "Other Creation Paths").
 
 3.  Conventions and Terminology
 
@@ -420,15 +423,16 @@ Table of Contents
    lineage's first refresh token inherits that binding atomically with
    its issuance.  At that commit the AS also decides the Mission's
    renewal form, and any ending authorization, for its client, as OAuth
-   2.0 Mission, which the OAuth binding applies, requires of a creation
-   path ([I-D.draft-mcguinness-oauth-mission], Section "Binding the
-   Mission to the Grant").  Issuance gating applies to the first
-   redemption as to any later derivation.  The OAuth binding's token
-   rules apply unchanged ([I-D.draft-mcguinness-oauth-mission], Section 
-   "Mission-Bound Token Issuance"); they require a public client's
-   Mission-bound refresh token to be sender-constrained or rotated.  A
-   client can sender-constrain the issued tokens with DPoP [RFC9449] on
-   the device access token request.
+   2.0 Mission requires of a creation path
+   ([I-D.draft-mcguinness-oauth-mission-base], Sections "Other Creation
+   Paths", "Mission Grant Lineage" and "Lifecycle").  Issuance gating
+   applies to the first redemption as to any later derivation.  The
+   OAuth binding's token rules apply unchanged
+   ([I-D.draft-mcguinness-oauth-mission], Section "Mission-Bound Token
+   Issuance"); they require a public client's Mission-bound refresh
+   token to be sender-constrained or rotated.  A client can sender-
+   constrain the issued tokens with DPoP [RFC9449] on the device access
+   token request.
 
    A client MUST NOT use the tokens of a successful device access token
    response unless the response carries mission_id, mission_expires_at,
@@ -542,6 +546,11 @@ Table of Contents
               McGuinness, K., "Mission-Bound Authorization for OAuth
               2.0", 2026, <https://mcguinness.github.io/mission-bound-
               authorization/draft-mcguinness-oauth-mission.html>.
+
+   [I-D.draft-mcguinness-oauth-mission-base]
+              McGuinness, K., "OAuth 2.0 Mission", 2026,
+              <https://mcguinness.github.io/mission-bound-authorization/
+              draft-mcguinness-oauth-mission-base.html>.
 
    [RFC2119]  Bradner, S., "Key words for use in RFCs to Indicate
               Requirement Levels", BCP 14, RFC 2119,

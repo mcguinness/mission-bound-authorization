@@ -2166,11 +2166,14 @@ Mission's grant lineage
 Lineage" and "Other Creation Paths"). Under <code>refresh</code>, a later
 redemption issues another refresh token of that lineage, which
 replaces none. Under another form, a later presentation of the grant
-replays the recorded first response while its token is unexpired, the
-Child Mission is active, the child actor proves the key the token is
-bound to, and the token's authority is within both the presented grant
-and the Child Mission's current authority, and is otherwise refused,
-so it issues nothing new and counts no derivation.<a href="#section-5.7-7" class="pilcrow">¶</a></p>
+replays the recorded first response while its token is unexpired and
+expires no later than the presented grant, the Child Mission is
+active, the child actor proves the key the token is bound to, and the
+token's authority is within both the presented grant and the Child
+Mission's current authority, and is otherwise refused
+with <code>invalid_grant</code> (<span><a href="https://rfc-editor.org/rfc/rfc7523#section-3.1" class="relref">Section 3.1</a> of [<a href="#RFC7523" class="cite xref">RFC7523</a>]</span>) and neither Mission
+member, or as <a href="#child-state" class="auto internal xref">Section 9.1</a> requires where the Child Mission is not
+active, so it issues nothing new and counts no derivation.<a href="#section-5.7-7" class="pilcrow">¶</a></p>
 <p id="section-5.7-8">The child client <span class="bcp14">MUST</span> verify <code>mission_intent_hash</code> against the submitted
 Intent and <code>mission_subject</code> against any independently expected local
 account (<code>iss</code>, <code>sub</code>). Relaying the issuer's confirmation establishes
@@ -2312,7 +2315,10 @@ the Child Mission remains <code>active</code> under the conditions of
 <a href="#child-state" class="auto internal xref">Section 9.1</a>, the requester re-establishes the recorded
 authorization context and, when the Child Mission's renewal form is
 <code>none</code>, the child actor has not redeemed a grant (<a href="#grant-type" class="auto internal xref">Section 5.7</a>),
-and is otherwise refused. Re-minting is a delivery event with
+and is otherwise refused with <code>invalid_request</code>
+(<span><a href="https://rfc-editor.org/rfc/rfc8693#section-2.2.2" class="relref">Section 2.2.2</a> of [<a href="#RFC8693" class="cite xref">RFC8693</a>]</span>) and neither Mission member, or as
+<a href="#child-state" class="auto internal xref">Section 9.1</a> requires where a condition of that section fails.
+Re-minting is a delivery event with
 ordinary issuance accounting; it <span class="bcp14">MUST NOT</span> create a second Child
 Mission, count a second time against <code>max_children</code>
 (<a href="#fanout-accounting" class="auto internal xref">Section 8.1</a>), or record a second Child Evidence object
@@ -4166,10 +4172,12 @@ this document, <a href="#discovery" class="auto internal xref">Section 15</a>.<a
           <p id="section-19-7.1.1"><code>mission_child_delegation_supported</code><a href="#section-19-7.1.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
-<p id="section-19-8">This document requests registration of <code>parent</code> on the Mission
-Record and the <code>mission</code> claim in the "OAuth Mission Members"
-registry (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>). The Change
-Controller is the IETF and the reference is <a href="#parent-member" class="auto internal xref">Section 6</a>.<a href="#section-19-8" class="pilcrow">¶</a></p>
+<p id="section-19-8">This document requests registration in the "OAuth Mission Members"
+registry (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" class="cite xref">I-D.draft-mcguinness-oauth-mission-base</a>]</span>) of <code>parent</code> on
+the Mission Record, the <code>mission</code> claim and <code>termination</code>, and of
+<code>origin</code>, <code>origin_reason</code> and <code>carried_to</code> on <code>termination</code>. The
+Change Controller is the IETF. The references are <a href="#parent-member" class="auto internal xref">Section 6</a>
+and <a href="#child-state" class="auto internal xref">Section 9.1</a>.<a href="#section-19-8" class="pilcrow">¶</a></p>
 <p id="section-19-9">This document defines one closed set of symbolic codes: the child
 creation denial reasons (<a href="#denial-reasons" class="auto internal xref">Section 5.11</a>). They ride the shared
 <code>mission_denial_reason</code> member the expansion profile defines and
@@ -4195,7 +4203,6 @@ Reasons registry (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" clas
             <tr>
               <th class="text-left" rowspan="1" colspan="1">Value</th>
               <th class="text-left" rowspan="1" colspan="1">Semantics</th>
-              <th class="text-left" rowspan="1" colspan="1">Members</th>
               <th class="text-left" rowspan="1" colspan="1">Change Controller</th>
               <th class="text-left" rowspan="1" colspan="1">Reference</th>
             </tr>
@@ -4206,8 +4213,6 @@ Reasons registry (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-base" clas
                 <code>parent_terminated</code>
 </td>
               <td class="text-left" rowspan="1" colspan="1">A terminal cascade trigger on the Child Mission's Parent Mission terminated it under <code>immediate</code> cascade.</td>
-              <td class="text-left" rowspan="1" colspan="1">
-                <code>parent</code> (<span class="bcp14">REQUIRED</span>), <code>origin</code> (<span class="bcp14">OPTIONAL</span>), <code>origin_reason</code> (<span class="bcp14">OPTIONAL</span>), <code>carried_to</code> (CONDITIONAL)</td>
               <td class="text-left" rowspan="1" colspan="1">IETF</td>
               <td class="text-left" rowspan="1" colspan="1">this document, <a href="#child-state" class="auto internal xref">Section 9.1</a>
 </td>
