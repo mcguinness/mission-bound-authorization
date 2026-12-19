@@ -7,6 +7,7 @@ import {
   compactVerify,
   decodeJwt,
   EmbeddedJWK,
+  exportJWK,
   generateKeyPair,
   type JWTPayload,
   jwtVerify,
@@ -163,6 +164,24 @@ export async function authority(
 ) {
   const app = new Hono();
   const { privateKey, publicKey } = await generateKeyPair('EdDSA');
+  // Access token signing keys, published at `jwks_uri`. Ed25519 signs unless a
+  // test selects another: RS256, which RFC 9068 Section 2.1 requires a resource
+  // to accept, or ES256, which the payment resource is not configured to accept.
+  const signing = {
+    EdDSA: { kid: 'ed', privateKey, publicKey },
+    RS256: { kid: 'rs', ...(await generateKeyPair('RS256')) },
+    ES256: { kid: 'es', ...(await generateKeyPair('ES256')) },
+  };
+  const jwks = {
+    keys: await Promise.all(
+      Object.entries(signing).map(async ([alg, k]) => ({ ...(await exportJWK(k.publicKey)), kid: k.kid, alg, use: 'sig' })),
+    ),
+  };
+  // Signs an access token with the selected key.
+  const signed = (jwt: SignJWT) => {
+    const k = signing[control.alg];
+    return jwt.setProtectedHeader({ alg: control.alg, typ: 'at+jwt', kid: k.kid }).sign(k.privateKey);
+  };
   const missions = new Map<string, Mission>(),
     pending = new Map<string, Proposal | EndpointRequest>(),
     tokens = new Map<string, Credential>();
@@ -172,6 +191,9 @@ export async function authority(
   const spent = new Map<string, Mission>();
   const control = {
     resource: '',
+    // The access token signing algorithm and lifetime in seconds.
+    alg: 'EdDSA' as keyof typeof signing,
+    ttl: 60,
     // The schema server's enrichment table: merchant aliases and their
     // canonical identifiers. Empty unless a test sets it.
     aliases: {} as Record<string, string>,
@@ -454,9 +476,11 @@ export async function authority(
       token_endpoint: `${iss}/token`,
       introspection_endpoint: `${iss}/introspect`,
       revocation_endpoint: `${iss}/revoke`,
+      jwks_uri: `${iss}/jwks`,
       authorization_details_types_supported: ['https://pay.example/types/fixed'],
     }),
   );
+  app.get('/jwks', (c) => c.json(jwks));
   app.post('/par', async (c) => {
     const who = basicClient(c.req.header('authorization'));
     if (!who || !missionClients.has(who)) return c.json({ error: 'invalid_client' }, 401);
@@ -705,16 +729,16 @@ export async function authority(
     if (p.resource !== records) {
       if (p.resource !== control.resource || control.governed)
         return c.json({ error: 'invalid_target' }, 400);
-      const access_token = await new SignJWT({ client_id: who })
-        .setProtectedHeader({ alg: 'EdDSA', typ: 'at+jwt' })
-        .setIssuer(iss)
-        .setSubject(who)
-        .setAudience(control.resource)
-        .setIssuedAt(clock())
-        .setJti(random())
-        .setExpirationTime(clock() + 60)
-        .sign(privateKey);
-      return c.json({ access_token, token_type: 'Bearer', expires_in: 60 });
+      const access_token = await signed(
+        new SignJWT({ client_id: who })
+          .setIssuer(iss)
+          .setSubject(who)
+          .setAudience(control.resource)
+          .setIssuedAt(clock())
+          .setJti(random())
+          .setExpirationTime(clock() + control.ttl),
+      );
+      return c.json({ access_token, token_type: 'Bearer', expires_in: control.ttl });
     }
     const scope = (p.scope ?? '').split(' ').filter(Boolean);
     if (!scope.length || scope.some((v) => !control.scopes[who]?.includes(v)))
@@ -739,21 +763,21 @@ export async function authority(
   const accessToken = (m: Mission, e: Entry, exp: number, jkt?: string) =>
     control.opaque
       ? Promise.resolve(random())
-      : new SignJWT({
-          mission: { issuer: iss, id: m.record.id },
-          client_id: m.record.client_id,
-          sub: m.record.sub,
-          authorization_details: [e],
-          ...(schema ? { work_id: m.record.work_id } : {}),
-          ...(jkt ? { cnf: { jkt } } : {}),
-        })
-          .setProtectedHeader({ alg: 'EdDSA', typ: 'at+jwt' })
-          .setIssuer(iss)
-          .setAudience(control.resource)
-          .setIssuedAt(clock())
-          .setJti(random())
-          .setExpirationTime(exp)
-          .sign(privateKey);
+      : signed(
+          new SignJWT({
+            mission: { issuer: iss, id: m.record.id },
+            client_id: m.record.client_id,
+            sub: m.record.sub,
+            authorization_details: [e],
+            ...(schema ? { work_id: m.record.work_id } : {}),
+            ...(jkt ? { cnf: { jkt } } : {}),
+          })
+            .setIssuer(iss)
+            .setAudience(control.resource)
+            .setIssuedAt(clock())
+            .setJti(random())
+            .setExpirationTime(exp),
+        );
   // A DPoP proof at the token endpoint (RFC 9449 Section 4.3): the thumbprint of
   // its key, undefined when none is presented, null when a check fails.
   async function proofKey(c: Context) {
@@ -842,7 +866,7 @@ export async function authority(
     )
       return c.json({ error: 'invalid_authorization_details' }, 400);
     const e = requested[0];
-    const exp = Math.min(m.deadline, clock() + 60);
+    const exp = Math.min(m.deadline, clock() + control.ttl);
     const jwt = await accessToken(m, e, exp, jkt);
     // Nothing asynchronous between the final checks and consuming the jti.
     if (usedJti.has(jti)) return bare();
@@ -935,7 +959,7 @@ export async function authority(
     )
       return c.json({ error: 'invalid_authorization_details' }, 400);
     const e = requested[0];
-    const exp = Math.min(m.deadline, clock() + 60, exchange ? src.deadline : Infinity);
+    const exp = Math.min(m.deadline, clock() + control.ttl, exchange ? src.deadline : Infinity);
     const jwt = await accessToken(m, e, exp);
     // Nothing asynchronous between the final state check and consumption.
     if (tokens.get(k) !== src) return c.json({ error: invalid }, 400);
@@ -1115,5 +1139,5 @@ export async function authority(
     end(m, cause, reporter);
     return c.body(null, 204);
   });
-  return { ...endpoint, publicKey, control, rotate };
+  return { ...endpoint, publicKey, jwks: `${iss}/jwks`, control, rotate };
 }

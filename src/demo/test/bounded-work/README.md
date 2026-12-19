@@ -47,8 +47,15 @@ client ends its own Mission by revoking its refresh token at the RFC
 7009 endpoint. The auditor can resolve an issuance by a protected
 digest. Test credentials and record retention last for the run.
 A separate authenticated channel is simulated by the notification
-callback. JWTs use an ephemeral Ed25519 key. The resource uses a
-60-second maximum, zero skew and either per-operation introspection
+callback. Access tokens live 60 seconds unless a test sets another
+lifetime, and are signed with ephemeral keys the AS publishes at its
+`jwks_uri`: Ed25519 by default, RS256 or ES256 when a test selects it.
+The resource reads the JWKS and accepts EdDSA and RS256 (RFC 9068
+Section 2.1), not ES256 or `none`. It applies the base's acceptance
+window, 300 seconds unless configured lower: it refuses a JWT whose
+lifetime exceeds the window, and allows a configured clock tolerance,
+zero by default, only up to the window less the token's lifetime. It
+uses either per-operation introspection
 or local validation. A test can turn on a bounded introspection cache,
 off by default. It reuses an active response while the response's age
 is under a configured bound, 20 seconds in the tests, so that the

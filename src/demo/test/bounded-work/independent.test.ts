@@ -1,5 +1,13 @@
 import { randomBytes } from 'node:crypto';
-import { calculateJwkThumbprint, decodeJwt, exportJWK, generateKeyPair, jwtVerify, SignJWT } from 'jose';
+import {
+  calculateJwkThumbprint,
+  decodeJwt,
+  decodeProtectedHeader,
+  exportJWK,
+  generateKeyPair,
+  jwtVerify,
+  SignJWT,
+} from 'jose';
 import { Hono } from 'hono';
 import { expect, it } from 'vitest';
 import { authority } from './authority.js';
@@ -30,7 +38,8 @@ async function setup(
   external = false,
   // The resource's introspection cache bound, and an intermediate cache
   // between the resource and the introspection endpoint. Both off by default.
-  options: { cache?: number; relay?: boolean } = {},
+  // The resource's acceptance window and configured clock tolerance.
+  options: { cache?: number; relay?: boolean; window?: number; tolerance?: number } = {},
 ) {
   let now = T0;
   const origin = await generateKeyPair('ES256');
@@ -80,9 +89,12 @@ async function setup(
     relay.url = served.url;
     relay.close = served.close;
   }
-  const rs = await payments(as.url, as.publicKey, () => now, mode, schema, {
+  // The resource verifies JWTs with the keys the AS publishes at its jwks_uri.
+  const rs = await payments(as.url, as.jwks, () => now, mode, schema, {
     ...(options.cache !== undefined ? { cache: options.cache } : {}),
     ...(options.relay ? { introspection: `${relay.url}/introspect` } : {}),
+    ...(options.window !== undefined ? { window: options.window } : {}),
+    ...(options.tolerance !== undefined ? { tolerance: options.tolerance } : {}),
   });
   as.control.resource = rs.url;
   as.control.opaque = mode === 'introspect';
@@ -1599,5 +1611,94 @@ it('after the cutoff a kept work instance or an evidence reference of ended work
     } finally {
       await f.close();
     }
+  }
+});
+it('accepts an access token signed with EdDSA or RS256 through the issuer\'s JWKS, and refuses alg none and an algorithm outside its configured set (@spec mission-base#rs-enforcement, #2095, D1422, D1424)', async () => {
+  const f = await setup('local', false);
+  try {
+    const location = `resource_metadata="${f.rs.url}/.well-known/oauth-protected-resource"`;
+    // The issuer publishes an Ed25519, an RSA and a P-256 key.
+    const jwks = await fetch(f.meta.jwks_uri).then((r) => r.json());
+    expect(jwks.keys.map((k: { alg: string }) => k.alg).sort()).toEqual(['ES256', 'EdDSA', 'RS256']);
+    const w = await f.start();
+    expect(decodeProtectedHeader(w.access_token)).toMatchObject({ alg: 'EdDSA', kid: 'ed' });
+    expect((await f.call(w.access_token, 1)).status).toBe(200);
+    // RS256, which RFC 9068 Section 2.1 requires the resource to accept.
+    f.as.control.alg = 'RS256';
+    const rsa = await f.refresh(w.refresh_token);
+    expect(decodeProtectedHeader(rsa.access_token)).toMatchObject({ alg: 'RS256', kid: 'rs' });
+    expect((await f.call(rsa.access_token, 1)).status).toBe(200);
+    // ES256 under a key the issuer publishes: only the algorithm is outside the set.
+    f.as.control.alg = 'ES256';
+    const ec = await f.refresh(w.refresh_token);
+    expect(decodeProtectedHeader(ec.access_token)).toMatchObject({ alg: 'ES256', kid: 'es' });
+    const outside = await f.call(ec.access_token, 1);
+    expect([outside.status, outside.headers.get('www-authenticate')]).toEqual([
+      401,
+      `Bearer error="invalid_token", ${location}`,
+    ]);
+    // The RS256 token's claims and header with alg none and no signature.
+    const part = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url');
+    const unsigned = `${part({ alg: 'none', typ: 'at+jwt' })}.${part(decodeJwt(rsa.access_token))}.`;
+    const none = await f.call(unsigned, 1);
+    expect([none.status, none.headers.get('www-authenticate')]).toEqual([
+      401,
+      `Bearer error="invalid_token", ${location}`,
+    ]);
+    // The signed tokens stay accepted.
+    expect((await f.call(rsa.access_token, 1)).status).toBe(200);
+  } finally {
+    await f.close();
+  }
+});
+it('applies the acceptance window to local validation: a token lifetime up to the window is accepted, a longer one refused, and configured clock tolerance never extends reliance past iat plus the window (@spec mission-base#window, #2095, D1422, D1424)', async () => {
+  // A 300-second window and 280 seconds of configured tolerance.
+  const f = await setup('local', false, false, false, { tolerance: 280 });
+  try {
+    // A 60-second token: the tolerance applied is 240, the window less its lifetime.
+    const w = await f.start();
+    const issued = decodeJwt(w.access_token);
+    expect(issued.exp! - issued.iat!).toBe(60);
+    f.advance(60);
+    expect((await f.call(w.access_token, 1)).status).toBe(200);
+    // The last permitted instant, iat + 299, then iat + 300: the 280 seconds
+    // configured would allow 40 more.
+    f.advance(239);
+    expect((await f.call(w.access_token, 1)).status).toBe(200);
+    f.advance(1);
+    expect(f.now()).toBe(issued.iat! + 300);
+    expect((await f.call(w.access_token, 1)).status).toBe(401);
+    // A 300-second token leaves no tolerance: accepted until its exp, refused at it.
+    f.as.control.ttl = 300;
+    const full = await f.start(900);
+    const claims = decodeJwt(full.access_token);
+    expect(claims.exp! - claims.iat!).toBe(300);
+    expect((await f.call(full.access_token, 1)).status).toBe(200);
+    f.advance(299);
+    expect((await f.call(full.access_token, 1)).status).toBe(200);
+    f.advance(1);
+    expect(f.now()).toBe(claims.exp);
+    expect((await f.call(full.access_token, 1)).status).toBe(401);
+    // A 301-second token exceeds the window and is refused at once.
+    f.as.control.ttl = 301;
+    const long = await f.refresh(full.refresh_token);
+    const over = decodeJwt(long.access_token);
+    expect(over.exp! - over.iat!).toBe(301);
+    expect((await f.call(long.access_token, 1)).status).toBe(401);
+  } finally {
+    await f.close();
+  }
+  // A window configured below 300 seconds bounds the lifetime the same way.
+  const g = await setup('local', false, false, false, { window: 120 });
+  try {
+    const short = await g.start();
+    expect((await g.call(short.access_token, 1)).status).toBe(200);
+    g.as.control.ttl = 300;
+    const long = await g.refresh(short.refresh_token);
+    expect((await g.call(long.access_token, 1)).status).toBe(401);
+    // No configuration exceeds the base's 300 seconds.
+    await expect(payments(g.as.url, g.as.jwks, g.now, 'local', false, { window: 301 })).rejects.toThrow('window');
+  } finally {
+    await g.close();
   }
 });

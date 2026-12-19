@@ -1,20 +1,37 @@
 import { Hono } from 'hono';
-import { jwtVerify } from 'jose';
+import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { listen } from './transport.js';
 
-// A separate consumer. It knows only the trusted issuer, payment type,
-// the selected association check, and its own resource metadata.
+// A separate consumer. It knows only the trusted issuer, its keys (a JWKS URL,
+// or one public key), the payment type, the selected association check, and
+// its own resource metadata.
 export async function payments(
   issuer: string,
-  key: CryptoKey,
+  keys: CryptoKey | string,
   clock: () => number,
   mode: 'local' | 'introspect',
   schema: boolean,
   // Optional. `cache` turns on a bounded introspection cache: its reuse bound
-  // in seconds, at most the 60-second window. `introspection` names the
-  // endpoint to call, the issuer's own by default.
-  options: { cache?: number; introspection?: string } = {},
+  // in seconds, within the window. `introspection` names the endpoint to call,
+  // the issuer's own by default, and `authorization` this resource's
+  // credential there. `algorithms` lists the JWS algorithms accepted, EdDSA
+  // and RS256 by default (RFC 9068 Section 2.1). `window` is the acceptance
+  // window in seconds, at most and by default 300, and `tolerance` the clock
+  // tolerance configured for local validation, 0 by default.
+  options: {
+    cache?: number;
+    introspection?: string;
+    authorization?: string;
+    algorithms?: string[];
+    window?: number;
+    tolerance?: number;
+  } = {},
 ) {
+  const window = options.window ?? 300;
+  const tolerance = options.tolerance ?? 0;
+  if (!Number.isSafeInteger(window) || window <= 0 || window > 300) throw Error('window');
+  if (!Number.isSafeInteger(tolerance) || tolerance < 0) throw Error('tolerance');
+  const key = typeof keys === 'string' ? createRemoteJWKSet(new URL(keys)) : keys;
   const app = new Hono();
   const resource = await listen(app);
   // Missions whose ending the issuer reported over an authenticated channel.
@@ -34,7 +51,9 @@ export async function payments(
     const sent = clock();
     const r = await fetch(options.introspection ?? `${issuer}/introspect`, {
       method: 'POST',
-      headers: { authorization: `Basic ${Buffer.from('rs:test').toString('base64')}` },
+      headers: {
+        authorization: options.authorization ?? `Basic ${Buffer.from('rs:test').toString('base64')}`,
+      },
       body: new URLSearchParams({ token }),
     });
     if (!r.ok) return null;
@@ -52,21 +71,32 @@ export async function payments(
     if (claims.active === true) cached.set(token, { claims, observed });
     return claims;
   }
+  // Local validation accepts a JWT until its `exp`, allowing the configured
+  // clock tolerance only up to the window less the token's lifetime, so that
+  // tolerance never extends reliance past `iat` plus the window. A token whose
+  // lifetime exceeds the window is refused. Null when the token fails.
+  async function verify(token: string) {
+    const { payload } = await jwtVerify(token, key, {
+      algorithms: options.algorithms ?? ['EdDSA', 'RS256'],
+      issuer,
+      audience: resource.url,
+      typ: 'at+jwt',
+      requiredClaims: ['exp', 'iat', 'client_id', 'sub', 'jti'],
+      currentDate: new Date(clock() * 1000),
+      // Bounded below, from the verified `exp` and `iat`.
+      clockTolerance: window,
+    });
+    const { exp, iat } = payload;
+    if (!Number.isSafeInteger(exp) || !Number.isSafeInteger(iat)) return null;
+    const lifetime = exp! - iat!;
+    if (lifetime <= 0 || lifetime > window) return null;
+    if (clock() >= exp! + Math.min(tolerance, window - lifetime)) return null;
+    return payload;
+  }
   // Validates the token itself or by introspection; null when it fails.
   async function validate(token: string) {
     try {
-      return mode === 'local'
-        ? (
-            await jwtVerify(token, key, {
-              algorithms: ['EdDSA'],
-              issuer,
-              audience: resource.url,
-              typ: 'at+jwt',
-              requiredClaims: ['exp', 'iat', 'client_id', 'sub', 'jti'],
-              currentDate: new Date(clock() * 1000),
-            })
-          ).payload
-        : await introspect(token);
+      return mode === 'local' ? await verify(token) : await introspect(token);
     } catch {
       return null;
     }
@@ -85,13 +115,13 @@ export async function payments(
     // No credentials: a challenge without an error code.
     if (!token) return deny(401);
     const claims = await validate(token);
+    // Local validation has already applied the window to `exp`.
     if (
       !claims ||
       claims.iss !== issuer ||
       claims.aud !== resource.url ||
       !Number.isInteger(claims.exp) ||
-      claims.exp <= clock() ||
-      (mode === 'local' ? claims.exp - claims.iat > 60 : claims.active !== true)
+      (mode === 'introspect' && (claims.exp <= clock() || claims.active !== true))
     )
       return deny(401, invalid);
     const ref = claims.mission;
