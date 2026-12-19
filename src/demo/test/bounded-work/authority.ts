@@ -113,13 +113,14 @@ type Credential = {
   // The DPoP key a renewed access token is bound to (RFC 9449).
   jkt?: string;
 };
-function entry(v: unknown, resource: string): v is Entry {
+function entry(v: unknown, resource: string, merchants: string[]): v is Entry {
   if (!v || typeof v !== 'object') return false;
   const e = v as Entry;
   return (
     Object.keys(e).sort().join(',') === 'actions,currency,locations,max_minor,merchant,type' &&
     e.type === 'https://pay.example/types/fixed' &&
-    e.merchant === 'shop' &&
+    typeof e.merchant === 'string' &&
+    merchants.includes(e.merchant) &&
     e.currency === 'USD' &&
     Number.isSafeInteger(e.max_minor) &&
     e.max_minor > 0 &&
@@ -129,6 +130,18 @@ function entry(v: unknown, resource: string): v is Entry {
     Array.isArray(e.locations) &&
     e.locations.length === 1 &&
     e.locations[0] === resource
+  );
+}
+// A requested entry grants no more than an approved one: every member the
+// same, and an amount no larger. Both are valid entries of the type.
+function within(e: Entry, approved: Entry) {
+  return (
+    e.type === approved.type &&
+    e.merchant === approved.merchant &&
+    e.currency === approved.currency &&
+    e.actions.join(' ') === approved.actions.join(' ') &&
+    e.locations.join(' ') === approved.locations.join(' ') &&
+    e.max_minor <= approved.max_minor
   );
 }
 function parse(raw: string) {
@@ -199,6 +212,8 @@ export async function authority(
     // The schema server's enrichment table: merchant aliases and their
     // canonical identifiers. Empty unless a test sets it.
     aliases: {} as Record<string, string>,
+    // The merchants the payment type admits.
+    merchants: ['shop'],
     mint: true,
     // The external extension's mandatory cumulative-limit check. While it is
     // unavailable the AS issues nothing under a limited input and changes no
@@ -345,7 +360,7 @@ export async function authority(
         !token.jti || typeof token.jti !== 'string' || typeof intent?.intent_id !== 'string' || !intent.intent_id ||
         intent.approval_context !== 'attested_instruction' ||
         (token.cnf as { jkt?: unknown })?.jkt !== trust.thumbprint ||
-        !Array.isArray(ceiling) || ceiling.length !== 1 || !entry(ceiling[0], control.resource))
+        !Array.isArray(ceiling) || ceiling.length !== 1 || !entry(ceiling[0], control.resource, control.merchants))
       throw Error('invalid input');
     // A private claim of the external extension: the closed payment type has
     // no member for a cumulative limit.
@@ -544,7 +559,7 @@ export async function authority(
         ? a[0]
         : undefined;
     if (submitted) a[0] = { ...submitted, merchant: control.aliases[submitted.merchant] };
-    if (!Array.isArray(a) || a.length !== 1 || !entry(a[0], control.resource))
+    if (!Array.isArray(a) || a.length !== 1 || !entry(a[0], control.resource, control.merchants))
       return c.json({ error: 'invalid_authorization_details' }, 400);
     if (schema && (!p.description || !p.completion || p.work_id !== undefined))
       return c.json({ error: 'invalid_request' }, 400);
@@ -873,8 +888,8 @@ export async function authority(
       !approved ||
       !Array.isArray(requested) ||
       requested.length !== 1 ||
-      !entry(requested[0], control.resource) ||
-      requested[0].max_minor > approved.max_minor
+      !entry(requested[0], control.resource, control.merchants) ||
+      !within(requested[0], approved)
     )
       return c.json({ error: 'invalid_authorization_details' }, 400);
     const e = requested[0];
@@ -966,8 +981,8 @@ export async function authority(
     if (
       !Array.isArray(requested) ||
       requested.length !== 1 ||
-      !entry(requested[0], control.resource) ||
-      requested[0].max_minor > src.entry.max_minor
+      !entry(requested[0], control.resource, control.merchants) ||
+      !within(requested[0], src.entry)
     )
       return c.json({ error: 'invalid_authorization_details' }, 400);
     const e = requested[0];

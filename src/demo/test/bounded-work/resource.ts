@@ -26,10 +26,13 @@ export async function payments(
     algorithms?: string[];
     window?: number;
     tolerance?: number;
+    // The merchants the payment type admits.
+    merchants?: string[];
   } = {},
 ) {
   const window = options.window ?? 300;
   const tolerance = options.tolerance ?? 0;
+  const merchants = options.merchants ?? ['shop'];
   if (!Number.isSafeInteger(window) || window <= 0 || window > 300) throw Error('window');
   if (!Number.isSafeInteger(tolerance) || tolerance < 0) throw Error('tolerance');
   const key = typeof keys === 'string' ? createRemoteJWKSet(new URL(keys)) : keys;
@@ -216,7 +219,7 @@ export async function payments(
       e.locations[0] !== resource.url ||
       e.actions?.length !== 1 ||
       e.actions[0] !== 'pay' ||
-      e.merchant !== 'shop' ||
+      !merchants.includes(e.merchant) ||
       e.currency !== 'USD' ||
       e.merchant !== t.merchant ||
       e.currency !== t.currency ||

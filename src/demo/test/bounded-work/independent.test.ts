@@ -46,7 +46,7 @@ async function setup(
   // between the resource and the introspection endpoint. Both off by default.
   // The resource's acceptance window and configured clock tolerance, and a
   // rewriting proxy in front of the introspection endpoint.
-  options: { cache?: number; relay?: boolean; window?: number; tolerance?: number; via?: boolean } = {},
+  options: { cache?: number; relay?: boolean; window?: number; tolerance?: number; via?: boolean; merchants?: string[] } = {},
 ) {
   let now = T0;
   const origin = await generateKeyPair('ES256');
@@ -104,7 +104,9 @@ async function setup(
     ...(via ? { introspection: `${via.url}/introspect` } : {}),
     ...(options.window !== undefined ? { window: options.window } : {}),
     ...(options.tolerance !== undefined ? { tolerance: options.tolerance } : {}),
+    ...(options.merchants ? { merchants: options.merchants } : {}),
   });
+  if (options.merchants) as.control.merchants = options.merchants;
   as.control.resource = rs.url;
   as.control.opaque = mode === 'introspect';
   const meta = await fetch(`${as.url}/.well-known/oauth-authorization-server`).then((r) =>
@@ -2299,5 +2301,67 @@ it('verifies the signature of an ended Mission\'s access token as history and na
     }
   } finally {
     await f.close();
+  }
+});
+it('keeps an existing Mission on the canonical merchant it approved after the alias mapping changes: the resource refuses the replacement merchant, a refreshed token and the record carry the approved one, and an exchange naming the replacement is refused (@spec mission-base#approval, #2095, D1422, D1426)', async () => {
+  for (const mode of ['local', 'introspect'] as const) {
+    const f = await setup(mode, true, false, false, { merchants: ['shop', 'other'] });
+    try {
+      const entries = (merchant: string) => JSON.parse(f.detail(50000, { merchant }));
+      const carried = async (token: string) =>
+        (mode === 'local' ? decodeJwt(token) : await wire(f.meta.introspection_endpoint, basic('rs'), { token }))
+          .authorization_details;
+      // The client submits the alias; the manager approves what it resolves to.
+      const approve = async () => {
+        const verifier = randomBytes(32).toString('base64url');
+        const par = await f.par({ code_challenge: digest(verifier), authorization_details: f.detail(50000, { merchant: 'Example Shop' }) });
+        expect(par).toMatchObject({ status: 201 });
+        const shown = await f.open(par.request_uri, 'manager');
+        const approved = await f.decide(shown.interaction, 'manager');
+        const t = await f.send({ grant_type: 'authorization_code', code: approved.code, code_verifier: verifier });
+        expect(t).toMatchObject({ status: 200, mission_id: approved.id });
+        return t;
+      };
+      f.as.control.aliases = { 'Example Shop': 'shop' };
+      const t = await approve();
+      expect(t.authorization_details).toEqual(entries('shop'));
+      expect((await f.call(t.access_token, 100, t.work_id)).status).toBe(200);
+      // The deployment now maps the alias to another merchant the type admits.
+      f.as.control.aliases = { 'Example Shop': 'other' };
+      // The resource refuses a payment to the replacement merchant.
+      expect((await f.call(t.access_token, 100, t.work_id, { merchant: 'other' })).status).toBe(403);
+      // A refreshed token carries the approved merchant, and the resource
+      // refuses the replacement under it too.
+      const r = await f.refresh(t.refresh_token);
+      expect(r).toMatchObject({ status: 200, mission_id: t.mission_id, authorization_details: entries('shop') });
+      expect(await carried(r.access_token)).toEqual(entries('shop'));
+      expect((await f.call(r.access_token, 100, t.work_id, { merchant: 'other' })).status).toBe(403);
+      expect((await f.call(r.access_token, 100, t.work_id)).status).toBe(200);
+      // An exchange naming the replacement merchant, or the alias, is refused;
+      // one within the approved entry is not.
+      expect(await f.narrow(r.access_token, 100, { merchant: 'other' })).toMatchObject({
+        status: 400,
+        error: 'invalid_authorization_details',
+      });
+      expect(await f.narrow(r.access_token, 100, { merchant: 'Example Shop' })).toMatchObject({
+        status: 400,
+        error: 'invalid_authorization_details',
+      });
+      const n = await f.narrow(r.access_token, 100);
+      expect(n).toMatchObject({ status: 200, authorization_details: JSON.parse(f.detail(100)) });
+      // The record keeps the approved canonical entry and what was submitted.
+      expect(await f.get(t.mission_id)).toMatchObject({
+        status: 200,
+        authority_set: entries('shop'),
+        decision: { submitted: entries('Example Shop')[0] },
+      });
+      // The new mapping governs a new approval only.
+      const u = await approve();
+      expect(u.authorization_details).toEqual(entries('other'));
+      expect((await f.call(u.access_token, 100, u.work_id, { merchant: 'other' })).status).toBe(200);
+      expect((await f.call(u.access_token, 100, u.work_id)).status).toBe(403);
+    } finally {
+      await f.close();
+    }
   }
 });

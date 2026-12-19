@@ -16,16 +16,22 @@ that probe a server outside the client.
 
 The type `https://pay.example/types/fixed` is a closed RAR entry.
 It authorizes one operation at a time. Its fields are `type`, one
-`locations` URI, `actions: ["pay"]`, merchant `shop`, currency `USD`
-and a positive safe integer `max_minor` in cents. Only the integer can
-decrease. No aggregation, coercion or conversion applies when entries
-are compared. Before review the schema server can enrich a request: it
+`locations` URI, `actions: ["pay"]`, a merchant the deployment
+admits (`shop` unless a test admits another), currency `USD` and a
+positive safe integer `max_minor` in cents. A requested entry grants no
+more than an approved one when every member is the same and the integer
+is no larger. No aggregation, coercion or conversion applies when
+entries are compared. Before review the schema server can enrich a request: it
 resolves a configured merchant alias to `shop`, and refuses an alias it
 does not know. The schema profile defines an alias and its canonical
 identifier as one merchant, so the enriched entry grants no more than
 the requested one. The manager sees both entries and approves the
 canonical one. The record, every token and the RS use `shop`, and the decision
-view keeps the submitted entry. In the schema
+view keeps the submitted entry. The approved canonical value is fixed for
+the Mission: after the mapping sends the alias to another merchant, the
+RS refuses that merchant under the Mission's tokens, a refresh and the
+record keep `shop`, and an exchange naming the other merchant or the
+alias is refused. Only a new approval resolves through the new mapping. In the schema
 case the AS binds its assigned `work_id` to exactly one Mission and
 returns it outside the entry. The RS compares the task reference with
 the authenticated value. A different, missing or invented reference
