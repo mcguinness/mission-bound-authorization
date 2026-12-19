@@ -19,6 +19,9 @@
  * it was computed from, so any commit in between is 412, while an
  * unconditional `DELETE` that loses the race to expiry is still 204.
  *
+ * Mixed authentication at the record route is refused before any lookup
+ * (status.auth.mixed-authentication-refused).
+ *
  * The file runs on a controlled clock (D1091); expiry cases move it across
  * `expires_at`.
  */
@@ -28,7 +31,7 @@ const controlledClock = await vi.hoisted(async () => {
 });
 
 import { createHash } from "node:crypto";
-import { createServer, type Server } from "node:http";
+import { createServer, request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { DERIVATION_POLICY } from "@mission/demo-data";
 import { importJWK, SignJWT, type CryptoKey } from "jose";
@@ -536,5 +539,58 @@ describe("If-Match on the record GET (@spec status#conditional-revocation, RFC 9
     expect(wildcard.status, wildcard.text).toBe(200);
     expect(wildcard.contentType).toContain(SIGNED);
     expect(wildcard.etag).toBeNull();
+  });
+});
+
+/** A GET carrying each value as its own Authorization field line. */
+function getWithFieldLines(url: string, authorization: string[], headers: Record<string, string>): Promise<{ status: number; text: string }> {
+  return new Promise((resolve, reject) => {
+    const req = request(url, { method: "GET", headers: { ...headers, authorization } }, (res) => {
+      let text = "";
+      res.setEncoding("utf8");
+      res.on("data", (chunk) => {
+        text += chunk;
+      });
+      res.on("end", () => resolve({ status: res.statusCode as number, text }));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+describe("mixed authentication at the Mission Record endpoint (@spec status#mission-status-authentication, mission-base#management)", () => {
+  it("refuses a signed GET carrying an access token and the operator's client authentication, in one Authorization field or two, with invalid_request before any token or Mission is looked up, alike for a known and an unknown Mission; a DELETE carrying both changes nothing (@spec status#mission-status-authentication, mission-base#management)", async () => {
+    const read = await recordToken("mission:read");
+    const end = await recordToken("mission:end");
+    const record = mission();
+    const before = stored(record.id);
+    const lookups = vi.spyOn(as.provider.ClientCredentials, "find");
+    const observed = vi.spyOn(as.kernel, "observedRecord");
+    try {
+      for (const id of [record.id, "unknown-mission"]) {
+        const nonce = crypto.randomUUID();
+        const signed = { accept: SIGNED, "mission-nonce": nonce };
+        const joined = await get(`${read}, ${operator}`, id, signed);
+        expect(joined.status, `${id} ${joined.text}`).toBe(400);
+        expect(JSON.parse(joined.text)).toEqual({ error: "invalid_request", error_description: expect.any(String), nonce });
+        const lines = await getWithFieldLines(`${records}/${id}`, [read, operator], signed);
+        expect(lines.status, `${id} ${lines.text}`).toBe(400);
+        expect(JSON.parse(lines.text)).toEqual({ error: "invalid_request", error_description: expect.any(String), nonce });
+        const json = await getWithFieldLines(`${records}/${id}`, [operator, read], {});
+        expect(json.status, `${id} ${json.text}`).toBe(400);
+        expect(JSON.parse(json.text)).toEqual({ error: "invalid_request" });
+        const ended = await del(`${end}, ${operator}`, id);
+        expect(ended.status, id).toBe(400);
+        expect(JSON.parse(ended.text)).toEqual({ error: "invalid_request" });
+      }
+      expect(lookups, "a token was looked up").not.toHaveBeenCalled();
+      expect(observed, "a Mission was looked up").not.toHaveBeenCalled();
+    } finally {
+      lookups.mockRestore();
+      observed.mockRestore();
+    }
+    expect(stored(record.id)).toEqual(before);
+    // Each credential alone is accepted.
+    expect((await get(read, record.id, { accept: SIGNED, "mission-nonce": crypto.randomUUID() })).status).toBe(200);
   });
 });
