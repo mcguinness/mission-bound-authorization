@@ -270,8 +270,13 @@ export async function serveRecord(
         try {
           kernel.transition(id, "revoke", atVersion ? { expectedVersion: record.version } : {});
         } catch (err) {
-          if (atVersion && (err instanceof StaleVersionError || err instanceof LifecycleConflictError)) return preconditionFailed();
-          throw err;
+          if (!(err instanceof StaleVersionError || err instanceof LifecycleConflictError)) throw err;
+          if (atVersion) return preconditionFailed();
+          // @spec mission-base#management: an unconditional DELETE that lost
+          // the race to another ending (the expiry clock crossing
+          // `expires_at`) answers as for an ended Mission, once a re-read
+          // shows it ended; any other failure stays 503.
+          if (kernel.observedRecord(id)?.state !== "terminated") throw err;
         }
       }
       // @spec mission-base#management: the committed ending answers the

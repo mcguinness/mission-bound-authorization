@@ -474,6 +474,41 @@ describe("If-Match on the record DELETE: the condition, its order and its atomic
     expect(events(record.id).filter((e) => e.state === "terminated")).toHaveLength(0);
   });
 
+  it("atomic-expiry: the clock crossing expires_at between the comparison and the commit makes a matched DELETE 412, and an unconditional one 204; either way the Mission ends expired, never revoked (@spec status#conditional-revocation, mission-base#management, W2)", async () => {
+    const end = await recordToken("mission:end");
+    const read = await recordToken("mission:read");
+    const crossExpiry = () => {
+      const observe = as.kernel.observedRecord.bind(as.kernel);
+      return vi.spyOn(as.kernel, "observedRecord").mockImplementationOnce((id) => {
+        const seen = observe(id);
+        controlledClock.advance(120_000);
+        return seen;
+      });
+    };
+    const conditional = mission(60_000);
+    const tag = (await get(read, conditional.id)).etag as string;
+    let spy = crossExpiry();
+    try {
+      expectPreconditionFailed(await del(end, conditional.id, tag), "conditional");
+    } finally {
+      spy.mockRestore();
+    }
+    expect(stored(conditional.id)).toMatchObject({ state: "terminated", termination: { reason: "expired" } });
+    expect(revokedEvents(conditional.id)).toHaveLength(0);
+    // Created after the first crossing, so it is active when the DELETE observes it.
+    const unconditional = mission(60_000);
+    spy = crossExpiry();
+    try {
+      const res = await del(await recordToken("mission:end"), unconditional.id);
+      expect(res.status, `unconditional ${res.text}`).toBe(204);
+      expect(res.etag).toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
+    expect(stored(unconditional.id)).toMatchObject({ state: "terminated", termination: { reason: "expired" } });
+    expect(revokedEvents(unconditional.id)).toHaveLength(0);
+  });
+
   it("several conditional DELETEs carrying the same tag: exactly one 204, the rest 412, and one termination recorded (@spec status#conditional-revocation, W2)", async () => {
     const record = mission();
     const end = await recordToken("mission:end");
