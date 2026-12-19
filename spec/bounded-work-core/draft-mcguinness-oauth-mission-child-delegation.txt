@@ -4,8 +4,8 @@
 
 Web Authorization Protocol                                 K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        18 December 2026
-Expires: 21 June 2027
+Intended status: Standards Track                        19 December 2026
+Expires: 22 June 2027
 
 
                  Mission Child Delegation for OAuth 2.0
@@ -55,7 +55,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 21 June 2027.
+   This Internet-Draft will expire on 22 June 2027.
 
 Copyright Notice
 
@@ -2025,7 +2025,9 @@ Table of Contents
 
    The Mission Issuer MUST provide idempotent retrieval of the committed
    replacement result through the child-creation completion surface to
-   the authenticated and authorized child actor.
+   the authenticated and authorized child actor.  Retrieval by another
+   client is refused with invalid_request (Section 2.2.2 of [RFC8693])
+   and neither Mission member.
 
    The deterministic event identifier is a correlation/idempotency key,
    never a bearer credential.  Retrieval repeats no approval, creates no
@@ -2749,6 +2751,9 @@ Appendix B.  Document History
 
    *  A token's parent member omits authority_hash, which the Child
       Mission's record keeps.
+
+   *  Carryover retrieval by a client other than the replacement's child
+      actor is refused with invalid_request and neither Mission member.
 
    *  The child client checks any independently expected account.  The
       parent member is registered for the record and claim.

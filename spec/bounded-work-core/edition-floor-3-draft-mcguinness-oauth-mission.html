@@ -1056,7 +1056,7 @@ svg {
 </tr></thead>
 <tfoot><tr>
 <td class="left">McGuinness</td>
-<td class="center">Expires 21 June 2027</td>
+<td class="center">Expires 22 June 2027</td>
 <td class="right">[Page]</td>
 </tr></tfoot>
 </table>
@@ -1072,12 +1072,12 @@ svg {
 <dd class="internet-draft">draft-mcguinness-oauth-mission-latest</dd>
 <dt class="label-published">Published:</dt>
 <dd class="published">
-<time datetime="2026-12-18" class="published">18 December 2026</time>
+<time datetime="2026-12-19" class="published">19 December 2026</time>
     </dd>
 <dt class="label-intended-status">Intended Status:</dt>
 <dd class="intended-status">Standards Track</dd>
 <dt class="label-expires">Expires:</dt>
-<dd class="expires"><time datetime="2027-06-21">21 June 2027</time></dd>
+<dd class="expires"><time datetime="2027-06-22">22 June 2027</time></dd>
 <dt class="label-authors">Author:</dt>
 <dd class="authors">
 <div class="author">
@@ -1128,7 +1128,7 @@ their own description and approval mechanisms.<a href="#section-abstract-1" clas
         time. It is inappropriate to use Internet-Drafts as reference
         material or to cite them other than as "work in progress."<a href="#section-boilerplate.1-3" class="pilcrow">¶</a></p>
 <p id="section-boilerplate.1-4">
-        This Internet-Draft will expire on 21 June 2027.<a href="#section-boilerplate.1-4" class="pilcrow">¶</a></p>
+        This Internet-Draft will expire on 22 June 2027.<a href="#section-boilerplate.1-4" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="copyright">
@@ -7414,10 +7414,10 @@ establishes the Mission for a request, and the path confers no
 authority beyond the Mission's. The rule does not restrict the
 client's workflows unrelated to the Mission
 (<a href="#downgrade-by-omission" class="auto internal xref">Section 17.1.2</a>).<a href="#section-12-2" class="pilcrow">¶</a></p>
-<p id="section-12-3">An AS that advertises <code>mission_binding_profile_supported</code> or
-<code>mission_supported</code> under this document <span class="bcp14">MUST</span> include at least
-one AS-supported type in its <code>authorization_details_types_supported</code>
-metadata (<span>[<a href="#RFC9396" class="cite xref">RFC9396</a>]</span>). Where a type among them has a defining
+<p id="section-12-3">An authorization server implementing this document <span class="bcp14">MUST</span> include at
+least one supported authorization details type in its
+<code>authorization_details_types_supported</code> metadata (<span>[<a href="#RFC9396" class="cite xref">RFC9396</a>]</span>). Where
+a type among them has a defining
 specification, that specification, not out-of-band documentation, is
 the type's normative definition; for <code>mission_resource_access</code>, it is
 the Mission Resource Access Profile
@@ -10210,7 +10210,9 @@ projected value meeting the subset condition on its own; a requested
         <li class="compact" id="appendix-E-4.10">
           <p id="appendix-E-4.10.1">The normative-definition rule of Authorization Server Metadata
 covers every advertised type that has a defining specification, not
-only <code>mission_resource_access</code> (#2009).<a href="#appendix-E-4.10.1" class="pilcrow">¶</a></p>
+only <code>mission_resource_access</code> (#2009). Listing a supported type
+binds an authorization server implementing this document, whatever
+members it advertises.<a href="#appendix-E-4.10.1" class="pilcrow">¶</a></p>
 </li>
         <li class="compact" id="appendix-E-4.11">
           <p id="appendix-E-4.11.1">Approval authentication: the published floor covers high-risk

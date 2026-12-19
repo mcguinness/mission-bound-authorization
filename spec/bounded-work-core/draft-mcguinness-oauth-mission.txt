@@ -4,8 +4,8 @@
 
 Web Authorization Protocol                                 K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        18 December 2026
-Expires: 21 June 2027
+Intended status: Standards Track                        19 December 2026
+Expires: 22 June 2027
 
 
                Mission-Bound Authorization for OAuth 2.0
@@ -49,7 +49,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 21 June 2027.
+   This Internet-Draft will expire on 22 June 2027.
 
 Copyright Notice
 
@@ -4916,13 +4916,12 @@ Table of Contents
    authority beyond the Mission's.  The rule does not restrict the
    client's workflows unrelated to the Mission (Section 17.1.2).
 
-   An AS that advertises mission_binding_profile_supported or
-   mission_supported under this document MUST include at least one AS-
-   supported type in its authorization_details_types_supported metadata
-   ([RFC9396]).  Where a type among them has a defining specification,
-   that specification, not out-of-band documentation, is the type's
-   normative definition; for mission_resource_access, it is the Mission
-   Resource Access Profile
+   An authorization server implementing this document MUST include at
+   least one supported authorization details type in its
+   authorization_details_types_supported metadata ([RFC9396]).  Where a
+   type among them has a defining specification, that specification, not
+   out-of-band documentation, is the type's normative definition; for
+   mission_resource_access, it is the Mission Resource Access Profile
    ([I-D.draft-mcguinness-oauth-mission-resource-access]).
 
    An AS that advertises mission_binding_profile_supported: true MUST
@@ -7314,7 +7313,9 @@ Appendix E.  Document History
       projected (#2072).
    *  The normative-definition rule of Authorization Server Metadata
       covers every advertised type that has a defining specification,
-      not only mission_resource_access (#2009).
+      not only mission_resource_access (#2009).  Listing a supported
+      type binds an authorization server implementing this document,
+      whatever members it advertises.
    *  Approval authentication: the published floor covers high-risk
       authority the Mission Intent carries, a cumulative consumption
       bound, as well as the derived Authority Set (#2032).
