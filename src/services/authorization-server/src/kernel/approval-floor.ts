@@ -47,17 +47,65 @@ import type { AuthorityEntry } from "./types.js";
  * then applies, so a `prefix` entry that reaches a finer classified resource
  * meets that classification as well. Undefined when no classification
  * contains the entry: its authority is unclassified.
+ *
+ * @spec mission-base#subset (W1a RC2, D1424): an entry of a type another
+ * specification defines can name its audiences by `locations` (RFC 9396
+ * Section 2.2) and carry no `resource`. Each location is then classified as
+ * an exact resource of its own, and every location must be: an entry with an
+ * unclassified location is unclassified as a whole and refused, as today.
+ * The classifications of all its locations apply together, so every action
+ * must be named at each location, and every class named anywhere invokes its
+ * floors, which are conjunctive: the entry meets the strictest floor any of
+ * its locations invokes. An entry that also carries a `resource` is
+ * classified at it as well.
  */
 function classificationsFor(
   policy: ApprovalFloorPolicy,
   entry: AuthorityEntry,
 ): ApprovalFloorClassification[] | undefined {
   const sameType = policy.classification.filter((c) => c.type === entry.type);
-  const contains = (c: ApprovalFloorClassification) =>
-    resourceWithin(entry, { resource: c.resource, resource_match: "prefix" }) ||
-    resourceWithin(entry, { resource: c.resource });
-  if (!sameType.some(contains)) return undefined;
-  return sameType.filter((c) => entryOverlapsResource(entry, c.resource));
+  const targets = classifiedTargets(entry);
+  if (targets.length === 0) return undefined;
+  const applicable = new Set<ApprovalFloorClassification>();
+  for (const target of targets) {
+    const contains = (c: ApprovalFloorClassification) =>
+      resourceWithin(target, { resource: c.resource, resource_match: "prefix" }) ||
+      resourceWithin(target, { resource: c.resource });
+    if (!sameType.some(contains)) return undefined;
+    for (const c of sameType) if (entryOverlapsResource(target, c.resource)) applicable.add(c);
+  }
+  return sameType.filter((c) => applicable.has(c));
+}
+
+/**
+ * The resource sets an entry's authority reaches, each classified on its
+ * own: its `resource`, with its `resource_match`, and each of its
+ * `locations` as an exact resource. Empty where the entry names neither, or
+ * names a location that is not a non-empty string, so it is unclassified.
+ */
+function classifiedTargets(entry: AuthorityEntry): { resource: string; resource_match?: unknown }[] {
+  const targets: { resource: string; resource_match?: unknown }[] = [];
+  if (typeof entry.resource === "string") {
+    targets.push({ resource: entry.resource, ...(entry.resource_match !== undefined ? { resource_match: entry.resource_match } : {}) });
+  } else if (entry.resource !== undefined) {
+    return [];
+  }
+  const locations = (entry as { locations?: unknown }).locations;
+  if (locations !== undefined) {
+    if (!Array.isArray(locations) || locations.length === 0) return [];
+    for (const location of locations) {
+      if (typeof location !== "string" || location.length === 0) return [];
+      targets.push({ resource: location });
+    }
+  }
+  return targets;
+}
+
+/** Where an entry's authority is, for a refusal: its `resource`, else its `locations`. */
+function placeOf(entry: AuthorityEntry): string {
+  if (typeof entry.resource === "string") return entry.resource;
+  const locations = (entry as { locations?: unknown }).locations;
+  return Array.isArray(locations) ? `locations ${JSON.stringify(locations)}` : "an entry with no resource or locations";
 }
 
 /**
@@ -144,7 +192,7 @@ export function evaluateApprovalFloor(
       if (classes.length === 0 || classes.includes(undefined)) {
         return {
           outcome: "refused",
-          reason: `the approval-authentication floor's classification does not name ${action} at ${entry.resource}; unclassified authority is refused`,
+          reason: `the approval-authentication floor's classification does not name ${action} at ${placeOf(entry)}; unclassified authority is refused`,
           unclassified: true,
         };
       }
