@@ -1581,3 +1581,48 @@ it('stops relying on a Mission at once when told it ended, and a cached or relay
     await f.close();
   }
 });
+it('after the cutoff a kept work instance or an evidence reference of ended work authorizes no next task (D1422)', async () => {
+  for (const mode of ['local', 'introspect'] as const) {
+    const f = await setup(mode, true, false, false, mode === 'introspect' ? { cache: 20 } : {});
+    try {
+      const one = await f.start();
+      // A task under W1. The resource keeps the instance: in the signed token,
+      // or as a cached introspection response.
+      expect((await f.call(one.access_token, 100, one.work_id)).status).toBe(200);
+      const before = await f.get(one.mission_id);
+      f.advance(1);
+      expect((await f.report(one.mission_id, 'completed', 'agent')).status).toBe(204);
+      // Inside the window the kept instance still answers.
+      expect((await f.call(one.access_token, 100, one.work_id)).status).toBe(200);
+      // At the cutoff, the token's exp or the cache bound, it answers nothing.
+      f.advance(mode === 'local' ? 59 : 19);
+      expect((await f.call(one.access_token, 100, one.work_id)).status).toBe(401);
+      // The work_id, the record and the audit link remain record locators
+      // (draft-liu-oauth-authorization-schemas-01, Section 8).
+      expect(await f.get(one.mission_id)).toMatchObject({
+        state: 'terminated',
+        work_id: one.work_id,
+        authority_set: before.authority_set,
+        decision: before.decision,
+        termination: { cause: 'completed' },
+      });
+      expect(await f.audit(one.access_token)).toMatchObject({ status: 200, id: one.mission_id });
+      // None of them authorizes the next task.
+      expect(await f.refresh(one.refresh_token)).toEqual({ status: 400, error: 'invalid_grant', mission_error: 'revoked' });
+      expect(await f.narrow(one.access_token, 100)).toEqual({
+        status: 400,
+        error: 'invalid_request',
+        mission_error: 'revoked',
+      });
+      expect(await f.par({ code_challenge: 'example', work_id: one.work_id })).toEqual({
+        status: 400,
+        error: 'invalid_request',
+      });
+      const two = await f.start();
+      expect((await f.call(two.access_token, 100, one.work_id)).status).toBe(403);
+      expect((await f.call(two.access_token, 100, two.work_id)).status).toBe(200);
+    } finally {
+      await f.close();
+    }
+  }
+});
