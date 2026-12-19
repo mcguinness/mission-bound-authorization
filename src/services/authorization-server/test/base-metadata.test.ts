@@ -27,7 +27,9 @@
  * offers no Progressive ceiling, no declared authority dependency is
  * configured, no client receives the `none` form, and the kernel is not
  * kept. Anywhere else each configuration withholds every member, and the
- * record endpoint, which is served, is still advertised.
+ * record endpoint, which is served, is still advertised. Token Exchange
+ * alone is verified for the base only: beside it `mission_supported` is
+ * advertised and every layer member withheld (Stage 3 W1a RC6, D1424).
  *
  * The file runs on a controlled clock (D1091).
  */
@@ -42,10 +44,13 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import {
   ALL_PROVIDER_CAPABILITIES,
   APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES,
+  EXCHANGE_TOKEN_TYPE_CAPABILITIES,
+  MISSION_BASE_ONLY_VERIFIED_CAPABILITIES,
   MISSION_BASE_VERIFIED_CAPABILITIES,
   OPT_IN_PROVIDER_CAPABILITIES,
   type ProviderCapability,
 } from "../src/adapters/capabilities.js";
+import { TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
 import { buildAuthorizationServer, type MissionLayers } from "../src/index.js";
 import { TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
 
@@ -162,9 +167,38 @@ const layered = (layers: MissionLayers, extra: Record<string, unknown> = {}) =>
 
 describe("each deployment row's members on the Mission Record configuration (@spec mission-base#metadata, binding-profile#conformance, #2095, D1415)", { timeout: 30_000 }, () => {
   it("base only: mission_supported and the record endpoint, and no layer or profile member, with no optional capability and with the issuance-only set (@spec mission-base#metadata, #2095, D1415)", async () => {
-    expect([...ISSUANCE_ONLY].sort()).toEqual([...MISSION_BASE_VERIFIED_CAPABILITIES].sort());
+    expect([...ISSUANCE_ONLY, ...MISSION_BASE_ONLY_VERIFIED_CAPABILITIES].sort()).toEqual([...MISSION_BASE_VERIFIED_CAPABILITIES].sort());
     for (const capabilities of [[], ISSUANCE_ONLY]) {
       expectExactly(await metadata([...capabilities], layered("base-only")), ["mission_supported"], String(capabilities));
+    }
+  });
+
+  it("base only beside Token Exchange alone: mission_supported and the exchange grant, and no layer or profile member; the layered configurations withhold every layer member beside it, and a profile defining an exchange token type withholds every member (@spec mission-base#metadata, mission-base#exchange, mission-base#exchange-types, Stage 3 W1a RC6, D1424)", async () => {
+    expect(MISSION_BASE_VERIFIED_CAPABILITIES).toContain("token-exchange");
+    expect(OPT_IN_PROVIDER_CAPABILITIES).toContain("token-exchange");
+    const exchangeOnly: ProviderCapability[] = [...ISSUANCE_ONLY, "token-exchange"];
+    const baseOnly = await metadata(exchangeOnly, layered("base-only"));
+    expectExactly(baseOnly, ["mission_supported"]);
+    expect(baseOnly.grant_types_supported).toContain(TOKEN_EXCHANGE_GRANT_TYPE);
+    // Without it the same configuration offers no exchange at all.
+    const withoutExchange = await metadata(ISSUANCE_ONLY, layered("base-only"));
+    expectExactly(withoutExchange, ["mission_supported"]);
+    expect(withoutExchange.grant_types_supported).not.toContain(TOKEN_EXCHANGE_GRANT_TYPE);
+    // Intent optional: the base member alone; Intent required: nothing.
+    expectExactly(await metadata(exchangeOnly, layered("intent-optional")), ["mission_supported"], "intent-optional");
+    expectWithheld(await metadata(exchangeOnly, layered("intent-required")), "intent-required");
+    // Each capability defining an exchange token type withholds every member,
+    // beside Token Exchange alone or without it, wherever it starts.
+    expect([...EXCHANGE_TOKEN_TYPE_CAPABILITIES].sort()).toEqual(["child-delegation", "continuation", "cross-org", "delegation", "templates"]);
+    for (const capability of EXCHANGE_TOKEN_TYPE_CAPABILITIES) {
+      for (const layers of LAYERS) {
+        for (const beside of [exchangeOnly, ISSUANCE_ONLY]) {
+          const set = [...beside, capability];
+          if (startable(layers, [capability]).length === 0) continue;
+          if (layers === "base-only" && APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES.includes(capability)) continue;
+          expectWithheld(await metadata(set, layered(layers)), `${layers} ${set.join(",")}`);
+        }
+      }
     }
   });
 

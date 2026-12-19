@@ -18,6 +18,17 @@
  */
 export type ProviderCapability =
   /**
+   * @spec mission-base#exchange (Stage 3 W1a RC6, D1424): the same-Mission
+   * Token Exchange alone, the base's narrowing exchange of a Mission-bound
+   * access token for an access token under the same Mission. It registers
+   * the exchange grant and selects no other operation: every exchange token
+   * type a profile defines stays behind that profile's own capability
+   * ({@link EXCHANGE_TOKEN_TYPE_CAPABILITIES}). Opt-in: off unless a set
+   * names it. The full reference provider serves the narrowing exchange
+   * through its profiles, which register the same grant.
+   */
+  | "token-exchange"
+  /**
    * @spec mission#delegation, mission#designation (#869, D449): same-Mission
    * delegation by designation, the core's optional Delegation capability
    * (ledger `core.delegation`). Opt-in: off unless a set names it.
@@ -136,11 +147,15 @@ export const ALL_PROVIDER_CAPABILITIES: readonly ProviderCapability[] = [
 ];
 
 /**
- * The token-exchange profiles; the exchange grant is registered when any is on.
- * Self-exchange (ledger `core.self-exchange`) has no capability of its own: it
- * is served wherever the exchange grant is registered.
+ * The token-exchange capabilities; the exchange grant is registered when any
+ * is on. The narrowing exchange (the base's same-Mission exchange, ledger
+ * `core.self-exchange`) is served wherever the exchange grant is registered:
+ * `token-exchange` selects it alone, and every profile that needs the grant
+ * serves it beside its own operation.
  */
 export const TOKEN_EXCHANGE_CAPABILITIES: readonly ProviderCapability[] = [
+  // @spec mission-base#exchange (Stage 3 W1a RC6): the narrowing exchange alone.
+  "token-exchange",
   "child-delegation",
   "continuation",
   "cross-org",
@@ -149,6 +164,26 @@ export const TOKEN_EXCHANGE_CAPABILITIES: readonly ProviderCapability[] = [
   "templates",
   // @spec mission#delegation: designation and its redemption (opt-in).
   "delegation",
+];
+
+/**
+ * @spec mission-base#exchange-types (Stage 3 W1a RC6, D1424): the
+ * capabilities that define a token type for the subject token or the issued
+ * token of an exchange under a Mission: the designation (delegation), the
+ * Dispatch Handoff grant (templates), the child's JWT authorization grant
+ * (child-delegation), the Identity Continuation Assertion and its ID-JAG
+ * (continuation), and the Chain Presentation (cross-org). Each such type is
+ * selected only where its capability is on; `token-exchange` alone defines
+ * none, so an exchange there issues and takes only access tokens. A
+ * configuration enabling any of these offers an exchange of a type another
+ * specification defines, to which every rule of the base's exchange applies.
+ */
+export const EXCHANGE_TOKEN_TYPE_CAPABILITIES: readonly ProviderCapability[] = [
+  "delegation",
+  "templates",
+  "child-delegation",
+  "continuation",
+  "cross-org",
 ];
 
 /**
@@ -201,17 +236,35 @@ export const APPROVAL_CEREMONY_OTHER_PATH_CAPABILITIES: readonly ProviderCapabil
  * propagation: a Mission Status metadata member. Derivation limits: an
  * Intent member and the derivation counts. Every other capability adds a
  * creation path or brings in base requirements this server does not yet
- * witness (Token Exchange, grants for another client, refusals under a
+ * witness (an exchange token type another specification defines, grants
+ * for another client, refusals under a
  * registered state, cross-domain projection, issuance-grant integration, a
  * further disclosure or management surface), so it withholds every Mission
  * member. The list widens one capability at a time, as its rows are
- * verified.
+ * verified. Token Exchange alone (Stage 3 W1a RC6, D1424): the base's
+ * exchange rows on the narrowing exchange, its holder rules, its step order
+ * and its response, are tested; it defines no other exchange token type and
+ * no grant for another client. It is verified for the base alone
+ * ({@link MISSION_BASE_ONLY_VERIFIED_CAPABILITIES}).
  */
 export const MISSION_BASE_VERIFIED_CAPABILITIES: readonly ProviderCapability[] = [
   "introspection",
   "revocation-propagation",
   "derivation-limits",
+  "token-exchange",
 ];
+
+/**
+ * @spec mission-base#metadata (Stage 3 W1a RC6, D1424): the capabilities of
+ * {@link MISSION_BASE_VERIFIED_CAPABILITIES} verified for the base alone.
+ * Beside one, `mission_supported` is advertised where the configuration
+ * accepts a base-only Mission request, and every layer member, and with them
+ * the Binding Profile's, is withheld: the rows each layer brings to that
+ * surface are not verified on this configuration. Token Exchange: Mission
+ * Intent's audience bound at the exchange, and each layer's rules for the
+ * token an exchange issues.
+ */
+export const MISSION_BASE_ONLY_VERIFIED_CAPABILITIES: readonly ProviderCapability[] = ["token-exchange"];
 
 /**
  * The capabilities no default enables (D412: nothing default-on): each is on
@@ -219,9 +272,11 @@ export const MISSION_BASE_VERIFIED_CAPABILITIES: readonly ProviderCapability[] =
  * delegation is the core's optional Delegation capability, which neither
  * baseline elects (D415, D449); Deferred Mission Approval is an optional
  * companion tracking an early substrate; standing-payment dispatch is on only
- * in the shared demo composition with the AS (D830).
+ * in the shared demo composition with the AS (D830); Token Exchange alone is
+ * the base's optional exchange, which a base-only configuration names (D1424).
  */
 export const OPT_IN_PROVIDER_CAPABILITIES: readonly ProviderCapability[] = [
+  "token-exchange",
   "device-authorization",
   "delegation",
   "deferred-approval",

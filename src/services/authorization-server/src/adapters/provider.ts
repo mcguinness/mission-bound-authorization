@@ -1059,6 +1059,7 @@ import {
   ALL_PROVIDER_CAPABILITIES,
   OPT_IN_PROVIDER_CAPABILITIES,
   MISSION_BASE_VERIFIED_CAPABILITIES,
+  MISSION_BASE_ONLY_VERIFIED_CAPABILITIES,
   TOKEN_EXCHANGE_CAPABILITIES,
 } from "./capabilities.js";
 import {
@@ -8567,7 +8568,11 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         const layers = layersOf(opts);
         if (verifiedConfiguration) {
           if (acceptsBaseOnly(layers)) meta.mission_supported = true;
-          if (implementsLayers(layers)) {
+          // @spec mission-base#metadata (Stage 3 W1a RC6, D1424): beside a
+          // capability verified for the base alone, Token Exchange among
+          // them, each layer member is withheld, and with them the Binding
+          // Profile's.
+          if (implementsLayers(layers) && !MISSION_BASE_ONLY_VERIFIED_CAPABILITIES.some(enabled)) {
             meta.mission_derivation_supported = true;
             // @spec intent#metadata, intent#other-paths (#2095): Mission Intent,
             // wherever no other creation path accepts a Submission envelope.

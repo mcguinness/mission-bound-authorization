@@ -92,7 +92,9 @@ export const payServers: Server[] = [];
 /**
  * The base-only assembly with the payment type registered as `types`
  * (default: the type with no comparison), its approval-floor classification
- * at both audiences, its ceiling, and both audiences Mission-aware.
+ * at both audiences, its ceiling, and both audiences Mission-aware. Its
+ * default capabilities are the issuance-only set and Token Exchange alone,
+ * the configuration that advertises `mission_supported` with the exchange.
  */
 export async function payAssembly(
   options: {
@@ -114,7 +116,7 @@ export async function payAssembly(
   const confidential = clients.filter((id) => id !== PAY_PUBLIC);
   const as = await buildAuthorizationServer({
     issuer,
-    capabilities: new Set(options.capabilities ?? [...ISSUANCE_ONLY, "delegation"]) as never,
+    capabilities: new Set(options.capabilities ?? [...ISSUANCE_ONLY, "token-exchange"]) as never,
     missionLayers: options.layers ?? "base-only",
     approvalFloor: {
       ...APPROVAL_FLOOR,
