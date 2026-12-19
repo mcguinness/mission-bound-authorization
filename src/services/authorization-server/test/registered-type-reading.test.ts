@@ -213,6 +213,30 @@ describe("the base flow reads a payment entry keyed by locations (@spec mission-
     }
   });
 
+  it("refreshes for an audience only the entries its locations name: a refresh naming an entry at the other audience is refused invalid_target, and the entry at both is refreshed", async () => {
+    const both = { ...payEntry(RS_A, 50000), locations: [RS_A, RS_B] };
+    const one = payEntry(RS_A, 25000);
+    const { code, missionId } = await approvedMission(h, [both, one], RS_B);
+    expect(h.as.kernel.get(missionId)?.approved_audiences).toEqual([[RS_A, RS_B], [RS_A]]);
+    const k = await newKeys();
+    const issued = await redeem(h, code, k, RS_B);
+    expect(issued.status, JSON.stringify(issued.body)).toBe(200);
+    expect(issued.body.authorization_details).toEqual([both]);
+    const refused = await token(
+      h,
+      { grant_type: "refresh_token", refresh_token: String(issued.body.refresh_token), resource: RS_B, authorization_details: JSON.stringify([one]) },
+      k,
+    );
+    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+    expect(refused.body.error).toBe("invalid_target");
+    expect(refused.body.error_description).toBe(`audience ${RS_B} is not an original approved audience of the requested entry for locations ["${RS_A}"]`);
+    expect(refused.body).not.toHaveProperty("access_token");
+    const refreshed = await token(h, { grant_type: "refresh_token", refresh_token: String(issued.body.refresh_token), resource: RS_B }, k);
+    expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200);
+    expect(refreshed.body.authorization_details).toEqual([both]);
+    expect(decodeJwt(String(refreshed.body.access_token)).aud).toBe(RS_B);
+  });
+
   it("issues an entry at both audiences for each of them, and refuses a token for an audience the entry's locations do not name", async () => {
     const both = { ...payEntry(RS_A, 50000), locations: [RS_A, RS_B] };
     const { code, missionId } = await approvedMission(h, [both], RS_B);

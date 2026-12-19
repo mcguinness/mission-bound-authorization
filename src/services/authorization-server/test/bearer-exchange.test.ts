@@ -213,13 +213,13 @@ describe("the same-Mission exchange where a Bearer exchange is permitted (@spec 
   it("requires a DPoP proof of a client registered dpop_bound_access_tokens whatever the configuration: refused invalid_dpop_proof without one, and issued with one", async () => {
     const k = await newKeys();
     const subject = await subjectToken(on, PAY_DPOP_REQUIRED, k);
-    expectRefused(await exchange(on, subject.token, undefined, PAY_DPOP_REQUIRED), "invalid_dpop_proof", "DPoP proof JWT required", "no proof");
     // A subject token that is not sender-constrained, which this confidential
     // client could otherwise exchange without a proof: still refused without one.
     const unboundClaims: Record<string, unknown> = { ...decodeJwt(subject.token) };
     delete unboundClaims.cnf;
     const unbound = await new SignJWT(unboundClaims).setProtectedHeader(decodeProtectedHeader(subject.token) as never).sign(tokenKeys.privateKey);
     expectRefused(await exchange(on, unbound, undefined, PAY_DPOP_REQUIRED), "invalid_dpop_proof", "DPoP proof JWT required", "unbound subject, no proof");
+    expectRefused(await exchange(on, subject.token, undefined, PAY_DPOP_REQUIRED), "invalid_dpop_proof", "DPoP proof JWT required", "no proof");
     await expectIssued(on, await exchange(on, subject.token, k, PAY_DPOP_REQUIRED), subject.token, "DPoP", "with its proof");
   });
 });
