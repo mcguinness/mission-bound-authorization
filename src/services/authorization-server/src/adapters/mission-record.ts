@@ -112,6 +112,18 @@ export function recordReadBody(
   };
 }
 
+/**
+ * @spec status#conditional-revocation (W2, D1422 3b): the strong entity tag
+ * (RFC 9110, Sections 8.8.1 and 8.8.3) of one JSON record representation: a
+ * SHA-256 over the committed state version, a NUL, and the exact body bytes.
+ * Views differ in their bytes, an observed but uncommitted termination
+ * changes them, and a suspension and resumption advance the version, so each
+ * yields its own tag.
+ */
+export function recordEntityTag(version: number, body: string): string {
+  return `"${createHash("sha256").update(`${version}\0${body}`, "utf8").digest("base64url")}"`;
+}
+
 // @spec mission-base#management, status#mission-status
 export async function serveRecord(
   ctx: KoaCtx, id: string, policy: RecordPolicy, provider: Provider, kernel: MissionKernel,
@@ -202,6 +214,12 @@ export async function serveRecord(
       }
     }
     if (record.issuer !== issuer || !["active", "suspended", "terminated"].includes(record.state)) return fail(503, "unavailable");
+    // @spec status#conditional-revocation (W2, D1422 3b): the JSON body the
+    // record policy's read grant gives the token's client, which owns the
+    // Mission, and its strong entity tag. A signed read carries no tag.
+    const reader = grant && policy.clients.find((c) => c.id === grant?.id && c.scopes.includes("mission:read"));
+    const body = reader && !signed ? JSON.stringify(recordReadBody(record, issuer, reader, implemented)) : undefined;
+    const tag = body !== undefined ? recordEntityTag(record.version, body) : undefined;
     if (!read) {
       if (record.state !== "terminated") kernel.transition(id, "revoke");
       // @spec mission-base#management: the committed ending answers the
@@ -230,7 +248,11 @@ export async function serveRecord(
       // Mission's approval_event_id, to its own client where the deployment
       // implements Commitments and authorizes the client for that fact. The
       // signed Status carries none, and an operator reads nothing here.
-      ctx.body = recordReadBody(record, issuer, grant, implemented);
+      // @spec status#conditional-revocation: the body is sent as the exact
+      // bytes its strong entity tag covers.
+      ctx.set("Content-Type", "application/json; charset=utf-8");
+      ctx.body = body;
+      ctx.set("ETag", tag as string);
     }
     ctx.status = 200;
   } catch {
