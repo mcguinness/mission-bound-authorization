@@ -1380,3 +1380,24 @@ it('refuses an invented work reference at the resource and in a Mission request 
     }
   }
 });
+it('refuses a changed merchant at the resource as well as at the exchange (D1422)', async () => {
+  for (const mode of ['local', 'introspect'] as const) {
+    const f = await setup(mode, true);
+    try {
+      const w = await f.start();
+      // The authorization server refuses to narrow the work to another merchant.
+      expect(await f.narrow(w.access_token, 100, { merchant: 'other' })).toMatchObject({
+        status: 400,
+        error: 'invalid_authorization_details',
+      });
+      // The resource refuses a task for another merchant under a token for
+      // `shop`, with the right work reference and an amount that fits.
+      const res = await f.call(w.access_token, 100, w.work_id, { merchant: 'other' });
+      expect(res.status).toBe(403);
+      expect(res.headers.get('www-authenticate')).toContain('error="insufficient_scope"');
+      expect((await f.call(w.access_token, 100, w.work_id)).status).toBe(200);
+    } finally {
+      await f.close();
+    }
+  }
+});

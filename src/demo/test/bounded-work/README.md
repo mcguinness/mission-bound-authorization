@@ -111,7 +111,7 @@ It exercises this type, not every feature of the external draft.
 |---|---|---|
 | Client | Distinct approvals, expiry, downscope, refresh, a response without `mission_id` refused, and ending by revoking its refresh token | Profile first delivery confirms the submitted Intent and local subject |
 | Issuer | Frozen approved entries and refusal after ending | Schema binds the manager, work, completion and first cause. A profile server refuses a request without `mission_intent` |
-| Resource | JWT and introspection checks enforce audience, amount, deadline and earlier knowledge. Challenges carry RFC 6750 error codes and `mission_denial` only | Schema rejects the wrong task even if the charge would fit |
+| Resource | JWT and introspection checks enforce audience, amount, deadline and earlier knowledge. Challenges carry RFC 6750 error codes and `mission_denial` only | Schema rejects the wrong task or another merchant even if the charge would fit |
 | Reader and operator | Read and end need `mission:read` and `mission:end` and a per-Mission grant. Ending W1 preserves W2 | Signed GET after DELETE proves current state and first reason. It cannot attribute the ending to that DELETE |
 | Auditor | A protected lookup links a credential digest to one issuer and approval | Retention and cross-organization verification remain deployment choices |
 
