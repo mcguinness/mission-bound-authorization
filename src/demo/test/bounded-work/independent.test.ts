@@ -11,6 +11,7 @@ import {
 import { Hono } from 'hono';
 import { expect, it } from 'vitest';
 import { authority } from './authority.js';
+import { auditor } from './auditor.js';
 import {
   access,
   accept as check,
@@ -2260,6 +2261,42 @@ it('bounds by the window the age of an introspection response that an intermedia
     expect((await f.call(w.access_token, 1)).status).toBe(401);
     f.relay.hold = false;
     expect((await f.call(w.access_token, 1)).status).toBe(200);
+  } finally {
+    await f.close();
+  }
+});
+it('verifies the signature of an ended Mission\'s access token as history and names the Mission from mission.id, yet reports the Mission ended and never active, deciding current state only by a separate Mission Record query (@spec mission-base#decision, #2095, D1422, D1424)', async () => {
+  const f = await setup('local', false);
+  try {
+    const records = f.meta.mission_record_endpoint;
+    const audit = auditor({ issuer: f.as.url, jwks: f.as.jwks, records, authorization: f.reader });
+    for (const alg of ['EdDSA', 'RS256'] as const) {
+      f.as.control.alg = alg;
+      const w1 = await f.start(),
+        w2 = await f.start();
+      expect(decodeProtectedHeader(w1.access_token).alg).toBe(alg);
+      expect(await audit(w1.access_token)).toEqual({ verified: true, mission: w1.mission_id, state: 'active', active: true });
+      expect((await f.end(w1.mission_id)).status).toBe(204);
+      // W1's token is still within its lifetime, and its signature still verifies.
+      expect(f.now()).toBeLessThan(decodeJwt(w1.access_token).exp!);
+      expect(await audit(w1.access_token)).toEqual({ verified: true, mission: w1.mission_id, state: 'terminated', active: false });
+      expect(await audit(w2.access_token)).toEqual({ verified: true, mission: w2.mission_id, state: 'active', active: true });
+      // After the token's expiry the history still verifies, and W1 is still ended.
+      f.advance(61);
+      expect(f.now()).toBeGreaterThan(decodeJwt(w1.access_token).exp!);
+      expect(await audit(w1.access_token)).toEqual({ verified: true, mission: w1.mission_id, state: 'terminated', active: false });
+      // The audit reopened nothing.
+      expect(await f.get(w1.mission_id)).toMatchObject({ status: 200, state: 'terminated' });
+      // A token altered to name another Mission does not verify.
+      const [header, , signature] = w1.access_token.split('.');
+      const claims = { ...decodeJwt(w1.access_token), mission: { issuer: f.as.url, id: w2.mission_id } };
+      const altered = `${header}.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.${signature}`;
+      expect(await audit(altered)).toEqual({ verified: false, active: false });
+      // When the record query does not answer, the state is unknown, never active.
+      const blind = auditor({ issuer: f.as.url, jwks: f.as.jwks, records, authorization: 'Bearer unrecognized' });
+      expect(await audit(w2.access_token)).toMatchObject({ state: 'active', active: true });
+      expect(await blind(w2.access_token)).toEqual({ verified: true, mission: w2.mission_id, state: 'unknown', active: false });
+    }
   } finally {
     await f.close();
   }

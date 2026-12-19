@@ -5,10 +5,10 @@ The servers use temporary loopback ports and test credentials. Each
 test supplies its own issuer, resource identifier, public key and clock.
 Every test starts at one fixed instant and passes it to each JWT
 verification. No clock change affects the host. The independent client
-(`client.ts`) and payment server use the HTTP contract and public keys.
-Neither imports the AS's comparison, record, lifecycle or family code,
-nor any reference code, and `scripts/test-family-manifest.mjs` checks
-those imports. The test harness starts the processes' listeners,
+(`client.ts`), payment server and auditor (`auditor.ts`) use the HTTP
+contract and public keys. None imports the AS's comparison, record,
+lifecycle or family code, nor any reference code, and
+`scripts/test-family-manifest.mjs` checks those imports. The test harness starts the processes' listeners,
 controls time and failure injection, and forges the malformed requests
 that probe a server outside the client.
 
@@ -183,7 +183,7 @@ It exercises this type, not every feature of the external draft.
 | Issuer | Frozen approved entries and refusal after ending | Schema binds the manager, work, completion and first cause. A profile server refuses a request without `mission_intent` |
 | Resource | JWT and introspection checks enforce audience, amount, deadline and earlier knowledge. Challenges carry RFC 6750 error codes and `mission_denial` only | Schema rejects the wrong task or another merchant even if the charge would fit |
 | Reader and operator | Read and end need `mission:read` and `mission:end` and a per-Mission grant. Ending W1 preserves W2 | Signed GET after DELETE proves current state and first reason. It cannot attribute the ending to that DELETE |
-| Auditor | A protected lookup links a credential digest to one issuer and approval | Retention and cross-organization verification remain deployment choices |
+| Auditor | A protected lookup links a credential digest to one issuer and approval. A separate auditor (`auditor.ts`) verifies an access token's signature with the issuer's JWKS and names the Mission from `mission.id`, but takes its current state only from a Mission Record query: after W1 ends it still verifies W1's token and reports W1 ended, never active | Retention and cross-organization verification remain deployment choices |
 
 The signed-read fixture authenticates test principals over loopback.
 It checks exact media type, signature, issuer, Mission, audience,
