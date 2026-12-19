@@ -55,11 +55,13 @@ async function setup(
   const as = await authority(() => now, schema, profile, external ? trust : undefined);
   // The intermediate cache forwards each lookup and keeps the first response
   // for each token. While `hold` is set it answers from what it kept, with the
-  // AS's Date and an Age (RFC 9111 Section 5.1). `delay` advances the clock
-  // after the AS has answered, as transit would.
+  // AS's Date and an Age (RFC 9111 Section 5.1), or with only one of them as
+  // `headers` selects. `delay` advances the clock after the AS has answered,
+  // as transit would.
   const relay = {
     hold: false,
     delay: 0,
+    headers: 'both' as 'both' | 'date' | 'age',
     kept: new Map<string, { body: string; date: string }>(),
     url: '',
     close: async () => {},
@@ -72,7 +74,11 @@ async function setup(
       const json = { 'content-type': 'application/json' };
       const kept = relay.kept.get(token);
       if (relay.hold && kept)
-        return c.body(kept.body, 200, { ...json, date: kept.date, age: String(now - Date.parse(kept.date) / 1000) });
+        return c.body(kept.body, 200, {
+          ...json,
+          ...(relay.headers === 'age' ? {} : { date: kept.date }),
+          ...(relay.headers === 'date' ? {} : { age: String(now - Date.parse(kept.date) / 1000) }),
+        });
       const r = await fetch(`${as.url}/introspect`, {
         method: 'POST',
         headers: { authorization: c.req.header('authorization') ?? '', 'content-type': 'application/x-www-form-urlencoded' },
@@ -1556,6 +1562,20 @@ it('counts a cached introspection response\'s age from the authorization server\
     expect((await f.call(v.access_token, 1)).status).toBe(401);
     f.relay.hold = false;
     expect((await f.call(v.access_token, 1)).status).toBe(200);
+    // A kept copy with only the AS's Date, then one with only Age: either
+    // alone dates the observation.
+    for (const headers of ['date', 'age'] as const) {
+      const u = await f.start();
+      expect(await f.prime(u.access_token)).toMatchObject({ status: 200, active: true });
+      f.advance(15);
+      Object.assign(f.relay, { hold: true, headers });
+      expect((await f.call(u.access_token, 1)).status).toBe(200);
+      f.advance(4);
+      expect((await f.call(u.access_token, 1)).status).toBe(200);
+      f.advance(1);
+      expect((await f.call(u.access_token, 1)).status).toBe(401);
+      Object.assign(f.relay, { hold: false, headers: 'both' });
+    }
   } finally {
     await f.close();
   }
