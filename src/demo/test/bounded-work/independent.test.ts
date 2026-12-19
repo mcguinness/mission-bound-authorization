@@ -1207,7 +1207,7 @@ const confirmed = (
   confirmation.input === input &&
   typeof confirmation.id === 'string' &&
   confirmation.id === t.mission_id;
-it('discards a first response whose signed-input confirmation is absent or names another input or Mission, revoking its tokens unused (@spec mission-base#token-response, mission-base#requesting, #2095, D1422)', async () => {
+it('discards a first response whose signed-input confirmation is absent or names another input or Mission, revoking its tokens unused (@spec mission-base#extension-points, mission-base#requesting, #2095, D1422)', async () => {
   const f = await setup('introspect', false, false, true);
   try {
     // PAR, Alice's approval and redemption, step by step.
