@@ -126009,7 +126009,7 @@
     },
     {
      "file": "src/demo/test/issuance-only-base-only.test.ts",
-     "name": "the issuance-only walkthrough against a base-only authorization server (@spec mission-base#requesting, #2095, D1415) > discovers mission_supported and no layer, requests a Mission with the base's members only, is approved, confirms it by mission_id, uses it and ends it at the Mission Record endpoint, after which refresh is refused; the Mission records no Intent (@spec mission-base#requesting, mission-base#metadata, mission-base#token-response, mission-base#management, #2095, D1415)",
+     "name": "the issuance-only walkthrough against a base-only authorization server, with the reference's scope projection at plain-rs (@spec mission-base#requesting, #2095, D1415, D1422) > discovers mission_supported and no layer, requests a Mission with the base's members only, is approved, confirms it by mission_id, uses it and ends it at the Mission Record endpoint, after which refresh is refused; the Mission records no Intent (@spec mission-base#requesting, mission-base#metadata, mission-base#token-response, mission-base#management, #2095, D1415)",
      "level": "endpoint",
      "surface": "deployment-documentation"
     }

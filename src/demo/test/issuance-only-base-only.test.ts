@@ -10,6 +10,12 @@
  * the resource server, and the operator ends it at the Mission Record
  * endpoint, after which refresh is refused. No Mission Intent travels and
  * none is recorded.
+ *
+ * This demonstrates scope projection, not the base alone: the requested
+ * entry is the Resource Access type, the reference projects `scope` from it
+ * under the OAuth binding's condition, and plain-rs authorizes on that
+ * `scope`. The base-alone demonstration, with an enforcing resource server
+ * and no scope projection, is Stage 3 W1a (D1422).
  */
 import { describe, expect, it, vi } from "vitest";
 import { PLAIN_RS_AUDIENCE, runWalkthrough, startIssuanceOnly, type WalkthroughStep } from "../src/issuance-only.js";
@@ -26,7 +32,7 @@ const LAYER_MEMBERS = [
   "mission_binding_profile_supported",
 ];
 
-describe("the issuance-only walkthrough against a base-only authorization server (@spec mission-base#requesting, #2095, D1415)", () => {
+describe("the issuance-only walkthrough against a base-only authorization server, with the reference's scope projection at plain-rs (@spec mission-base#requesting, #2095, D1415, D1422)", () => {
   it("discovers mission_supported and no layer, requests a Mission with the base's members only, is approved, confirms it by mission_id, uses it and ends it at the Mission Record endpoint, after which refresh is refused; the Mission records no Intent (@spec mission-base#requesting, mission-base#metadata, mission-base#token-response, mission-base#management, #2095, D1415)", async () => {
     const deployment = await startIssuanceOnly({ introspection: false, asPort: 14693, rsPort: 14694, missionLayers: "base-only" });
     // The forms the walkthrough pushes, captured on their way to the AS.
