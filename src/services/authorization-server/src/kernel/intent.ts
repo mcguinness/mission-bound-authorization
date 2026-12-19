@@ -1353,7 +1353,9 @@ function validateProposedEntry(
       ? deploymentTypes[e.type]
       : undefined;
   if (deploymentType) {
-    const violation = deploymentType.validate(e);
+    // @spec mission-base#subset (Stage 3 W1a RC3, D1424): with how the
+    // client wrote the entry's numbers.
+    const violation = deploymentType.validate(e, { roundedIntegers: roundedIntegers ?? new Set() });
     if (violation) {
       throw new IntentError(
         "invalid_authorization_details",

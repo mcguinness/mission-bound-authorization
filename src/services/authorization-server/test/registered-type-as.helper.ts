@@ -42,8 +42,13 @@ export const ISSUANCE_ONLY = ["introspection", "revocation-propagation", "deriva
 /** The introspection principal for both payment audiences. */
 export const RS_PRINCIPAL = { principal_id: "pay-rs", secret: "pay-rs-secret-0123456789-0123456789" };
 
-/** The ceiling the payment type is approved within: one entry at each audience, one at both. */
-export const PAY_CEILING = [payEntry(RS_A, 50000), payEntry(RS_B, 50000), { ...payEntry(RS_A, 50000), locations: [RS_A, RS_B] }];
+/** The ceiling the payment type is approved within: entries at each audience, and one at both. */
+export const PAY_CEILING = [
+  payEntry(RS_A, 50000),
+  payEntry(RS_A, 25000),
+  payEntry(RS_B, 50000),
+  { ...payEntry(RS_A, 50000), locations: [RS_A, RS_B] },
+];
 
 export type Json = Record<string, unknown>;
 type Jar = Map<string, string>;

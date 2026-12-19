@@ -6,7 +6,7 @@
  * keyed by `locations` and carrying no `resource`. The reference registers it
  * as a deployment-defined type.
  */
-import type { DeploymentDefinedType } from "../src/kernel/authorization-details-metadata.js";
+import type { DeploymentDefinedType, WrittenNumbers } from "../src/kernel/authorization-details-metadata.js";
 
 /** The type identifier. */
 export const PAY = "https://pay.example/types/fixed";
@@ -19,14 +19,17 @@ export function payEntry(location: string, maxMinor: number, extra: Record<strin
   return { type: PAY, actions: ["pay"], currency: "USD", locations: [location], max_minor: maxMinor, merchant: "shop", ...extra };
 }
 
+/** The actions the type defines. */
+export const PAY_ACTIONS = ["pay", "refund"] as const;
+
 /**
  * The type's definition: every member present, no other member, `locations`
- * a non-empty array of strings, `actions` a non-empty array of `pay`, and
- * `max_minor` a positive safe integer. A value the strict JSON reader has
- * already rounded (a fraction or an unsafe integer read as binary64) is a
- * number here; the definition refuses what it can still see.
+ * a non-empty array of strings, `actions` a non-empty array of the type's
+ * actions, and `max_minor` a positive safe integer, written as one where the
+ * intake still holds the client's text (`written`): a fraction binary64
+ * reads as an integer is refused, never read as that integer.
  */
-export function payValidate(entry: Record<string, unknown>): string | undefined {
+export function payValidate(entry: Record<string, unknown>, written?: WrittenNumbers): string | undefined {
   for (const member of Object.keys(entry)) {
     if (!(PAY_MEMBERS as readonly string[]).includes(member)) return `${member} is not a member of ${PAY}`;
   }
@@ -35,10 +38,13 @@ export function payValidate(entry: Record<string, unknown>): string | undefined 
   if (!Array.isArray(locations) || locations.length === 0 || !locations.every((l) => typeof l === "string" && l.length > 0)) {
     return "locations must be a non-empty array of strings";
   }
-  if (!Array.isArray(actions) || actions.length === 0 || !actions.every((a) => a === "pay")) return "actions must be a non-empty array of pay";
+  if (!Array.isArray(actions) || actions.length === 0 || !actions.every((a) => (PAY_ACTIONS as readonly unknown[]).includes(a))) {
+    return "actions must be a non-empty array of pay or refund";
+  }
   if (typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency)) return "currency must be three upper-case letters";
   if (typeof merchant !== "string" || merchant.length === 0) return "merchant must be a non-empty string";
   if (typeof max_minor !== "number" || !Number.isSafeInteger(max_minor) || max_minor <= 0) return "max_minor must be a positive safe integer";
+  if (written?.roundedIntegers.size) return "max_minor must be written as an integer";
   return undefined;
 }
 
@@ -49,7 +55,7 @@ export const PAY_SCHEMA = {
   additionalProperties: false,
   properties: {
     type: { const: PAY },
-    actions: { type: "array", items: { const: "pay" }, minItems: 1 },
+    actions: { type: "array", items: { enum: [...PAY_ACTIONS] }, minItems: 1 },
     currency: { type: "string", pattern: "^[A-Z]{3}$" },
     locations: { type: "array", items: { type: "string", minLength: 1 }, minItems: 1 },
     max_minor: { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER },
@@ -62,5 +68,37 @@ export function paymentType(): DeploymentDefinedType {
   return {
     metadata: { description: "A fixed-merchant payment ceiling (W1a test type)", schema: PAY_SCHEMA },
     validate: payValidate,
+  };
+}
+
+/**
+ * The type's own subset rule, as its specification would define it: the
+ * same currency and merchant, no more than the reference's `max_minor`, and
+ * only actions and locations the reference names. Each argument already
+ * meets {@link payValidate}.
+ */
+export function paySubset(candidate: Record<string, unknown>, reference: Record<string, unknown>): boolean {
+  const within = (a: unknown, b: unknown) => (a as unknown[]).every((x) => (b as unknown[]).includes(x));
+  return (
+    candidate.currency === reference.currency &&
+    candidate.merchant === reference.merchant &&
+    (candidate.max_minor as number) <= (reference.max_minor as number) &&
+    within(candidate.actions, reference.actions) &&
+    within(candidate.locations, reference.locations)
+  );
+}
+
+/**
+ * The type registered with `subset` as its comparison (default
+ * {@link paySubset}), its metadata declaring `narrowing`, and only
+ * `narrowing`, as a type that supplies one must.
+ */
+export function comparedPaymentType(
+  subset: (candidate: Record<string, unknown>, reference: Record<string, unknown>) => boolean = paySubset,
+): DeploymentDefinedType {
+  return {
+    metadata: { ...paymentType().metadata, mission_transformation_capabilities: { narrowing: true } },
+    validate: payValidate,
+    subset,
   };
 }

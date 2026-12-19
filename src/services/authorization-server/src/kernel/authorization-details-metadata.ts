@@ -295,14 +295,21 @@ export const SUPPORTED_AUTHORIZATION_DETAILS_TYPES: ReadonlySet<string> = new Se
 /**
  * @spec mission#other-types, mission#transformation-capabilities (#2019): a
  * deployment-defined `authorization_details` type this server supports beside
- * `mission_resource_access`. The server declares no transformation capability
- * for it in any carrier: its metadata entry carries no
- * `mission_transformation_capabilities`, and the transformation-capabilities
- * configuration names only `mission_resource_access`. Every entry of the type
- * is therefore carried as approved: never narrowed (`narrowingPermits` permits
- * no pair of another type), delegated or projected to `scope` (the kernel
- * declares neither for another type). Absent by default: the shipped server
- * supports `mission_resource_access` alone.
+ * `mission_resource_access`. It is never delegated or projected to `scope`
+ * (the kernel declares neither for another type), and the
+ * transformation-capabilities configuration names only
+ * `mission_resource_access`.
+ *
+ * @spec mission-base#subset, mission#transformation-capabilities (Stage 3 W1a
+ * RC3, D1424): a type whose specification defines when one of its entries is
+ * within another supplies that comparison as `subset`, and its metadata entry
+ * then declares `narrowing`, and only `narrowing`, in
+ * `mission_transformation_capabilities` ({@link deploymentTypesViolation}).
+ * Its entries are then narrowed by that comparison alone, each against one
+ * bound entry. A type without `subset` declares nothing: each of its entries
+ * is carried as approved, and a subset is established only by equality.
+ * Absent by default: the shipped server supports `mission_resource_access`
+ * alone.
  */
 export interface DeploymentDefinedType {
   /** The type's published metadata entry (draft-zehavi §5). */
@@ -311,8 +318,31 @@ export interface DeploymentDefinedType {
    * The type's documented definition: why `entry` fails it, or undefined.
    * Applied at every intake of a proposed or requested entry of the type,
    * which refuses a failure `invalid_authorization_details`.
+   *
+   * @spec mission-base#subset (Stage 3 W1a RC3, D1424): an intake that still
+   * holds the client's text passes `written`, so a definition can refuse a
+   * number that binary64 read as an integer though the client did not write
+   * one, instead of reading it as a value the client did not write.
    */
-  validate(entry: Record<string, unknown>): string | undefined;
+  validate(entry: Record<string, unknown>, written?: WrittenNumbers): string | undefined;
+  /**
+   * The type's own subset comparison: whether `candidate` is within
+   * `reference`. Called only with two entries of this type that each meet
+   * its definition; only `true` admits, and a throw refuses. It decides
+   * nothing about the audience: an entry applies to an audience only where
+   * its `locations` name it, checked apart.
+   */
+  subset?(candidate: Record<string, unknown>, reference: Record<string, unknown>): boolean;
+}
+
+/**
+ * @spec mission-base#subset (Stage 3 W1a RC3, D1424): what an intake still
+ * knows of how the client wrote an entry: the JSON Pointers, within the
+ * entry, of each number binary64 read as an integer though its text is not
+ * one (`RoundedInteger`).
+ */
+export interface WrittenNumbers {
+  roundedIntegers: ReadonlySet<string>;
 }
 
 /** The deployment-defined types a server supports, keyed by type identifier. */
@@ -320,16 +350,45 @@ export type DeploymentDefinedTypes = Readonly<Record<string, DeploymentDefinedTy
 
 /**
  * Why `types` cannot be configured, or undefined: a deployment-defined type
- * neither redefines `mission_resource_access` nor declares a transformation
- * capability, which this server implements for no type but that one.
+ * never redefines `mission_resource_access`.
+ *
+ * @spec mission#transformation-capabilities, mission-base#subset (Stage 3 W1a
+ * RC3, D1424): "The AS MUST NOT narrow, delegate, or project to `scope` an
+ * entry of a type for which it has not declared the corresponding
+ * capability." A type that supplies a `subset` comparison declares
+ * `narrowing`, exactly `{"narrowing": true}`; a type that declares it
+ * supplies one; and no type declares `delegation` or `projection`, which
+ * this server implements for `mission_resource_access` alone.
  */
 export function deploymentTypesViolation(types: DeploymentDefinedTypes): string | undefined {
   for (const [type, definition] of Object.entries(types)) {
     if (type === MISSION_RESOURCE_ACCESS_TYPE || type.length === 0) {
       return `${JSON.stringify(type)} cannot be configured as a deployment-defined authorization_details type`;
     }
-    if (Object.hasOwn(definition.metadata, "mission_transformation_capabilities")) {
-      return `the deployment-defined type ${type} declares transformation capabilities, which this server implements for ${MISSION_RESOURCE_ACCESS_TYPE} alone`;
+    const compares = definition.subset !== undefined;
+    if (compares && typeof definition.subset !== "function") {
+      return `the deployment-defined type ${type} supplies a subset comparison that is not a function`;
+    }
+    if (!Object.hasOwn(definition.metadata, "mission_transformation_capabilities")) {
+      if (compares) {
+        return `the deployment-defined type ${type} supplies a subset comparison but does not declare narrowing in its mission_transformation_capabilities`;
+      }
+      continue;
+    }
+    const declared = definition.metadata.mission_transformation_capabilities as unknown;
+    const capabilities =
+      declared !== null && typeof declared === "object" && !Array.isArray(declared)
+        ? Object.keys(declared as Record<string, unknown>)
+        : undefined;
+    const other = capabilities?.find((c) => c !== "narrowing");
+    if (capabilities === undefined || other !== undefined) {
+      return `the deployment-defined type ${type} declares ${other === undefined ? "transformation capabilities that are not an object" : `the ${other} capability`}, which this server implements for ${MISSION_RESOURCE_ACCESS_TYPE} alone`;
+    }
+    if ((declared as Record<string, unknown>).narrowing !== true) {
+      return `the deployment-defined type ${type} declares mission_transformation_capabilities other than {"narrowing": true}`;
+    }
+    if (!compares) {
+      return `the deployment-defined type ${type} declares narrowing but supplies no subset comparison`;
     }
   }
   return undefined;
@@ -341,7 +400,9 @@ export function deploymentTypesViolation(types: DeploymentDefinedTypes): string 
  * (@spec mission#transformation-capabilities, the first carrier). A type
  * `declared` does not name carries no member, so each capability falls
  * through to the next carrier. `additional`, the deployment-defined types
- * (#2019), follow with their own metadata entries, which declare nothing.
+ * (#2019), follow with their own metadata entries, as configured: each
+ * declares `narrowing` exactly where it supplies a subset comparison, and
+ * nothing else ({@link deploymentTypesViolation}, Stage 3 W1a RC3, D1424).
  */
 export function authorizationDetailsTypesMetadata(
   declared?: Readonly<Record<string, Readonly<Record<string, JsonValue>>>>,

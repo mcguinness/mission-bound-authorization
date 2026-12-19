@@ -17,6 +17,14 @@ import { canonicalize, type JsonValue } from "./canonicalize.js";
 export interface RegisteredEntryType {
   /** Why `entry` fails the type's definition, or undefined. */
   validate(entry: Record<string, unknown>): string | undefined;
+  /**
+   * @spec mission-base#subset condition 1 (Stage 3 W1a RC3, D1424): whether
+   * `candidate` is within `reference` under the type's own specification.
+   * Called only with two entries of this type, each meeting its definition,
+   * each a copy; only `true` admits. Where absent, a subset is established
+   * only by equality.
+   */
+  subset?(candidate: Record<string, unknown>, reference: Record<string, unknown>): boolean;
 }
 
 /** The types a caller registers, keyed by type identifier. */
@@ -83,9 +91,12 @@ function canonicallyEqual(a: unknown, b: unknown): boolean {
  * `types` registers neither entry's type (the caller applies its own
  * relation then). It fails closed: entries of different types are never
  * compared, and both entries must meet their type's definition before any
- * comparison. A registered pair is compared by equality of their canonical
- * forms. It decides nothing about the audience (condition 3), which callers
- * check apart.
+ * comparison. An entry equal to the reference (byte-identical canonical
+ * forms) is within it; any other pair is within only where the type's own
+ * `subset` answers `true` for it ({@link registeredComparison}), and never
+ * where the type has none. One reference entry bounds the candidate: no
+ * relation here reads two reference entries together. It decides nothing
+ * about the audience (condition 3), which callers check apart.
  */
 export function registeredSubset(
   candidate: unknown,
@@ -99,5 +110,30 @@ export function registeredSubset(
   if ((candidate as { type: string }).type !== (reference as { type: string }).type) return false;
   if (registeredDefinitionViolation(candidate, definition) !== undefined) return false;
   if (registeredDefinitionViolation(reference, definition) !== undefined) return false;
-  return canonicallyEqual(candidate, reference);
+  if (canonicallyEqual(candidate, reference)) return true;
+  return registeredComparison(candidate, reference, definition);
+}
+
+/**
+ * The type's own comparison of two of its entries, each already meeting its
+ * definition: `true` only where the type defines `subset` and it answers
+ * exactly `true`. It reads copies, so it cannot change either entry; one
+ * that throws, or answers anything else, refuses.
+ */
+function registeredComparison(
+  candidate: unknown,
+  reference: unknown,
+  definition: RegisteredEntryType,
+): boolean {
+  if (typeof definition.subset !== "function") return false;
+  try {
+    return (
+      definition.subset(
+        structuredClone(candidate) as Record<string, unknown>,
+        structuredClone(reference) as Record<string, unknown>,
+      ) === true
+    );
+  } catch {
+    return false;
+  }
 }

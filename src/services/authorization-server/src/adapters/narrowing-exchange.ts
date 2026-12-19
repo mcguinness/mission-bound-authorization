@@ -19,11 +19,18 @@
  * The token is saved under the grant the presented token was issued under, so
  * it lives and dies with that grant and its Mission.
  */
-import { carriedUnder, isSubsetSetUnderIgnoringCapabilitySources, projectScope, splitScope } from "@mission/core";
+import {
+  carriedUnder,
+  isSubsetSetUnderIgnoringCapabilitySources,
+  projectScope,
+  registeredDefinitionViolation,
+  splitScope,
+} from "@mission/core";
 import type { KoaContextWithOIDC } from "oidc-provider";
 import type Provider from "oidc-provider";
 import { audienceProjection, audienceReferences, intentAudienceRefusal } from "../kernel/approved-audience.js";
 import {
+  type DeploymentDefinedTypes,
   delegationLimitViolation,
   malformedMatcherInRequest,
   refusedMemberInRequest,
@@ -78,6 +85,29 @@ interface NarrowingRequest {
  * subject token, the absence of an actor, at most one target, and the shape of
  * the requested entries. Returns undefined after setting the refusal.
  */
+/**
+ * @spec mission-base#subset (Stage 3 W1a RC3, D1424): why a requested entry
+ * of a type other than `mission_resource_access` is refused before the
+ * subset rule, or undefined: a type `types` does not register, or its type's
+ * definition, which reads the entry with how the client wrote its numbers
+ * (`roundedIntegers`). A definition that throws, or answers anything but a
+ * string or undefined, refuses too.
+ */
+function deploymentEntryRefusal(
+  types: DeploymentDefinedTypes | undefined,
+  entry: AuthorityEntry,
+  roundedIntegers: ReadonlySet<string> | undefined,
+): string | undefined {
+  const type = (entry as { type?: unknown }).type;
+  if (type === "mission_resource_access") return undefined;
+  const definition = typeof type === "string" && types && Object.hasOwn(types, type) ? types[type] : undefined;
+  if (definition === undefined) return `unsupported authorization details type: ${String(type)}`;
+  const written = { roundedIntegers: roundedIntegers ?? new Set<string>() };
+  const violation = registeredDefinitionViolation(entry, { validate: (e) => definition.validate(e, written) });
+  if (violation !== undefined) return `authorization_details entry fails the definition of its type: ${violation}`;
+  return undefined;
+}
+
 function parseNarrowingRequest(ctx: KoaContextWithOIDC): NarrowingRequest | undefined {
   const params = ctx.oidc.params as Record<string, unknown>;
   // @spec mission-base#exchange: a refresh token is never a subject token.
@@ -304,6 +334,17 @@ export async function handleNarrowingExchange(
   // integer. Part of the subset rule's step, so an ended Mission answers first.
   for (const [i, entry] of (request.requested ?? []).entries()) {
     const refused = delegationLimitViolation(entry, request.roundedByEntry[i]);
+    if (refused) {
+      txError(ctx, 400, "invalid_authorization_details", refused);
+      return;
+    }
+  }
+  // @spec mission-base#subset (Stage 3 W1a RC3, D1424): a requested entry of
+  // a deployment-defined type meets its type's definition, as written, before
+  // the subset rule compares it; an entry of a type this server does not
+  // support is refused here too, never left to the comparison.
+  for (const [i, entry] of (request.requested ?? []).entries()) {
+    const refused = deploymentEntryRefusal(kernel.deploymentTypes(), entry, request.roundedByEntry[i]);
     if (refused) {
       txError(ctx, 400, "invalid_authorization_details", refused);
       return;

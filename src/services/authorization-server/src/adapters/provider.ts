@@ -900,6 +900,7 @@ import {
   malformedMatcherInRequest,
   refusedMemberInRequest,
   validateMissionResourceAccessSchema,
+  type WrittenNumbers,
 } from "../kernel/authorization-details-metadata.js";
 import { withTransaction } from "@mission/store";
 import {
@@ -2936,12 +2937,41 @@ export function buildProvider(opts: AdapterOptions): Provider {
       {
         validate: (ctx: unknown, detail: unknown, client: unknown) => {
           refuseGovernedWithoutIntent(ctx, client);
-          const violation = definition.validate(detail as Record<string, unknown>);
+          const violation = definition.validate(detail as Record<string, unknown>, writtenNumbersOf(ctx, detail));
           if (violation) throw new InvalidAuthorizationDetails(violation);
         },
       },
     ]),
   );
+
+  /**
+   * @spec mission-base#subset (Stage 3 W1a RC3, D1424): how the request's
+   * `authorization_details` text wrote `detail`'s numbers, for its type's
+   * definition, which checkRar calls with the parsed value alone. The text's
+   * entries equal to `detail` as parsed are read together, so a number any of
+   * them rounded counts. Text the strict reader cannot read yields every
+   * entry's numbers as rounded at the root, which a definition reading them
+   * refuses.
+   */
+  function writtenNumbersOf(ctx: unknown, detail: unknown): WrittenNumbers {
+    const text = (ctx as { oidc?: { params?: Record<string, unknown> } } | undefined)?.oidc?.params?.authorization_details;
+    if (typeof text !== "string") return { roundedIntegers: new Set() };
+    let entries: unknown;
+    try {
+      entries = JSON.parse(text);
+    } catch {
+      return { roundedIntegers: new Set() };
+    }
+    if (!Array.isArray(entries)) return { roundedIntegers: new Set() };
+    const rounded = roundedIntegersByEntry(text);
+    if (!rounded) return { roundedIntegers: new Set([""]) };
+    const same = JSON.stringify(detail);
+    const roundedIntegers = new Set<string>();
+    for (const [i, entry] of entries.entries()) {
+      if (JSON.stringify(entry) === same) for (const at of rounded[i] ?? []) roundedIntegers.add(at);
+    }
+    return { roundedIntegers };
+  }
 
   const configuration: Configuration = {
     // @spec mission#approval-event (step 7) (#1863, D1001): oidc-provider's
