@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Hono } from 'hono';
-import { calculateJwkThumbprint, createRemoteJWKSet, EmbeddedJWK, jwtVerify } from 'jose';
+import { calculateJwkThumbprint, createRemoteJWKSet, EmbeddedJWK, type JWTVerifyGetKey, jwtVerify } from 'jose';
 import { listen } from './transport.js';
 
 // A separate consumer. It knows only the trusted issuer, its keys (a JWKS URL,
@@ -35,7 +35,7 @@ export async function payments(
   const merchants = options.merchants ?? ['shop'];
   if (!Number.isSafeInteger(window) || window <= 0 || window > 300) throw Error('window');
   if (!Number.isSafeInteger(tolerance) || tolerance < 0) throw Error('tolerance');
-  const key = typeof keys === 'string' ? createRemoteJWKSet(new URL(keys)) : keys;
+  const key: JWTVerifyGetKey = typeof keys === 'string' ? createRemoteJWKSet(new URL(keys)) : async () => keys;
   const app = new Hono();
   const resource = await listen(app);
   // Missions whose ending the issuer reported: over an authenticated channel,

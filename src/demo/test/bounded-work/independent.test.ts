@@ -1759,7 +1759,7 @@ it('never uses a first token response without mission_id or with an altered conf
     const f = await setup('local', false, profile);
     const h = await through(f);
     try {
-      const request = profile ? { mission_intent: f.fields().mission_intent } : {};
+      const request: Record<string, string> = profile ? { mission_intent: f.fields().mission_intent } : {};
       const confirm = (t: Record<string, unknown>) => {
         f.accept(t);
       };
