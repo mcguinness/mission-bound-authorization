@@ -329,10 +329,18 @@ export interface DeploymentDefinedType {
    * The type's own subset comparison: whether `candidate` is within
    * `reference`. Called only with two entries of this type that each meet
    * its definition; only `true` admits, and a throw refuses. It decides
-   * nothing about the audience: an entry applies to an audience only where
-   * its `locations` name it, checked apart.
+   * nothing about the audience, which is checked apart: an entry applies to
+   * an audience its `locations` name, or, without `locations`, as
+   * `resourceKeyed` defines.
    */
   subset?(candidate: Record<string, unknown>, reference: Record<string, unknown>): boolean;
+  /**
+   * @spec mission-base#subset condition 3 (Stage 3 W1a review): `true` where
+   * the type's specification defines that an entry carrying no `locations`
+   * applies to the audience its `resource` names, compared as strings.
+   * Otherwise such an entry applies nowhere.
+   */
+  resourceKeyed?: boolean;
 }
 
 /**

@@ -63,6 +63,7 @@ const OUTSIDE = "https://outside.example/api";
 /** A deployment-defined type: `type`, `actions` (required, non-empty), and optional `resource` and `locations`. */
 const RECORDS_TYPE = "urn:example:intent-intake:records";
 const RECORDS: DeploymentDefinedType = {
+  resourceKeyed: true,
   metadata: { schema: { type: "object" } },
   validate(entry) {
     const extra = Object.keys(entry).find((m) => !["type", "resource", "locations", "actions"].includes(m));
@@ -83,6 +84,7 @@ const RECORDS: DeploymentDefinedType = {
  */
 const PARAMETERS_TYPE = "urn:example:intent-intake:parameters";
 const PARAMETERS: DeploymentDefinedType = {
+  resourceKeyed: true,
   metadata: { schema: { type: "object" } },
   validate(entry) {
     const extra = Object.keys(entry).find((m) => !["type", "resource", "actions", "parameters"].includes(m));

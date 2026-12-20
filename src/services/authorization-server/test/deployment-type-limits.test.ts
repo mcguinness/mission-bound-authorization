@@ -60,7 +60,7 @@ beforeAll(async () => {
     serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
     approvalSessions: SESSIONS,
     // A type whose definition admits any member, its own `delegation` included.
-    additionalAuthorizationDetailsTypes: { [TYPE]: { metadata: { schema: { type: "object" } }, validate: () => undefined } },
+    additionalAuthorizationDetailsTypes: { [TYPE]: { metadata: { schema: { type: "object" } }, validate: () => undefined, resourceKeyed: true } },
     derivationPolicy: { ...DERIVATION_POLICY, ceiling },
     authoritySources: {
       ...AUTHORITY_SOURCES,

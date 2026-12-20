@@ -139,19 +139,25 @@ describe("an entry of a registered type applies to an audience only where its lo
     expect(derivedAudiences(at(payEntry(RS_A, 50000)), references, TYPES)).toEqual([]);
   });
 
-  it("applies an entry of a registered type without locations only to the audience its resource names exactly: not under a prefix it names, nor to a base above it (Stage 3 W1a review)", () => {
+  it("applies an entry of a registered type without locations only where its type keys it by resource, to the audience its resource names exactly: not under a prefix it names, nor to a base above it, and nowhere for a type that does not (Stage 3 W1a review)", () => {
     const voucher = "https://x.example/types/voucher";
-    const types = { ...TYPES, [voucher]: { metadata: { description: "admits any entry" }, validate: () => undefined } };
+    const plain = { metadata: { description: "admits any entry" }, validate: () => undefined };
+    const keyed = { ...TYPES, [voucher]: { ...plain, resourceKeyed: true } };
+    const unkeyed = { ...TYPES, [voucher]: plain };
     const base = "https://pay-a.example/";
     const mapping = { audiences: { [RS_A]: { version: "1", mission_aware: true }, [base]: { version: "1", mission_aware: true } } } as never;
     for (const [entry, own, other] of [
       [{ type: voucher, resource: RS_A, actions: ["pay"] }, RS_A, base],
       [{ type: voucher, resource: base, resource_match: "prefix", actions: ["pay"] }, base, RS_A],
     ] as const) {
-      expect(entryOverlapsResource(entry as never, own, types as never), `${entry.resource} at ${own}`).toBe(true);
-      expect(entryOverlapsResource(entry as never, other, types as never), `${entry.resource} at ${other}`).toBe(false);
-      expect(mappedAudiences(mapping, at(entry), types as never), entry.resource).toEqual([own]);
-      expect(derivedAudiences(at(entry), audienceReferences([at(entry)], [[RS_A, base]]), types as never), entry.resource).toEqual([own]);
+      const references = audienceReferences([at(entry)], [[RS_A, base]]);
+      expect(entryOverlapsResource(entry as never, own, keyed as never), `${entry.resource} at ${own}`).toBe(true);
+      expect(entryOverlapsResource(entry as never, other, keyed as never), `${entry.resource} at ${other}`).toBe(false);
+      expect(mappedAudiences(mapping, at(entry), keyed as never), entry.resource).toEqual([own]);
+      expect(derivedAudiences(at(entry), references, keyed as never), entry.resource).toEqual([own]);
+      for (const served of [own, other]) expect(entryOverlapsResource(entry as never, served, unkeyed as never), `unkeyed ${entry.resource} at ${served}`).toBe(false);
+      expect(mappedAudiences(mapping, at(entry), unkeyed as never), `unkeyed ${entry.resource}`).toEqual([]);
+      expect(derivedAudiences(at(entry), references, unkeyed as never), `unkeyed ${entry.resource}`).toEqual([]);
     }
   });
 });

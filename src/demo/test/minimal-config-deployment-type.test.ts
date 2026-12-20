@@ -84,6 +84,8 @@ const MEMBERS = ["type", "resource", "resource_match", "actions", "tenant_id"];
  * `tenant_id`.
  */
 const VENDOR_RECORDS: DeploymentDefinedType = {
+  // Its entries name their resource exactly, by `resource`.
+  resourceKeyed: true,
   metadata: {
     version: "1",
     description: "A deployment-defined type naming vendor-record operations at one resource. No transformation capability is declared for it.",

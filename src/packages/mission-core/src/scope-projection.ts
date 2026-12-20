@@ -566,11 +566,12 @@ export function delegatedRoutingRefusal(
  * a type the caller registers (`registered`) that carries `locations` applies
  * to `served` only where its `locations` include it, compared as strings,
  * and, where it also carries a `resource`, where that overlaps too. One
- * without `locations` applies only to the audience its `resource` names
- * exactly: the `resource_match` prefix and the `//`-base rule are
- * `mission_resource_access`'s, which a registration does not define (Stage 3
- * W1a review). Absent `registered`, as every resource server's caller passes
- * it, the entry is read by its `resource` alone, as before.
+ * without `locations` applies only where its type defines it so
+ * (`resourceKeyed`), to the audience its `resource` names exactly, and
+ * otherwise nowhere: the `resource_match` prefix and the `//`-base rule are
+ * `mission_resource_access`'s (Stage 3 W1a review). Absent `registered`, as
+ * every resource server's caller passes it, the entry is read by its
+ * `resource` alone, as before.
  */
 export function entryOverlapsResource(
   entry: { readonly resource?: unknown; readonly resource_match?: unknown },
@@ -578,8 +579,9 @@ export function entryOverlapsResource(
   registered?: RegisteredEntryTypes,
 ): boolean {
   const resource = entry.resource;
-  if (registeredTypeOf(entry, registered) !== undefined) {
-    if (!Object.hasOwn(entry, "locations")) return resource === served;
+  const type = registeredTypeOf(entry, registered);
+  if (type !== undefined) {
+    if (!Object.hasOwn(entry, "locations")) return type.resourceKeyed === true && resource === served;
     if (!locationsInclude(entry, served)) return false;
     if (resource === undefined) return true;
   }

@@ -25,6 +25,14 @@ export interface RegisteredEntryType {
    * only by equality.
    */
   subset?(candidate: Record<string, unknown>, reference: Record<string, unknown>): boolean;
+  /**
+   * @spec mission-base#subset condition 3 (Stage 3 W1a review): `true` where
+   * the type's specification defines that an entry carrying no `locations`
+   * applies to the audience its `resource` names, compared as strings.
+   * Otherwise such an entry applies nowhere. Neither the `resource_match`
+   * prefix nor the `//`-base rule of `mission_resource_access` applies.
+   */
+  resourceKeyed?: boolean;
 }
 
 /** The types a caller registers, keyed by type identifier. */
