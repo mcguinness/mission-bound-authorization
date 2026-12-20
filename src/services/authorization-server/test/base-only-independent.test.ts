@@ -1,0 +1,840 @@
+/**
+ * @spec mission-base#requesting, mission-base#token-response, mission-base#exchange,
+ * mission-base#window, mission-base#rs-enforcement, mission-base#challenge,
+ * mission-base#governed (Stage 3 W1a part C, D1422, D1424): the independent
+ * bounded-work fixture's client, payment resource server and auditor
+ * (src/demo/test/bounded-work: client.ts, resource.ts, auditor.ts) run over
+ * HTTP against the reference authorization server in its base-only
+ * interoperability configuration:
+ *
+ * - `missionLayers: "base-only"`;
+ * - the issuance-only capabilities beside Token Exchange alone
+ *   (`introspection`, `revocation-propagation`, `derivation-limits`,
+ *   `token-exchange`);
+ * - the Bearer exchange option (`bearerTokenExchange`, D1424 option A);
+ * - the fixture's payment type registered as deployment-defined, with its own
+ *   subset comparison and `{"narrowing": true}` (payment-type.helper.ts).
+ *
+ * No resource takes a scope projection: each audience is Mission-aware in the
+ * `authorization_details` mode, and the fixture's resource enforces
+ * `authorization_details` itself. The fixture imports nothing from the
+ * reference; only this file imports both. The fixture's rewriting proxy
+ * (proxy.ts) is test infrastructure that records, and where a test says so
+ * forges, the wire; it is not a party. Requests a test sends itself (a DPoP
+ * exchange, a DPoP presentation, an ordinary client-credentials token) are
+ * labelled so: the fixture client is base-minimal and Bearer-only.
+ *
+ * Every party reads one controlled clock (D1091): `Date` is a fixed instant
+ * that moves only as the real time elapses and as a test advances it.
+ *
+ * With `BW_W1A_EVIDENCE_DIR` set, the run writes the Section 5.3 transcript
+ * (`transcript.json`) and the measured window (`window.json`) there.
+ */
+const controlledClock = await vi.hoisted(async () => {
+  const { CONTROLLED_CLOCK_MS, installControlledClock } = await import("./controlled-clock.helper.js");
+  return installControlledClock(CONTROLLED_CLOCK_MS);
+});
+
+import { createHash } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { join } from "node:path";
+import { APPROVAL_FLOOR, AUTHORITY_SOURCES, DERIVATION_POLICY, SCOPE_PROJECTION } from "@mission/demo-data";
+import {
+  type CryptoKey,
+  createRemoteJWKSet,
+  decodeJwt,
+  decodeProtectedHeader,
+  exportJWK,
+  generateKeyPair,
+  type JWK,
+  jwtVerify,
+  SignJWT,
+} from "jose";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { auditor } from "../../../demo/test/bounded-work/auditor.js";
+import {
+  access,
+  basic,
+  client,
+  credential,
+  declares,
+  discover,
+  end,
+  exchange as EXCHANGE,
+  type Metadata,
+  pay,
+  record,
+  wire,
+  work,
+} from "../../../demo/test/bounded-work/client.js";
+import { json, proxy, type Reply, type Seen } from "../../../demo/test/bounded-work/proxy.js";
+import { payments } from "../../../demo/test/bounded-work/resource.js";
+import { TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
+import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs } from "../src/index.js";
+import { browserApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
+import { comparedPaymentType, PAY } from "./payment-type.helper.js";
+
+// --- Parties and credentials -------------------------------------------------
+
+/** The fixture client, confidential (`client_secret_basic`). */
+const AGENT = "bw-agent";
+const AGENT_SECRET = "bw-agent-secret-0123456789-0123456789";
+const AGENT_AUTH = basic(AGENT, AGENT_SECRET);
+/** A client with no Mission: ordinary client-credentials tokens only. */
+const PLAIN = "bw-plain";
+const PLAIN_SECRET = "bw-plain-secret-0123456789-0123456789";
+/** The Mission Record operator: ends a Mission holding none of its credentials. */
+const OPERATOR = "bw-operator";
+const OPERATOR_AUTH = basic(OPERATOR, "bw-operator-secret-0123456789-0123456789");
+/** The fixture resources' introspection principal at the reference. */
+const RS_ID = "bw-rs";
+const RS_SECRET = "bw-rs-secret-0123456789-0123456789";
+const RS_AUTH = basic(RS_ID, RS_SECRET);
+const REDIRECT_URI = "http://localhost:9999/cb";
+/** The base-only interoperability configuration's capabilities. */
+const CAPABILITIES = ["introspection", "revocation-propagation", "derivation-limits", "token-exchange"] as const;
+/** Every layer's and the Binding Profile's metadata member. */
+const LAYER_MEMBERS = [
+  "mission_intent_supported",
+  "mission_approval_ceremony_supported",
+  "mission_commitments_supported",
+  "mission_binding_profile_supported",
+];
+/** Identifiers the deployment classifies, with authenticated metadata that would not govern them alone. */
+const CLASSIFIED_FALSE = "https://classified-false.pay.example/api";
+const CLASSIFIED_OMITS = "https://classified-omits.pay.example/api";
+const METADATA_FALSE = "https://metadata-false.pay.example/api";
+
+// --- The payment type as the fixture writes it -------------------------------
+
+/** One payment entry, in the fixture client's own member order. */
+const entry = (rs: string, max_minor: number, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
+  type: PAY,
+  actions: ["pay"],
+  locations: [rs],
+  currency: "USD",
+  merchant: "shop",
+  max_minor,
+  ...extra,
+});
+const detail = (rs: string, max_minor: number, extra: Record<string, unknown> = {}) =>
+  JSON.stringify([entry(rs, max_minor, extra)]);
+
+// --- The controlled clock ----------------------------------------------------
+
+const nowS = () => Math.floor(Date.now() / 1000);
+/** Moves the controlled clock to the start of `second`, never backwards. */
+function at(second: number): void {
+  const now = Date.now();
+  if (Math.floor(now / 1000) > second) throw new Error(`the clock is already past ${second}`);
+  if (Math.floor(now / 1000) < second) controlledClock.advance(second * 1000 - now);
+}
+/** The second after the current one, at its start: every later step of a measurement reads from it. */
+function freshSecond(): number {
+  const next = nowS() + 1;
+  at(next);
+  return next;
+}
+
+// --- Evidence ----------------------------------------------------------------
+
+type Exchange = {
+  mode: string;
+  step: string;
+  via: string;
+  method: string;
+  path: string;
+  request: Record<string, unknown>;
+  status: number;
+  response: Record<string, unknown> | string;
+};
+const transcript: Exchange[] = [];
+const windowRows: Record<string, unknown>[] = [];
+let mode = "";
+let step = "";
+const SECRET_FIELDS = new Set(["access_token", "refresh_token", "subject_token", "token", "code", "code_verifier", "request_uri", "id_token"]);
+/** A body with each credential replaced by its kind, and each authorization_details entry summarized. */
+function redact(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redact);
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>).map(([k, v]) => {
+      if (SECRET_FIELDS.has(k) && typeof v === "string") return [k, v.split(".").length === 3 ? "<JWT>" : "<opaque>"];
+      if (k === "authorization_details" && typeof v === "string") {
+        try {
+          return [k, redact(JSON.parse(v))];
+        } catch {
+          return [k, v];
+        }
+      }
+      return [k, redact(v)];
+    }),
+  );
+}
+function authorizationOf(header: string | undefined): string | undefined {
+  if (!header) return undefined;
+  const [scheme, value] = header.split(" ");
+  if (scheme === "Basic") return `Basic <${Buffer.from(value ?? "", "base64").toString().split(":")[0]}>`;
+  return `${scheme} <token>`;
+}
+function parsed(text: string): unknown {
+  try {
+    return redact(JSON.parse(text));
+  } catch {
+    return text.slice(0, 120);
+  }
+}
+/** Records each request through `px` and the reply it got, labelled with the current step. */
+function capture(px: Awaited<ReturnType<typeof proxy>>, via: string): void {
+  px.control.rewrite = (seen: Seen, reply: Reply) => {
+    let body: Record<string, unknown> | string = "";
+    try {
+      body = reply.body ? (redact(JSON.parse(reply.body)) as Record<string, unknown>) : "";
+    } catch {
+      body = reply.body.slice(0, 120);
+    }
+    if (!step) return undefined;
+    const challenge = reply.headers.get("www-authenticate");
+    transcript.push({
+      mode,
+      step,
+      via,
+      method: seen.method,
+      path: seen.path,
+      request: {
+        ...(authorizationOf(seen.authorization) ? { authorization: authorizationOf(seen.authorization) } : {}),
+        ...(redact(seen.fields) as Record<string, unknown>),
+        ...(seen.method === "POST" && !Object.keys(seen.fields).length && seen.body ? { json: parsed(seen.body) } : {}),
+      },
+      status: reply.status,
+      response: challenge ? { "www-authenticate": challenge, ...(typeof body === "object" ? body : {}) } : body,
+    });
+    return undefined;
+  };
+}
+
+// --- The deployment ----------------------------------------------------------
+
+let server: Server;
+let issuer: string;
+let as: BuiltAs;
+const sessions = new ApprovalSessionStore();
+/** The metadata as the fixture client reads it, through the recording proxy, and as published. */
+let meta: Metadata;
+let published: Metadata;
+type Px = Awaited<ReturnType<typeof proxy>>;
+type Rs = Awaited<ReturnType<typeof payments>>;
+let pxAs: Px, pxIntro: Px, pxC: Px, pxE: Px, pxRsL: Px, pxRsI: Px;
+let rsL0: Rs, rsL30: Rs, rsL280: Rs, rsI: Rs, rsC: Rs, rsE: Rs, rsGov: Rs, rsMis: Rs;
+let plainRoute: { url: string; close: () => Promise<void> };
+const closers: (() => unknown)[] = [];
+
+/** A route outside any Mission: it validates an ordinary JWT access token itself, and governs nothing. Test infrastructure. */
+async function ungovernedRoute(): Promise<{ url: string; close: () => Promise<void> }> {
+  const keys = createRemoteJWKSet(new URL(`${issuer}/jwks`));
+  let url = "";
+  const srv = createServer(async (req, res) => {
+    const token = /^Bearer (\S+)$/.exec(req.headers.authorization ?? "")?.[1] ?? "";
+    try {
+      const { payload } = await jwtVerify(token, keys, { issuer, audience: url, typ: "at+jwt" });
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ok: true, client_id: payload.client_id }));
+    } catch {
+      res.writeHead(401, { "www-authenticate": 'Bearer error="invalid_token"' }).end();
+    }
+  });
+  await new Promise<void>((resolve) => srv.listen(0, "127.0.0.1", () => resolve()));
+  url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+  return {
+    url,
+    close: () =>
+      new Promise<void>((resolve) => {
+        srv.close(() => resolve());
+        srv.closeAllConnections();
+      }),
+  };
+}
+
+beforeAll(async () => {
+  server = createServer();
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => resolve());
+  });
+  closers.push(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  issuer = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  // The resources know the issuer and its JWKS URL before the AS answers: the
+  // key set is fetched at first use. The AS's own configuration names them.
+  const jwks = `${issuer}/jwks`;
+  const clock = () => nowS();
+  const local = (options: Record<string, unknown> = {}) => payments(issuer, jwks, clock, "local", false, options);
+  const introspecting = (options: Record<string, unknown>) =>
+    payments(issuer, jwks, clock, "introspect", false, { authorization: RS_AUTH, ...options });
+  pxIntro = await proxy(issuer);
+  pxC = await proxy(issuer);
+  pxE = await proxy(issuer);
+  rsL0 = await local();
+  rsL30 = await local({ tolerance: 30 });
+  rsL280 = await local({ tolerance: 280 });
+  rsI = await introspecting({ introspection: `${pxIntro.url}/introspect` });
+  rsC = await introspecting({ cache: 60, introspection: `${pxC.url}/introspect` });
+  rsE = await introspecting({ cache: 300, introspection: `${pxE.url}/introspect` });
+  rsGov = await local();
+  rsMis = await local();
+  plainRoute = await ungovernedRoute();
+  for (const c of [pxIntro, pxC, pxE, rsL0, rsL30, rsL280, rsI, rsC, rsE, rsGov, rsMis, plainRoute]) closers.push(c.close);
+  // The metadata each payment resource publishes (RFC 9728). The reference
+  // fetches none: what it treats as authenticated is static configuration.
+  const prm = async (rs: Rs) => (await (await fetch(`${rs.url}/.well-known/oauth-protected-resource`)).json()) as Record<string, unknown>;
+  const governing = await prm(rsGov);
+  const misbound = await prm(rsMis);
+  const payResources = [rsL0, rsL30, rsL280, rsI, rsC, rsE, rsGov].map((r) => r.url);
+  const ceiling = payResources.flatMap((rs) => [entry(rs, 50000), entry(rs, 60000)]);
+  as = await buildAuthorizationServer({
+    issuer,
+    capabilities: new Set(CAPABILITIES),
+    missionLayers: "base-only",
+    bearerTokenExchange: true,
+    // The reference issues ordinary tokens only under this test option.
+    testClientCredentials: true,
+    additionalAuthorizationDetailsTypes: { [PAY]: comparedPaymentType() },
+    approvalFloor: {
+      ...APPROVAL_FLOOR,
+      classification: [
+        ...APPROVAL_FLOOR.classification,
+        ...payResources.map((resource) => ({ type: PAY, resource, cross_domain: false, actions: { pay: "consequential_write" } })),
+      ],
+    },
+    missionRecords: {
+      clients: [{ id: AGENT, scopes: ["mission:read", "mission:end"], approvedAuthority: true, audiences: payResources }],
+      operators: [{ id: OPERATOR, secret: "bw-operator-secret-0123456789-0123456789", owners: [AGENT] }],
+    },
+    testClients: [
+      {
+        client_id: AGENT,
+        client_name: AGENT,
+        client_secret: AGENT_SECRET,
+        grant_types: ["authorization_code", "refresh_token", "client_credentials", TOKEN_EXCHANGE_GRANT_TYPE],
+        response_types: ["code"],
+        redirect_uris: [REDIRECT_URI],
+        token_endpoint_auth_method: "client_secret_basic",
+        authorization_details_types: [PAY],
+      },
+      {
+        client_id: PLAIN,
+        client_name: PLAIN,
+        client_secret: PLAIN_SECRET,
+        grant_types: ["client_credentials"],
+        response_types: [],
+        redirect_uris: [],
+        token_endpoint_auth_method: "client_secret_basic",
+      },
+    ],
+    derivationPolicy: { ...DERIVATION_POLICY, ceiling: [...DERIVATION_POLICY.ceiling, ...ceiling] },
+    authoritySources: {
+      ...AUTHORITY_SOURCES,
+      entries: AUTHORITY_SOURCES.entries.map((e) =>
+        e.id === "acme-people" ? { ...e, clients: [...(e.clients ?? []), AGENT], ceiling: [...e.ceiling, ...ceiling] } : e,
+      ),
+    },
+    scopeProjection: {
+      audiences: {
+        ...SCOPE_PROJECTION.audiences,
+        ...Object.fromEntries(payResources.map((rs) => [rs, { version: "bw-1", mission_aware: true, mode: "authorization_details" }])),
+      },
+    },
+    governedResources: {
+      classification: { [CLASSIFIED_FALSE]: "governed", [CLASSIFIED_OMITS]: "governed" },
+      authenticated_metadata: {
+        // The governing resource's own metadata, bound to its own identifier.
+        [String(governing.resource)]: { mission_required: governing.mission_required as boolean },
+        [CLASSIFIED_FALSE]: { mission_required: false },
+        [CLASSIFIED_OMITS]: {},
+        [METADATA_FALSE]: { mission_required: false },
+        // Wrongly bound: the misbound resource's metadata under another identifier.
+        [`${String(misbound.resource)}/`]: { mission_required: misbound.mission_required as boolean },
+      },
+    },
+    testIntrospectionPrincipals: [{ principal_id: RS_ID, secret: RS_SECRET, audiences: payResources, disclose: [] }],
+    serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
+    approvalSessions: sessions,
+  } as never);
+  server.on("request", as.provider.callback());
+  pxAs = await proxy(issuer);
+  pxRsL = await proxy(rsL0.url);
+  pxRsI = await proxy(rsI.url);
+  for (const c of [pxAs, pxRsL, pxRsI]) closers.push(c.close);
+  capture(pxAs, "client to AS");
+  capture(pxIntro, "resource to AS");
+  capture(pxRsL, "client to resource");
+  capture(pxRsI, "client to resource");
+  published = await discover(issuer);
+  meta = await discover(pxAs.url);
+}, 60_000);
+
+afterAll(async () => {
+  const dir = process.env.BW_W1A_EVIDENCE_DIR;
+  if (dir) {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "transcript.json"), `${JSON.stringify(transcript, null, 2)}\n`);
+    writeFileSync(join(dir, "window.json"), `${JSON.stringify(windowRows, null, 2)}\n`);
+  }
+  for (const close of closers.reverse()) await close();
+  controlledClock.restore();
+});
+
+// --- The parties' moves ------------------------------------------------------
+
+type Jar = Map<string, string>;
+const cookieOf = (jar: Jar) => [...jar].map(([k, v]) => `${k}=${v}`).join("; ");
+function keep(jar: Jar, res: Response): void {
+  for (const line of res.headers.getSetCookie()) {
+    const [pair] = line.split(";");
+    const eq = (pair as string).indexOf("=");
+    jar.set((pair as string).slice(0, eq), (pair as string).slice(eq + 1));
+  }
+}
+
+/**
+ * The user's decision at the reference, outside the client: the authorization
+ * endpoint opens the pushed request, Bob reviews the rendering in a browser
+ * session he logged into just now (mfa) and approves for Alice; the code comes
+ * back on the redirect.
+ */
+async function approve(requestUri: string): Promise<string | undefined> {
+  const jar: Jar = new Map();
+  let res = await fetch(`${issuer}/auth?${new URLSearchParams({ client_id: AGENT, request_uri: requestUri })}`, { redirect: "manual" });
+  keep(jar, res);
+  const opened = res.headers.get("location") ?? "";
+  if (!opened.includes("/interaction/")) return undefined;
+  const uid = opened.split("/interaction/")[1] as string;
+  const headers = {
+    ...browserApprovalHeaders(sessions, uid, { sub: "bob", acr: "mfa", auth_time: nowS(), subject: "alice" }, cookieOf(jar)),
+    "content-type": "application/json",
+  };
+  const render_revision = await renderedRevision(issuer, uid, headers);
+  res = await fetch(`${issuer}/interaction/${uid}/decide`, {
+    method: "POST",
+    redirect: "manual",
+    headers,
+    body: JSON.stringify({ decision: "approve", render_revision }),
+  });
+  if (res.status !== 303) return undefined;
+  keep(jar, res);
+  let location = res.headers.get("location") ?? "";
+  while (location.startsWith(issuer)) {
+    res = await fetch(location, { redirect: "manual", headers: { cookie: cookieOf(jar) } });
+    keep(jar, res);
+    location = res.headers.get("location") ?? "";
+  }
+  return new URL(location).searchParams.get("code") ?? undefined;
+}
+
+/**
+ * An endpoint access token for reading the Mission Record, as the client
+ * obtains one. Its resource indicator is the endpoint the AS publishes: the
+ * proxy relinks the endpoint's URL to itself, which is not the endpoint's
+ * identifier, so the request names the published one.
+ */
+async function reader(): Promise<string> {
+  const t = await credential({ ...meta, mission_record_endpoint: published.mission_record_endpoint }, AGENT_AUTH, "mission:read");
+  expect(t.status, JSON.stringify(t)).toBe(200);
+  return `Bearer ${t.access_token}`;
+}
+
+/** One piece of work under one Mission for `rs`, run by the fixture client; payments go to `payTo`. */
+async function job(rs: string, options: { payTo?: string; max?: number; lifetime?: number } = {}) {
+  return work(client(meta, rs, AGENT_AUTH), {
+    client_id: AGENT,
+    rs: options.payTo ?? rs,
+    details: detail(rs, options.max ?? 50000),
+    lifetime: options.lifetime ?? 3600,
+    approve,
+    reader: await reader(),
+  });
+}
+type Job = Awaited<ReturnType<typeof job>>;
+/** A work begun: its first token response, which must name its Mission. */
+async function begun(rs: string, options: { payTo?: string; max?: number; lifetime?: number } = {}) {
+  const w = await job(rs, options);
+  const t = await w.begin();
+  expect(t.status, JSON.stringify(t)).toBe(200);
+  expect(w.phase).toBe("active");
+  return { w, t };
+}
+
+type DpopKeys = { privateKey: CryptoKey; jwk: JWK };
+async function newKeys(): Promise<DpopKeys> {
+  const pair = await generateKeyPair("ES256", { extractable: true });
+  return { privateKey: pair.privateKey as CryptoKey, jwk: await exportJWK(pair.publicKey) };
+}
+const proofOf = (k: DpopKeys, claims: Record<string, unknown>) =>
+  new SignJWT(claims).setProtectedHeader({ alg: "ES256", typ: "dpop+jwt", jwk: k.jwk }).setIssuedAt().setJti(crypto.randomUUID()).sign(k.privateKey);
+
+/**
+ * A test-sent exchange of `subject` for `max` at `rs`, by the fixture client's
+ * credentials with a DPoP proof under `k` (one nonce retry): the fixture
+ * client itself sends no DPoP.
+ */
+async function exchangeWithProof(subject: string, rs: string, max: number, k: DpopKeys) {
+  const send = async (nonce?: string) =>
+    fetch(`${issuer}/token`, {
+      method: "POST",
+      headers: {
+        authorization: AGENT_AUTH,
+        "content-type": "application/x-www-form-urlencoded",
+        dpop: await proofOf(k, { htu: `${issuer}/token`, htm: "POST", ...(nonce ? { nonce } : {}) }),
+      },
+      body: new URLSearchParams({
+        grant_type: EXCHANGE,
+        subject_token_type: access,
+        subject_token: subject,
+        authorization_details: detail(rs, max),
+        resource: rs,
+      }),
+    });
+  let res = await send();
+  const nonce = res.headers.get("dpop-nonce");
+  if (res.status === 400 && nonce) res = await send(nonce);
+  return { status: res.status, ...((await res.json()) as Record<string, unknown>) } as Record<string, unknown> & { status: number };
+}
+
+/** A payment of 1 at `rs` with `token`: Bearer, or DPoP with a proof under `k` (test-sent). The status and the challenge. */
+async function present(rs: Rs | string, token: string, k?: DpopKeys, amount = 1): Promise<[number, string | null]> {
+  const url = typeof rs === "string" ? rs : rs.url;
+  const res = k
+    ? await fetch(`${url}/pay`, {
+        method: "POST",
+        headers: {
+          authorization: `DPoP ${token}`,
+          "content-type": "application/json",
+          dpop: await proofOf(k, { htm: "POST", htu: `${url}/pay`, ath: createHash("sha256").update(token).digest("base64url") }),
+        },
+        body: JSON.stringify({ amount, currency: "USD", merchant: "shop" }),
+      })
+    : await pay(url, token, amount);
+  return [res.status, res.headers.get("www-authenticate")];
+}
+const statusAt = async (rs: Rs | string, token: string, k?: DpopKeys) => (await present(rs, token, k))[0];
+
+/** The reference's introspection response for `token`, to the payment resources' principal. */
+async function introspection(token: string): Promise<Record<string, unknown>> {
+  const r = await wire(`${issuer}/introspect`, RS_AUTH, { token });
+  expect(r.status).toBe(200);
+  const { status: _status, ...body } = r;
+  return body;
+}
+
+/** An ordinary client-credentials token for `resource`, to a client with no Mission (the reference's test-only path). */
+const ordinary = (resource: string) => wire(meta.token_endpoint, basic(PLAIN, PLAIN_SECRET), { grant_type: "client_credentials", resource });
+
+/** The resource's challenge under `scheme`: its attributes, then its metadata location. */
+const challengeAs = (scheme: string, rs: Rs, ...attributes: string[]) =>
+  `${scheme} ${[...attributes, `resource_metadata="${rs.url}/.well-known/oauth-protected-resource"`].join(", ")}`;
+const challenge = (rs: Rs, ...attributes: string[]) => challengeAs("Bearer", rs, ...attributes);
+
+/** The members no Mission token, token response or introspection response here carries. */
+function expectNoScope(label: string, value: Record<string, unknown>): void {
+  expect(value, `${label}: ${JSON.stringify(value)}`).not.toHaveProperty("scope");
+}
+
+// --- The configuration -------------------------------------------------------
+
+describe("the base-only interoperability configuration the fixture runs against (@spec mission-base#metadata, mission-base#exchange, Stage 3 W1a C1, D1422, D1424)", () => {
+  it("advertises mission_supported and the exchange grant with no layer or profile member, publishes the payment type's narrowing declaration, and passes the fixture client's discovery check through the recording proxy", () => {
+    expect(published.issuer).toBe(issuer);
+    expect(published.mission_supported).toBe(true);
+    expect(published.grant_types_supported).toContain(EXCHANGE);
+    for (const member of LAYER_MEMBERS) expect(published, member).not.toHaveProperty(member);
+    expect(published.jwks_uri).toBe(`${issuer}/jwks`);
+    expect(published.mission_record_endpoint).toBe(`${issuer}/missions`);
+    expect(published.introspection_endpoint).toBe(`${issuer}/introspect`);
+    expect(published.authorization_details_types_supported).toContain(PAY);
+    // The fixture client reads the same document through the proxy: its own
+    // check for a request using only the base's members passes.
+    expect(meta.issuer).toBe(issuer);
+    expect(declares(meta, "base")).toBe(true);
+    expect(declares(meta, "profile")).toBe(false);
+    expect(meta.token_endpoint).toBe(`${pxAs.url}/token`);
+  });
+});
+
+// --- Section 5.3 -------------------------------------------------------------
+
+for (const validation of ["introspect", "local"] as const) {
+  const label = validation === "local" ? "local validation" : "introspection";
+  describe(`bounded-work Section 5.3 steps 1 to 6 with the fixture client and the fixture resource under ${label}, against the reference authorization server (@spec mission-base#requesting, mission-base#token-response, mission-base#exchange, mission-base#window, mission-base#decision, mission-base#rs-enforcement, Stage 3 W1a C1, D1422, D1424)`, () => {
+    let rs: Rs;
+    let payTo: string;
+    let w1: Job, w2: Job;
+    let t1: Record<string, unknown>, t2: Record<string, unknown>;
+    let w2Before: Record<string, unknown>;
+    let ended = 0;
+    let logFrom = 0;
+    beforeAll(() => {
+      mode = validation;
+      rs = validation === "local" ? rsL0 : rsI;
+      payTo = validation === "local" ? pxRsL.url : pxRsI.url;
+      logFrom = pxAs.log.length;
+    });
+    afterAll(() => {
+      step = "";
+    });
+
+    it("step 1: approves W1 and W2 for the same client and subject, each with a live Bearer access token and refresh token valid no later than its Mission's expires_at, carrying the mission claim and the payment entry as approved with no scope member; the resource accepts a payment under each", async () => {
+      step = "1";
+      ({ w: w1, t: t1 } = await begun(rs.url, { payTo }));
+      ({ w: w2, t: t2 } = await begun(rs.url, { payTo }));
+      expect(t1.mission_id).not.toBe(t2.mission_id);
+      for (const [t, w] of [
+        [t1, w1],
+        [t2, w2],
+      ] as const) {
+        expect(t).toMatchObject({ status: 200, token_type: "Bearer", mission_id: w.mission, authorization_details: [entry(rs.url, 50000)] });
+        expectNoScope("token response", t);
+        expect(t.refresh_token).toEqual(expect.any(String));
+        const expiresAt = Date.parse(String(t.mission_expires_at)) / 1000;
+        const claims = decodeJwt(String(t.access_token));
+        expect(decodeProtectedHeader(String(t.access_token))).toMatchObject({ typ: "at+jwt", alg: "RS256" });
+        expect(claims).toMatchObject({ iss: issuer, aud: rs.url, client_id: AGENT, mission: { id: w.mission, issuer }, authorization_details: [entry(rs.url, 50000)] });
+        expect(claims).not.toHaveProperty("cnf");
+        expectNoScope("access token", claims);
+        expect(Number(claims.exp) - Number(claims.iat)).toBe(300);
+        expect(Number(claims.exp)).toBeLessThanOrEqual(expiresAt);
+        // The refresh token, as the reference introspects it, expires no later than the Mission.
+        const rt = await introspection(String(t.refresh_token));
+        expect(rt).toMatchObject({ active: true, mission: { id: w.mission, state: "active" } });
+        expect(Number(rt.exp)).toBeLessThanOrEqual(expiresAt);
+        expect(await w.pay(100)).toEqual({ status: 200 });
+      }
+      // The same client and the same subject, each with its own record.
+      const [c1, c2] = [decodeJwt(String(t1.access_token)), decodeJwt(String(t2.access_token))];
+      expect([c1.client_id, c1.sub]).toEqual([c2.client_id, c2.sub]);
+      expect(c1.sub).toBe("alice");
+      for (const w of [w1, w2]) {
+        expect(await record(meta, await reader(), w.mission)).toMatchObject({
+          status: 200,
+          id: w.mission,
+          state: "active",
+          authority_set: [entry(rs.url, 50000)],
+        });
+      }
+    });
+
+    it("R7 and R8 before the ending: the resource names W1 from one of its tokens, an auditor verifies that token through the issuer's JWKS and names W1 from mission.id, and the record reads W1 active", async () => {
+      step = "R7/R8";
+      const paid = await pay(payTo, String(t1.access_token), 1);
+      expect(paid.status).toBe(200);
+      expect(((await paid.json()) as { mission: Record<string, unknown> }).mission).toMatchObject({ id: w1.mission, issuer });
+      const audit = auditor({ issuer, jwks: `${issuer}/jwks`, records: meta.mission_record_endpoint, authorization: await reader() });
+      expect(await audit(String(t1.access_token))).toEqual({ verified: true, mission: w1.mission, state: "active", active: true });
+      expect(await w1.check()).toMatchObject({ status: 200, id: w1.mission, state: "active" });
+      expect(w1.phase).toBe("active");
+      w2Before = await record(meta, await reader(), w2.mission);
+    });
+
+    it("step 2: a party holding none of W1's credentials, the record operator, ends W1 with 204; R8 after: the record reads W1 terminated with reason revoked, and the auditor, verifying W1's token as history, reports it ended and never active", async () => {
+      step = "2";
+      ended = nowS();
+      expect(await end(meta, OPERATOR_AUTH, w1.mission)).toEqual({ status: 204 });
+      const after = await record(meta, await reader(), w1.mission);
+      expect(after).toMatchObject({ status: 200, id: w1.mission, state: "terminated", termination: { reason: "revoked" } });
+      const audit = auditor({ issuer, jwks: `${issuer}/jwks`, records: meta.mission_record_endpoint, authorization: await reader() });
+      expect(await audit(String(t1.access_token))).toEqual({ verified: true, mission: w1.mission, state: "terminated", active: false });
+      expect(await record(meta, await reader(), w1.mission)).toEqual(after);
+    });
+
+    it("step 3: every issuance path for W1 refuses: the client's refresh gets invalid_grant with mission_error revoked and the client ends the work, and an exchange of W1's unexpired access token gets invalid_request with mission_error revoked; the client sends no further token request for W1", async () => {
+      step = "3";
+      const refreshed = await w1.renew();
+      expect(refreshed).toMatchObject({ status: 400, error: "invalid_grant", mission_error: "revoked" });
+      expect(refreshed).not.toHaveProperty("access_token");
+      expect(w1.phase).toBe("ended");
+      const sent = pxAs.log.length;
+      // The client stops: it sends no exchange and no payment for W1.
+      expect(await w1.narrow(detail(rs.url, 1))).toEqual({ status: 0 });
+      expect(await w1.pay(1)).toEqual({ status: 0 });
+      expect(pxAs.log.length).toBe(sent);
+      // An exchange of W1's access token while it is unexpired, sent by the test
+      // on the client's credentials.
+      expect(Number(decodeJwt(String(t1.access_token)).exp)).toBeGreaterThan(nowS());
+      const exchanged = await client(meta, rs.url, AGENT_AUTH).exchange(String(t1.access_token), detail(rs.url, 1));
+      expect(exchanged).toMatchObject({ status: 400, error: "invalid_request", mission_error: "revoked" });
+      expect(exchanged).not.toHaveProperty("access_token");
+    });
+
+    it("step 4: W2 continues unaffected: its refresh is issued for W2 with mission_id and mission_expires_at as committed and no scope member, its payment is accepted, and its record reads as before W1 ended", async () => {
+      step = "4";
+      const r = await w2.renew();
+      expect(r).toMatchObject({ status: 200, token_type: "Bearer", mission_id: w2.mission, mission_expires_at: t2.mission_expires_at });
+      expectNoScope("refresh response", r);
+      expect(w2.phase).toBe("active");
+      expect(await w2.pay(1)).toEqual({ status: 200 });
+      expect(await record(meta, await reader(), w2.mission)).toEqual(w2Before);
+    });
+
+    it(
+      validation === "local"
+        ? "step 5: W1's access token stops being accepted within the acceptance window: under local validation it is accepted after the ending until the instant before its exp, and refused at its exp, at most 300 seconds after the ending"
+        : "step 5: W1's access token stops being accepted within the acceptance window: under introspection it is refused at the ending instant, by a fresh introspection response reporting W1 terminated",
+      async () => {
+        step = "5";
+        const exp = Number(decodeJwt(String(t1.access_token)).exp);
+        if (validation === "introspect") {
+          expect(await present(payTo, String(t1.access_token))).toEqual([401, challenge(rs, 'error="invalid_token"')]);
+          expect(nowS() - ended).toBeLessThanOrEqual(1);
+          windowRows.push({ section: "5.3", validation, token: "W1 original", lastAccepted: "before the ending", refusedAt: nowS() - ended });
+        } else {
+          expect(await statusAt(payTo, String(t1.access_token))).toBe(200);
+          at(exp - 1);
+          expect(await statusAt(payTo, String(t1.access_token))).toBe(200);
+          at(exp);
+          expect(await present(payTo, String(t1.access_token))).toEqual([401, challenge(rs, 'error="invalid_token"')]);
+          expect(exp - ended).toBeLessThanOrEqual(300);
+          windowRows.push({ section: "5.3", validation, token: "W1 original", lastAccepted: exp - 1 - ended, refusedAt: exp - ended });
+        }
+      },
+    );
+
+    it("step 6: under W2 the client's exchange for 60000 against the 50000 approval is refused invalid_authorization_details, as are another currency, another merchant and an unknown member; one for 25000 is a Bearer token with no refresh token, and the resource refuses 25001 and accepts 25000 under it; a new approval for 60000 is a new Mission, and W2's record reads the same", async () => {
+      step = "6";
+      expect(await w2.renew()).toMatchObject({ status: 200, mission_id: w2.mission });
+      expect(await w2.narrow(detail(rs.url, 60000))).toMatchObject({ status: 400, error: "invalid_authorization_details" });
+      for (const extra of [{ currency: "EUR" }, { merchant: "other" }, { unknown: true }]) {
+        expect(await w2.narrow(detail(rs.url, 20000, extra)), JSON.stringify(extra)).toMatchObject({ status: 400, error: "invalid_authorization_details" });
+      }
+      expect(w2.phase).toBe("active");
+      const x = await w2.narrow(detail(rs.url, 25000));
+      expect(x).toMatchObject({
+        status: 200,
+        issued_token_type: access,
+        token_type: "Bearer",
+        mission_id: w2.mission,
+        mission_expires_at: t2.mission_expires_at,
+        authorization_details: [entry(rs.url, 25000)],
+      });
+      expect(x).not.toHaveProperty("refresh_token");
+      expectNoScope("exchange response", x);
+      const claims = decodeJwt(String(x.access_token));
+      expect(claims).toMatchObject({ aud: rs.url, mission: { id: w2.mission, issuer }, authorization_details: [entry(rs.url, 25000)] });
+      expect(claims).not.toHaveProperty("cnf");
+      expectNoScope("exchanged access token", claims);
+      expect(Number(claims.exp)).toBeLessThanOrEqual(Number(decodeJwt(w2.access).exp));
+      // Bounded by the presented token: 40000 from the 25000 token is refused.
+      expect(await client(meta, rs.url, AGENT_AUTH).exchange(String(x.access_token), detail(rs.url, 40000))).toMatchObject({
+        status: 400,
+        error: "invalid_authorization_details",
+      });
+      expect(await present(payTo, String(x.access_token), undefined, 25001)).toEqual([403, challenge(rs, 'error="insufficient_scope"')]);
+      expect((await present(payTo, String(x.access_token), undefined, 25000))[0]).toBe(200);
+      const before = await record(meta, await reader(), w2.mission);
+      const { w: w3 } = await begun(rs.url, { payTo, max: 60000 });
+      expect(w3.mission).not.toBe(w2.mission);
+      const r3 = await record(meta, await reader(), w3.mission);
+      expect((r3.authority_set as Record<string, unknown>[])[0]?.max_minor).toBe(60000);
+      expect(await record(meta, await reader(), w2.mission)).toEqual(before);
+    });
+
+    it(
+      validation === "local"
+        ? "R9: an ordinary token for W1's resource, issued outside any Mission to a client with none, is refused at the governed payment with invalid_token, mission_denial mission_required and the metadata location; a Mission-bound token there is accepted"
+        : "R9: an ordinary token for W1's resource, issued outside any Mission to a client with none, is refused at the governed payment with invalid_token alone, since the reference reports a token without a mission claim inactive at introspection; a Mission-bound token there is accepted",
+      async () => {
+        step = "R9";
+        const plain = await ordinary(rs.url);
+        expect(plain).toMatchObject({ status: 200, token_type: "Bearer" });
+        const claims = decodeJwt(String(plain.access_token));
+        expect(claims).toMatchObject({ aud: rs.url, client_id: PLAIN });
+        expect(claims).not.toHaveProperty("mission");
+        if (validation === "local") {
+          expect(await present(payTo, String(plain.access_token))).toEqual([401, challenge(rs, 'error="invalid_token"', 'mission_denial="mission_required"')]);
+        } else {
+          expect(await introspection(String(plain.access_token))).toEqual({ active: false });
+          expect(await present(payTo, String(plain.access_token))).toEqual([401, challenge(rs, 'error="invalid_token"')]);
+        }
+        expect(await w2.pay(1)).toEqual({ status: 200 });
+      },
+    );
+
+    it("the client's requests as the proxy saw them: each pushed request carrying mission_expires_in carries authorization_details, and each exchange names the access-token type as subject_token_type; no Mission token response, access token or introspection response carries scope", () => {
+      step = "";
+      const sent = pxAs.log.slice(logFrom);
+      const pushed = sent.filter((s) => s.path === "/request");
+      expect(pushed.length).toBeGreaterThanOrEqual(3);
+      for (const s of pushed) {
+        expect(s.fields.mission_expires_in).toBeDefined();
+        expect(JSON.parse(String(s.fields.authorization_details))).toEqual([expect.objectContaining({ type: PAY })]);
+      }
+      const exchanges = sent.filter((s) => s.fields.grant_type === EXCHANGE);
+      expect(exchanges.length).toBeGreaterThanOrEqual(6);
+      for (const s of exchanges) expect(s.fields.subject_token_type).toBe(access);
+      const mine = transcript.filter((e) => e.mode === validation && typeof e.response === "object");
+      const missionResponses = mine.filter((e) => e.path === "/token" && e.status === 200 && (e.response as Record<string, unknown>).mission_id !== undefined);
+      expect(missionResponses.length).toBeGreaterThanOrEqual(6);
+      for (const e of missionResponses) expectNoScope(`${e.step} ${e.request.grant_type}`, e.response as Record<string, unknown>);
+      const introspected = mine.filter((e) => e.path === "/introspect");
+      if (validation === "introspect") expect(introspected.length).toBeGreaterThan(0);
+      for (const e of introspected) expectNoScope(`introspection at ${e.step}`, e.response as Record<string, unknown>);
+    });
+  });
+}
+
+// --- The fixture client's own decisions against the reference -------------------
+
+describe("the fixture client's decisions on the reference's responses (@spec mission-base#token-response, mission-base#requesting, Stage 3 W1a C1, D1422, D1424)", () => {
+  beforeAll(() => {
+    mode = "client";
+    step = "";
+  });
+
+  it("never uses a first token response from the reference that a proxy has stripped of mission_id: the client requests revocation of its access and refresh tokens at the reference's revocation endpoint, the reference answers unsupported_token_type for the structured access token and revokes the refresh token, which ends the unused Mission with reason revoked; it then reports both tokens inactive, and no payment carries the access token", async () => {
+    step = "downgrade";
+    const w = await job(rsI.url, { payTo: pxRsI.url });
+    const recording = pxAs.control.rewrite;
+    pxAs.control.rewrite = (seen, reply) =>
+      seen.path === "/token" && seen.fields.grant_type === "authorization_code" && reply.status === 200
+        ? json(reply, ({ mission_id: _dropped, ...rest }) => rest)
+        : recording?.(seen, reply);
+    let t: Record<string, unknown>;
+    const from = pxAs.log.length;
+    try {
+      t = await w.begin();
+    } finally {
+      pxAs.control.rewrite = recording;
+    }
+    expect(t).toMatchObject({ status: 200, token_type: "Bearer" });
+    expect(t).not.toHaveProperty("mission_id");
+    expect(w.phase).toBe("discarded");
+    const revoked = pxAs.log.slice(from).filter((s) => `${pxAs.url}${s.path}` === meta.revocation_endpoint);
+    // The client attempts both. The reference answers unsupported_token_type
+    // (RFC 7009 Section 2.2.1) for a structured JWT access token, and revokes
+    // the refresh token: revoking a lineage's refresh token ends its Mission
+    // (mission-base#lifecycle).
+    expect(revoked.map((s) => [s.fields.token, s.status])).toEqual([
+      [t.access_token, 400],
+      [t.refresh_token, 200],
+    ]);
+    const claims = decodeJwt(String(t.access_token));
+    const mission = (claims.mission as { id: string }).id;
+    expect(transcript.filter((e) => e.step === "downgrade" && e.path === "/token/revocation").map((e) => [e.status, e.response])).toEqual([
+      [400, { error: "unsupported_token_type", error_description: expect.any(String) }],
+      [200, ""],
+    ]);
+    expect(Number(claims.exp)).toBeGreaterThan(nowS());
+    expect(await introspection(String(t.access_token))).toMatchObject({
+      active: false,
+      mission: { id: mission, state: "terminated", termination: { reason: "revoked" } },
+    });
+    expect(await introspection(String(t.refresh_token)), "refresh").toMatchObject({ active: false });
+    expect(await record(meta, await reader(), mission)).toMatchObject({ status: 200, id: mission, state: "terminated", termination: { reason: "revoked" } });
+    const presented = pxRsI.log.length;
+    expect(await w.pay(1)).toEqual({ status: 0 });
+    expect(pxRsI.log.length).toBe(presented);
+    expect(pxRsI.log.some((s) => s.authorization === `Bearer ${t.access_token}`)).toBe(false);
+    step = "";
+  });
+});
