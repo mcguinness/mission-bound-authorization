@@ -245,8 +245,8 @@ describe("control-plane lifecycle response boundary", () => {
     const original = await first.text();
     // The Mission then moves to a terminal state, from which `suspend` is
     // illegal and re-execution would refuse.
-    expect((await lifecycle(record.id, { operation: "revoke", nonce: freshNonce() })).status).toBe(200);
-    expect(as.kernel.get(record.id)?.termination?.reason).toBe("revoked");
+    expect((await lifecycle(record.id, { operation: "complete", nonce: freshNonce() })).status).toBe(200);
+    expect(as.kernel.get(record.id)?.termination?.reason).toBe("completed");
     const replay = await lifecycle(record.id, { operation: "suspend", nonce });
     expect(replay.status).toBe(200);
     expect(await replay.text()).toBe(original);
@@ -411,10 +411,10 @@ describe("control-plane lifecycle expiry under a refused operation", () => {
       .run("2020-01-01T00:00:00Z", record.id);
     commits.length = 0;
 
-    // `revoke` is legal from active and suspended, never from `terminated`, so the
-    // request refuses on the state the expiry just committed.
+    // `complete` is legal from active and suspended, and a conflict on an
+    // `expired` Mission, so the request refuses on the state the expiry just committed.
     const res = await lifecycleOn(EXPIRY_ISSUER, record.id, {
-      operation: "revoke",
+      operation: "complete",
       nonce: freshNonce(),
     });
     expect(res.status).toBe(409);
@@ -441,7 +441,7 @@ describe("control-plane lifecycle expiry under a refused operation", () => {
     // refusal is `stale_version`, not a conflict with the expired state.
     const nonce = freshNonce();
     const stale = await lifecycleOn(EXPIRY_ISSUER, record.id, {
-      operation: "revoke",
+      operation: "complete",
       nonce,
       expected_version: String(record.version),
     });
@@ -455,9 +455,9 @@ describe("control-plane lifecycle expiry under a refused operation", () => {
     ]);
 
     // The version the expiry left is current, so the guard passes and the
-    // transition rule decides: revoke is not legal from `expired`.
+    // transition rule decides: complete is not legal from `expired`.
     const current = await lifecycleOn(EXPIRY_ISSUER, record.id, {
-      operation: "revoke",
+      operation: "complete",
       nonce: freshNonce(),
       expected_version: String(record.version + 1),
     });
