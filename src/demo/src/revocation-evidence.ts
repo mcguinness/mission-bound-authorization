@@ -110,6 +110,20 @@ export async function deleteRecord(
 }
 
 /**
+ * The token endpoint refused the reader with an OAuth error: the reader lacks
+ * evidence authorization, as a 401, 403 or 404 at the read itself does.
+ * A transport or server failure is not this; it leaves evidence unavailable.
+ */
+export class EvidenceTokenRefused extends Error {
+  constructor(
+    readonly status: number,
+    readonly error: string,
+  ) {
+    super(`record read token refused: ${status} ${error}`);
+  }
+}
+
+/**
  * The reader's endpoint token: the client credentials grant for the record
  * endpoint with `mission:read`, authenticated by a client assertion, no DPoP
  * (the record endpoint accepts bearer tokens only).
@@ -128,9 +142,8 @@ export async function recordReadToken(issuer: string, records: string, assertion
     redirect: "error",
   });
   const body = (await res.json().catch(() => ({}))) as { access_token?: unknown; error?: unknown };
-  if (res.status !== 200 || typeof body.access_token !== "string") {
-    throw new Error(`record read token refused: ${res.status} ${String(body.error ?? "")}`);
-  }
+  if (res.status >= 400 && res.status < 500 && typeof body.error === "string") throw new EvidenceTokenRefused(res.status, body.error);
+  if (res.status !== 200 || typeof body.access_token !== "string") throw new Error(`record read token not issued: ${res.status}`);
   return body.access_token;
 }
 
@@ -191,7 +204,8 @@ export async function readSignedEvidence(opts: {
 
 /**
  * Revoke, then read evidence where the ending is confirmed or the response
- * was lost. A reader token that cannot be obtained is unavailable evidence.
+ * was lost. A reader the token endpoint refuses lacks evidence authorization;
+ * a token that cannot be obtained otherwise leaves evidence unavailable.
  */
 export async function revokeWithEvidence(opts: {
   records: string;
@@ -212,7 +226,10 @@ export async function revokeWithEvidence(opts: {
     try {
       evidence = await readSignedEvidence({ records: opts.records, id: opts.id, token: await token(), ...read });
     } catch (err) {
-      evidence = { kind: "unavailable", detail: err instanceof Error ? err.message : String(err) };
+      evidence =
+        err instanceof EvidenceTokenRefused
+          ? { kind: "unauthorized", status: err.status }
+          : { kind: "unavailable", detail: err instanceof Error ? err.message : String(err) };
     }
   }
   return { del, evidence, interpretation: interpretRevocation(del, evidence) };

@@ -12,9 +12,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   type DeleteOutcome,
   deleteRecord,
+  EvidenceTokenRefused,
   type EvidenceOutcome,
   interpretRevocation,
   readSignedEvidence,
+  recordReadToken,
   revokeWithEvidence,
 } from "../src/revocation-evidence.js";
 
@@ -199,5 +201,31 @@ describe("the revocation helper against a stub record endpoint (@spec status#mis
     const unauthorized = await revokeWithEvidence({ records, id: ID, operator: OPERATOR, evidence });
     expect(unauthorized.evidence).toEqual({ kind: "unauthorized", status: 404 });
     expect(unauthorized.interpretation).toEqual({ ending: "confirmed", message: "ending confirmed, caller lacks evidence authorization" });
+  });
+
+  it("reports a reader the token endpoint refuses with an OAuth error as unauthorized and any other token failure as unavailable, the 204 confirmed either way", async () => {
+    let tokenAnswer: { status: number; body: Record<string, unknown> } = { status: 400, body: { error: "invalid_target" } };
+    handler = (req, res) => {
+      if (req.method === "POST") {
+        res.writeHead(tokenAnswer.status, { "content-type": "application/json" }).end(JSON.stringify(tokenAnswer.body));
+        return;
+      }
+      res.writeHead(req.method === "DELETE" ? 204 : 500).end();
+    };
+    const issuer = records.replace(/\/missions$/, "");
+    const assertion = async () => "assertion";
+    await expect(recordReadToken(issuer, records, assertion)).rejects.toBeInstanceOf(EvidenceTokenRefused);
+    const evidence = { issuer: ISSUER, reader: READER, keys, token: () => recordReadToken(issuer, records, assertion) };
+    const refused = await revokeWithEvidence({ records, id: ID, operator: OPERATOR, evidence });
+    expect(refused.evidence).toEqual({ kind: "unauthorized", status: 400 });
+    expect(refused.interpretation).toEqual({ ending: "confirmed", message: "ending confirmed, caller lacks evidence authorization" });
+
+    tokenAnswer = { status: 503, body: { error: "temporarily_unavailable" } };
+    const failed = await revokeWithEvidence({ records, id: ID, operator: OPERATOR, evidence });
+    expect(failed.evidence.kind).toBe("unavailable");
+    expect(failed.interpretation).toMatchObject({ ending: "confirmed", message: "ending confirmed, signed evidence unavailable" });
+
+    tokenAnswer = { status: 200, body: { access_token: "issued", token_type: "Bearer" } };
+    await expect(recordReadToken(issuer, records, assertion)).resolves.toBe("issued");
   });
 });
