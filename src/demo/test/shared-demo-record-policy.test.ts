@@ -249,15 +249,13 @@ describe("the shared demo composition under its record policy (@spec mission-bas
     const id = missionOf(await issue());
     const { privateKey } = await generateKeyPair("ES256", { extractable: true });
     const wrongKey = await clientAssertionSigner(ISSUER, { ...(await exportJWK(privateKey)) } as Record<string, unknown>);
-    const result = await revokeWithEvidence({
-      records: RECORDS,
-      id,
-      operator: operator(),
-      evidence: evidenceAs(() => recordReadToken(ISSUER, RECORDS, wrongKey)),
+    await expect(
+      revokeWithEvidence({ records: RECORDS, id, operator: operator(), evidence: evidenceAs(() => recordReadToken(ISSUER, RECORDS, wrongKey)) }),
+    ).resolves.toMatchObject({
+      del: { kind: "ended" },
+      evidence: { kind: "unavailable" },
+      interpretation: { ending: "confirmed", message: "ending confirmed, signed evidence unavailable" },
     });
-    expect(result.del).toEqual({ kind: "ended" });
-    expect(result.evidence.kind).toBe("unavailable");
-    expect(result.interpretation).toMatchObject({ ending: "confirmed", message: "ending confirmed, signed evidence unavailable" });
     expect(stack.kernel.get(id)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
   });
 
