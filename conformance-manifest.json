@@ -270,6 +270,7 @@
    "status.introspection-projection",
    "status.mission-status-mtls-client-auth",
    "status.lifecycle-mtls-client-auth",
+   "status.record-mtls-client-auth",
    "status.mission-status-access-token-auth",
    "status.lifecycle-access-token-auth",
    "status.rfc7009-mission-coupling",
@@ -26682,7 +26683,7 @@
    "strength": "stated",
    "applicability": {
     "kind": "capability",
-    "capability": "status.lifecycle"
+    "capability": "status.lifecycle-mtls-client-auth"
    },
    "profiles": [],
    "surface": "verification",
@@ -26693,7 +26694,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "#2095 fix round: the clause restates the Lifecycle request's mutual TLS `client_id`. No witness."
+   "notes": "#2095 fix round: the clause restates the Lifecycle request's mutual TLS `client_id`. Gated on mutual-TLS client authentication at the Lifecycle endpoint (`status.lifecycle-mtls-client-auth`, endpoint-scoped per D716). These rows concern mutual-TLS client authentication (RFC 8705 Section 2), not a certificate-bound access token (RFC 8705 Section 3). The reference implements neither at these endpoints: it has no client-certificate source (oidc-provider's mTLS feature is not configured and the server listens over plain HTTP), and the Mission Record endpoint refuses a record token carrying `x5t#S256`. Unsupported by the reference, unclaimed and untested (D1429)."
   },
   {
    "id": "status.lifecycle.unserved-operation-refused",
@@ -28613,7 +28614,7 @@
    "strength": "stated",
    "applicability": {
     "kind": "capability",
-    "capability": "status.lifecycle"
+    "capability": "status.record-mtls-client-auth"
    },
    "profiles": [],
    "surface": "lifecycle-endpoint",
@@ -28624,7 +28625,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "#2095 fix round: Replaces status.lifecycle.revocation-means-client-auth (`revoke` on the Lifecycle endpoint through client authentication), a clause the draft no longer states. No witness: the fixture's operator DELETE authenticates with a client secret."
+   "notes": "#2095 fix round: Replaces status.lifecycle.revocation-means-client-auth (`revoke` on the Lifecycle endpoint through client authentication), a clause the draft no longer states. The `DELETE` is at the Mission Record endpoint, so the row is gated on mutual-TLS client authentication there (`status.record-mtls-client-auth`), distinct from the Lifecycle endpoint's (`status.lifecycle-mtls-client-auth`) and from `status.mission-status-mtls-client-auth`, since a signed read accepts no certificate alone (D716, D1429). These rows concern mutual-TLS client authentication (RFC 8705 Section 2), not a certificate-bound access token (RFC 8705 Section 3). The reference implements neither at these endpoints: it has no client-certificate source (oidc-provider's mTLS feature is not configured and the server listens over plain HTTP), and the Mission Record endpoint refuses a record token carrying `x5t#S256`. Unsupported by the reference, unclaimed and untested (D1429). The operator authorization the base requires is witnessed with HTTP Basic by base.management.operator-delete (an operator `DELETE` answered 204 while token issuance is unavailable, request-object-submission.test.ts), accepted as Stage 3's operator-authorization evidence (D1429)."
   },
   {
    "id": "status.auth.invalid-client",
