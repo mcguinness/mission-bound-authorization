@@ -1025,6 +1025,24 @@ describe("isolation and the acceptance window against the reference, measured on
     expect(await present(rsC, n.w.access)).toEqual([401, challenge(rsC, 'error="invalid_token"')]);
   });
 
+  it("a resource reusing cached introspection responses learns a suspension from the reference's fresh response for another token of the Mission: it refuses the cached token while the Mission is suspended, though its cached response is within the age bound, and relies on it again once a fresh response reports the Mission active", async () => {
+    const m = await begun(rsC.url);
+    freshSecond();
+    const cached = m.w.access;
+    expect(await statusAt(rsC, cached)).toBe(200);
+    expect(await m.w.renew()).toMatchObject({ status: 200, mission_id: m.w.mission });
+    const other = m.w.access;
+    // The reference serves no suspend operation in this configuration, so the
+    // test reaches it through the kernel.
+    as.kernel.transition(m.w.mission, "suspend");
+    expect(await statusAt(rsC, cached)).toBe(200);
+    expect(await present(rsC, other)).toEqual([401, challenge(rsC, 'error="invalid_token"')]);
+    expect(await present(rsC, cached)).toEqual([401, challenge(rsC, 'error="invalid_token"')]);
+    as.kernel.transition(m.w.mission, "resume");
+    expect(await statusAt(rsC, other)).toBe(200);
+    expect(await statusAt(rsC, cached)).toBe(200);
+  });
+
   it("introspection failure with no usable cached observation: the original and both exchanged tokens are refused while the reference's introspection endpoint answers 503; once it answers they are accepted, and in a later outage a cached response serves to the second before its age bound and not at it", async () => {
     const m = await begun(rsC.url);
     const held = [];
