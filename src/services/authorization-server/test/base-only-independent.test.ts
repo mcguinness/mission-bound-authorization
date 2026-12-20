@@ -229,7 +229,7 @@ let published: Metadata;
 type Px = Awaited<ReturnType<typeof proxy>>;
 type Rs = Awaited<ReturnType<typeof payments>>;
 let pxAs: Px, pxIntro: Px, pxC: Px, pxE: Px, pxRsL: Px, pxRsI: Px;
-let rsL0: Rs, rsL30: Rs, rsL280: Rs, rsI: Rs, rsC: Rs, rsE: Rs, rsGov: Rs, rsMis: Rs;
+let rsL0: Rs, rsL30: Rs, rsL280: Rs, rsAhead: Rs, rsI: Rs, rsC: Rs, rsE: Rs, rsGov: Rs, rsMis: Rs;
 let plainRoute: { url: string; close: () => Promise<void> };
 const closers: (() => unknown)[] = [];
 
@@ -282,19 +282,21 @@ beforeAll(async () => {
   rsL0 = await local();
   rsL30 = await local({ tolerance: 30 });
   rsL280 = await local({ tolerance: 280 });
+  // A locally validating resource whose clock runs 30 seconds ahead, with a 30-second tolerance.
+  rsAhead = await payments(issuer, jwks, () => nowS() + 30, "local", false, { tolerance: 30 });
   rsI = await introspecting({ introspection: `${pxIntro.url}/introspect` });
   rsC = await introspecting({ cache: 60, introspection: `${pxC.url}/introspect` });
   rsE = await introspecting({ cache: 300, introspection: `${pxE.url}/introspect` });
   rsGov = await local();
   rsMis = await local();
   plainRoute = await ungovernedRoute();
-  for (const c of [pxIntro, pxC, pxE, rsL0, rsL30, rsL280, rsI, rsC, rsE, rsGov, rsMis, plainRoute]) closers.push(c.close);
+  for (const c of [pxIntro, pxC, pxE, rsL0, rsL30, rsL280, rsAhead, rsI, rsC, rsE, rsGov, rsMis, plainRoute]) closers.push(c.close);
   // The metadata each payment resource publishes (RFC 9728). The reference
   // fetches none: what it treats as authenticated is static configuration.
   const prm = async (rs: Rs) => (await (await fetch(`${rs.url}/.well-known/oauth-protected-resource`)).json()) as Record<string, unknown>;
   const governing = await prm(rsGov);
   const misbound = await prm(rsMis);
-  const payResources = [rsL0, rsL30, rsL280, rsI, rsC, rsE, rsGov].map((r) => r.url);
+  const payResources = [rsL0, rsL30, rsL280, rsAhead, rsI, rsC, rsE, rsGov].map((r) => r.url);
   const ceiling = payResources.flatMap((rs) => [entry(rs, 50000), entry(rs, 60000)]);
   as = await buildAuthorizationServer({
     issuer,
@@ -1197,6 +1199,65 @@ describe("isolation and the acceptance window against the reference, measured on
         shortLifetime: { lifetime, exp: lifetime, lastAccepted: end - 1 - Number(short.iat), refusedAt: end - Number(short.iat) },
       },
     });
+  });
+
+  it("configured clock tolerance against an earlier expires_at: the reference ends the Mission at its expires_at, refusing the refresh with mission_error expired; a locally validating resource with an exact clock accepts each token past its exp by its tolerance less one second (30 seconds configured), or by the window less the token's lifetime (280 seconds configured), and so past the Mission's expires_at; one whose clock runs 30 seconds ahead, with 30 seconds configured, refuses each at its exp", async () => {
+    // [resource, configured tolerance, how far its clock runs ahead]
+    const cases = [
+      [rsL30, 30, 0],
+      [rsL280, 280, 0],
+      [rsAhead, 30, 30],
+    ] as const;
+    const held: { rs: Rs; kind: Kind; h: Held; until: number; tolerance: number; ahead: number; w: Job }[] = [];
+    for (const [rs, tolerance, ahead] of cases) {
+      const m = await begun(rs.url, { lifetime: 120 });
+      const until = Date.parse(String(m.t.mission_expires_at));
+      for (const kind of KINDS) {
+        const h = await mint(kind, m.w, rs.url);
+        expect(Number(h.claims.exp) * 1000).toBeLessThanOrEqual(until);
+        held.push({ rs, kind, h, until, tolerance, ahead, w: m.w });
+      }
+    }
+    // The last accepted second on the shared clock: exp plus the tolerance the
+    // resource allows (at most the window less the token's lifetime), less one,
+    // less how far its clock runs ahead.
+    const last = ({ h, tolerance, ahead }: (typeof held)[number]) => {
+      const exp = Number(h.claims.exp);
+      return exp + Math.min(tolerance, 300 - (exp - Number(h.claims.iat))) - 1 - ahead;
+    };
+    const expiresAt = Math.ceil(Math.max(...held.map(({ until }) => until)) / 1000);
+    const probes = [...new Set([expiresAt, ...held.flatMap((c) => [last(c), last(c) + 1])])].sort((a, b) => a - b);
+    for (const second of probes) {
+      at(second);
+      for (const c of held) {
+        const label = `${c.rs.url} ${c.kind} at iat+${second - Number(c.h.claims.iat)}`;
+        if (second <= last(c)) expect(await statusAt(c.rs, c.h.token, c.h.key), label).toBe(200);
+        else expect(await present(c.rs, c.h.token, c.h.key), label).toEqual([401, challengeAs(schemeOf(c.h), c.rs, 'error="invalid_token"')]);
+      }
+      if (second === expiresAt) {
+        // Every token's Mission has reached its expires_at: the reference issues nothing more.
+        for (const [rs] of cases) {
+          const w = held.find((c) => c.rs === rs)!.w;
+          expect(await w.renew(), rs.url).toMatchObject({ status: 400, error: "invalid_grant", mission_error: "expired" });
+        }
+      }
+    }
+    // Past expires_at on the shared clock: 28 seconds (30 configured) and 179 seconds (280 configured, capped at the window less the lifetime); none with the clock running ahead by the tolerance.
+    for (const c of held) {
+      const iat = Number(c.h.claims.iat);
+      windowRows.push({
+        boundary: "configured tolerance, earlier expires_at",
+        kind: c.kind,
+        tolerance: c.tolerance,
+        clockAhead: c.ahead,
+        expiresAtMs: c.until - iat * 1000,
+        exp: Number(c.h.claims.exp) - iat,
+        lastAccepted: last(c) - iat,
+        refusedAt: last(c) + 1 - iat,
+      });
+    }
+    expect(held.filter((c) => c.ahead === 0).every((c) => last(c) * 1000 >= c.until)).toBe(true);
+    expect(held.filter((c) => c.ahead > 0).every((c) => last(c) < Number(c.h.claims.exp))).toBe(true);
   });
 
   it("reports at introspection, by default and on no option, a token of a suspended or an ended Mission as active false with the Mission's state, and its termination once ended; the introspecting resource relies on neither, relies again once the Mission is active, and the client pauses and then ends the work", async () => {
