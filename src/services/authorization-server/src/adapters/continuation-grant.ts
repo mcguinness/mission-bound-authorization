@@ -496,13 +496,20 @@ export async function handleTokenExchangeGrant(
     txError(ctx, 400, "invalid_request", `this token exchange (${capability}) is not enabled on this deployment`);
     return true;
   };
-  // `resource` is registered as repeatable for the ICA continuation exchange
-  // alone (provider.ts); every other exchange keeps oidc-provider's
-  // duplicate-parameter refusal, with its exact error.
-  const singleResource = (): void => {
+  // `resource` is repeatable for the ICA continuation exchange, and
+  // `resource` and `audience` for the same-Mission exchange, which refuses
+  // several targets at step 6 (provider.ts); every other exchange keeps
+  // oidc-provider's duplicate-parameter refusal, with its exact error.
+  const singleAudience = (): void => {
+    if (Array.isArray(params.audience)) {
+      throw new errors.InvalidRequest("'audience' parameter must not be provided twice");
+    }
+  };
+  const singleTarget = (): void => {
     if (Array.isArray(params.resource)) {
       throw new errors.InvalidRequest("'resource' parameter must not be provided twice");
     }
+    singleAudience();
   };
 
   // @spec mission-template#handoff-request, mission-base#exchange-types
@@ -512,7 +519,7 @@ export async function handleTokenExchangeGrant(
   // exchange (child creation included). The handoff grant is redeemed with the
   // JWT bearer grant and is never a subject token.
   if (params.requested_token_type === DISPATCH_HANDOFF_TOKEN_TYPE) {
-    singleResource();
+    singleTarget();
     const conflict = DISPATCH_HANDOFF_CONFLICTS.find((p) => params[p] !== undefined);
     if (conflict) {
       txError(ctx, 400, "invalid_request", `the handoff token type cannot be combined with ${conflict}`);
@@ -527,7 +534,7 @@ export async function handleTokenExchangeGrant(
     return;
   }
   if (params.subject_token_type === DISPATCH_HANDOFF_TOKEN_TYPE) {
-    singleResource();
+    singleTarget();
     txError(ctx, 400, "invalid_request", "a handoff grant is redeemed with the JWT bearer grant, never as a subject_token");
     return;
   }
@@ -539,7 +546,7 @@ export async function handleTokenExchangeGrant(
   // and a DPoP proof sent with it, before the subject token is read, so
   // nothing is recorded, replayed or counted.
   if (params.request_refresh_token !== undefined) {
-    singleResource();
+    singleTarget();
     const proofJws = ctx.get("DPoP");
     if (proofJws) {
       const proof = await verifyTokenEndpointDpop(opts, proofJws);
@@ -558,7 +565,7 @@ export async function handleTokenExchangeGrant(
   // refused before anything is read or counted when the other token type is
   // not the one it takes, or when another exchange's selector rides along.
   if (params.requested_token_type === DESIGNATION_TOKEN_TYPE) {
-    singleResource();
+    singleTarget();
     if (params.subject_token_type !== ACCESS_TOKEN_TOKEN_TYPE) {
       txError(ctx, 400, "invalid_request", "a designation is requested with an access token as subject_token");
       return;
@@ -573,7 +580,7 @@ export async function handleTokenExchangeGrant(
     return;
   }
   if (params.subject_token_type === DESIGNATION_TOKEN_TYPE) {
-    singleResource();
+    singleTarget();
     if (params.requested_token_type !== undefined && params.requested_token_type !== ACCESS_TOKEN_TOKEN_TYPE) {
       txError(ctx, 400, "invalid_request", "a delegated exchange issues an access token");
       return;
@@ -609,7 +616,7 @@ export async function handleTokenExchangeGrant(
   // exchange also requests an access token, and the subject_token_type is the
   // discriminator RFC 8693 provides for exactly this.
   if (params.subject_token_type === CHAIN_TOKEN_TYPE) {
-    singleResource();
+    singleTarget();
     if (profileDisabled("cross-org")) return;
     await handleCrossOrgChainExchange(
       {
@@ -634,7 +641,7 @@ export async function handleTokenExchangeGrant(
     return;
   }
   if (params.requested_token_type === JWT_TOKEN_TYPE) {
-    singleResource();
+    singleTarget();
     if (profileDisabled("child-delegation")) return;
     await handleChildCreationExchange(opts, provider, ctx);
     return;
@@ -643,7 +650,6 @@ export async function handleTokenExchangeGrant(
   // is selected by a parameter it names or by a verified property of the
   // subject token, never by the absence of parameters.
   if (accessTokenExchange) {
-    singleResource();
     // @spec mission-base#exchange: Expansion is selected by one of its own
     // parameters; a request selecting none is the narrowing exchange, served
     // wherever the exchange grant is. Its `audience`, a client identifier
@@ -653,6 +659,9 @@ export async function handleTokenExchangeGrant(
     // `subject_token_type` names, and is refused.
     const audience = params.audience;
     const expansion = EXPANSION_SELECTORS.some((p) => params[p] !== undefined);
+    // The narrowing exchange refuses several targets at step 6 (Stage 3 W1a
+    // re-review); an Expansion keeps the duplicate-parameter refusal.
+    if (expansion) singleTarget();
     if (await presentsDesignation(opts, params)) {
       txError(ctx, 400, "invalid_request", "a designation is presented with subject_token_type mission-designation, not as an access token");
       return;
@@ -673,10 +682,11 @@ export async function handleTokenExchangeGrant(
   // token type than an access token, a JWT authorization grant (child
   // creation) or the issuer relationship's ID-JAG is refused.
   if (params.subject_token_type === ACCESS_TOKEN_TOKEN_TYPE && params.requested_token_type !== ID_JAG_TOKEN_TYPE) {
-    singleResource();
+    singleTarget();
     txError(ctx, 400, "invalid_request", "requested_token_type names a token type this exchange does not issue");
     return;
   }
+  singleAudience();
   if (profileDisabled("continuation")) return;
 
   // @spec id-continuation-assertion — the rules run in ICA -02 5.5.3 order, so

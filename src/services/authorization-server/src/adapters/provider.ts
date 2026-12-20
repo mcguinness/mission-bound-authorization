@@ -4304,10 +4304,12 @@ export function buildProvider(opts: AdapterOptions): Provider {
         "scope",
       ]),
       // @spec id-continuation-assertion — the ICA continuation exchange takes
-      // zero or more `resource` (ICA -02 5.5.3 rule 1), so it is the one
-      // repeatable parameter of this grant. Every other exchange refuses a
-      // repeated `resource` itself (handleTokenExchangeGrant), as before.
-      new Set(["resource"]),
+      // zero or more `resource` (ICA -02 5.5.3 rule 1). @spec mission-base#exchange
+      // (Stage 3 W1a re-review): the same-Mission exchange refuses several
+      // targets at step 6. So `resource` and `audience` are repeatable here,
+      // and every other exchange refuses a repeated one itself
+      // (handleTokenExchangeGrant), with oidc-provider's error, as before.
+      new Set(["resource", "audience"]),
     );
   }
 

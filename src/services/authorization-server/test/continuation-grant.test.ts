@@ -1218,7 +1218,13 @@ describe("RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@sp
       });
       const body = (await res.json()) as { error?: string; error_description?: string };
       expect(res.status, JSON.stringify(body)).toBe(400);
-      expect(body.error_description).toBe("'resource' parameter must not be provided twice");
+      expect(body.error).toBe("invalid_request");
+      // @spec mission-base#exchange (Stage 3 W1a review): the same-Mission
+      // exchange refuses several targets at step 6, so the assertion presented
+      // to it as its subject token answers step 1 first.
+      expect(body.error_description).toBe(
+        requestedTokenType === JWT_TOKEN_TYPE ? "'resource' parameter must not be provided twice" : "subject_token_type MUST be the access_token token type",
+      );
     }
   });
 

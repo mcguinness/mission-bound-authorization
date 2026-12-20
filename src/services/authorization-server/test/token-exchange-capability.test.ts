@@ -80,7 +80,7 @@ async function subject(entries: readonly Json[] = [ENTRY]): Promise<{ token: str
 }
 
 /** The same-Mission exchange of `subjectToken` as `client` under `k`, with `extra` parameters. */
-const exchange = (subjectToken: string, k: DpopKeys, client = PAY_AGENT, extra: Record<string, string> = {}) =>
+const exchange = (subjectToken: string, k: DpopKeys, client = PAY_AGENT, extra: Record<string, string | string[]> = {}) =>
   token(h, { grant_type: TOKEN_EXCHANGE_GRANT_TYPE, subject_token: subjectToken, subject_token_type: ACCESS_TOKEN_TOKEN_TYPE, resource: RS_A, ...extra }, k, client);
 
 /** `token` re-signed with `claims` over its own: under the AS's key, or under `key` with `kid`. */
@@ -315,8 +315,11 @@ describe("the base's exchange checks in order on the base-only configuration wit
   });
 
   it("the request's own target and authorization_details refusals belong to step 6: a subject token this AS did not issue answers step 1, an ended Mission step 4 and an expired token step 5, whatever targets or authorization_details the request carries; a valid token answers each for the request (Stage 3 W1a review)", async () => {
-    const requests: [string, Record<string, string>, string, string][] = [
+    const several = "a narrowing exchange names at most one target";
+    const requests: [string, Record<string, string | string[]>, string, string][] = [
       ["two different targets", { audience: RS_B }, "invalid_target", "resource and audience name different targets"],
+      ["a repeated resource", { resource: [RS_A, RS_B] }, "invalid_target", several],
+      ["a repeated audience", { audience: [RS_A, RS_B] }, "invalid_target", several],
       ["authorization_details that does not parse", { authorization_details: "[{" }, "invalid_request", "authorization_details must be a JSON array"],
       ["authorization_details that is not an array", { authorization_details: JSON.stringify(ENTRY) }, "invalid_request", "authorization_details must be a JSON array"],
     ];
@@ -335,6 +338,21 @@ describe("the base's exchange checks in order on the base-only configuration wit
     h.as.kernel.transition(missionId, "revoke");
     // Steps 4 and 6 both fail: step 4 answers with the Mission's end.
     for (const [label, extra] of requests) expectEnded(await exchange(at, k, PAY_AGENT, extra), "revoked", `revoked, ${label}`);
+  });
+
+  it("every other exchange keeps the duplicate-parameter refusal of a repeated resource or audience, ahead of its own checks (Stage 3 W1a review)", async () => {
+    const { token: at, k } = await subject();
+    const tx = (params: Record<string, string | string[]>) => token(h, { grant_type: TOKEN_EXCHANGE_GRANT_TYPE, subject_token: at, ...params }, k, PAY_AGENT);
+    for (const [label, params] of [
+      ["an Expansion", { subject_token_type: ACCESS_TOKEN_TOKEN_TYPE, mission_intent: "{}" }],
+      ["a designation", { subject_token_type: ACCESS_TOKEN_TOKEN_TYPE, requested_token_type: DESIGNATION_TOKEN_TYPE }],
+      ["an Identity Continuation Assertion", { subject_token_type: IDENTITY_CONTINUATION_TOKEN_TYPE, requested_token_type: ID_JAG_TOKEN_TYPE }],
+    ] as const) {
+      expectRefused(await tx({ ...params, audience: [PAY_SECRET, RS_A] }), "invalid_request", "'audience' parameter must not be provided twice", `${label}, audience`);
+      if (label !== "an Identity Continuation Assertion") {
+        expectRefused(await tx({ ...params, resource: [RS_A, RS_B] }), "invalid_request", "'resource' parameter must not be provided twice", `${label}, resource`);
+      }
+    }
   });
 
   it("step 4 before step 5 where the token expires with its Mission: past the Mission's expiry, the expired token answers the Mission's end, mission_error expired", async () => {

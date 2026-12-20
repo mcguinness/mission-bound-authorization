@@ -337,11 +337,11 @@ export async function dpopProof(h: PayHarness, k: DpopKeys, nonce?: string): Pro
 /**
  * A token request as `client`: with a DPoP proof under `k` (one nonce retry),
  * or, where `k` is a string, that string as the `DPoP` header verbatim, or no
- * proof where `k` is undefined.
+ * proof where `k` is undefined. A parameter given as an array is repeated.
  */
 export async function token(
   h: PayHarness,
-  params: Record<string, string>,
+  params: Record<string, string | readonly string[]>,
   k: DpopKeys | string | undefined,
   client = PAY_AGENT,
 ): Promise<{ status: number; body: Json }> {
@@ -351,7 +351,9 @@ export async function token(
     return fetch(`${h.issuer}/token`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", ...dpop, ...auth.headers },
-      body: new URLSearchParams({ ...params, ...auth.params }).toString(),
+      body: new URLSearchParams(
+        Object.entries({ ...params, ...auth.params }).flatMap(([name, value]) => (typeof value === "string" ? [[name, value]] : value.map((v) => [name, v]))),
+      ).toString(),
     });
   };
   let res = await send();
