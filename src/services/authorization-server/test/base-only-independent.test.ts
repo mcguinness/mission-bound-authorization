@@ -841,6 +841,104 @@ describe("the fixture client's decisions on the reference's responses (@spec mis
     expect(pxRsI.log.some((s) => s.authorization === `Bearer ${t.access_token}`)).toBe(false);
     step = "";
   });
+
+  it("keeps its grant and stops automatic retries when a proxy rewrites the reference's refusal of a refresh under a suspended Mission to a mission_refusal it does not recognize, while it retries automatically the reference's own suspended; once the Mission is active again an explicit retry refreshes with the grant it kept", async () => {
+    const sent = (from: number) => pxAs.log.slice(from).map((s) => s.fields.grant_type ?? s.path);
+    // The reference's own reason, which the client knows permits a retry. The
+    // configuration serves no suspend operation, so the test reaches it through the kernel.
+    const known = await begun(rsL0.url);
+    as.kernel.transition(known.w.mission, "suspend");
+    let mark = pxAs.log.length;
+    expect(await known.w.renew()).toMatchObject({ status: 400, error: "mission_refused", mission_refusal: "suspended" });
+    expect(sent(mark)).toEqual(["refresh_token", "refresh_token", "refresh_token"]);
+    expect(known.w.phase).toBe("held");
+    // The same refusal, rewritten to a reason the client does not recognize.
+    const unknown = await begun(rsL0.url);
+    as.kernel.transition(unknown.w.mission, "suspend");
+    const recording = pxAs.control.rewrite;
+    pxAs.control.rewrite = (seen, reply) =>
+      seen.fields.grant_type === "refresh_token" && reply.status === 400
+        ? json(reply, (b) => ({ ...b, mission_refusal: "example_paused" }))
+        : recording?.(seen, reply);
+    let refused: Record<string, unknown>;
+    let later: Record<string, unknown>[];
+    mark = pxAs.log.length;
+    try {
+      refused = await unknown.w.renew();
+      // Nothing automatic follows. The access token it holds stays usable.
+      later = [await unknown.w.renew(), await unknown.w.narrow(detail(rsL0.url, 1)), await unknown.w.pay(1)];
+    } finally {
+      pxAs.control.rewrite = recording;
+    }
+    expect(sent(mark)).toEqual(["refresh_token"]);
+    expect(refused).toMatchObject({ status: 400, error: "mission_refused", mission_refusal: "example_paused" });
+    expect(later).toEqual([{ status: 0 }, { status: 0 }, { status: 200 }]);
+    expect(unknown.w.phase).toBe("held");
+    // The grant is kept: once the Mission is active, an explicit retry refreshes.
+    as.kernel.transition(unknown.w.mission, "resume");
+    expect(await unknown.w.resume()).toMatchObject({ status: 200, mission_id: unknown.w.mission });
+    expect(unknown.w.phase).toBe("active");
+  });
+
+  it("treats a Mission Record from the reference that a proxy rewrites to terminated with a reason it does not recognize as an ended Mission: the work ends for good and the client sends nothing more for it to the reference or the resource, while the Mission is still active at the reference", async () => {
+    const { w } = await begun(rsI.url, { payTo: pxRsI.url });
+    const recording = pxAs.control.rewrite;
+    pxAs.control.rewrite = (seen, reply) =>
+      seen.method === "GET" && seen.path.startsWith("/missions/")
+        ? json(reply, (b) => ({
+            ...b,
+            state: "terminated",
+            termination: { reason: "example_completed", terminated_at: new Date(nowS() * 1000).toISOString() },
+          }))
+        : recording?.(seen, reply);
+    try {
+      expect(await w.check()).toMatchObject({ status: 200, state: "terminated", termination: { reason: "example_completed" } });
+    } finally {
+      pxAs.control.rewrite = recording;
+    }
+    expect(w.phase).toBe("ended");
+    const [asMark, rsMark] = [pxAs.log.length, pxRsI.log.length];
+    const later = [await w.check(), await w.pay(1), await w.renew(), await w.narrow(detail(rsI.url, 1))];
+    expect(later).toEqual([{ status: 0 }, { status: 0 }, { status: 0 }, { status: 0 }]);
+    expect(pxAs.log.slice(asMark)).toEqual([]);
+    expect(pxRsI.log.slice(rsMark)).toEqual([]);
+    expect(await record(meta, await reader(), w.mission)).toMatchObject({ status: 200, id: w.mission, state: "active" });
+  });
+
+  it("acts only on the error code when a proxy rewrites the fixture resource's challenge to a reference token to carry a mission_denial value it does not recognize: with invalid_token it sends the reference the one refresh the bare code gives, with insufficient_scope nothing, and only mission_required sends a new Mission request", async () => {
+    const location = `resource_metadata="${rsL0.url}/.well-known/oauth-protected-resource"`;
+    // What the client sends the reference after one forged challenge.
+    const reaction = async (status: number, params: string) => {
+      const { w } = await begun(rsL0.url, { payTo: pxRsL.url });
+      const recording = pxRsL.control.rewrite;
+      pxRsL.control.rewrite = (seen, reply) =>
+        seen.path === "/pay"
+          ? { ...reply, status, headers: new Headers({ "www-authenticate": `Bearer ${params}, ${location}` }), body: "" }
+          : recording?.(seen, reply);
+      const mark = pxAs.log.length;
+      try {
+        const outcome = await w.pay(1);
+        return { outcome, sent: pxAs.log.slice(mark).map((s) => s.fields.grant_type ?? s.path) };
+      } finally {
+        pxRsL.control.rewrite = recording;
+      }
+    };
+    const bare = await reaction(401, 'error="invalid_token"');
+    const unknown = await reaction(401, 'error="invalid_token", mission_denial="example_unknown"');
+    const scope = await reaction(403, 'error="insufficient_scope"');
+    const scopeUnknown = await reaction(403, 'error="insufficient_scope", mission_denial="example_unknown"');
+    const required = await reaction(401, 'error="invalid_token", mission_denial="mission_required"');
+    // An unrecognized value: exactly what the error code alone gives.
+    expect(unknown.sent).toEqual(bare.sent);
+    expect(scopeUnknown.sent).toEqual(scope.sent);
+    expect([bare.sent, scope.sent]).toEqual([["refresh_token"], []]);
+    expect([unknown.outcome, scopeUnknown.outcome]).toEqual([
+      { status: 401, remedy: "refresh" },
+      { status: 403, remedy: "none" },
+    ]);
+    // Control: mission_required sends a new Mission request.
+    expect(required.sent).toEqual([new URL(String(meta.pushed_authorization_request_endpoint)).pathname]);
+  });
 });
 
 // --- Isolation and the acceptance window ------------------------------------
@@ -1139,6 +1237,70 @@ describe("isolation and the acceptance window against the reference, measured on
     expect(await present(rsI, token)).toEqual([401, challenge(rsI, 'error="invalid_token"')]);
     expect(await m.w.check()).toMatchObject({ status: 200, state: "terminated" });
     expect(m.w.phase).toBe("ended");
+  });
+
+  it("relies on no Mission that the reference's fresh introspection response, rewritten by a proxy, reports in a state it does not recognize: it refuses that token and a cached token of the same Mission, though the cached response is within its age bound, and relies on both again once a later response reports the Mission active", async () => {
+    const m = await begun(rsC.url);
+    freshSecond();
+    const cached = m.w.access;
+    expect(await statusAt(rsC, cached)).toBe(200);
+    expect(await m.w.renew()).toMatchObject({ status: 200, mission_id: m.w.mission });
+    const other = m.w.access;
+    pxC.control.rewrite = (seen, reply) =>
+      seen.path === "/introspect" && seen.fields.token === other
+        ? json(reply, (b) => ({ ...b, mission: { ...(b.mission as Record<string, unknown>), state: "example_paused" } }))
+        : undefined;
+    try {
+      expect(await present(rsC, other)).toEqual([401, challenge(rsC, 'error="invalid_token"')]);
+      expect(await present(rsC, cached)).toEqual([401, challenge(rsC, 'error="invalid_token"')]);
+    } finally {
+      pxC.control.rewrite = undefined;
+    }
+    expect(await introspection(other)).toMatchObject({ active: true, mission: { id: m.w.mission, state: "active" } });
+    freshSecond();
+    expect(await statusAt(rsC, other)).toBe(200);
+    expect(await statusAt(rsC, cached)).toBe(200);
+  });
+
+  it("an authorization server clock behind the resource's ages each introspection response it dates: dated beyond the age bound before the resource's request, a fresh response reporting the Mission active establishes nothing, and the original and both exchanged tokens are refused at once; dated 50 seconds before, it is reused to the 9th second and, in an outage, not at the 10th", async () => {
+    const m = await begun(rsC.url);
+    const held = [];
+    for (const kind of KINDS) held.push(await mint(kind, m.w, rsC.url));
+    // The reference's own Date reads another clock than the controlled one; the proxy restates it.
+    const behind =
+      (seconds: number) =>
+      (seen: Seen, reply: Reply): Reply | undefined => {
+        if (seen.path !== "/introspect") return undefined;
+        const headers = new Headers(reply.headers);
+        headers.set("date", new Date((nowS() - seconds) * 1000).toUTCString());
+        return { ...reply, headers };
+      };
+    const outage = (_seen: Seen, _reply: Reply): Reply | undefined => ({ status: 503, headers: new Headers(), body: "" });
+    try {
+      pxC.control.rewrite = behind(120);
+      freshSecond();
+      for (const h of held) {
+        expect(await introspection(h.token)).toMatchObject({ active: true, mission: { id: m.w.mission, state: "active" } });
+        expect(await present(rsC, h.token, h.key)).toEqual([401, challengeAs(schemeOf(h), rsC, 'error="invalid_token"')]);
+      }
+      pxC.control.rewrite = behind(50);
+      const observed = freshSecond();
+      for (const h of held) expect(await statusAt(rsC, h.token, h.key)).toBe(200);
+      pxC.control.rewrite = outage;
+      at(observed + 9);
+      for (const h of held) expect(await statusAt(rsC, h.token, h.key)).toBe(200);
+      at(observed + 10);
+      for (const h of held) expect(await present(rsC, h.token, h.key)).toEqual([401, challengeAs(schemeOf(h), rsC, 'error="invalid_token"')]);
+      windowRows.push({
+        boundary: "authorization server clock behind",
+        validation: "introspection, cache 60 s",
+        datedBehind120: 401,
+        datedBehind50: { cachedUntil: 9, refusedAt: 10 },
+        kinds: KINDS,
+      });
+    } finally {
+      pxC.control.rewrite = undefined;
+    }
   });
 });
 
