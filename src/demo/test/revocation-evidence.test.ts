@@ -1,0 +1,203 @@
+/**
+ * @spec mission-base#management, status#conditional-revocation,
+ * status#mission-status-response (W2 route retirement, D1441 C): the
+ * revocation helper's outcome table and its evidence validation, against a
+ * stub record endpoint. The composed stack's own run is
+ * shared-demo-record-policy.test.ts.
+ */
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  type DeleteOutcome,
+  deleteRecord,
+  type EvidenceOutcome,
+  interpretRevocation,
+  readSignedEvidence,
+  revokeWithEvidence,
+} from "../src/revocation-evidence.js";
+
+const ISSUER = "https://as.example";
+const READER = "reader-client";
+const ID = "msn_evidence";
+const OPERATOR = { id: "stub-operator", secret: "s".repeat(32) };
+
+describe("the D1441 C outcome table (@spec status#conditional-revocation, mission-base#management)", () => {
+  const verified = (state: string, reason?: string): EvidenceOutcome => ({ kind: "verified", state, ...(reason ? { reason } : {}), payload: {} });
+  const rows: [string, DeleteOutcome, EvidenceOutcome, ReturnType<typeof interpretRevocation>][] = [
+    ["204, verified terminated", { kind: "ended" }, verified("terminated", "revoked"), { ending: "confirmed", message: "ending confirmed with signed evidence" }],
+    ["204, unavailable", { kind: "ended" }, { kind: "unavailable", detail: "status 503" }, { ending: "confirmed", message: "ending confirmed, signed evidence unavailable", next: "read the Mission again" }],
+    ["204, unauthorized", { kind: "ended" }, { kind: "unauthorized", status: 404 }, { ending: "confirmed", message: "ending confirmed, caller lacks evidence authorization" }],
+    ["412, verified", { kind: "precondition-failed" }, verified("active"), { ending: "unchanged", message: "conditional revocation refused", next: "obtain fresh state" }],
+    ["412, not read", { kind: "precondition-failed" }, { kind: "not-read" }, { ending: "unchanged", message: "conditional revocation refused", next: "obtain fresh state" }],
+    ["response lost, verified terminated", { kind: "lost", detail: "socket hang up" }, verified("terminated", "revoked"), { ending: "established", message: "ending established, initiating request unconfirmed" }],
+  ];
+  it.each(rows)("%s", (_, del, evidence, expected) => {
+    expect(interpretRevocation(del, evidence)).toEqual(expected);
+  });
+
+  it("never reports a 204 as a failed revocation, whatever the evidence read returns", () => {
+    const evidence: EvidenceOutcome[] = [
+      verified("terminated"),
+      verified("active"),
+      { kind: "unauthorized", status: 401 },
+      { kind: "unavailable", detail: "x" },
+      { kind: "not-read" },
+    ];
+    for (const e of evidence) expect(interpretRevocation({ kind: "ended" }, e).ending, e.kind).toBe("confirmed");
+  });
+
+  it("leaves a lost response unknown unless verified evidence shows the Mission terminated, and a refused or unconfirmed DELETE never confirmed", () => {
+    expect(interpretRevocation({ kind: "lost", detail: "x" }, verified("active"))).toMatchObject({ ending: "unknown", next: "repeat the DELETE" });
+    expect(interpretRevocation({ kind: "lost", detail: "x" }, { kind: "unavailable", detail: "x" })).toMatchObject({ ending: "unknown" });
+    expect(interpretRevocation({ kind: "refused", status: 404 }, { kind: "not-read" })).toEqual({ ending: "refused", message: "revocation refused (404)" });
+    expect(interpretRevocation({ kind: "not-confirmed", status: 503 }, { kind: "not-read" })).toMatchObject({ ending: "unknown", next: "repeat the DELETE" });
+  });
+});
+
+describe("the revocation helper against a stub record endpoint (@spec status#mission-status-response, mission-base#management)", () => {
+  let server: Server;
+  let records: string;
+  let handler: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>;
+  let privateKey: CryptoKey;
+  let keys: ReturnType<typeof createLocalJWKSet>;
+  beforeAll(async () => {
+    const pair = await generateKeyPair("ES256", { extractable: true });
+    privateKey = pair.privateKey;
+    keys = createLocalJWKSet({ keys: [{ ...(await exportJWK(pair.publicKey)), kid: "k1", alg: "ES256" } as JWK] });
+    server = createServer((req, res) => void handler(req, res));
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+    records = `http://127.0.0.1:${(server.address() as AddressInfo).port}/missions`;
+  });
+  afterAll(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  const signed = (claims: Record<string, unknown>, opts: { typ?: string; aud?: string; iss?: string } = {}) =>
+    new SignJWT(claims)
+      .setProtectedHeader({ alg: "ES256", kid: "k1", typ: opts.typ ?? "mission-status-response+jwt" })
+      .setIssuer(opts.iss ?? ISSUER)
+      .setAudience(opts.aud ?? READER)
+      .setIssuedAt()
+      .setExpirationTime("5m")
+      .sign(privateKey);
+  /** Serve a signed read for `claims` (the request's nonce filled in unless overridden). */
+  const serveSigned = (claims: (nonce: string) => Record<string, unknown>, opts: Parameters<typeof signed>[1] = {}, contentType = "application/mission-status-response+jwt") => {
+    handler = async (req, res) => {
+      const nonce = String(req.headers["mission-nonce"] ?? "");
+      res.writeHead(200, { "content-type": contentType });
+      res.end(await signed(claims(nonce), opts));
+    };
+  };
+  const terminated = (nonce: string) => ({ nonce, mission: { id: ID, issuer: ISSUER, state: "terminated", termination: { reason: "revoked" } } });
+  const read = (nonce?: string) => readSignedEvidence({ records, id: ID, token: "t", issuer: ISSUER, reader: READER, keys, ...(nonce ? { nonce } : {}) });
+
+  it("verifies a signed read with the issuer's key, typ, issuer, the reader as aud, the request's nonce and the Mission's identifier", async () => {
+    let seen: IncomingMessage | undefined;
+    serveSigned(terminated);
+    const inner = handler;
+    handler = (req, res) => {
+      seen = req;
+      return inner(req, res);
+    };
+    await expect(read()).resolves.toMatchObject({ kind: "verified", state: "terminated", reason: "revoked" });
+    expect(seen?.headers.authorization).toBe("Bearer t");
+    expect(seen?.headers.accept).toBe("application/mission-status-response+jwt");
+    expect(String(seen?.headers["mission-nonce"])).toMatch(/^[A-Za-z0-9_-]{16,128}$/);
+  });
+
+  it("treats as unavailable, never verified, a read for another reader, another issuer, another typ, another nonce, another Mission, another media type or another key", async () => {
+    const cases: [string, () => void][] = [
+      ["aud", () => serveSigned(terminated, { aud: "someone-else" })],
+      ["iss", () => serveSigned(terminated, { iss: "https://other.example" })],
+      ["typ", () => serveSigned(terminated, { typ: "JWT" })],
+      ["nonce", () => serveSigned(() => terminated("A".repeat(22)))],
+      ["mission", () => serveSigned((n) => ({ nonce: n, mission: { id: "msn_other", state: "terminated" } }))],
+      ["media type", () => serveSigned(terminated, {}, "application/json")],
+    ];
+    for (const [name, arrange] of cases) {
+      arrange();
+      expect((await read()).kind, name).toBe("unavailable");
+    }
+    const other = await generateKeyPair("ES256");
+    handler = async (req, res) => {
+      res.writeHead(200, { "content-type": "application/mission-status-response+jwt" });
+      res.end(
+        await new SignJWT(terminated(String(req.headers["mission-nonce"])))
+          .setProtectedHeader({ alg: "ES256", kid: "k1", typ: "mission-status-response+jwt" })
+          .setIssuer(ISSUER)
+          .setAudience(READER)
+          .setIssuedAt()
+          .setExpirationTime("5m")
+          .sign(other.privateKey),
+      );
+    };
+    expect((await read()).kind, "key").toBe("unavailable");
+  });
+
+  it("reports a 401, 403 or 404 read as unauthorized, and a 503 or an unreachable endpoint as unavailable", async () => {
+    for (const status of [401, 403, 404]) {
+      handler = (_req, res) => {
+        res.writeHead(status).end();
+      };
+      await expect(read()).resolves.toEqual({ kind: "unauthorized", status });
+    }
+    handler = (_req, res) => {
+      res.writeHead(503).end();
+    };
+    await expect(read()).resolves.toEqual({ kind: "unavailable", detail: "status 503" });
+    const gone = await readSignedEvidence({ records: "http://127.0.0.1:1/missions", id: ID, token: "t", issuer: ISSUER, reader: READER, keys });
+    expect(gone.kind).toBe("unavailable");
+  });
+
+  it("classifies the DELETE: 204 ended, 412 precondition failed, 400, 401 and 404 refused, 503 not confirmed, no response lost, sending the operator's Basic credential and any If-Match", async () => {
+    let seen: IncomingMessage | undefined;
+    const answer = (status: number) => {
+      handler = (req, res) => {
+        seen = req;
+        res.writeHead(status).end();
+      };
+    };
+    answer(204);
+    await expect(deleteRecord(records, ID, OPERATOR, { ifMatch: '"v1"' })).resolves.toEqual({ kind: "ended" });
+    expect(seen?.method).toBe("DELETE");
+    expect(seen?.url).toBe(`/missions/${ID}`);
+    expect(seen?.headers.authorization).toBe(`Basic ${Buffer.from(`${OPERATOR.id}:${OPERATOR.secret}`).toString("base64")}`);
+    expect(seen?.headers["if-match"]).toBe('"v1"');
+    answer(412);
+    await expect(deleteRecord(records, ID, OPERATOR)).resolves.toEqual({ kind: "precondition-failed" });
+    for (const status of [400, 401, 404]) {
+      answer(status);
+      await expect(deleteRecord(records, ID, OPERATOR)).resolves.toEqual({ kind: "refused", status });
+    }
+    answer(503);
+    await expect(deleteRecord(records, ID, OPERATOR)).resolves.toEqual({ kind: "not-confirmed", status: 503 });
+    handler = (req) => {
+      req.socket.destroy();
+    };
+    await expect(deleteRecord(records, ID, OPERATOR)).resolves.toMatchObject({ kind: "lost" });
+  });
+
+  it("establishes an ending whose DELETE response was lost when verified evidence shows it terminated, and reports a 204 with unauthorized evidence as confirmed", async () => {
+    handler = async (req, res) => {
+      if (req.method === "DELETE") {
+        req.socket.destroy();
+        return;
+      }
+      res.writeHead(200, { "content-type": "application/mission-status-response+jwt" });
+      res.end(await signed(terminated(String(req.headers["mission-nonce"]))));
+    };
+    const evidence = { token: async () => "t", issuer: ISSUER, reader: READER, keys };
+    const lost = await revokeWithEvidence({ records, id: ID, operator: OPERATOR, evidence });
+    expect(lost.del.kind).toBe("lost");
+    expect(lost.interpretation).toEqual({ ending: "established", message: "ending established, initiating request unconfirmed" });
+
+    handler = (req, res) => {
+      res.writeHead(req.method === "DELETE" ? 204 : 404).end();
+    };
+    const unauthorized = await revokeWithEvidence({ records, id: ID, operator: OPERATOR, evidence });
+    expect(unauthorized.evidence).toEqual({ kind: "unauthorized", status: 404 });
+    expect(unauthorized.interpretation).toEqual({ ending: "confirmed", message: "ending confirmed, caller lacks evidence authorization" });
+  });
+});
