@@ -680,9 +680,7 @@ for (const validation of ["introspect", "local"] as const) {
     });
 
     it(
-      validation === "local"
-        ? "step 5: W1's access token stops being accepted within the acceptance window: under local validation it is accepted after the ending until the instant before its exp, and refused at its exp, at most 300 seconds after the ending"
-        : "step 5: W1's access token stops being accepted within the acceptance window: under introspection it is refused at the ending instant, by a fresh introspection response reporting W1 terminated",
+      `step 5: W1's access token stops being accepted within the acceptance window: under ${validation === "local" ? "local validation it is accepted after the ending until the instant before its exp, and refused at its exp, at most 300 seconds after the ending" : "introspection it is refused at the ending instant, by a fresh introspection response reporting W1 terminated"}`,
       async () => {
         step = "5";
         const exp = Number(decodeJwt(String(t1.access_token)).exp);
@@ -742,9 +740,7 @@ for (const validation of ["introspect", "local"] as const) {
     });
 
     it(
-      validation === "local"
-        ? "R9: an ordinary token for W1's resource, issued outside any Mission to a client with none, is refused at the governed payment with invalid_token, mission_denial mission_required and the metadata location; a Mission-bound token there is accepted"
-        : "R9: an ordinary token for W1's resource, issued outside any Mission to a client with none, is refused at the governed payment with invalid_token alone, since the reference reports a token without a mission claim inactive at introspection; a Mission-bound token there is accepted",
+      `R9: an ordinary token for W1's resource, issued outside any Mission to a client with none, is refused at the governed payment with ${validation === "local" ? "invalid_token, mission_denial mission_required and the metadata location" : "invalid_token alone, since the reference reports a token without a mission claim inactive at introspection"}; a Mission-bound token there is accepted`,
       async () => {
         step = "R9";
         const plain = await ordinary(rs.url);
