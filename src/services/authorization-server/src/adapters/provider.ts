@@ -6397,7 +6397,23 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         enabled("status") ? MISSION_STATUS_RESPONSE_MEDIA_TYPE : undefined, statusRateLimited,
         // @spec mission-base#disclosure (#2095, D1417 call 2): Commitments'
         // member only where Commitments is implemented.
-        { commitments: implementsLayers(layersOf(opts)) });
+        { commitments: implementsLayers(layersOf(opts)) },
+        // @spec mission-base#management, status#mission-status-authentication
+        // (W2, D1441 A): a non-owner's signed read under the Status read
+        // policy, from the client's configured grants read now, never from
+        // the token's scope values: the read grant, then the Missions it
+        // covers, then the disclosure, as at the Status endpoint.
+        (client, missionId, audience) => {
+          const principal: ServiceTokenPrincipal = {
+            principal_id: client,
+            scopes: [...lifecycleGrantList(lifecycleClientGrants[client])],
+          };
+          if (!mayReadStatus(principal) || !readCovers(principal, missionId)) return undefined;
+          return {
+            ...(joinDisclosureFor(principal, audience) ? { joinDisclosure: true as const } : {}),
+            ...(discloseProvenance(principal) ? { discloseProvenance: true as const } : {}),
+          };
+        });
     }
     const statusMatch = ctx.path.match(/^\/missions\/([^/]+)\/status$/);
     if (!opts.missionRecords && statusMatch && ctx.method === "GET" && enabled("status")) {
