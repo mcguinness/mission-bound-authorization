@@ -25,6 +25,7 @@ const controlledClock = await vi.hoisted(async () => {
 
 import { decodeJwt, decodeProtectedHeader, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { capabilityEnabled, TOKEN_EXCHANGE_CAPABILITIES } from "../src/adapters/capabilities.js";
 import { CHILD_JWT_BEARER_GRANT_TYPE } from "../src/adapters/child-grant.js";
 import { ACCESS_TOKEN_TOKEN_TYPE, JWT_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
 import { DESIGNATION_TOKEN_TYPE } from "../src/adapters/delegation-exchange.js";
@@ -166,6 +167,28 @@ describe("Token Exchange alone on the base-only configuration selects only the s
     expect(res.body.error).toBe("unsupported_grant_type");
     expect(res.body).not.toHaveProperty("access_token");
     expect(res.body).not.toHaveProperty("mission_error");
+  });
+
+  it("is served wherever a profile registering the exchange grant is enabled without it, as the effective capabilities report (D1429, Stage 3 W1a review)", async () => {
+    // Capabilities a profile needs beside it, none of which registers the exchange grant.
+    const PREREQUISITES: Record<string, string[]> = { expansion: ["token-revocation"] };
+    for (const profile of TOKEN_EXCHANGE_CAPABILITIES.filter((c) => c !== "token-exchange")) {
+      // A profile's creation paths take a Mission Intent, which the base-only layers do not implement.
+      const capabilities = ["introspection", "revocation-propagation", "derivation-limits", profile, ...(PREREQUISITES[profile] ?? [])];
+      // The effective capabilities report the exchange the server then serves.
+      expect(capabilityEnabled({ capabilities: new Set(capabilities) } as never, "token-exchange"), profile).toBe(true);
+      const served = await payAssembly({ capabilities, layers: "intent-optional" });
+      const k = await newKeys();
+      const { code } = await approvedMission(served, [ENTRY]);
+      const issued = await redeem(served, code, k);
+      expect(issued.status, `${profile}: ${JSON.stringify(issued.body)}`).toBe(200);
+      const res = await token(
+        served,
+        { grant_type: TOKEN_EXCHANGE_GRANT_TYPE, subject_token: String(issued.body.access_token), subject_token_type: ACCESS_TOKEN_TOKEN_TYPE, resource: RS_A },
+        k,
+      );
+      expectIssued(res, [ENTRY], profile);
+    }
   });
 });
 
