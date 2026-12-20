@@ -123225,18 +123225,18 @@
     },
     {
      "file": "src/services/authorization-server/test/registered-type-applicability.test.ts",
-     "name": "an entry of a deployment-defined type without locations applies nowhere, and one naming no action is unclassified (@spec mission-base#subset condition 3, mission#approval-authentication, Stage 3 W1a review, D1424) > issues no token carrying an entry of the type that has no locations, for the resource it names or any audience under a prefix it names",
+     "name": "an entry of a deployment-defined type without locations applies only where its resource names, and one naming no action is unclassified (@spec mission-base#subset condition 3, mission#approval-authentication, Stage 3 W1a review, D1424) > issues an entry of the type that has no locations for the audience its resource names, and none for an audience under a prefix it names",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/registered-type-reading.test.ts",
-     "name": "an entry of a registered type applies to an audience only where its locations name it (@spec mission-base#subset condition 3, D1424) > applies an entry of a registered type without locations to no audience, by its resource, a prefix it names or a base above it (Stage 3 W1a review)",
+     "name": "an entry of a registered type applies to an audience only where its locations name it (@spec mission-base#subset condition 3, D1424) > applies an entry of a registered type without locations only to the audience its resource names exactly: not under a prefix it names, nor to a base above it (Stage 3 W1a review)",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Reference AS (Round 11, on the minimal Mission Record configuration (no optional capability)): of entries approved for two resources, each token (code, refresh defaulted and named) carries only its audience's entries, within the Approved Authority and the request. Proved by carrying every entry with the save-time backstop disabled. Stage 3 W1a (D1424): condition 1 under a deployment-defined type's own comparison (25000 of 50000 issued; more, other locations, action, currency or merchant refused), and condition 3 from `locations`, at first issuance, refresh and exchange. Stage 3 W1a review (D1430): an entry of a registered type without `locations` applies nowhere, whatever `resource` it carries; none is approved or issued."
+   "notes": "Independent HTTP fixture, #2095. Reference AS (Round 11, on the minimal Mission Record configuration (no optional capability)): of entries approved for two resources, each token (code, refresh defaulted and named) carries only its audience's entries, within the Approved Authority and the request. Proved by carrying every entry with the save-time backstop disabled. Stage 3 W1a (D1424): condition 1 under a deployment-defined type's own comparison (25000 of 50000 issued; more, other locations, action, currency or merchant refused), and condition 3 from `locations`, at first issuance, refresh and exchange. Stage 3 W1a review (D1430): an entry of a registered type without `locations` applies only to the audience its `resource` names exactly; the `resource_match` prefix and the `//`-base rule stay `mission_resource_access`'s, so an entry naming a prefix is issued for no audience under it."
   },
   {
    "id": "base.subset.renewal-grant-bound",

@@ -1,11 +1,12 @@
 /**
  * @spec mission-base#subset condition 3, mission#approval-authentication
  * (Stage 3 W1a review, D1424): an entry of a deployment-defined type applies
- * to an audience only where its `locations` name it, since a registration
- * defines no other applicability, so an entry of such a type that carries
- * no `locations` applies nowhere, whatever `resource` it carries. And the
- * approval floor classifies such an entry by its actions, so one naming no
- * action is unclassified and refused, as an unclassified location is.
+ * to an audience its `locations` name, or, without `locations`, only to the
+ * audience its `resource` names exactly: a registration defines neither the
+ * `resource_match` prefix nor the `//`-base rule of `mission_resource_access`.
+ * And the approval floor classifies such an entry by its actions, so one
+ * naming no action is unclassified and refused, as an unclassified location
+ * is.
  *
  * The type here admits any entry, as a deployment's definition may.
  *
@@ -19,7 +20,7 @@ const controlledClock = await vi.hoisted(async () => {
 import { decodeJwt } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PAY, paymentType } from "./payment-type.helper.js";
-import { decide, type Json, newKeys, type PayHarness, payAssembly, payServers, push, RS_A, RS_B, redeem } from "./registered-type-as.helper.js";
+import { approvedMission, decide, type Json, newKeys, type PayHarness, payAssembly, payServers, push, RS_A, RS_B, redeem } from "./registered-type-as.helper.js";
 
 const VOUCHER = "https://x.example/types/voucher";
 /** A deployment-defined type whose definition admits any entry: one with no `locations`, or with no action. */
@@ -50,30 +51,27 @@ afterAll(async () => {
   controlledClock.restore();
 });
 
-describe("an entry of a deployment-defined type without locations applies nowhere, and one naming no action is unclassified (@spec mission-base#subset condition 3, mission#approval-authentication, Stage 3 W1a review, D1424)", () => {
-  it("issues no token carrying an entry of the type that has no locations, for the resource it names or any audience under a prefix it names", async () => {
-    for (const [label, entry] of [
-      ["by resource", BY_RESOURCE],
-      ["by prefix", BY_PREFIX],
-    ] as const) {
-      for (const audience of [RS_A, BASE]) {
-        const where = `${label} at ${audience}`;
-        const pushed = await push(h, [entry], audience);
-        expect(pushed.body.error_description ?? "", where).not.toContain("is not allowed for this client");
-        if (pushed.status !== 201) {
-          expect(pushed.status, `${where}: ${JSON.stringify(pushed.body)}`).toBe(400);
-          continue;
-        }
-        const decided = await decide(h, [entry], audience);
-        if (decided.status === 303) {
-          const code = new URL(decided.location).searchParams.get("code") as string;
-          const issued = await redeem(h, code, await newKeys(), audience);
-          expect(issued.status, `${where}: issued ${JSON.stringify(issued.body)}`).not.toBe(200);
-          continue;
-        }
-        expect([decided.status, decided.created], `${where}: ${decided.body}`).toEqual([400, 0]);
-      }
+describe("an entry of a deployment-defined type without locations applies only where its resource names, and one naming no action is unclassified (@spec mission-base#subset condition 3, mission#approval-authentication, Stage 3 W1a review, D1424)", () => {
+  it("issues an entry of the type that has no locations for the audience its resource names, and none for an audience under a prefix it names", async () => {
+    // Its own resource: approved and issued as approved.
+    const { code } = await approvedMission(h, [BY_RESOURCE], RS_A);
+    const issued = await redeem(h, code, await newKeys(), RS_A);
+    expect(issued.status, JSON.stringify(issued.body)).toBe(200);
+    expect(decodeJwt(String(issued.body.access_token)).authorization_details).toEqual([BY_RESOURCE]);
+    // An audience under the prefix the entry names: no token carries it.
+    const pushed = await push(h, [BY_PREFIX], RS_A);
+    expect(pushed.body.error_description ?? "").not.toContain("is not allowed for this client");
+    if (pushed.status !== 201) {
+      expect(pushed.status, JSON.stringify(pushed.body)).toBe(400);
+      return;
     }
+    const decided = await decide(h, [BY_PREFIX], RS_A);
+    if (decided.status === 303) {
+      const prefixed = await redeem(h, new URL(decided.location).searchParams.get("code") as string, await newKeys(), RS_A);
+      expect(prefixed.status, `issued ${JSON.stringify(prefixed.body)}`).not.toBe(200);
+      return;
+    }
+    expect([decided.status, decided.created], decided.body).toEqual([400, 0]);
   });
 
   it("refuses as unclassified, before any decision, an entry that names no action, with an empty or an absent actions member, and creates no Mission", async () => {
