@@ -164,39 +164,51 @@ describe("the shared demo composition under its record policy (@spec mission-bas
     expect(((await prm.json()) as { resource?: string }).resource).toBe(RECORDS);
   });
 
-  it("PAR: a Mission request carrying authorization_details without mission_expires_in is refused invalid_request; the demo client's request, which carries it, is issued", async () => {
+  it("PAR: a Mission request carrying authorization_details without mission_expires_in is refused invalid_request, one without a Mission Intent still is, and the demo client's request, which carries both, is issued", async () => {
     const sign = await clientAssertionSigner(ISSUER, authServer().agentClientJwk);
-    const par = await fetch(`${ISSUER}/request`, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        client_id: "ap-agent",
-        response_type: "code",
-        redirect_uri: "http://localhost:9999/cb",
-        resource: CANONICAL_RESOURCE,
-        code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
-        code_challenge_method: "S256",
-        mission_intent: intent(),
-        authorization_details: details(),
-        client_assertion: await sign(),
-        client_assertion_type: CLIENT_ASSERTION_TYPE,
-      }),
+    const par = async (members: Record<string, string>) => {
+      const res = await fetch(`${ISSUER}/request`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          client_id: "ap-agent",
+          response_type: "code",
+          redirect_uri: "http://localhost:9999/cb",
+          resource: CANONICAL_RESOURCE,
+          code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+          code_challenge_method: "S256",
+          authorization_details: details(),
+          ...members,
+          client_assertion: await sign(),
+          client_assertion_type: CLIENT_ASSERTION_TYPE,
+        }),
+      });
+      return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+    };
+    expect(await par({ mission_intent: intent() })).toMatchObject({
+      status: 400,
+      body: { error: "invalid_request", error_description: "a Mission request requires mission_expires_in" },
     });
-    expect(par.status).toBe(400);
-    expect(await par.json()).toMatchObject({ error: "invalid_request", error_description: "a Mission request requires mission_expires_in" });
+    // The Mission Intent requirement the policy leaves as it was: a lifetime without an Intent is refused.
+    expect(await par({ mission_expires_in: "3600" })).toMatchObject({
+      status: 400,
+      body: { error: "invalid_request", error_description: "mission_expires_in requires a positive integer and a Mission Intent" },
+    });
     const issued = await issue();
     expect(stack.kernel.get(missionOf(issued))?.state).toBe("active");
   });
 
-  it("legacy routes: the Status POST, the development Status GET and the Lifecycle revoke on the form and development routes are not served, while suspend and resume at the Lifecycle endpoint are", async () => {
+  it("legacy routes and record access: the Status POST, the development Status GET (for svc:console, which held its read) and the Lifecycle revoke on the form and development routes are not served; suspend, resume and complete at the Lifecycle endpoint are; ap-agent reads its Mission as JSON", async () => {
     const id = missionOf(await issue());
+    // Served, the POST answers an unauthenticated request invalid_client, never 404.
     const statusPost = await fetch(`${ISSUER}/mission/status`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ mission_id: id, nonce: freshMissionNonce() }),
     });
     expect(statusPost.status).toBe(404);
-    const devGet = await fetch(`${ISSUER}/missions/${encodeURIComponent(id)}/status`, { headers: { "x-service-token": authServer().approverServiceToken } });
+    // svc:console, the shipped development principal, holds the status read the route required.
+    const devGet = await fetch(`${ISSUER}/missions/${encodeURIComponent(id)}/status?nonce=${freshMissionNonce()}`, { headers: { "x-service-token": DEV_SERVICE_TOKEN } });
     expect(devGet.status).toBe(404);
 
     const consoleCreds = authServer().lifecycleConsole;
@@ -217,6 +229,13 @@ describe("the shared demo composition under its record policy (@spec mission-bas
     const resume = await requestLifecycle(ISSUER, consoleCreds, { mission_id: id, operation: "resume", nonce: crypto.randomUUID() });
     expect(resume.status).toBe(200);
     expect(stack.kernel.get(id)?.state).toBe("active");
+    const json = await fetch(`${RECORDS}/${encodeURIComponent(id)}`, { headers: { authorization: `Bearer ${await readerToken()}`, accept: "application/json" } });
+    expect(json.status).toBe(200);
+    expect(json.headers.get("content-type")).toContain("application/json");
+    expect(await json.json()).toMatchObject({ id, state: "active" });
+    const complete = await requestLifecycle(ISSUER, consoleCreds, { mission_id: id, operation: "complete", nonce: crypto.randomUUID() });
+    expect(complete.status).toBe(200);
+    expect(stack.kernel.get(id)).toMatchObject({ state: "terminated", termination: { reason: "completed" } });
   });
 
   it("revocation: the Mission's own client cannot end it and the operator's credential reads nothing; the operator's DELETE ends it, the separately authorized signed read confirms it terminated revoked (ending confirmed with signed evidence), and the refresh is then refused mission_error revoked", async () => {
@@ -249,18 +268,29 @@ describe("the shared demo composition under its record policy (@spec mission-bas
     expect(refreshed.body.access_token).toBeUndefined();
   });
 
-  it("a failed evidence read never reports a confirmed ending as failed: when the reader's token is refused, the DELETE's 204 stands as ending confirmed, signed evidence unavailable", async () => {
-    const id = missionOf(await issue());
+  it("a failed evidence read never reports a confirmed ending as failed: a reader the token endpoint refuses gives ending confirmed, caller lacks evidence authorization, and an unreachable token endpoint gives ending confirmed, signed evidence unavailable", async () => {
+    const refusedId = missionOf(await issue());
     const { privateKey } = await generateKeyPair("ES256", { extractable: true });
     const wrongKey = await clientAssertionSigner(ISSUER, { ...(await exportJWK(privateKey)) } as Record<string, unknown>);
     await expect(
-      revokeWithEvidence({ records: RECORDS, id, operator: operator(), evidence: evidenceAs(() => recordReadToken(ISSUER, RECORDS, wrongKey)) }),
+      revokeWithEvidence({ records: RECORDS, id: refusedId, operator: operator(), evidence: evidenceAs(() => recordReadToken(ISSUER, RECORDS, wrongKey)) }),
+    ).resolves.toMatchObject({
+      del: { kind: "ended" },
+      evidence: { kind: "unauthorized", status: 401 },
+      interpretation: { ending: "confirmed", message: "ending confirmed, caller lacks evidence authorization" },
+    });
+    expect(stack.kernel.get(refusedId)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+
+    const unreachableId = missionOf(await issue());
+    const sign = await clientAssertionSigner(ISSUER, authServer().agentClientJwk);
+    await expect(
+      revokeWithEvidence({ records: RECORDS, id: unreachableId, operator: operator(), evidence: evidenceAs(() => recordReadToken("http://127.0.0.1:1", RECORDS, sign)) }),
     ).resolves.toMatchObject({
       del: { kind: "ended" },
       evidence: { kind: "unavailable" },
       interpretation: { ending: "confirmed", message: "ending confirmed, signed evidence unavailable" },
     });
-    expect(stack.kernel.get(id)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+    expect(stack.kernel.get(unreachableId)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
   });
 
   it("a conditional DELETE whose tag does not match is refused 412 with the Mission unchanged and no evidence read: conditional revocation refused, obtain fresh state", async () => {
