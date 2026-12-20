@@ -121975,7 +121975,7 @@
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "A verified historical approval neither stands in for a check of the Mission's current state nor reopens a terminated Mission."
+    "normative": "A verified historical approval neither stands in for a check of current state or entitlement nor reopens a terminated Mission."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -122009,31 +122009,15 @@
      "name": "bounded-work Section 5.3 steps 1 to 6 with the fixture client and the fixture resource under local validation, against the reference authorization server (@spec mission-base#requesting, mission-base#token-response, mission-base#exchange, mission-base#window, mission-base#decision, mission-base#rs-enforcement, Stage 3 W1a C1, D1422, D1424) > step 2: a party holding none of W1's credentials, the record operator, ends W1 with 204; R8 after: the record reads W1 terminated with reason revoked, and the auditor, verifying W1's token as history, reports it ended and never active",
      "level": "endpoint",
      "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "historical approval against a current resource policy, at the reference (@spec mission-base#decision, Stage 3 W1a closeout, D1435 call 2) > with the Mission active, the resource's withdrawal of the approved merchant refuses the payment with insufficient_scope while the token still verifies, the auditor still reads the Mission active, a refresh still issues and is refused too, and the Mission Record is unchanged; restoring the admission accepts the same token",
+     "level": "endpoint",
+     "surface": "verification"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference. Stage 3 W1a (D1424): an auditor verifies an ended Mission's access token as history, with EdDSA and RS256, before and after `exp`, names the Mission from `mission.id`, and decides current state only by a Mission Record query: it reports the Mission ended and never active, reports `unknown` when the query fails, and the record stays `terminated`. Partial: a current entitlement check is not exercised, since the auditor reports state, not authority. Cross-implementation [X] (Stage 3 W1a C, D1424): the independent fixture's parties against the reference authorization server in its base-only configuration with Token Exchange alone (base-only-independent.test.ts): the auditor verifies W1's reference token through the issuer's JWKS before and after the ending and reports W1 ended and never active from the record. Owner direction (D1435): the record query shows current lifecycle state, not current entitlement. The base-only configuration has no independent entitlement mechanism, so the observation is split: this row keeps the state and terminated-Mission clauses, tested; the entitlement clause is base.decision.history-not-current-entitlement, conditional on such a mechanism. Tested."
-  },
-  {
-   "id": "base.decision.history-not-current-entitlement",
-   "spec": "draft-mcguinness-oauth-mission-base.md",
-   "anchor": "decision",
-   "text": "Successful verification of historical approval MUST NOT replace a check of current state or entitlement, or reopen a terminated Mission.",
-   "role": "verifier",
-   "strength": "MUST NOT",
-   "applicability": {
-    "kind": "capability",
-    "capability": "core.cross-domain"
-   },
-   "profiles": [],
-   "surface": "verification",
-   "assertion": "refusal",
-   "observation": {
-    "normative": "Where an independently applicable entitlement or resource policy applies, a verified historical approval does not stand in for it: with the Mission active and that entitlement withdrawn or restricted, the historical approval still verifies, the affected operation is refused, and the historical decision is unchanged."
-   },
-   "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "Stage 3 W1a closeout, owner direction D1435: the entitlement clause of base.decision.history-not-current, split out because the base-only configuration has no independent entitlement mechanism; no entitlement subsystem is added to the minimum core. Gated on core.cross-domain, where the resource authorization server composes local entitlement with the conveyed grant on every redemption (cross-domain.resource-as.local-policy-bound); the planned witness is W4's acceptance case for entitlement loss, with a mutant that substitutes the conveyed approval for the local entitlement check. The gating capability awaits the owner's confirmation."
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference. Stage 3 W1a (D1424): an auditor verifies an ended Mission's access token as history, with EdDSA and RS256, before and after `exp`, names the Mission from `mission.id`, and decides current state only by a Mission Record query: it reports the Mission ended and never active, reports `unknown` when the query fails, and the record stays `terminated`. Cross-implementation [X] (Stage 3 W1a C, D1424): the independent fixture's parties against the reference authorization server in its base-only configuration with Token Exchange alone (base-only-independent.test.ts): the auditor verifies W1's reference token through the issuer's JWKS before and after the ending and reports W1 ended and never active from the record. Current entitlement (Stage 3 W1a closeout, D1435 call 2): the fixture resource admits only the merchants its own policy lists, read at each payment. With the Mission active, the resource withdraws its admission of the approved merchant. The token still verifies at the resource and through the auditor, which reads the Mission active; a refresh still issues; the payment is refused with `insufficient_scope` under both tokens; and the Mission Record, approved authority included, is unchanged. Restoring the admission accepts the same token. Mutants that drop the resource's merchant check, or read it as configured at startup, fail that test. Tested."
   },
   {
    "id": "base.record.expires-after-created",
