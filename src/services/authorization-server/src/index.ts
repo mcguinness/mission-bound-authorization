@@ -1033,6 +1033,15 @@ export interface LifecycleClientRegistration {
    * its Mission Status Responses. Absent, none.
    */
   disclose?: readonly string[];
+  /**
+   * @spec mission-base#management (W2 slice 4, D1441 B, D1447): the grant
+   * types this client's own registration lists at the token endpoint.
+   * `client_credentials` alone may be listed: it is how a reader obtains an
+   * endpoint token for a signed read at the Mission Record endpoint. Absent,
+   * none: a deployment's record policy, or the server enabling the grant,
+   * never adds it to a registration.
+   */
+  grant_types?: readonly "client_credentials"[];
 }
 
 export interface BuiltAs {
@@ -1912,8 +1921,9 @@ export async function buildAuthorizationServer(opts: {
     }
   }
   // @spec status#lifecycle-authorization: a dedicated Lifecycle client is a
-  // private-key-JWT registration with no grant at /token, holding only the
-  // lifecycle grants the deployment binds to it.
+  // private-key-JWT registration holding only the lifecycle grants the
+  // deployment binds to it, and at /token only the grant types its own
+  // registration lists (W2 slice 4, D1447): none, or `client_credentials`.
   const lifecycleClientMetadata = (opts.lifecycleClients ?? []).map((c) => {
     if (shippedClientIds.has(c.client_id)) {
       throw new Error(`lifecycleClients MUST NOT redefine the config-shipped client ${c.client_id}`);
@@ -1921,10 +1931,14 @@ export async function buildAuthorizationServer(opts: {
     if (c.jwks.keys.length === 0 || c.jwks.keys.some((k) => Object.hasOwn(k, "d"))) {
       throw new Error(`lifecycleClients: ${c.client_id} registers public keys only, at least one`);
     }
+    const grantTypes = c.grant_types ?? [];
+    if (!Array.isArray(grantTypes) || grantTypes.some((g) => g !== "client_credentials")) {
+      throw new Error(`lifecycleClients: ${c.client_id} may list only the client_credentials grant type`);
+    }
     return {
       client_id: c.client_id,
       client_name: c.client_name,
-      grant_types: [],
+      grant_types: [...new Set(grantTypes)],
       response_types: [],
       redirect_uris: [],
       token_endpoint_auth_method: "private_key_jwt",
