@@ -229,7 +229,9 @@ let published: Metadata;
 type Px = Awaited<ReturnType<typeof proxy>>;
 type Rs = Awaited<ReturnType<typeof payments>>;
 let pxAs: Px, pxIntro: Px, pxC: Px, pxE: Px, pxRsL: Px, pxRsI: Px;
-let rsL0: Rs, rsL30: Rs, rsL280: Rs, rsAhead: Rs, rsI: Rs, rsC: Rs, rsE: Rs, rsGov: Rs, rsMis: Rs;
+let rsL0: Rs, rsL30: Rs, rsL280: Rs, rsAhead: Rs, rsI: Rs, rsC: Rs, rsE: Rs, rsGov: Rs, rsMis: Rs, rsPolicy: Rs;
+/** The merchants rsPolicy admits, read at each payment: its own policy, which a test changes while a Mission is active. */
+const admitted = ["shop"];
 let plainRoute: { url: string; close: () => Promise<void> };
 const closers: (() => unknown)[] = [];
 
@@ -284,19 +286,20 @@ beforeAll(async () => {
   rsL280 = await local({ tolerance: 280 });
   // A locally validating resource whose clock runs 30 seconds ahead, with a 30-second tolerance.
   rsAhead = await payments(issuer, jwks, () => nowS() + 30, "local", false, { tolerance: 30 });
+  rsPolicy = await local({ merchants: admitted });
   rsI = await introspecting({ introspection: `${pxIntro.url}/introspect` });
   rsC = await introspecting({ cache: 60, introspection: `${pxC.url}/introspect` });
   rsE = await introspecting({ cache: 300, introspection: `${pxE.url}/introspect` });
   rsGov = await local();
   rsMis = await local();
   plainRoute = await ungovernedRoute();
-  for (const c of [pxIntro, pxC, pxE, rsL0, rsL30, rsL280, rsAhead, rsI, rsC, rsE, rsGov, rsMis, plainRoute]) closers.push(c.close);
+  for (const c of [pxIntro, pxC, pxE, rsL0, rsL30, rsL280, rsAhead, rsI, rsC, rsE, rsGov, rsMis, rsPolicy, plainRoute]) closers.push(c.close);
   // The metadata each payment resource publishes (RFC 9728). The reference
   // fetches none: what it treats as authenticated is static configuration.
   const prm = async (rs: Rs) => (await (await fetch(`${rs.url}/.well-known/oauth-protected-resource`)).json()) as Record<string, unknown>;
   const governing = await prm(rsGov);
   const misbound = await prm(rsMis);
-  const payResources = [rsL0, rsL30, rsL280, rsAhead, rsI, rsC, rsE, rsGov].map((r) => r.url);
+  const payResources = [rsL0, rsL30, rsL280, rsAhead, rsI, rsC, rsE, rsGov, rsPolicy].map((r) => r.url);
   const ceiling = payResources.flatMap((rs) => [entry(rs, 50000), entry(rs, 60000)]);
   as = await buildAuthorizationServer({
     issuer,
@@ -1405,5 +1408,44 @@ describe("authenticated resource metadata at the reference, with the fixture's r
       401,
       challenge(rsMis, 'error="invalid_token"', 'mission_denial="mission_required"'),
     ]);
+  });
+});
+
+describe("historical approval against a current resource policy, at the reference (@spec mission-base#decision, Stage 3 W1a closeout, D1435 call 2)", () => {
+  it("with the Mission active, the resource's withdrawal of the approved merchant refuses the payment with insufficient_scope while the token still verifies, the auditor still reads the Mission active, a refresh still issues and is refused too, and the Mission Record is unchanged; restoring the admission accepts the same token", async () => {
+    const { w, t } = await begun(rsPolicy.url);
+    const token = String(t.access_token);
+    expect(await w.pay(1)).toEqual({ status: 200 });
+    const audit = auditor({ issuer, jwks: `${issuer}/jwks`, records: meta.mission_record_endpoint, authorization: await reader() });
+    const verified = { verified: true, mission: w.mission, state: "active", active: true };
+    expect(await audit(token)).toEqual(verified);
+    const before = await record(meta, await reader(), w.mission);
+    expect(before).toMatchObject({ status: 200, id: w.mission, state: "active", authority_set: [entry(rsPolicy.url, 50000)] });
+    // The resource's own policy changes while the Mission is active: it now
+    // admits another merchant only. Nothing at the AS changes.
+    admitted.splice(0, admitted.length, "market");
+    try {
+      // The historical approval still verifies, and the Mission is active.
+      expect(await audit(token)).toEqual(verified);
+      expect(await introspection(token)).toMatchObject({ active: true });
+      // The operation it approved is refused under the current policy, as a
+      // valid token without sufficient authority, not as an invalid one.
+      expect(await present(rsPolicy, token)).toEqual([403, challenge(rsPolicy, 'error="insufficient_scope"')]);
+      expect(await w.pay(1)).toEqual({ status: 403, remedy: "none" });
+      expect(w.phase).toBe("active");
+      // The Mission still issues; the refreshed token carries the same
+      // approval and is refused the same way.
+      const r = await w.renew();
+      expect(r).toMatchObject({ status: 200, mission_id: w.mission });
+      expect(await present(rsPolicy, String(r.access_token))).toEqual([403, challenge(rsPolicy, 'error="insufficient_scope"')]);
+      // The historical decision is unchanged.
+      expect(await audit(token)).toEqual(verified);
+      expect(await record(meta, await reader(), w.mission)).toEqual(before);
+    } finally {
+      admitted.splice(0, admitted.length, "shop");
+    }
+    // The refusal came from the policy: with the admission restored, the same
+    // token is accepted again.
+    expect(await statusAt(rsPolicy, token)).toBe(200);
   });
 });
