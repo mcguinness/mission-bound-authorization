@@ -461,6 +461,36 @@ describe("a carryover replacement's retrieval mints a none replacement's child g
   });
 });
 
+describe("every response delivering a child-bound grant carries no refresh token (@spec mission-base#exchange, child-delegation#child-creation, child-delegation#creation-idempotency, child-delegation#carryover-commit, Stage 3 W1a C4)", () => {
+  it("the child-creation response, its lost-response recovery under the same creation_request_id, and a carryover replacement's retrieval each issue a JWT grant with no refresh_token, for a refresh parent and a child actor issued refresh tokens", async () => {
+    const parent = await issueMission(SHIPPED, readOnly());
+    expect(typeof parent.body.refresh_token).toBe("string");
+    const creationRequestId = crypto.randomUUID();
+    const created = await createChild(SHIPPED, parent, CHILD, readOnly(), creationRequestId);
+    expect(created.status, JSON.stringify(created.body)).toBe(200);
+    expect(created.body.issued_token_type).toBe(JWT_TOKEN_TYPE);
+    expect(created.body).not.toHaveProperty("refresh_token");
+    const recovered = await createChild(SHIPPED, parent, CHILD, readOnly(), creationRequestId);
+    expect(recovered.status, JSON.stringify(recovered.body)).toBe(200);
+    expect(recovered.body.mission_id).toBe(created.body.mission_id);
+    expect(recovered.body.issued_token_type).toBe(JWT_TOKEN_TYPE);
+    expect(recovered.body).not.toHaveProperty("refresh_token");
+    const completed = await expanded(SHIPPED, parent);
+    expect(completed.status, JSON.stringify(completed.body)).toBe(200);
+    const [replacement] = completed.body.carryover_replacements as { mission_id: string; related_to: string }[];
+    expect(replacement?.related_to).toBe(created.body.mission_id);
+    const retrieved = await tokenAs(CHILD, await newKeys(), {
+      grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+      requested_token_type: JWT_TOKEN_TYPE,
+      carryover_replacement: replacement?.mission_id as string,
+    });
+    expect(retrieved.status, JSON.stringify(retrieved.body)).toBe(200);
+    expect(retrieved.body.mission_id).toBe(replacement?.mission_id);
+    expect(retrieved.body.issued_token_type).toBe(JWT_TOKEN_TYPE);
+    expect(retrieved.body).not.toHaveProperty("refresh_token");
+  });
+});
+
 describe("a none Child Mission renews by nothing once its first token response is delivered (@spec mission-base#lineage, #2095, D1411)", () => {
   it("a none child's grant presented again a minute later replays its first response under the same key, with no fresh token and nothing counted, and is refused invalid_grant under another key, while a refresh child's grant mints again (@spec mission-base#lineage, #2095, D1411)", async () => {
     const parent = await issueMission(SHIPPED);

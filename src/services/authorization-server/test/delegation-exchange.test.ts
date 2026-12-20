@@ -2334,4 +2334,16 @@ describe("the designation token type selects designation and its redemption (@sp
       unregistered.server.close();
     }
   });
+
+  it("the designation response and the delegated exchange's response carry no refresh_token (@spec mission-base#exchange, Stage 3 W1a C4)", async () => {
+    const { accessToken } = await baseMission(on);
+    const designation = await designate(on, accessToken, SUBAGENT);
+    expect(designation.status, JSON.stringify(designation.body)).toBe(200);
+    expect(designation.body.issued_token_type).toBe(DESIGNATION_TOKEN_TYPE);
+    expect(designation.body).not.toHaveProperty("refresh_token");
+    const delegated = await redeem(on, designation.body.access_token as string);
+    expect(delegated.status, JSON.stringify(delegated.body)).toBe(200);
+    expect(delegated.body.issued_token_type).toBe(ACCESS_TOKEN_TOKEN_TYPE);
+    expect(delegated.body).not.toHaveProperty("refresh_token");
+  });
 });

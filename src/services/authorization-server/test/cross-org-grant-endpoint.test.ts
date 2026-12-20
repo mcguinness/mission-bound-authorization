@@ -770,6 +770,15 @@ describe("the minted token and derivation evidence (@spec cross-org-delegation#p
     const { payload } = await jwtVerify(body.access_token, remoteJwks, { issuer: ISSUER, audience: RESOURCE });
     expect(payload.mission).toEqual({ id: missionId, issuer: ORIGIN_ISS, subject: ORIGIN_SUBJECT });
   });
+
+  it("the projection exchange's response carries no refresh_token (@spec mission-base#exchange, Stage 3 W1a C4)", async () => {
+    const { chain, leafKeys } = await buildChain();
+    const res = await exchange({ subjectToken: present(chain), leafKeys });
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(res.status, JSON.stringify(body)).toBe(200);
+    expect(body.issued_token_type).toBe("urn:ietf:params:oauth:token-type:access_token");
+    expect(body).not.toHaveProperty("refresh_token");
+  });
 });
 
 describe("scope projection on the cross-org exchange (@spec mission#scope-projection)", () => {

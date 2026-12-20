@@ -611,6 +611,19 @@ describe("RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@sp
     }
   });
 
+  it("the ID-JAG response carries no refresh_token (@spec mission-base#exchange, Stage 3 W1a C4)", async () => {
+    const { handle } = newLineage("apev-no-refresh", {
+      authTime: 1_700_000_000,
+      acr: "urn:mace:acr:mfa",
+      amr: ["pwd", "otp"],
+    });
+    const res = await tokenExchange({ subjectToken: await mintICA(handle) });
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(res.status, JSON.stringify(body)).toBe(200);
+    expect(body.issued_token_type).toBe(ID_JAG_TOKEN_TYPE);
+    expect(body).not.toHaveProperty("refresh_token");
+  });
+
   it("happy path: mints a Mission-rooted ID-JAG with a fresh handle, deterministic sub, collapsed act, and carried envelope", async () => {
     const { missionId, handle } = newLineage("apev-happy", {
       authTime: 1_700_000_000,
