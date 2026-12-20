@@ -43,12 +43,14 @@ import { join } from "node:path";
 import { APPROVAL_FLOOR, AUTHORITY_SOURCES, DERIVATION_POLICY, SCOPE_PROJECTION } from "@mission/demo-data";
 import {
   type CryptoKey,
+  calculateJwkThumbprint,
   createRemoteJWKSet,
   decodeJwt,
   decodeProtectedHeader,
   exportJWK,
   generateKeyPair,
   type JWK,
+  type JWTPayload,
   jwtVerify,
   SignJWT,
 } from "jose";
@@ -836,5 +838,286 @@ describe("the fixture client's decisions on the reference's responses (@spec mis
     expect(pxRsI.log.length).toBe(presented);
     expect(pxRsI.log.some((s) => s.authorization === `Bearer ${t.access_token}`)).toBe(false);
     step = "";
+  });
+});
+
+// --- Isolation and the acceptance window ------------------------------------
+
+/** The kinds of token measured apart: one a refresh issues, and one a Token Exchange issues, Bearer or DPoP-bound. */
+const KINDS = ["original", "exchanged Bearer", "exchanged DPoP-bound"] as const;
+type Kind = (typeof KINDS)[number];
+type Held = { token: string; key?: DpopKeys; claims: JWTPayload };
+/**
+ * A token of `kind` for `w`'s Mission at `rs`, minted now: an original one by
+ * the client's refresh; an exchanged one from a token the refresh has just
+ * issued, by the client's own exchange (Bearer) or by a test-sent exchange
+ * with a DPoP proof (DPoP-bound).
+ */
+async function mint(kind: Kind, w: Job, rs: string): Promise<Held> {
+  expect(await w.renew()).toMatchObject({ status: 200, mission_id: w.mission });
+  if (kind === "original") return { token: w.access, claims: decodeJwt(w.access) };
+  if (kind === "exchanged Bearer") {
+    const x = await w.narrow(detail(rs, 25000));
+    expect(x).toMatchObject({ status: 200, token_type: "Bearer", issued_token_type: access, mission_id: w.mission });
+    expect(x).not.toHaveProperty("refresh_token");
+    expectNoScope("Bearer exchange response", x);
+    return { token: String(x.access_token), claims: decodeJwt(String(x.access_token)) };
+  }
+  const key = await newKeys();
+  const x = await exchangeWithProof(w.access, rs, 25000, key);
+  expect(x).toMatchObject({ status: 200, token_type: "DPoP", issued_token_type: access, mission_id: w.mission });
+  expect(x).not.toHaveProperty("refresh_token");
+  expectNoScope("DPoP exchange response", x);
+  const claims = decodeJwt(String(x.access_token));
+  expect(claims.cnf).toEqual({ jkt: await calculateJwkThumbprint(key.jwk) });
+  return { token: String(x.access_token), key, claims };
+}
+const schemeOf = (h: Held) => (h.key ? "DPoP" : "Bearer");
+
+describe("isolation and the acceptance window against the reference, measured on the controlled clock (@spec mission-base#window, mission-base#lifecycle, mission-base#rs-enforcement, Stage 3 W1a C2, D1422, D1424)", () => {
+  beforeAll(() => {
+    mode = "window";
+    step = "";
+  });
+
+  it("ending one Mission leaves another of the same client and subject unaffected, and an ordinary non-Mission token at an ungoverned route still accepted and still issued; the client reading the ended Mission's record treats it as ended and sends nothing more for it", async () => {
+    const a = await begun(rsI.url);
+    const b = await begun(rsI.url);
+    const plain = await ordinary(plainRoute.url);
+    expect(plain).toMatchObject({ status: 200, token_type: "Bearer" });
+    expect(decodeJwt(String(plain.access_token))).not.toHaveProperty("mission");
+    const atPlain = async (token: unknown) => (await fetch(`${plainRoute.url}/`, { headers: { authorization: `Bearer ${token}` } })).status;
+    expect(await atPlain(plain.access_token)).toBe(200);
+    const endpointToken = await reader();
+    expect(await a.w.pay(1)).toEqual({ status: 200 });
+    expect(await b.w.pay(1)).toEqual({ status: 200 });
+    expect(await end(meta, OPERATOR_AUTH, a.w.mission)).toEqual({ status: 204 });
+    expect(await statusAt(rsI, a.w.access)).toBe(401);
+    // The client learns the ending from the record and stops for good.
+    expect(await a.w.check()).toMatchObject({ status: 200, state: "terminated", termination: { reason: "revoked" } });
+    expect(a.w.phase).toBe("ended");
+    const sent = pxAs.log.length;
+    expect(await a.w.renew()).toEqual({ status: 0 });
+    expect(await a.w.narrow(detail(rsI.url, 1))).toEqual({ status: 0 });
+    expect(pxAs.log.length).toBe(sent);
+    // The other Mission: payment, refresh, exchange and its record.
+    expect(await b.w.pay(1)).toEqual({ status: 200 });
+    expect(await b.w.renew()).toMatchObject({ status: 200, mission_id: b.w.mission });
+    expect(await b.w.narrow(detail(rsI.url, 25000))).toMatchObject({ status: 200, mission_id: b.w.mission });
+    expect(await b.w.pay(1)).toEqual({ status: 200 });
+    expect(await record(meta, endpointToken, b.w.mission)).toMatchObject({ status: 200, state: "active" });
+    // Ordinary access: the token held before the ending, and a new one.
+    expect(await atPlain(plain.access_token)).toBe(200);
+    const again = await ordinary(plainRoute.url);
+    expect(again.status).toBe(200);
+    expect(await atPlain(again.access_token)).toBe(200);
+  });
+
+  for (const kind of KINDS) {
+    it(`the ${kind} token: accepted just before the ending under local validation and introspection; refused by a fresh introspection response at the ending instant; under local validation accepted at the ending and at the last second before its exp, and refused at its exp, no more than 300 seconds after the ending`, async () => {
+      const local = await begun(rsL0.url);
+      const intro = await begun(rsI.url);
+      freshSecond();
+      const l = await mint(kind, local.w, rsL0.url);
+      const i = await mint(kind, intro.w, rsI.url);
+      expect(await statusAt(rsL0, l.token, l.key)).toBe(200);
+      expect(await statusAt(rsI, i.token, i.key)).toBe(200);
+      if (kind === "exchanged DPoP-bound") {
+        // Presented as Bearer, a DPoP-bound token is not validated: invalid_token alone.
+        expect(await present(rsL0, l.token)).toEqual([401, challenge(rsL0, 'error="invalid_token"')]);
+        expect(await present(rsI, i.token)).toEqual([401, challenge(rsI, 'error="invalid_token"')]);
+      }
+      expect(await end(meta, OPERATOR_AUTH, local.w.mission)).toEqual({ status: 204 });
+      expect(await end(meta, OPERATOR_AUTH, intro.w.mission)).toEqual({ status: 204 });
+      const ended = nowS();
+      expect(await present(rsI, i.token, i.key)).toEqual([401, challengeAs(schemeOf(i), rsI, 'error="invalid_token"')]);
+      const refusedByIntrospection = nowS() - ended;
+      expect(refusedByIntrospection).toBeLessThanOrEqual(1);
+      expect(await statusAt(rsL0, l.token, l.key)).toBe(200);
+      const exp = Number(l.claims.exp);
+      at(exp - 1);
+      expect(await statusAt(rsL0, l.token, l.key)).toBe(200);
+      at(exp);
+      expect(await present(rsL0, l.token, l.key)).toEqual([401, challengeAs(schemeOf(l), rsL0, 'error="invalid_token"')]);
+      expect(exp - ended).toBeLessThanOrEqual(300);
+      windowRows.push({
+        kind,
+        local: { iat: Number(l.claims.iat) - ended, exp: exp - ended, lastAccepted: exp - 1 - ended, refusedAt: exp - ended, lifetime: exp - Number(l.claims.iat) },
+        introspection: { acceptedBefore: true, refusedAt: refusedByIntrospection },
+      });
+    });
+  }
+
+  it("the earlier expires_at: the original token and each exchanged one carry an exp the reference pins to the last whole second at or before the Mission's expires_at, and the resource accepts each the second before its exp and refuses it from its exp, under local validation and from a cached introspection response it reuses without a further call", async () => {
+    const local = await begun(rsL0.url, { lifetime: 120 });
+    const cached = await begun(rsE.url, { lifetime: 120 });
+    const held: { rs: Rs; kind: Kind; h: Held; until: number }[] = [];
+    for (const [rs, m] of [
+      [rsL0, local],
+      [rsE, cached],
+    ] as const) {
+      // The Mission's expires_at, in milliseconds as the record states it.
+      const until = Date.parse(String(m.t.mission_expires_at));
+      for (const kind of KINDS) {
+        const h = await mint(kind, m.w, rs.url);
+        // Whole seconds remaining, so exp is expires_at's second or the one before it.
+        expect(Number(h.claims.exp) * 1000).toBeLessThanOrEqual(until);
+        expect(Number(h.claims.exp)).toBeGreaterThanOrEqual(Math.floor(until / 1000) - 1);
+        expect(Number(h.claims.exp) - Number(h.claims.iat)).toBeLessThan(300);
+        expect(await statusAt(rs, h.token, h.key)).toBe(200);
+        held.push({ rs, kind, h, until });
+      }
+    }
+    const calls = pxE.log.length;
+    const boundaries = [...new Set(held.map(({ h }) => Number(h.claims.exp)))].sort((a, b) => a - b);
+    at(boundaries[0]! - 1);
+    for (const { rs, h } of held) expect(await statusAt(rs, h.token, h.key)).toBe(200);
+    for (const e of boundaries) {
+      at(e);
+      for (const { rs, h } of held) {
+        if (Number(h.claims.exp) <= e) expect(await present(rs, h.token, h.key)).toEqual([401, challengeAs(schemeOf(h), rs, 'error="invalid_token"')]);
+        else expect(await statusAt(rs, h.token, h.key)).toBe(200);
+      }
+    }
+    // The cached responses answered: no introspection call since they were cached.
+    expect(pxE.log.length).toBe(calls);
+    for (const { rs, kind, h, until } of held) {
+      windowRows.push({
+        boundary: "expires_at",
+        kind,
+        validation: rs === rsE ? "cached introspection (300 s)" : "local",
+        expiresAtMs: until - Number(h.claims.iat) * 1000,
+        exp: Number(h.claims.exp) - Number(h.claims.iat),
+        lastAccepted: Number(h.claims.exp) - 1 - Number(h.claims.iat),
+        refusedAt: Number(h.claims.exp) - Number(h.claims.iat),
+      });
+    }
+  });
+
+  it("after the resource learns the ending from the reference: a resource reusing cached introspection responses refuses the original and both exchanged tokens at once, though each cached response is within its age bound, once a fresh response for another token of the Mission reports it terminated; past its age bound a cached response gives way to a fresh inactive one", async () => {
+    const m = await begun(rsC.url);
+    const cachedAt = freshSecond();
+    const held = [];
+    for (const kind of KINDS) held.push(await mint(kind, m.w, rsC.url));
+    // Another token of the Mission, never presented.
+    expect(await m.w.renew()).toMatchObject({ status: 200 });
+    const unseen = m.w.access;
+    for (const h of held) expect(await statusAt(rsC, h.token, h.key)).toBe(200);
+    expect(await end(meta, OPERATOR_AUTH, m.w.mission)).toEqual({ status: 204 });
+    const ended = nowS();
+    // Before it learns, the cached responses answer within their bound.
+    for (const h of held) expect(await statusAt(rsC, h.token, h.key)).toBe(200);
+    // A fresh response, for the token it has not seen, reports the Mission terminated.
+    expect(await present(rsC, unseen)).toEqual([401, challenge(rsC, 'error="invalid_token"')]);
+    const learned = nowS();
+    for (const h of held) expect(await present(rsC, h.token, h.key)).toEqual([401, challengeAs(schemeOf(h), rsC, 'error="invalid_token"')]);
+    expect(nowS() - cachedAt).toBeLessThan(60);
+    windowRows.push({ boundary: "after the resource learns", validation: "cached introspection", cachedAt: cachedAt - ended, learnedAt: learned - ended, refusedAt: nowS() - ended, kinds: KINDS });
+    // Past the cache's bound, a fresh inactive response refuses the token it had cached.
+    const n = await begun(rsC.url);
+    const observed = freshSecond();
+    expect(await statusAt(rsC, n.w.access)).toBe(200);
+    expect(await end(meta, OPERATOR_AUTH, n.w.mission)).toEqual({ status: 204 });
+    at(observed + 59);
+    expect(await statusAt(rsC, n.w.access)).toBe(200);
+    at(observed + 60);
+    expect(await present(rsC, n.w.access)).toEqual([401, challenge(rsC, 'error="invalid_token"')]);
+  });
+
+  it("introspection failure with no usable cached observation: the original and both exchanged tokens are refused while the reference's introspection endpoint answers 503; once it answers they are accepted, and in a later outage a cached response serves to the second before its age bound and not at it", async () => {
+    const m = await begun(rsC.url);
+    const held = [];
+    for (const kind of KINDS) held.push(await mint(kind, m.w, rsC.url));
+    const outage = (_seen: Seen, _reply: Reply): Reply | undefined => ({ status: 503, headers: new Headers(), body: "" });
+    pxC.control.rewrite = outage;
+    try {
+      for (const h of held) expect(await present(rsC, h.token, h.key)).toEqual([401, challengeAs(schemeOf(h), rsC, 'error="invalid_token"')]);
+      pxC.control.rewrite = undefined;
+      const observed = freshSecond();
+      for (const h of held) expect(await statusAt(rsC, h.token, h.key)).toBe(200);
+      pxC.control.rewrite = outage;
+      at(observed + 59);
+      for (const h of held) expect(await statusAt(rsC, h.token, h.key)).toBe(200);
+      at(observed + 60);
+      for (const h of held) expect(await statusAt(rsC, h.token, h.key)).toBe(401);
+      windowRows.push({ boundary: "introspection failure", validation: "introspection, cache 60 s", nothingCached: 401, cachedUntil: 59, refusedAt: 60 });
+    } finally {
+      pxC.control.rewrite = undefined;
+    }
+  });
+
+  it("configured clock tolerance never extends reliance past iat plus the window: with 30 seconds configured, a 300-second original token is refused at its exp; with 280 seconds configured, a shorter-lived token issued by exchange late in its subject token's life is accepted past its exp only up to iat plus 300, while a 300-second token there is refused at its exp", async () => {
+    const t30 = await begun(rsL30.url);
+    const t280 = await begun(rsL280.url);
+    const start = freshSecond();
+    const full30 = await mint("original", t30.w, rsL30.url);
+    const full280 = await mint("original", t280.w, rsL280.url);
+    for (const h of [full30, full280]) expect(Number(h.claims.exp) - Number(h.claims.iat)).toBe(300);
+    at(start + 100);
+    const x = await t280.w.narrow(detail(rsL280.url, 25000));
+    expect(x).toMatchObject({ status: 200, token_type: "Bearer" });
+    const short = decodeJwt(String(x.access_token));
+    // Its expiry is its subject token's: a shorter lifetime, not a fresh interval.
+    expect(Number(short.exp)).toBe(Number(full280.claims.exp));
+    const lifetime = Number(short.exp) - Number(short.iat);
+    expect(lifetime).toBeLessThan(300);
+    const exp30 = Number(full30.claims.exp);
+    at(exp30 - 1);
+    expect(await statusAt(rsL30, full30.token)).toBe(200);
+    at(exp30);
+    expect(await statusAt(rsL30, full30.token)).toBe(401);
+    const exp280 = Number(full280.claims.exp);
+    at(exp280);
+    expect(await statusAt(rsL280, full280.token)).toBe(401);
+    expect(await statusAt(rsL280, String(x.access_token))).toBe(200);
+    const end = Number(short.iat) + 300;
+    at(end - 1);
+    expect(await statusAt(rsL280, String(x.access_token))).toBe(200);
+    at(end);
+    expect(await statusAt(rsL280, String(x.access_token))).toBe(401);
+    windowRows.push({
+      boundary: "configured tolerance",
+      tolerance30: { lifetime: 300, lastAccepted: exp30 - 1 - Number(full30.claims.iat), refusedAt: exp30 - Number(full30.claims.iat) },
+      tolerance280: {
+        fullLifetime: { lifetime: 300, refusedAt: exp280 - Number(full280.claims.iat) },
+        shortLifetime: { lifetime, exp: lifetime, lastAccepted: end - 1 - Number(short.iat), refusedAt: end - Number(short.iat) },
+      },
+    });
+  });
+
+  it("reports at introspection, by default and on no option, a token of a suspended or an ended Mission as active false with the Mission's state, and its termination once ended; the introspecting resource relies on neither, relies again once the Mission is active, and the client pauses and then ends the work", async () => {
+    const m = await begun(rsI.url);
+    const token = m.w.access;
+    const id = m.w.mission;
+    expect(await statusAt(rsI, token)).toBe(200);
+    // Suspension: the reference serves no suspend operation in this
+    // configuration, so the test reaches it through the kernel.
+    as.kernel.transition(id, "suspend");
+    expect(await introspection(token)).toEqual({
+      active: false,
+      mission: { id, issuer, state: "suspended", version: expect.any(Number), fresh_until: expect.any(String) },
+    });
+    expect(await present(rsI, token)).toEqual([401, challenge(rsI, 'error="invalid_token"')]);
+    expect(await m.w.check()).toMatchObject({ status: 200, state: "suspended" });
+    expect(m.w.phase).toBe("paused");
+    as.kernel.transition(id, "resume");
+    expect(await statusAt(rsI, token)).toBe(200);
+    expect(await m.w.check()).toMatchObject({ status: 200, state: "active" });
+    expect(m.w.phase).toBe("active");
+    expect(await end(meta, OPERATOR_AUTH, id)).toEqual({ status: 204 });
+    expect(await introspection(token)).toEqual({
+      active: false,
+      mission: {
+        id,
+        issuer,
+        state: "terminated",
+        termination: { reason: "revoked", terminated_at: expect.any(String), version: expect.any(Number) },
+        version: expect.any(Number),
+        fresh_until: expect.any(String),
+      },
+    });
+    expect(await present(rsI, token)).toEqual([401, challenge(rsI, 'error="invalid_token"')]);
+    expect(await m.w.check()).toMatchObject({ status: 200, state: "terminated" });
+    expect(m.w.phase).toBe("ended");
   });
 });
