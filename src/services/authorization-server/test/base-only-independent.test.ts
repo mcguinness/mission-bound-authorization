@@ -769,6 +769,7 @@ for (const validation of ["introspect", "local"] as const) {
       expect(pushed.length).toBeGreaterThanOrEqual(3);
       for (const s of pushed) {
         expect(s.fields.mission_expires_in).toBeDefined();
+        expect(s.fields.authorization_details, "a pushed request with mission_expires_in").toEqual(expect.any(String));
         expect(JSON.parse(String(s.fields.authorization_details))).toEqual([expect.objectContaining({ type: PAY })]);
       }
       const exchanges = sent.filter((s) => s.fields.grant_type === EXCHANGE);
