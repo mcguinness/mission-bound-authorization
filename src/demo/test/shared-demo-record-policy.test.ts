@@ -111,11 +111,11 @@ describe("the shared demo composition under its record policy (@spec mission-bas
     if (res.status === 400 && nonce) res = await send(nonce);
     return { status: res.status, body: (await res.json()) as Record<string, unknown> };
   };
-  const clientCredentials = async (assertion: string, resource: string) => {
+  const clientCredentials = async (assertion: string, resource: string, scope = "mission:read") => {
     const res = await fetch(`${ISSUER}/token`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ grant_type: "client_credentials", resource, scope: "mission:read", client_assertion: assertion, client_assertion_type: CLIENT_ASSERTION_TYPE }),
+      body: new URLSearchParams({ grant_type: "client_credentials", resource, scope, client_assertion: assertion, client_assertion_type: CLIENT_ASSERTION_TYPE }),
     });
     return { status: res.status, body: (await res.json()) as Record<string, unknown> };
   };
@@ -222,7 +222,11 @@ describe("the shared demo composition under its record policy (@spec mission-bas
   it("revocation: the Mission's own client cannot end it and the operator's credential reads nothing; the operator's DELETE ends it, the separately authorized signed read confirms it terminated revoked (ending confirmed with signed evidence), and the refresh is then refused mission_error revoked", async () => {
     const issued = await issue();
     const id = missionOf(issued);
-    const byClient = await fetch(`${RECORDS}/${encodeURIComponent(id)}`, { method: "DELETE", headers: { authorization: `Bearer ${await readerToken()}` } });
+    const sign = await clientAssertionSigner(ISSUER, authServer().agentClientJwk);
+    // The client's strongest token: asked for ending too, it is granted its record grant's mission:read alone.
+    const asked = await clientCredentials(await sign(), RECORDS, "mission:read mission:end");
+    expect(asked).toMatchObject({ status: 200, body: { scope: "mission:read" } });
+    const byClient = await fetch(`${RECORDS}/${encodeURIComponent(id)}`, { method: "DELETE", headers: { authorization: `Bearer ${String(asked.body.access_token)}` } });
     expect(byClient.status).toBe(403);
     expect(byClient.headers.get("www-authenticate")).toMatch(/^Bearer error="insufficient_scope", scope="mission:end"/);
     const operatorRead = await fetch(`${RECORDS}/${encodeURIComponent(id)}`, {
