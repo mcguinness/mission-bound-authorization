@@ -121023,7 +121023,35 @@
      "surface": "resource-operation"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Refusal at the Mission's `expires_at` under local validation and introspection. Stage 3 W1a (D1424), on a faked clock: under local validation a token minted at the instant the Mission ends is accepted to plus 299 and refused at plus 300 (30 seconds of configured tolerance clamps to 0); `expires_at` refuses at that instant under local validation and from a cached introspection response. Cross-implementation [X] (Stage 3 W1a C, D1424): the independent fixture's parties against the reference authorization server in its base-only configuration with Token Exchange alone (base-only-independent.test.ts): original and exchanged tokens are accepted to the second before `exp` and refused at `exp`, no more than 300 seconds after the ending, and refused from an `exp` the reference pins to the last whole second at or before `expires_at`, under local validation and from a cached introspection response. A locally validating resource server learns `expires_at` only through `exp`, so it relies on the authorization server's duty to keep `exp` no later than `expires_at`. Disclosed (Stage 3 W1a closeout, D1435 call 7): with configured tolerance on an exact clock, a locally validating resource accepts past the Mission's expires_at, by up to the tolerance it allows less one second (28 seconds with 30 configured, 179 with 280 configured and capped at the window less the lifetime), as the local-validation method's tolerance allowance permits; the base counts tolerance only as clock error. The measuring test (base-only-independent.test.ts, configured clock tolerance against an earlier expires_at) is cited on base.window.rs-clock-tolerance, not here."
+   "notes": "Independent HTTP fixture, #2095. Refusal at the Mission's `expires_at` under local validation and introspection. Stage 3 W1a (D1424), on a faked clock: under local validation a token minted at the instant the Mission ends is accepted to plus 299 and refused at plus 300 (30 seconds of configured tolerance clamps to 0); `expires_at` refuses at that instant under local validation and from a cached introspection response. Cross-implementation [X] (Stage 3 W1a C, D1424): the independent fixture's parties against the reference authorization server in its base-only configuration with Token Exchange alone (base-only-independent.test.ts): original and exchanged tokens are accepted to the second before `exp` and refused at `exp`, no more than 300 seconds after the ending, and refused from an `exp` the reference pins to the last whole second at or before `expires_at`, under local validation and from a cached introspection response. A locally validating resource server learns `expires_at` only through `exp`, so it relies on the authorization server's duty to keep `exp` no later than `expires_at`. Disclosed (Stage 3 W1a closeout, D1435 call 7): with configured tolerance on an exact clock, a locally validating resource accepts past the Mission's expires_at, by up to the tolerance it allows less one second (28 seconds with 30 configured, 179 with 280 configured and capped at the window less the lifetime), as the local-validation method's tolerance allowance permits; the base counts tolerance only as clock error. The measuring test (base-only-independent.test.ts, configured clock tolerance against an earlier expires_at) is cited on base.window.rs-clock-tolerance, not here. The tolerance clause (\"clock tolerance allows only for clock error\") is base.window.tolerance-clock-error-only; this row's witnesses use zero tolerance or introspection."
+  },
+  {
+   "id": "base.window.tolerance-clock-error-only",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "window",
+   "text": "No acceptance window extends the Mission's `expires_at`; clock tolerance allows only for clock error in measuring it.",
+   "role": "RS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "resource-operation",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A resource server's clock tolerance allows only for its clock error: no acceptance window, and no configured tolerance beyond the resource's actual clock error, extends reliance on a Mission past its expires_at."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "isolation and the acceptance window against the reference, measured on the controlled clock (@spec mission-base#window, mission-base#lifecycle, mission-base#rs-enforcement, Stage 3 W1a C2, D1422, D1424) > configured clock tolerance against an earlier expires_at: the reference ends the Mission at its expires_at, refusing the refresh with mission_error expired; a locally validating resource with an exact clock accepts each token past its exp, to one second short of its exp plus the tolerance it allows (30 seconds configured, or 280 configured and capped at the window less the token's lifetime), and so past the Mission's expires_at; one whose clock runs 30 seconds ahead, with 30 seconds configured, refuses each at its exp",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    }
+   ],
+   "notes": "Stage 3 W1a closeout (D1435 call 7; a narrow cold read found the sentence had no row). Partial. Witnessed where the tolerance equals the clock's error: a locally validating resource whose clock runs 30 seconds ahead, with 30 seconds configured, refuses each token of a 120-second Mission at its exp, which the reference keeps no later than expires_at. The same test shows the contrary configuration: on an exact clock, 30 or 280 seconds of configured tolerance accepts past expires_at (by 28 and 179 seconds). A resource cannot measure its own clock error, so the obligation rests on the deployment's configuration; the disposition awaits the owner."
   },
   {
    "id": "base.window.rs-clock-tolerance",
@@ -121058,7 +121086,7 @@
     },
     {
      "file": "src/services/authorization-server/test/base-only-independent.test.ts",
-     "name": "isolation and the acceptance window against the reference, measured on the controlled clock (@spec mission-base#window, mission-base#lifecycle, mission-base#rs-enforcement, Stage 3 W1a C2, D1422, D1424) > configured clock tolerance against an earlier expires_at: the reference ends the Mission at its expires_at, refusing the refresh with mission_error expired; a locally validating resource with an exact clock accepts each token past its exp by its tolerance less one second (30 seconds configured), or by the window less the token's lifetime (280 seconds configured), and so past the Mission's expires_at; one whose clock runs 30 seconds ahead, with 30 seconds configured, refuses each at its exp",
+     "name": "isolation and the acceptance window against the reference, measured on the controlled clock (@spec mission-base#window, mission-base#lifecycle, mission-base#rs-enforcement, Stage 3 W1a C2, D1422, D1424) > configured clock tolerance against an earlier expires_at: the reference ends the Mission at its expires_at, refusing the refresh with mission_error expired; a locally validating resource with an exact clock accepts each token past its exp, to one second short of its exp plus the tolerance it allows (30 seconds configured, or 280 configured and capped at the window less the token's lifetime), and so past the Mission's expires_at; one whose clock runs 30 seconds ahead, with 30 seconds configured, refuses each at its exp",
      "level": "endpoint",
      "surface": "resource-operation"
     }

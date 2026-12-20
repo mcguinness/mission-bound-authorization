@@ -1201,7 +1201,7 @@ describe("isolation and the acceptance window against the reference, measured on
     });
   });
 
-  it("configured clock tolerance against an earlier expires_at: the reference ends the Mission at its expires_at, refusing the refresh with mission_error expired; a locally validating resource with an exact clock accepts each token past its exp by its tolerance less one second (30 seconds configured), or by the window less the token's lifetime (280 seconds configured), and so past the Mission's expires_at; one whose clock runs 30 seconds ahead, with 30 seconds configured, refuses each at its exp", async () => {
+  it("configured clock tolerance against an earlier expires_at: the reference ends the Mission at its expires_at, refusing the refresh with mission_error expired; a locally validating resource with an exact clock accepts each token past its exp, to one second short of its exp plus the tolerance it allows (30 seconds configured, or 280 configured and capped at the window less the token's lifetime), and so past the Mission's expires_at; one whose clock runs 30 seconds ahead, with 30 seconds configured, refuses each at its exp", async () => {
     // [resource, configured tolerance, how far its clock runs ahead]
     const cases = [
       [rsL30, 30, 0],
@@ -1256,7 +1256,7 @@ describe("isolation and the acceptance window against the reference, measured on
         refusedAt: last(c) + 1 - iat,
       });
     }
-    expect(held.filter((c) => c.ahead === 0).every((c) => last(c) * 1000 >= c.until)).toBe(true);
+    expect(held.filter((c) => c.ahead === 0).every((c) => last(c) * 1000 > c.until)).toBe(true);
     expect(held.filter((c) => c.ahead > 0).every((c) => last(c) < Number(c.h.claims.exp))).toBe(true);
   });
 
