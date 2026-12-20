@@ -283,14 +283,32 @@ export const OPT_IN_PROVIDER_CAPABILITIES: readonly ProviderCapability[] = [
   "standing-payment-dispatch",
 ];
 
-/**
- * Whether `capability` is enabled. An absent set enables everything but the
- * opt-in capabilities (the full reference provider).
- */
-export function capabilityEnabled(
+/** Whether `capability` itself is enabled: named in the set, or on by default. */
+function namedOrDefault(
   opts: { capabilities?: ReadonlySet<ProviderCapability> | undefined },
   capability: ProviderCapability,
 ): boolean {
   if (OPT_IN_PROVIDER_CAPABILITIES.includes(capability)) return opts.capabilities?.has(capability) === true;
   return opts.capabilities === undefined || opts.capabilities.has(capability);
+}
+
+/**
+ * Whether `capability` is effectively enabled: what the server serves. An
+ * absent set enables everything but the opt-in capabilities (the full
+ * reference provider).
+ *
+ * @spec mission-base#exchange (Stage 3 W1a, D1429): Token Exchange alone is
+ * effectively enabled wherever any capability registers the exchange grant,
+ * since every one of them serves the same-Mission exchange beside its own
+ * operation. The reverse does not hold: Token Exchange alone enables no
+ * profile, while delegation and each profile defining an exchange token type
+ * imply the same-Mission exchange. That dependency is a limit of this
+ * reference, revisited with the routing table in W3.
+ */
+export function capabilityEnabled(
+  opts: { capabilities?: ReadonlySet<ProviderCapability> | undefined },
+  capability: ProviderCapability,
+): boolean {
+  if (capability === "token-exchange") return TOKEN_EXCHANGE_CAPABILITIES.some((c) => namedOrDefault(opts, c));
+  return namedOrDefault(opts, capability);
 }
