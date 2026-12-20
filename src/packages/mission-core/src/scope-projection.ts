@@ -581,7 +581,8 @@ export function entryOverlapsResource(
   const resource = entry.resource;
   const type = registeredTypeOf(entry, registered);
   if (type !== undefined) {
-    if (!Object.hasOwn(entry, "locations")) return type.resourceKeyed === true && resource === served;
+    if (!Object.hasOwn(entry, "locations"))
+      return type.resourceKeyed === true && resource === served;
     if (!locationsInclude(entry, served)) return false;
     if (resource === undefined) return true;
   }
