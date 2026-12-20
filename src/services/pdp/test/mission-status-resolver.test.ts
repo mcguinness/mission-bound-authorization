@@ -1127,6 +1127,15 @@ describe("MissionStatusResolver over the signed GET (@spec status#mission-status
     expect(Date.now() - started).toBeLessThan(1000);
   });
 
+  it("establishes nothing from an unsigned JSON answer to its signed read, the Mission's base JSON record included, and caches nothing", async () => {
+    handler = (_req, res) => {
+      res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+      res.end(JSON.stringify({ id: MISSION, issuer: ISSUER, state: "active", expires_at: new Date(clockMs + 3_600_000).toISOString() }));
+    };
+    await expectRefusedUncached(resolver(), "unverifiable");
+    expect(requests[0]?.accept).toBe(SIGNED_STATUS_MEDIA_TYPE);
+  });
+
   it("never falls back to the Status POST once the issuer's metadata selects the signed GET: an endpoint refusal, a timeout, an answer that does not verify, an error and an unreachable source each end the read", async () => {
     // The issuer advertises both surfaces; the Status POST would answer and verify.
     const selected = selectStatusTransport(
