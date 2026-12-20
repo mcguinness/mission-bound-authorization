@@ -37,7 +37,7 @@ import { type Server } from "node:http";
 import { AUTHORITY_ENTRY_TYP, computeAnchor, type JsonValue } from "@mission/core";
 import { CANONICAL_RESOURCE, DEV_SERVICE_TOKEN, TOPOLOGY } from "@mission/demo-data";
 import { openStore } from "@mission/store";
-import { createRemoteJWKSet, decodeJwt } from "jose";
+import { createRemoteJWKSet, decodeJwt, importJWK, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   type AuthorityEntry,
@@ -991,6 +991,12 @@ describe("the discharge operation on the lifecycle endpoint", () => {
           scopes: withdrawableDischargeScopes,
         },
       },
+      // W2 (D1441): ap-agent reads its Missions by the signed GET at the
+      // Mission Record endpoint, in place of the development Status route.
+      missionRecords: {
+        clients: [{ id: "ap-agent", scopes: ["mission:read"], audiences: [CANONICAL_RESOURCE] }],
+        operators: [{ id: "discharge-stop", secret: crypto.randomUUID(), owners: ["ap-agent"] }],
+      },
     });
     server = as.provider.listen(PORT);
   });
@@ -1023,12 +1029,39 @@ describe("the discharge operation on the lifecycle endpoint", () => {
     expect(payload.nonce).toBe(body.nonce);
     // @spec discharge#visibility — the discharged entry is omitted from the
     // audience-scoped authorization_details the Status surface returns.
-    const status = await fetch(
-      `${ISSUER}/missions/${record.id}/status?audience=${encodeURIComponent(CANONICAL_RESOURCE)}`,
-      { headers: { "x-service-token": DEV_SERVICE_TOKEN } },
-    );
-    const details = (decodeJwt(await status.text()) as Record<string, unknown>)
-      .authorization_details as AuthorityEntry[];
+    // W2 (D1441): the Mission's own client's signed read at the Mission
+    // Record endpoint, naming the audience.
+    const assertion = await new SignJWT({})
+      .setProtectedHeader({ alg: "ES256", kid: "ap-agent-auth" })
+      .setIssuer("ap-agent")
+      .setSubject("ap-agent")
+      .setAudience(ISSUER)
+      .setIssuedAt()
+      .setExpirationTime("2m")
+      .setJti(crypto.randomUUID())
+      .sign(await importJWK(as.agentClientJwk as never, "ES256"));
+    const endpointToken = await fetch(`${ISSUER}/token`, {
+      method: "POST",
+      body: new URLSearchParams({
+        grant_type: "client_credentials",
+        resource: `${ISSUER}/missions`,
+        scope: "mission:read",
+        client_assertion: assertion,
+        client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      }),
+    });
+    expect(endpointToken.status).toBe(200);
+    const status = await fetch(`${ISSUER}/missions/${encodeURIComponent(record.id)}`, {
+      headers: {
+        authorization: `Bearer ${((await endpointToken.json()) as { access_token: string }).access_token}`,
+        accept: "application/mission-status-response+jwt",
+        "mission-nonce": crypto.randomUUID().replaceAll("-", ""),
+        "mission-audience": CANONICAL_RESOURCE,
+      },
+    });
+    const statusText = await status.text();
+    expect(status.status, statusText).toBe(200);
+    const details = (decodeJwt(statusText) as Record<string, unknown>).authorization_details as AuthorityEntry[];
     expect(details).toHaveLength(1);
     expect(details[0]?.actions).toEqual(["payments:invoice.read"]);
   });
@@ -1205,7 +1238,8 @@ describe("the discharge operation on the lifecycle endpoint", () => {
   it("checks the selectors before distinguishing a terminal Mission", async () => {
     const record = approveOnAs();
     const s = selectorsFor(record, "payments:remittance.send");
-    await lifecycle(record.id, { operation: "revoke", nonce: freshNonce() });
+    // A revocation (reason revoked), committed in process (W2, D1441).
+    as.kernel.transition(record.id, "revoke");
     // A terminal Mission with an UNKNOWN entry_digest must not answer
     // terminal_noop: that would make the terminal state a selector oracle.
     const unknownSelector = await lifecycle(
@@ -1712,7 +1746,9 @@ describe("the discharge operation on the lifecycle endpoint", () => {
 
   it("terminal_noop over HTTP is event-idempotent: fresh-nonce replay returns the stored outcome, divergent re-assertion conflicts", async () => {
     const record = approveOnAs();
-    expect((await lifecycle(record.id, { operation: "revoke", nonce: freshNonce() })).status).toBe(200);
+    // A revocation (reason revoked), committed in process (W2, D1441).
+    as.kernel.transition(record.id, "revoke");
+    expect(as.kernel.get(record.id)?.termination?.reason).toBe("revoked");
     const body = dischargeBody(record);
     const first = await dischargeResultOf(await lifecycle(record.id, body));
     expect(first.outcome).toBe("terminal_noop");

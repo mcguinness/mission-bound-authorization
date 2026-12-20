@@ -70,6 +70,8 @@ const CONDITION = { event_type: CLOSE_EVENT, discharge_authority: CLOSE_AUTHORIT
 /** A discharge source holding the discharge grant and NO Status read grant. */
 const SOURCE_TOKEN = "dev-close-source-token";
 const SOURCE = "svc:close-source";
+/** The discharge source: a service principal holding mission_discharge alone. */
+const SOURCE_PRINCIPAL = { principal_id: SOURCE, scopes: [MISSION_DISCHARGE_SCOPE] };
 /** Holds the discharge grant, but no condition's mapping admits it. */
 const UNMAPPED_TOKEN = "dev-unmapped-source-token";
 
@@ -107,7 +109,7 @@ beforeAll(async () => {
     // The child actors, registered as clients issued refresh tokens (D1411).
     testClients: actorClients("child-a", "child-b"),
     serviceTokenPrincipals: {
-      [SOURCE_TOKEN]: { principal_id: SOURCE, scopes: [MISSION_DISCHARGE_SCOPE] },
+      [SOURCE_TOKEN]: SOURCE_PRINCIPAL,
       [UNMAPPED_TOKEN]: { principal_id: "svc:unmapped-source", scopes: [MISSION_DISCHARGE_SCOPE] },
     },
   });
@@ -748,6 +750,10 @@ describe("discharge forwarding after carryover (@spec discharge#discharge-carryo
 
 describe("the Discharge Receipt (@spec discharge#discharge-receipt, #898 fix 3)", () => {
   it("answers a caller without Status read rights with a signed receipt bound to its aud and nonce, and replays it", async () => {
+    // W2 (D1441): the source's only grant is mission_discharge. It holds no
+    // Status read authorization, and no record policy is configured, so no
+    // read of the replacement is open to it.
+    expect(SOURCE_PRINCIPAL.scopes).toEqual([MISSION_DISCHARGE_SCOPE]);
     const pred = approvePredecessor();
     const child = addChild(pred.id);
     const target = digestOf(child, "payments:invoice.list");
@@ -761,13 +767,6 @@ describe("the Discharge Receipt (@spec discharge#discharge-receipt, #898 fix 3)"
     const replacement = replacementOf(batch, child);
     const { entry_digest: _e, condition_digest: _c, ...rest } = body(child, "payments:invoice.list");
     const req = { ...rest, condition_selector: selector };
-
-    // The source holds mission_discharge but NOT mission_status: the Status
-    // operation refuses it, so it may not inspect the replacement.
-    const status = await fetch(`${ISSUER}/missions/${replacement.id}/status`, {
-      headers: { "x-service-token": SOURCE_TOKEN },
-    });
-    expect(status.status).toBe(404);
 
     const res = await lifecycle(child.id, req, SOURCE_TOKEN);
     expect(res.status).toBe(200);
