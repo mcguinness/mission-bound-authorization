@@ -194,6 +194,14 @@ describe("the same-Mission exchange where a Bearer exchange is permitted (@spec 
     const why = "subject_token's sender constraint is not a DPoP key this exchange can verify";
     expectRefused(await exchange(on, x5t, undefined, PAY_SECRET), "invalid_request", why, "no proof");
     expectRefused(await exchange(on, x5t, await newKeys(), PAY_SECRET), "invalid_request", why, "DPoP");
+    // A public client's subject token bound by another mechanism: the same refusal (Stage 3 W1a review).
+    const k = await newKeys();
+    const publicSubject = await subjectToken(on, PAY_PUBLIC, k);
+    const publicX5t = await new SignJWT({ ...decodeJwt(publicSubject.token), cnf: { "x5t#S256": "bwcK0esc3ACC3DB2Y5_lESsXE8o9ltc05O89jdN-dg2" } })
+      .setProtectedHeader(decodeProtectedHeader(publicSubject.token) as never)
+      .sign(tokenKeys.privateKey);
+    expectRefused(await exchange(on, publicX5t, undefined, PAY_PUBLIC), "invalid_request", why, "public, no proof");
+    expectRefused(await exchange(on, publicX5t, k, PAY_PUBLIC), "invalid_request", why, "public, DPoP under the original key");
     // The re-signed token is otherwise the subject token: with its own cnf absent it is exchanged.
     const bare = await new SignJWT(decodeJwt(subject.token)).setProtectedHeader(header as never).sign(tokenKeys.privateKey);
     await expectIssued(on, await exchange(on, bare, undefined, PAY_SECRET), bare, "Bearer", "re-signed, unbound");
