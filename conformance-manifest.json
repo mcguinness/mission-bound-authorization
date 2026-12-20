@@ -3503,32 +3503,32 @@
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "a Mission Status request is refused at the first failing step of authentication, request syntax and authorization: a body that cannot be parsed is refused invalid_request whatever credential it presents; a request whose body parses and fails authentication, a repeated client authentication parameter included, is refused as its authentication failure assigns whatever its members or Mission; a malformed request, one repeating any other parameter included, is refused invalid_request alike for a known and an unknown Mission; an unknown Mission, a caller without read authorization and an audience it is not authorized for are refused alike with the not-found response; only then is the Mission's state read and signed",
-    "local": "the advertised Mission Status endpoint (#1407) parses the form, authenticates, then validates repeated parameters, nonce, mission_id and audience, then authorizes the read grant and the Mission, then reads and signs. The reference treats a non-form media type, a body over 64 KiB and a malformed form encoding (invalid UTF-8 or percent-escapes) as a body that cannot be parsed (readLifecycleForm)"
+    "normative": "a Mission Status request is refused at the first failing step: the token and its scope, then the request syntax, then authorization (the caller's read authorization, the Mission, and any requested audience, every failure refused alike with the not-found response); only then is the Mission's state read and signed",
+    "local": "the signed GET at the Mission Record endpoint: no credential or an invalid token 401, a token without mission:read 403, a malformed Mission-Nonce or Mission-Audience, a repeated field, a body or a query invalid_request, then the record grant (and its audiences) and, for another client's Mission, the Status read policy (mission_status, then coverage), each refused with the unknown-identifier 404. A repeated or combined Authorization field is refused before step 1 as mixed credentials (mission-base#management)."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status endpoint errors (@spec status#mission-status-auth-failures, status#mission-status-errors, #1407) > refuses at the first failing step, in order: authentication, then request syntax, then authorization, and reads no Mission before it",
+     "file": "src/services/authorization-server/test/record-status-processing.test.ts",
+     "name": "the signed Status read at the Mission Record endpoint, in the Status draft's processing order (@spec status#mission-status-processing, W2 slice 2, D1441, D1443) > refuses at the first failing step: the token, then its scope, then the request syntax, then authorization; every refusal before authorization is the same for a known and an unknown Mission and reads no Mission",
      "level": "endpoint",
      "surface": "verification"
     },
     {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status endpoint errors (@spec status#mission-status-auth-failures, status#mission-status-errors, #1407) > answers a client without the mission_status grant and an unknown Mission with one not-found body, echoing the nonce",
+     "file": "src/services/authorization-server/test/record-delegated-status-read.test.ts",
+     "name": "a signed Status read by a client that is not the Mission's client, at the Mission Record endpoint (@spec mission-base#management, status#mission-status-authentication, W2 slice 1, D1441 A) > returns the unknown-identifier 404 where the Status read policy does not authorize the client for the Mission, and serves the same client where it does",
      "level": "endpoint",
      "surface": "verification"
     },
     {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status parsing, repeated parameters and authentication precedence (@spec status#mission-status-processing, #1535 Item C, D704, D708) > authenticates before validating repeated request parameters: invalid_client for a bad or absent credential, invalid_request for a good one, and invalid_client when an authentication parameter repeats too",
+     "file": "src/services/authorization-server/test/record-delegated-status-read.test.ts",
+     "name": "a signed Status read by a client that is not the Mission's client, at the Mission Record endpoint (@spec mission-base#management, status#mission-status-authentication, W2 slice 1, D1441 A) > authorizes the audience by the record policy: an audience outside the reader's grant is 404 here, where the Status endpoint served it",
      "level": "endpoint",
      "surface": "verification"
     }
    ],
-   "notes": "#1535 finding 3 (D649); #1407. Partial: step 3's audience authorization is not implemented (status.request.served-audience-authorization), so a request's audience is not checked against a per-caller configuration. The development GET /missions/:id/status route keeps its own order (service-token authentication answered 401, then mayReadStatus answered not_found). #1535 Item C (D704, D708): the parse-before-authentication exception and the repeated-parameter order are normative in step 1 and step 2, rowed separately. Its applicability (status.mission-status) follows #1563's re-scoping, and the three new step 1 and step 2 rows take the same."
+   "notes": "#1535 finding 3 (D649); #1407. Partial: step 3's audience authorization is not implemented (status.request.served-audience-authorization), so a request's audience is not checked against a per-caller configuration. The development GET /missions/:id/status route keeps its own order (service-token authentication answered 401, then mayReadStatus answered not_found). #1535 Item C (D704, D708): the parse-before-authentication exception and the repeated-parameter order are normative in step 1 and step 2, rowed separately. Its applicability (status.mission-status) follows #1563's re-scoping, and the three new step 1 and step 2 rows take the same. W2 slice 2 (D1441, D1443): re-witnessed on the signed GET, which the Status draft defines as the Mission Status request; the observation is rewritten from the draft's four steps (the previous one described the retiring form POST). The record route had validated syntax before the token; fixed in the same change. Step 3's audience authorization is now implemented by the record grant's audiences (status.request.served-audience-authorization). Mutants: the old order restored was killed by an assertion."
   },
   {
    "id": "status.request.signed-read-malformed-refused",
@@ -3609,19 +3609,31 @@
    "assertion": "privacy",
    "observation": {
     "normative": "no Mission Status response that depends on the Mission's existence or state (a signed response, or any refusal other than an authentication or malformed-request refusal) reaches a caller that has not passed authorization for that Mission and audience",
-    "local": "at the advertised Mission Status endpoint (#1407), every refusal before authorization (invalid_client, invalid_request) is the same for a known and an unknown Mission, and an unknown Mission and a client without the read grant get one not-found body"
+    "local": "at the signed GET, every refusal before authorization (401, 403, invalid_request) is the same for a known and an unknown Mission and reads no Mission (kernel.observedRecord is not called); an unknown Mission, a caller without the read authorization and an audience its grant does not list get one not-found response"
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status endpoint errors (@spec status#mission-status-auth-failures, status#mission-status-errors, #1407) > refuses at the first failing step, in order: authentication, then request syntax, then authorization, and reads no Mission before it",
+     "file": "src/services/authorization-server/test/record-status-processing.test.ts",
+     "name": "the signed Status read at the Mission Record endpoint, in the Status draft's processing order (@spec status#mission-status-processing, W2 slice 2, D1441, D1443) > refuses at the first failing step: the token, then its scope, then the request syntax, then authorization; every refusal before authorization is the same for a known and an unknown Mission and reads no Mission",
+     "level": "endpoint",
+     "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-delegated-status-read.test.ts",
+     "name": "a signed Status read by a client that is not the Mission's client, at the Mission Record endpoint (@spec mission-base#management, status#mission-status-authentication, W2 slice 1, D1441 A) > returns the unknown-identifier 404 where the Status read policy does not authorize the client for the Mission, and serves the same client where it does",
+     "level": "endpoint",
+     "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-delegated-status-read.test.ts",
+     "name": "a signed Status read by a client that is not the Mission's client, at the Mission Record endpoint (@spec mission-base#management, status#mission-status-authentication, W2 slice 1, D1441 A) > authorizes the audience by the record policy: an audience outside the reader's grant is 404 here, where the Status endpoint served it",
      "level": "endpoint",
      "surface": "verification"
     }
    ],
-   "notes": "#1535 finding 3 (D649); #1407. Partial: authorization for the requested audience is not implemented (status.request.served-audience-authorization)."
+   "notes": "#1535 finding 3 (D649); #1407. Partial: authorization for the requested audience is not implemented (status.request.served-audience-authorization). W2 slice 2 (D1441, D1443): re-witnessed on the signed GET; audience authorization now implemented, so the partial reason no longer holds."
   },
   {
    "id": "runtime.operational.ride-through-declared",
@@ -27038,9 +27050,22 @@
     "normative": "a Mission Status request's `audience`, the caller's own audience included, is honored only where the Mission Issuer's configuration authorizes the authenticated caller for it (for example a Mission Issuance Grant consuming Authorization Server's per-resource request), and is otherwise refused with the not-found response, indistinguishable from an unknown Mission"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#963 decision D1; #1535 finding 12 (D649). todo: the advertised Mission Status endpoint (#1407) and the development GET route both pass the request's `audience` straight through to the signed response; no per-caller audience configuration exists (provider.ts), checked against neither a per-caller audience configuration nor the caller's client_id; no such configuration exists, and no consuming-Authorization-Server caller class or issuance-grant redemption path exists in src."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/record-status-processing.test.ts",
+     "name": "the signed Status read at the Mission Record endpoint, in the Status draft's processing order (@spec status#mission-status-processing, W2 slice 2, D1441, D1443) > honors a requested audience only where the record grant lists it for the caller, never by equality with its client_id, and signs aud as that audience",
+     "level": "endpoint",
+     "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-delegated-status-read.test.ts",
+     "name": "a signed Status read by a client that is not the Mission's client, at the Mission Record endpoint (@spec mission-base#management, status#mission-status-authentication, W2 slice 1, D1441 A) > authorizes the audience by the record policy: an audience outside the reader's grant is 404 here, where the Status endpoint served it",
+     "level": "endpoint",
+     "surface": "verification"
+    }
+   ],
+   "notes": "#963 decision D1; #1535 finding 12 (D649). todo: the advertised Mission Status endpoint (#1407) and the development GET route both pass the request's `audience` straight through to the signed response; no per-caller audience configuration exists (provider.ts), checked against neither a per-caller audience configuration nor the caller's client_id; no such configuration exists, and no consuming-Authorization-Server caller class or issuance-grant redemption path exists in src. W2 slices 1 and 2 (D1441 A, D1443): implemented at the signed GET by the record grant's audiences, the per-caller configuration the draft names: an unlisted audience, the caller's own client_id included (for a reader and for the Mission's client), gets the unknown-identifier 404; a listed one is served with aud the audience. A mutant dropping the allowlist was killed by assertions in both files."
   },
   {
    "id": "status.request.audience-entitlement-configuration-only",
@@ -27477,9 +27502,21 @@
      "name": "the discharge operation on the lifecycle endpoint > discharges over HTTP, returning the signed discharge_result beside `mission`",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-delegated-status-read.test.ts",
+     "name": "a signed Status read by a client that is not the Mission's client, at the Mission Record endpoint (@spec mission-base#management, status#mission-status-authentication, W2 slice 1, D1441 A) > applies the disclosure rules: authority_hash only to the provenance holder, subject and client_id only to the PDP enrolled for that audience",
+     "level": "endpoint",
+     "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-delegated-status-read.test.ts",
+     "name": "a signed Status read by a client that is not the Mission's client, at the Mission Record endpoint (@spec mission-base#management, status#mission-status-authentication, W2 slice 1, D1441 A) > gives the Mission's own client the disclosure its privileges give, as the Status endpoint does: authority_hash to a provenance holder, subject and client_id where it is enrolled as a PDP for the audience",
+     "level": "endpoint",
+     "surface": "verification"
     }
    ],
-   "notes": "#1682 (D795): the reference disclosed authority_hash on every Mission Status Response; it now honors a per-client provenance disclosure privilege and nothing else. Mutations: always disclosing fails the three omission tests and the discharge envelope's; never disclosing fails both carry tests; deriving it from the Status-read grant fails the omission tests; deriving it from the lifecycle grant fails the two tests whose caller holds that grant without the privilege; adding Join Disclosure enrollment fails only the enrolled-PDP test; dropping it at the lifecycle confirmation fails the lifecycle carry test. The discharge envelope is witnessed for the omission only."
+   "notes": "#1682 (D795): the reference disclosed authority_hash on every Mission Status Response; it now honors a per-client provenance disclosure privilege and nothing else. Mutations: always disclosing fails the three omission tests and the discharge envelope's; never disclosing fails both carry tests; deriving it from the Status-read grant fails the omission tests; deriving it from the lifecycle grant fails the two tests whose caller holds that grant without the privilege; adding Join Disclosure enrollment fails only the enrolled-PDP test; dropping it at the lifecycle confirmation fails the lifecycle carry test. The discharge envelope is witnessed for the omission only. W2 slice 1 (D1441 A, D1443): at the signed GET the provenance holder receives the recorded anchor, a non-owner or an owner, and no other reader does; compared with the Status POST."
   },
   {
    "id": "status.response.served-audience-aud",
@@ -27544,9 +27581,21 @@
      "name": "Mission Status endpoint request and response (@spec status#mission-status-request, status#mission-status-response, #1407) > signs the authenticated service principal as sub on the development GET route too",
      "level": "endpoint",
      "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-delegated-status-read.test.ts",
+     "name": "a signed Status read by a client that is not the Mission's client, at the Mission Record endpoint (@spec mission-base#management, status#mission-status-authentication, W2 slice 1, D1441 A) > matches the Status endpoint's signed response for each reader, audience and state, verified against each issuer's keys",
+     "level": "endpoint",
+     "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-status-processing.test.ts",
+     "name": "the signed Status read at the Mission Record endpoint, in the Status draft's processing order (@spec status#mission-status-processing, W2 slice 2, D1441, D1443) > honors a requested audience only where the record grant lists it for the caller, never by equality with its client_id, and signs aud as that audience",
+     "level": "endpoint",
+     "surface": "verification"
     }
    ],
-   "notes": "#1407: the producer side of consumer check 6 and of Mission Status Response Replay's caller binding. Proved by defects that sign the Mission's client as sub again, on the endpoint and on the development route. Requoted (#1724 C2, D847) to the AS-side MUST the Response section now states; consumer check 6 is unchanged."
+   "notes": "#1407: the producer side of consumer check 6 and of Mission Status Response Replay's caller binding. Proved by defects that sign the Mission's client as sub again, on the endpoint and on the development route. Requoted (#1724 C2, D847) to the AS-side MUST the Response section now states; consumer check 6 is unchanged. W2 slices 1 and 2 (D1441): at the signed GET every verified read asserts sub equals the endpoint token's client, for the Mission's own client and for another client."
   },
   {
    "id": "status.response.consumer-sub-check",
@@ -30460,9 +30509,21 @@
      "name": "Mission Status rate limiting per consumer (@spec status#security-considerations, status#mission-status-errors, #1686) > limits the development GET route per service principal the same way; an unauthenticated GET counts against no one",
      "level": "endpoint",
      "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-status-processing.test.ts",
+     "name": "the per-consumer limit on the signed Status read at the Mission Record endpoint (@spec status#security-considerations, status#mission-status-errors, W2 slice 2, D1441) > refuses a reader over its limit rate_limited (429) with Retry-After, retry_after and its nonce, alike for a known and an unknown Mission and before any Mission is read, while another reader is unaffected",
+     "level": "endpoint",
+     "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-status-processing.test.ts",
+     "name": "the per-consumer limit on the signed Status read at the Mission Record endpoint (@spec status#security-considerations, status#mission-status-errors, W2 slice 2, D1441) > counts an unauthenticated or invalid-token request against no reader",
+     "level": "endpoint",
+     "surface": "verification"
     }
    ],
-   "notes": "#1686 (filed on the owner's review of #1535 finding 17, which kept this a MUST). Proved by mutation: a limiter that never refuses fails the three route witnesses; removing the form POST's check fails its two witnesses, and the GET's its one; one window shared by every client fails the other-client and unauthenticated witnesses; counting the claimed client before authentication fails the unauthenticated witness; placing the check before request syntax fails the processing-order witness. The Lifecycle endpoint is not limited by this row."
+   "notes": "#1686 (filed on the owner's review of #1535 finding 17, which kept this a MUST). Proved by mutation: a limiter that never refuses fails the three route witnesses; removing the form POST's check fails its two witnesses, and the GET's its one; one window shared by every client fails the other-client and unauthenticated witnesses; counting the claimed client before authentication fails the unauthenticated witness; placing the check before request syntax fails the processing-order witness. The Lifecycle endpoint is not limited by this row. W2 slice 2 (D1441): the signed GET at the Mission Record endpoint counts each reader by its endpoint token's client, between request syntax and authorization: over its limit a reader is refused 429 alike for a known and an unknown Mission and for an audience it is not authorized for, before any Mission is read; its malformed request stays invalid_request; another reader and unauthenticated requests are unaffected. Mutants moving the limit before syntax or after authorization were each killed by an assertion."
   },
   {
    "id": "status.errors.rate-limited-retry-after",
@@ -30490,9 +30551,15 @@
      "name": "Mission Status rate limiting per consumer (@spec status#security-considerations, status#mission-status-errors, #1686) > refuses a client over its limit rate_limited (429) with Retry-After, retry_after and its nonce, while another client is unaffected",
      "level": "endpoint",
      "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-status-processing.test.ts",
+     "name": "the per-consumer limit on the signed Status read at the Mission Record endpoint (@spec status#security-considerations, status#mission-status-errors, W2 slice 2, D1441) > refuses a reader over its limit rate_limited (429) with Retry-After, retry_after and its nonce, alike for a known and an unknown Mission and before any Mission is read, while another reader is unaffected",
+     "level": "endpoint",
+     "surface": "verification"
     }
    ],
-   "notes": "#1686. The witness asserts the header and the body member are both present; their agreement as delay-seconds within the window is the reference's local encoding (#1706 review)."
+   "notes": "#1686. The witness asserts the header and the body member are both present; their agreement as delay-seconds within the window is the reference's local encoding (#1706 review). W2 slice 2: also witnessed at the signed GET (Retry-After equal to retry_after, the nonce echoed)."
   },
   {
    "id": "status.revocation-propagation.ttl-within-max-stale",
@@ -98571,9 +98638,21 @@
      "name": "Join Disclosure takes the PDP role (@spec authority-server#join-disclosure, #1591, D708) > discloses to an enrollee holding the PDP role, alone or with the PEP role, and to no enrollee holding the PEP role alone",
      "level": "endpoint",
      "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-join-disclosure.test.ts",
+     "name": "Join Disclosure on the signed Status read at the Mission Record endpoint (@spec authority-server#join-disclosure, W2 slice 2, D1441 A) > discloses subject, client_id and each entry's recorded delegation to a PDP enrolled for the requested enforcement scope, and nothing else beside the envelope sub",
+     "level": "endpoint",
+     "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-join-disclosure.test.ts",
+     "name": "Join Disclosure on the signed Status read at the Mission Record endpoint (@spec authority-server#join-disclosure, W2 slice 2, D1441 A) > discloses to an enrollee holding the PDP role, alone or with the PEP role, and to no enrollee holding the PEP role alone",
+     "level": "endpoint",
+     "surface": "verification"
     }
    ],
-   "notes": "#818 slice 4: the reference authorization server's Mission Status operation, serving as the MAS, discloses mission.subject (iss, sub) and mission.client_id to a caller its joinEnrollment configuration enrolls in the PDP role (a client at the advertised Mission Status endpoint, #1407, or a service principal at the development route) for the requested audience, and every audience-scoped entry keeps its recorded delegation member. The test asserts each clause over HTTP and that the two members are the whole difference from another caller's response; proved by a defect that never discloses (assertion fails) and one that drops client_id. #1591 (D708): an enrollee holding the PDP role alone or with the PEP role reads both members; proved by a defect that discloses to any enrollee."
+   "notes": "#818 slice 4: the reference authorization server's Mission Status operation, serving as the MAS, discloses mission.subject (iss, sub) and mission.client_id to a caller its joinEnrollment configuration enrolls in the PDP role (a client at the advertised Mission Status endpoint, #1407, or a service principal at the development route) for the requested audience, and every audience-scoped entry keeps its recorded delegation member. The test asserts each clause over HTTP and that the two members are the whole difference from another caller's response; proved by a defect that never discloses (assertion fails) and one that drops client_id. #1591 (D708): an enrollee holding the PDP role alone or with the PEP role reads both members; proved by a defect that discloses to any enrollee. W2 slice 2 (D1441 A): re-witnessed on the signed GET at the Mission Record endpoint (record-join-disclosure), enrollment keyed by the endpoint token's client; mutants dropping the PDP-role check, the scope check, or disclosing never were each killed by an assertion. The dev-GET and Status POST witnesses retire in slice 7."
   },
   {
    "id": "mas.join-disclosure.not-to-others",
@@ -98619,9 +98698,27 @@
      "name": "Join Disclosure takes the PDP role (@spec authority-server#join-disclosure, #1591, D708) > discloses to an enrollee holding the PDP role, alone or with the PEP role, and to no enrollee holding the PEP role alone",
      "level": "endpoint",
      "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-join-disclosure.test.ts",
+     "name": "Join Disclosure on the signed Status read at the Mission Record endpoint (@spec authority-server#join-disclosure, W2 slice 2, D1441 A) > includes neither member for any other reader: one enrolled for nothing, the enrolled PDP for another scope or for no scope, an inherited-name client",
+     "level": "endpoint",
+     "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-join-disclosure.test.ts",
+     "name": "Join Disclosure on the signed Status read at the Mission Record endpoint (@spec authority-server#join-disclosure, W2 slice 2, D1441 A) > serves a reader not enrolled the observation the kernel signs for that reader without Join Disclosure, byte for byte",
+     "level": "endpoint",
+     "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-join-disclosure.test.ts",
+     "name": "Join Disclosure on the signed Status read at the Mission Record endpoint (@spec authority-server#join-disclosure, W2 slice 2, D1441 A) > discloses to an enrollee holding the PDP role, alone or with the PEP role, and to no enrollee holding the PEP role alone",
+     "level": "endpoint",
+     "surface": "verification"
     }
    ],
-   "notes": "#818 slice 4: a Status response to a caller the joinEnrollment configuration does not enroll in the PDP role for the requested audience (enrolled for nothing, enrolled for another scope, naming no audience, or an inherited Object.prototype principal name) carries neither mission.subject nor mission.client_id, and its signing input is byte-identical to the observation the kernel signs for that caller without Join Disclosure. Proved by defects that always disclose, ignore the audience, ignore the principal, and drop the own-property lookup. #1407: the envelope sub names each caller, so a client not enrolled reads the Mission's client neither in mission nor in sub (two clients read at the advertised endpoint); proved by a defect that signs the Mission's client as sub again. #1591 (D708): an enrollee holding the PEP role alone reads neither member; proved by a defect that discloses to any enrollee."
+   "notes": "#818 slice 4: a Status response to a caller the joinEnrollment configuration does not enroll in the PDP role for the requested audience (enrolled for nothing, enrolled for another scope, naming no audience, or an inherited Object.prototype principal name) carries neither mission.subject nor mission.client_id, and its signing input is byte-identical to the observation the kernel signs for that caller without Join Disclosure. Proved by defects that always disclose, ignore the audience, ignore the principal, and drop the own-property lookup. #1407: the envelope sub names each caller, so a client not enrolled reads the Mission's client neither in mission nor in sub (two clients read at the advertised endpoint); proved by a defect that signs the Mission's client as sub again. #1591 (D708): an enrollee holding the PEP role alone reads neither member; proved by a defect that discloses to any enrollee. W2 slice 2 (D1441 A): re-witnessed on the signed GET at the Mission Record endpoint (record-join-disclosure), enrollment keyed by the endpoint token's client; mutants dropping the PDP-role check, the scope check, or disclosing never were each killed by an assertion. The dev-GET and Status POST witnesses retire in slice 7."
   },
   {
    "id": "mas.join-disclosure.enrollment-roles",
@@ -98667,9 +98764,15 @@
      "name": "pilot configuration: the estate's development Resource-policy grants (@spec runtime#input-resource-policy, #818 slice 2) > refuses an enrollee with no roles member, no role, an unknown role, or one role twice (#1591, D708)",
      "level": "unit",
      "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-join-disclosure.test.ts",
+     "name": "Join Disclosure on the signed Status read at the Mission Record endpoint (@spec authority-server#join-disclosure, W2 slice 2, D1441 A) > discloses to an enrollee holding the PDP role, alone or with the PEP role, and to no enrollee holding the PEP role alone",
+     "level": "endpoint",
+     "surface": "verification"
     }
    ],
-   "notes": "#1591 (D708). Proved by defects that skip the build's role validation, accept an empty, unknown or repeated role, and drop the pilot loader's role check; the role-distinct behavior is proved on mas.join-disclosure.pdp-role."
+   "notes": "#1591 (D708). Proved by defects that skip the build's role validation, accept an empty, unknown or repeated role, and drop the pilot loader's role check; the role-distinct behavior is proved on mas.join-disclosure.pdp-role. W2 slice 2 (D1441 A): re-witnessed on the signed GET at the Mission Record endpoint (record-join-disclosure), enrollment keyed by the endpoint token's client; mutants dropping the PDP-role check, the scope check, or disclosing never were each killed by an assertion. The dev-GET and Status POST witnesses retire in slice 7."
   },
   {
    "id": "mas.join-disclosure.pdp-role",
@@ -98715,9 +98818,15 @@
      "name": "the separated MAS pilot's Join Assertion path (#1454) > takes each enrollee in its role at the live MAS (#1591, D708): a PEP-only enrollee requests for the PDP's audience but reads no Join Disclosure and is no audience; the both-roles client reads it and is one; a client enrolled for nothing is not_found and reads none",
      "level": "cross-component",
      "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-join-disclosure.test.ts",
+     "name": "Join Disclosure on the signed Status read at the Mission Record endpoint (@spec authority-server#join-disclosure, W2 slice 2, D1441 A) > discloses to an enrollee holding the PDP role, alone or with the PEP role, and to no enrollee holding the PEP role alone",
+     "level": "endpoint",
+     "surface": "verification"
     }
    ],
-   "notes": "#1591 (D708). Proved by defects that disclose to any enrollee for the scope, accept an audience of any role, and drop the role check from enrollment, each caught at the endpoint and, for the first two, at the live pilot."
+   "notes": "#1591 (D708). Proved by defects that disclose to any enrollee for the scope, accept an audience of any role, and drop the role check from enrollment, each caught at the endpoint and, for the first two, at the live pilot. W2 slice 2 (D1441 A): re-witnessed on the signed GET at the Mission Record endpoint (record-join-disclosure), enrollment keyed by the endpoint token's client; mutants dropping the PDP-role check, the scope check, or disclosing never were each killed by an assertion. The dev-GET and Status POST witnesses retire in slice 7."
   },
   {
    "id": "mas.join-disclosure.visibility-either-role",
@@ -132006,6 +132115,12 @@
      "name": "the authority commitment is resolved from the recorded Approved Authority (@spec commitments#authority-commitment, #2095) > emits one authority_hash, the anchor over the recorded Approved Authority, for a full token, a token narrowed by Token Exchange and a token narrowed by refresh, never the anchor over a token's own subset (@spec commitments#authority-commitment, #2095)",
      "level": "endpoint",
      "surface": "introspection"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-delegated-status-read.test.ts",
+     "name": "a signed Status read by a client that is not the Mission's client, at the Mission Record endpoint (@spec mission-base#management, status#mission-status-authentication, W2 slice 1, D1441 A) > applies the disclosure rules: authority_hash only to the provenance holder, subject and client_id only to the PDP enrolled for that audience",
+     "level": "endpoint",
+     "surface": "commitment"
     }
    ],
    "notes": "One Mission approving two entries issues a full token, a token narrowed by Token Exchange and a token narrowed by refresh; introspection emits one authority_hash for all three, the anchor over the recorded Approved Authority, never the anchor over either narrowed token's subset (#2095). The projection takes only the record, and the containment and Status witnesses show the same for authority narrowed after approval and a projection served. Proved by hashing the token's own authorization_details, and the served projection, at introspection."
