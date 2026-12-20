@@ -109,11 +109,17 @@ export {
   type MissionStatusResolution,
   MissionStatusResolver,
   type MissionStatusResolverOptions,
+  missionRecordUrl,
   privateKeyJwtClient,
+  RECORD_READ_SCOPE,
+  relocatedReadEndpoint,
   type ResolvedMission,
   type ResolveOptions,
+  SIGNED_STATUS_MEDIA_TYPE,
+  selectStatusTransport,
   type StatusClientCredential,
   type StatusMissionView,
+  type StatusTransport,
   type UnresolvedMission,
 } from "./mission-status-resolver.js";
 export { ownReadDecide } from "./status-state-source.js";

@@ -46,6 +46,7 @@ import {
   missionStatusIssuer,
   ownReadDecide,
   privateKeyJwtClient,
+  relocatedReadEndpoint,
   RUNTIME_POSTURE,
   type RuntimePosture,
 } from "@mission/pdp";
@@ -71,7 +72,7 @@ export interface SeparatedAsNativeOptions {
   statement?: RuntimePosture;
   /** The resolver's clock. */
   resolverNow?: () => Date;
-  /** Override the advertised Status endpoint (a test points it at a proxy). */
+  /** Relocate the read endpoint the AS's metadata selects, the transport kept (a test points it at a proxy). */
   statusEndpoint?: string;
 }
 
@@ -118,7 +119,7 @@ export async function composeSeparatedAsNative(opts: SeparatedAsNativeOptions): 
   });
   const resolver = new MissionStatusResolver({
     issuer: metadata.issuer,
-    statusEndpoint: opts.statusEndpoint ?? statusIssuer.statusEndpoint,
+    transport: opts.statusEndpoint === undefined ? statusIssuer.transport : relocatedReadEndpoint(statusIssuer.transport, opts.statusEndpoint),
     audience: CANONICAL_RESOURCE,
     keys: statusIssuer.keys,
     client,

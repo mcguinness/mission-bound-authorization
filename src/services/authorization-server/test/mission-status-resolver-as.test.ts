@@ -22,7 +22,10 @@ import {
   MissionStatusResolver,
   type MissionStatusResolverOptions,
   privateKeyJwtClient,
+  relocatedReadEndpoint,
+  selectStatusTransport,
   type StatusClientCredential,
+  type StatusTransport,
 } from "@mission/pdp";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -44,6 +47,8 @@ let reader: LifecycleTestClient;
 /** A client the server has never registered. */
 let stranger: LifecycleTestClient;
 let statusEndpoint: string;
+/** The transport the resolver selects from what the server publishes (D1447). */
+let transport: StatusTransport;
 
 const credential = (client: LifecycleTestClient): StatusClientCredential =>
   privateKeyJwtClient({ clientId: client.clientId, issuer: ISSUER, privateKey: client.privateKey, kid: client.kid, now: clock });
@@ -86,7 +91,7 @@ beforeAll(async () => {
   });
   await listen();
   // What the PDP is configured from is what the server publishes.
-  const metadata = (await (await fetch(`${ISSUER}/.well-known/openid-configuration`)).json()) as {
+  const metadata = (await (await fetch(`${ISSUER}/.well-known/openid-configuration`)).json()) as Record<string, unknown> & {
     jwks_uri: string;
     mission_max_stale_seconds: number;
     mission_status_endpoint: string;
@@ -94,6 +99,8 @@ beforeAll(async () => {
   published = (await (await fetch(metadata.jwks_uri)).json()) as { keys: Record<string, unknown>[] };
   maxStaleSeconds = metadata.mission_max_stale_seconds;
   statusEndpoint = metadata.mission_status_endpoint;
+  // This server keeps no record policy, so it advertises the Status POST alone.
+  transport = selectStatusTransport(metadata, ["ES256"]);
 });
 
 afterAll(async () => {
@@ -104,10 +111,11 @@ beforeEach(() => {
   offsetMs = 0;
 });
 
-function resolver(extra: Partial<MissionStatusResolverOptions> = {}): MissionStatusResolver {
+/** The resolver as the PDP configures it; `via` relocates its read to a relay in front of the server. */
+function resolver(extra: Partial<MissionStatusResolverOptions> = {}, via?: string): MissionStatusResolver {
   return new MissionStatusResolver({
     issuer: ISSUER,
-    statusEndpoint,
+    transport: via === undefined ? transport : relocatedReadEndpoint(transport, via),
     audience: CANONICAL_RESOURCE,
     keys: declaredStatusKeys(published as never, [TOPOLOGY.keys.asStatus.kid]),
     client: credential(pdp),
@@ -158,6 +166,8 @@ const resolved = (r: MissionStatusResolution) => {
 
 describe("the remote resolver against the reference authorization server (@spec authority-server#mission-join rule 2)", () => {
   it("resolves an approved Mission from its signed Status, with the Join Disclosure an enrolled PDP reads", async () => {
+    // Selected from the published metadata: the Status POST, the only surface this server advertises.
+    expect(transport).toEqual({ kind: "status-post", statusEndpoint });
     const record = approve("positive");
     const { view, observedAtMs, freshUntilMs, source } = resolved(await resolver().resolve({ id: record.id, issuer: ISSUER }));
     expect(source).toBe("fetched");
@@ -225,7 +235,7 @@ describe("the remote resolver against the reference authorization server (@spec 
     await new Promise<void>((resolve) => relay.listen(0, "127.0.0.1", resolve));
     try {
       const via = `http://127.0.0.1:${(relay.address() as AddressInfo).port}/mission/status`;
-      expect(await resolver({ statusEndpoint: via }).resolve({ id: record.id, issuer: ISSUER })).toMatchObject({
+      expect(await resolver({}, via).resolve({ id: record.id, issuer: ISSUER })).toMatchObject({
         ok: false,
         reason: "unverifiable",
         detail: "sub",
@@ -308,12 +318,12 @@ describe("the remote resolver against the reference authorization server (@spec 
     await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
     const via = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`;
     try {
-      const r = resolver({ statusEndpoint: `${via}/mission/status`, timeoutMs: 300 });
+      const r = resolver({ timeoutMs: 300 }, `${via}/mission/status`);
       const started = Date.now();
       expect(await r.resolve({ id: record.id, issuer: ISSUER })).toMatchObject({ ok: false, reason: "unavailable", detail: "timeout" });
       expect(Date.now() - started).toBeLessThan(1200);
       // The same proxy, given the time, delivers an answer that verifies.
-      const patient = resolver({ statusEndpoint: `${via}/mission/status`, timeoutMs: 5000 });
+      const patient = resolver({ timeoutMs: 5000 }, `${via}/mission/status`);
       expect(resolved(await patient.resolve({ id: record.id, issuer: ISSUER })).view.state).toBe("active");
     } finally {
       proxy.closeAllConnections();

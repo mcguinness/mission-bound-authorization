@@ -43,6 +43,7 @@ import {
   missionStatusIssuer,
   ownReadDecide,
   privateKeyJwtClient,
+  relocatedReadEndpoint,
 } from "@mission/pdp";
 import { importJWK, type JWK } from "jose";
 import { assembleMasPilot, type MasPilotOptions, type MasPilotParts, requireDeclaredMappingContract } from "./compose.js";
@@ -174,7 +175,7 @@ export async function composeSeparatedMasPilot(opts: SeparatedMasPilotOptions): 
   }
   const resolver = new MissionStatusResolver({
     issuer: metadata.issuer,
-    statusEndpoint: opts.statusEndpoint ?? statusIssuer.statusEndpoint,
+    transport: opts.statusEndpoint === undefined ? statusIssuer.transport : relocatedReadEndpoint(statusIssuer.transport, opts.statusEndpoint),
     audience: CANONICAL_RESOURCE,
     keys: statusKeys,
     client,
