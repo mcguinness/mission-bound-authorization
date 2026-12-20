@@ -2856,7 +2856,7 @@
    "tests": [
     {
      "file": "src/services/pdp/test/mission-status-resolver.test.ts",
-     "name": "MissionStatusResolver: a response that does not verify establishes nothing (@spec status#mission-status-response) > refuses a response signed by a key the issuer publishes for another purpose",
+     "name": "over the %s transport > MissionStatusResolver: a response that does not verify establishes nothing (@spec status#mission-status-response) > refuses a response signed by a key the issuer publishes for another purpose",
      "level": "unit",
      "surface": "verification"
     },
@@ -2891,13 +2891,13 @@
    "tests": [
     {
      "file": "src/services/pdp/test/mission-status-resolver.test.ts",
-     "name": "MissionStatusResolver: a response that does not verify establishes nothing (@spec status#mission-status-response) > refuses another issuer's response",
+     "name": "over the %s transport > MissionStatusResolver: a response that does not verify establishes nothing (@spec status#mission-status-response) > refuses another issuer's response",
      "level": "unit",
      "surface": "verification"
     },
     {
      "file": "src/services/pdp/test/mission-status-resolver.test.ts",
-     "name": "MissionStatusResolver: a response that does not verify establishes nothing (@spec status#mission-status-response) > refuses a response whose mission.issuer is not its iss (consumer check 4, #1535)",
+     "name": "over the %s transport > MissionStatusResolver: a response that does not verify establishes nothing (@spec status#mission-status-response) > refuses a response whose mission.issuer is not its iss (consumer check 4, #1535)",
      "level": "unit",
      "surface": "verification"
     },
@@ -2932,7 +2932,7 @@
    "tests": [
     {
      "file": "src/services/pdp/test/mission-status-resolver.test.ts",
-     "name": "MissionStatusResolver: a response that does not verify establishes nothing (@spec status#mission-status-response) > refuses a response whose signed fresh_until is later than its exp (consumer check 10, #1535)",
+     "name": "over the %s transport > MissionStatusResolver: a response that does not verify establishes nothing (@spec status#mission-status-response) > refuses a response whose signed fresh_until is later than its exp (consumer check 10, #1535)",
      "level": "unit",
      "surface": "verification"
     },
@@ -2967,13 +2967,13 @@
    "tests": [
     {
      "file": "src/services/pdp/test/mission-status-resolver.test.ts",
-     "name": "MissionStatusResolver: the cache never outlives a signed bound (@spec status#mission-status-caching) > reuses an answer only before its signed fresh_until",
+     "name": "over the %s transport > MissionStatusResolver: the cache never outlives a signed bound (@spec status#mission-status-caching) > reuses an answer only before its signed fresh_until",
      "level": "unit",
      "surface": "verification"
     },
     {
      "file": "src/services/pdp/test/mission-status-resolver.test.ts",
-     "name": "MissionStatusResolver: the cache never outlives a signed bound (@spec status#mission-status-caching) > never relies on a reported active state at or after the Mission's expires_at, though fresh_until and exp are later, with no skew allowance (#1535)",
+     "name": "over the %s transport > MissionStatusResolver: the cache never outlives a signed bound (@spec status#mission-status-caching) > never relies on a reported active state at or after the Mission's expires_at, though fresh_until and exp are later, with no skew allowance (#1535)",
      "level": "unit",
      "surface": "verification"
     }
@@ -3002,31 +3002,31 @@
    "tests": [
     {
      "file": "src/services/pdp/test/mission-status-resolver.test.ts",
-     "name": "MissionStatusResolver: the cache never outlives a signed bound (@spec status#mission-status-caching) > reuses an answer only before its signed fresh_until",
+     "name": "over the %s transport > MissionStatusResolver: the cache never outlives a signed bound (@spec status#mission-status-caching) > reuses an answer only before its signed fresh_until",
      "level": "unit",
      "surface": "verification"
     },
     {
      "file": "src/services/pdp/test/mission-status-resolver.test.ts",
-     "name": "MissionStatusResolver: the cache never outlives a signed bound (@spec status#mission-status-caching) > reuses an answer no longer than iat plus the issuer's mission_max_stale_seconds",
+     "name": "over the %s transport > MissionStatusResolver: the cache never outlives a signed bound (@spec status#mission-status-caching) > reuses an answer no longer than iat plus the issuer's mission_max_stale_seconds",
      "level": "unit",
      "surface": "verification"
     },
     {
      "file": "src/services/pdp/test/mission-status-resolver.test.ts",
-     "name": "MissionStatusResolver: an observation read now is held to the same reliance bounds as a cached one (@spec status#mission-status-caching) > refuses stale a response read now whose signed fresh_until has passed, and caches nothing",
+     "name": "over the %s transport > MissionStatusResolver: an observation read now is held to the same reliance bounds as a cached one (@spec status#mission-status-caching) > refuses stale a response read now whose signed fresh_until has passed, and caches nothing",
      "level": "unit",
      "surface": "verification"
     },
     {
      "file": "src/services/pdp/test/mission-status-resolver.test.ts",
-     "name": "MissionStatusResolver: an observation read now is held to the same reliance bounds as a cached one (@spec status#mission-status-caching) > refuses stale a 20-second-old observation read now when the issuer's mission_max_stale_seconds is 10, with no caller window",
+     "name": "over the %s transport > MissionStatusResolver: an observation read now is held to the same reliance bounds as a cached one (@spec status#mission-status-caching) > refuses stale a 20-second-old observation read now when the issuer's mission_max_stale_seconds is 10, with no caller window",
      "level": "unit",
      "surface": "verification"
     },
     {
      "file": "src/services/pdp/test/mission-status-resolver.test.ts",
-     "name": "MissionStatusResolver: an observation read now is held to the same reliance bounds as a cached one (@spec status#mission-status-caching) > accepts a response up to 30 seconds past its exp at receipt, and relies on it for nothing: no skew allowance extends exp (#1535)",
+     "name": "over the %s transport > MissionStatusResolver: an observation read now is held to the same reliance bounds as a cached one (@spec status#mission-status-caching) > accepts a response up to 30 seconds past its exp at receipt, and relies on it for nothing: no skew allowance extends exp (#1535)",
      "level": "unit",
      "surface": "verification"
     },
@@ -3085,13 +3085,13 @@
    "tests": [
     {
      "file": "src/services/pdp/test/mission-status-resolver.test.ts",
-     "name": "MissionStatusResolver: the cache never outlives a signed bound (@spec status#mission-status-caching) > never relies on a reported active state at or after the Mission's expires_at, though fresh_until and exp are later, with no skew allowance (#1535)",
+     "name": "over the %s transport > MissionStatusResolver: the cache never outlives a signed bound (@spec status#mission-status-caching) > never relies on a reported active state at or after the Mission's expires_at, though fresh_until and exp are later, with no skew allowance (#1535)",
      "level": "unit",
      "surface": "verification"
     },
     {
      "file": "src/services/pdp/test/mission-status-resolver.test.ts",
-     "name": "MissionStatusResolver: the cache never outlives a signed bound (@spec status#mission-status-caching) > relies on a suspended response past the Mission's expires_at only until its own reliance bound (#1535)",
+     "name": "over the %s transport > MissionStatusResolver: the cache never outlives a signed bound (@spec status#mission-status-caching) > relies on a suspended response past the Mission's expires_at only until its own reliance bound (#1535)",
      "level": "unit",
      "surface": "verification"
     },
@@ -3109,7 +3109,7 @@
     },
     {
      "file": "src/services/pdp/test/mission-status-resolver.test.ts",
-     "name": "MissionStatusResolver: a response that does not verify establishes nothing (@spec status#mission-status-response) > refuses an active response that carries no mission.expires_at: its Mission expiry could not be enforced (#1535)",
+     "name": "over the %s transport > MissionStatusResolver: a response that does not verify establishes nothing (@spec status#mission-status-response) > refuses an active response that carries no mission.expires_at: its Mission expiry could not be enforced (#1535)",
      "level": "unit",
      "surface": "verification"
     },
@@ -3144,7 +3144,7 @@
    "tests": [
     {
      "file": "src/services/pdp/test/mission-status-resolver.test.ts",
-     "name": "MissionStatusResolver: the cache never outlives a signed bound (@spec status#mission-status-caching) > relies on a suspended response past the Mission's expires_at only until its own reliance bound (#1535)",
+     "name": "over the %s transport > MissionStatusResolver: the cache never outlives a signed bound (@spec status#mission-status-caching) > relies on a suspended response past the Mission's expires_at only until its own reliance bound (#1535)",
      "level": "unit",
      "surface": "verification"
     }
@@ -3173,19 +3173,19 @@
    "tests": [
     {
      "file": "src/services/pdp/test/mission-status-resolver.test.ts",
-     "name": "MissionStatusResolver: an observation read now is held to the same reliance bounds as a cached one (@spec status#mission-status-caching) > accepts a response up to 30 seconds past its exp at receipt, and relies on it for nothing: no skew allowance extends exp (#1535)",
+     "name": "over the %s transport > MissionStatusResolver: an observation read now is held to the same reliance bounds as a cached one (@spec status#mission-status-caching) > accepts a response up to 30 seconds past its exp at receipt, and relies on it for nothing: no skew allowance extends exp (#1535)",
      "level": "unit",
      "surface": "verification"
     },
     {
      "file": "src/services/pdp/test/mission-status-resolver.test.ts",
-     "name": "MissionStatusResolver: the cache never outlives a signed bound (@spec status#mission-status-caching) > never relies on a reported active state at or after the Mission's expires_at, though fresh_until and exp are later, with no skew allowance (#1535)",
+     "name": "over the %s transport > MissionStatusResolver: the cache never outlives a signed bound (@spec status#mission-status-caching) > never relies on a reported active state at or after the Mission's expires_at, though fresh_until and exp are later, with no skew allowance (#1535)",
      "level": "unit",
      "surface": "verification"
     },
     {
      "file": "src/services/pdp/test/mission-status-resolver.test.ts",
-     "name": "MissionStatusResolver: the cache never outlives a signed bound (@spec status#mission-status-caching) > reuses an answer no longer than iat plus the issuer's mission_max_stale_seconds",
+     "name": "over the %s transport > MissionStatusResolver: the cache never outlives a signed bound (@spec status#mission-status-caching) > reuses an answer no longer than iat plus the issuer's mission_max_stale_seconds",
      "level": "unit",
      "surface": "verification"
     }
@@ -3214,13 +3214,13 @@
    "tests": [
     {
      "file": "src/services/pdp/test/mission-status-resolver.test.ts",
-     "name": "MissionStatusResolver: an answer that does not arrive establishes nothing > classifies the issuer's refusals and errors, and caches none of them",
+     "name": "over the %s transport > MissionStatusResolver: an answer that does not arrive establishes nothing > classifies the issuer's refusals and errors, and caches none of them",
      "level": "unit",
      "surface": "verification"
     },
     {
      "file": "src/services/pdp/test/mission-status-resolver.test.ts",
-     "name": "MissionStatusResolver: a failed read never refreshes or extends a held answer (@spec status#mission-status-failures, #1535) > leaves a held answer usable until its original reliance bound through a rate-limited, unavailable or unreachable source, never past it, and never reads the failure as termination",
+     "name": "over the %s transport > MissionStatusResolver: a failed read never refreshes or extends a held answer (@spec status#mission-status-failures, #1535) > leaves a held answer usable until its original reliance bound through a rate-limited, unavailable or unreachable source, never past it, and never reads the failure as termination",
      "level": "unit",
      "surface": "verification"
     },
@@ -3358,7 +3358,7 @@
    "tests": [
     {
      "file": "src/services/pdp/test/mission-status-resolver.test.ts",
-     "name": "MissionStatusResolver: a failed read never refreshes or extends a held answer (@spec status#mission-status-failures, #1535) > leaves a held answer usable until its original reliance bound through a rate-limited, unavailable or unreachable source, never past it, and never reads the failure as termination",
+     "name": "over the %s transport > MissionStatusResolver: a failed read never refreshes or extends a held answer (@spec status#mission-status-failures, #1535) > leaves a held answer usable until its original reliance bound through a rate-limited, unavailable or unreachable source, never past it, and never reads the failure as termination",
      "level": "unit",
      "surface": "verification"
     },
@@ -3405,13 +3405,13 @@
    "tests": [
     {
      "file": "src/services/pdp/test/mission-status-resolver.test.ts",
-     "name": "MissionStatusResolver: a failed read never refreshes or extends a held answer (@spec status#mission-status-failures, #1535) > leaves a held answer usable until its original reliance bound through a rate-limited, unavailable or unreachable source, never past it, and never reads the failure as termination",
+     "name": "over the %s transport > MissionStatusResolver: a failed read never refreshes or extends a held answer (@spec status#mission-status-failures, #1535) > leaves a held answer usable until its original reliance bound through a rate-limited, unavailable or unreachable source, never past it, and never reads the failure as termination",
      "level": "unit",
      "surface": "verification"
     },
     {
      "file": "src/services/pdp/test/mission-status-resolver.test.ts",
-     "name": "MissionStatusResolver: an answer that does not arrive establishes nothing > classifies the issuer's refusals and errors, and caches none of them",
+     "name": "over the %s transport > MissionStatusResolver: an answer that does not arrive establishes nothing > classifies the issuer's refusals and errors, and caches none of them",
      "level": "unit",
      "surface": "verification"
     }
@@ -5927,13 +5927,13 @@
     },
     {
      "file": "src/services/pdp/test/mission-status-resolver.test.ts",
-     "name": "MissionStatusResolver: a verified answer (@spec authority-server#mission-join rule 2) > never reads a reference naming another issuer",
+     "name": "over the %s transport > MissionStatusResolver: a verified answer (@spec authority-server#mission-join rule 2) > never reads a reference naming another issuer",
      "level": "unit",
      "surface": "verification"
     },
     {
      "file": "src/services/pdp/test/mission-status-resolver.test.ts",
-     "name": "MissionStatusResolver: a synchronous peek answers only from a read still within its bounds (#818, D560) > returns what an earlier resolve established, never reads the source, and returns nothing once a bound has passed",
+     "name": "over the %s transport > MissionStatusResolver: a synchronous peek answers only from a read still within its bounds (#818, D560) > returns what an earlier resolve established, never reads the source, and returns nothing once a bound has passed",
      "level": "unit",
      "surface": "verification"
     }
@@ -27184,12 +27184,20 @@
    "surface": "verification",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a consumer's signed read carries no request member and no credential in the query string"
+    "normative": "a consumer's signed read carries no request member and no credential in the query string",
+    "local": "the PDP's MissionStatusResolver (services/pdp) is the reference consumer of the signed GET (W2 slice 4, D1447): the read carries the nonce and audience in Mission-Nonce and Mission-Audience and its endpoint token in Authorization, and an empty query string"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#2095 fix round: no row stated this consumer duty. No witness."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/pdp/test/mission-status-resolver.test.ts",
+     "name": "MissionStatusResolver over the signed GET (@spec status#mission-status-request, mission-base#management, W2 slice 4, D1447) > reads the Mission at the issuer's record endpoint as the signed GET, with a mission:read endpoint token from the client credentials grant, audience-scoped and nonce-bound",
+     "level": "endpoint",
+     "surface": "verification"
+    }
+   ],
+   "notes": "#2095 fix round stated this consumer duty. W2 slice 4 (D1447): proved by a defect that also sends the nonce in the query string (the request-shape test fails on the empty query)."
   },
   {
    "id": "status.request.signed-read-get",
@@ -27274,9 +27282,15 @@
      "name": "Mission requests and the Mission Record endpoint > advertises one record URL, separates scope from ownership and signs a fresh read after operator DELETE",
      "level": "endpoint",
      "surface": "verification"
+    },
+    {
+     "file": "src/services/pdp/test/mission-status-resolver.test.ts",
+     "name": "MissionStatusResolver over the signed GET (@spec status#mission-status-request, mission-base#management, W2 slice 4, D1447) > reads the Mission at the issuer's record endpoint as the signed GET, with a mission:read endpoint token from the client credentials grant, audience-scoped and nonce-bound",
+     "level": "endpoint",
+     "surface": "verification"
     }
    ],
-   "notes": "The consumer uses GET and an explicit Accept field and verifies the signed response with the published key. The loopback test uses HTTP and does not exercise TLS."
+   "notes": "The consumer uses GET and an explicit Accept field and verifies the signed response with the published key. The loopback test uses HTTP and does not exercise TLS. W2 slice 4 (D1447): the PDP's resolver sends the signed type alone; proved by a defect that sends Accept: */* (the request-shape test fails)."
   },
   {
    "id": "status.request.unsupported-signed-406",
@@ -27322,12 +27336,20 @@
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "a consumer that requested a signed read does not accept an unsigned JSON response as Mission Status evidence"
+    "normative": "a consumer that requested a signed read does not accept an unsigned JSON response as Mission Status evidence",
+    "local": "the PDP's MissionStatusResolver (services/pdp) is the reference consumer of the signed GET (W2 slice 4, D1447): a 200 application/json answer to its signed read, the Mission's base JSON record included, establishes nothing (unverifiable) and is not cached"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#2095 fix round: no row stated this consumer duty. No witness: the fixture's verifier is test code."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/pdp/test/mission-status-resolver.test.ts",
+     "name": "MissionStatusResolver over the signed GET (@spec status#mission-status-request, mission-base#management, W2 slice 4, D1447) > establishes nothing from an unsigned JSON answer to its signed read, the Mission's base JSON record included, and caches nothing",
+     "level": "endpoint",
+     "surface": "verification"
+    }
+   ],
+   "notes": "#2095 fix round stated this consumer duty. W2 slice 4 (D1447): proved by a defect that accepts a JSON object answer as the Mission's state (the unsigned-JSON test fails)."
   },
   {
    "id": "status.request.no-store-vary",
@@ -27408,12 +27430,20 @@
    "surface": "verification",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a consumer sends a different `Mission-Nonce` on each signed read within the response lifetime"
+    "normative": "a consumer sends a different `Mission-Nonce` on each signed read within the response lifetime",
+    "local": "the PDP's MissionStatusResolver (services/pdp) is the reference consumer of the signed GET (W2 slice 4, D1447): each read draws a fresh nonce, so a second read within the first response's lifetime sends a different Mission-Nonce"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#2095 fix round: no row stated this consumer duty. No witness."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/pdp/test/mission-status-resolver.test.ts",
+     "name": "MissionStatusResolver over the signed GET (@spec status#mission-status-request, mission-base#management, W2 slice 4, D1447) > reads the Mission at the issuer's record endpoint as the signed GET, with a mission:read endpoint token from the client credentials grant, audience-scoped and nonce-bound",
+     "level": "endpoint",
+     "surface": "verification"
+    }
+   ],
+   "notes": "#2095 fix round stated this consumer duty. W2 slice 4 (D1447): proved by a defect that reuses one nonce for every read of a resolver (the request-shape test fails on the second read's nonce)."
   },
   {
    "id": "status.request.rs-names-audience",
@@ -27618,7 +27648,7 @@
    "tests": [
     {
      "file": "src/services/pdp/test/mission-status-resolver.test.ts",
-     "name": "MissionStatusResolver: a response that does not verify establishes nothing (@spec status#mission-status-response) > refuses a response signed for another caller: its sub is not this PDP's client identifier (consumer check 6)",
+     "name": "over the %s transport > MissionStatusResolver: a response that does not verify establishes nothing (@spec status#mission-status-response) > refuses a response signed for another caller: its sub is not this PDP's client identifier (consumer check 6)",
      "level": "endpoint",
      "surface": "verification"
     },
@@ -120245,7 +120275,7 @@
    "tests": [
     {
      "file": "src/services/pdp/test/mission-status-resolver.test.ts",
-     "name": "MissionStatusResolver: a response that does not verify establishes nothing (@spec status#mission-status-response) > refuses a response naming another issuer throughout, though the issuer's own Status key signed it: the expected issuer is the resolver's configuration, never the response's (@spec status#mission-status, #1724 D5)",
+     "name": "over the %s transport > MissionStatusResolver: a response that does not verify establishes nothing (@spec status#mission-status-response) > refuses a response naming another issuer throughout, though the issuer's own Status key signed it: the expected issuer is the resolver's configuration, never the response's (@spec status#mission-status, #1724 D5)",
      "level": "endpoint",
      "surface": "verification"
     },
