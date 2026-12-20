@@ -209,6 +209,9 @@ export async function authority(
     // The access token signing algorithm and lifetime in seconds.
     alg: 'EdDSA' as keyof typeof signing,
     ttl: 60,
+    // Seconds after issuance before which access tokens are not valid
+    // (`nbf`); no `nbf` by default.
+    notBefore: undefined as undefined | number,
     // The schema server's enrichment table: merchant aliases and their
     // canonical identifiers. Empty unless a test sets it.
     aliases: {} as Record<string, string>,
@@ -798,6 +801,7 @@ export async function authority(
             authorization_details: [e],
             ...(schema ? { work_id: m.record.work_id } : {}),
             ...(jkt ? { cnf: { jkt } } : {}),
+            ...(control.notBefore !== undefined ? { nbf: clock() + control.notBefore } : {}),
           })
             .setIssuer(iss)
             .setAudience(control.resource)

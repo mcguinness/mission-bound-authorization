@@ -44,9 +44,9 @@ async function setup(
   external = false,
   // The resource's introspection cache bound, and an intermediate cache
   // between the resource and the introspection endpoint. Both off by default.
-  // The resource's acceptance window, and a rewriting proxy in front of the
-  // introspection endpoint.
-  options: { cache?: number; relay?: boolean; window?: number; via?: boolean; merchants?: string[] } = {},
+  // The resource's acceptance window and clock uncertainty, and a rewriting
+  // proxy in front of the introspection endpoint.
+  options: { cache?: number; relay?: boolean; window?: number; uncertainty?: number | null; via?: boolean; merchants?: string[] } = {},
 ) {
   let now = T0;
   const origin = await generateKeyPair('ES256');
@@ -103,6 +103,7 @@ async function setup(
     ...(options.relay ? { introspection: `${relay.url}/introspect` } : {}),
     ...(via ? { introspection: `${via.url}/introspect` } : {}),
     ...(options.window !== undefined ? { window: options.window } : {}),
+    ...(options.uncertainty !== undefined ? { uncertainty: options.uncertainty } : {}),
     ...(options.merchants ? { merchants: options.merchants } : {}),
   });
   if (options.merchants) as.control.merchants = options.merchants;
@@ -2202,6 +2203,27 @@ it('relies on no Mission that an introspection response reports in a state other
     }
   } finally {
     await f.close();
+  }
+});
+it('refuses a locally validated token before its nbf, on corrected time: with an exact clock until the nbf instant, and with 5 seconds of clock uncertainty until 5 seconds after it (@spec mission-base#window, RFC 7519 Section 4.1.5, D1441)', async () => {
+  for (const uncertainty of [0, 5]) {
+    const f = await setup('local', false, false, false, { uncertainty });
+    try {
+      // A 300-second token, valid from 60 seconds after issuance.
+      f.as.control.ttl = 300;
+      f.as.control.notBefore = 60;
+      const w = await f.start(900);
+      const claims = decodeJwt(w.access_token);
+      expect(claims.nbf).toBe(claims.iat! + 60);
+      expect((await f.call(w.access_token, 1)).status).toBe(401);
+      f.advance(60 + uncertainty - 1);
+      expect(f.now()).toBe(claims.nbf! + uncertainty - 1);
+      expect((await f.call(w.access_token, 1)).status).toBe(401);
+      f.advance(1);
+      expect((await f.call(w.access_token, 1)).status).toBe(200);
+    } finally {
+      await f.close();
+    }
   }
 });
 it('refuses at the earlier of the Mission\'s expires_at and the end of the acceptance window, measured on a faked clock, under local validation and a cached introspection response (@spec mission-base#window, #2095, D1422, D1424)', async () => {

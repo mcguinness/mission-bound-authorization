@@ -124,15 +124,17 @@ export async function payments(
       audience: resource.url,
       typ: 'at+jwt',
       requiredClaims: ['exp', 'iat', 'client_id', 'sub', 'jti'],
+      // No clock allowance: `exp` and `nbf` are checked at corrected time.
       currentDate: new Date(now() * 1000),
-      // Bounded below, from the verified `exp` and `iat`.
-      clockTolerance: window,
     });
-    const { exp, iat } = payload;
+    const { exp, iat, nbf } = payload;
     if (!Number.isSafeInteger(exp) || !Number.isSafeInteger(iat)) return null;
     const lifetime = exp! - iat!;
     if (lifetime <= 0 || lifetime > window) return null;
     if (reached(exp!)) return null;
+    // Not before `nbf` (RFC 7519 Section 4.1.5): the uncertainty only ever
+    // delays acceptance, and where nothing bounds it the token is refused.
+    if (nbf !== undefined && (!Number.isSafeInteger(nbf) || uncertainty === null || now() - uncertainty < nbf)) return null;
     return payload;
   }
   // Validates the token itself or by introspection; null when it fails.
