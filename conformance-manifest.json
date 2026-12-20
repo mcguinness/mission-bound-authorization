@@ -2763,7 +2763,7 @@
     },
     {
      "file": "src/services/authorization-server/test/tracer.test.ts",
-     "name": "M1 tracer slice > AS metadata advertises mission_bound_authorization_supported, the adapter introspection endpoint, and the mission_max_stale_seconds ceiling",
+     "name": "M1 tracer slice > AS metadata advertises the Mission Record endpoint in place of mission_bound_authorization_supported, the adapter introspection endpoint, and the mission_max_stale_seconds ceiling",
      "level": "endpoint",
      "surface": "deployment-documentation"
     },
@@ -24473,7 +24473,7 @@
    "surface": "lifecycle-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "a fresh-nonce `revoke` of an already revoked Mission carrying a stale `expected_version` is refused `stale_version`, not answered as idempotent success",
+    "normative": "a fresh-nonce operation that would otherwise be idempotent success (a `suspend` of an already suspended Mission) carrying a stale `expected_version` is refused `stale_version`, not answered as idempotent success",
     "local": "the kernel's transition checks expected_version before its idempotent-success arm"
    },
    "level": "endpoint",
@@ -24486,7 +24486,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Status interface audit (#705); #1191 (D416)."
+   "notes": "Status interface audit (#705); #1191 (D416). W2 route retirement (D1441): the witness is a `suspend` of a suspended Mission in place of a `revoke` of a revoked one. Mutation-proved on a whole-file run: answering a suspend of a suspended Mission as idempotent before the expected_version check fails the witness (200 for 409 stale_version)."
   },
   {
    "id": "status.lifecycle.processing-order",
@@ -24541,7 +24541,7 @@
     },
     {
      "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
-     "name": "Mission Lifecycle authorization for the acting party, operation and Mission (@spec status#lifecycle-authorization, #1535) > answers a client holding the lifecycle grant for another tenant exactly as it answers an unknown Mission: revoke, complete on a revoked Mission and a stale expected_version alike, leaving the Mission unchanged; a client whose policy names the Mission's tenant acts on it",
+     "name": "Mission Lifecycle authorization for the acting party, operation and Mission (@spec status#lifecycle-authorization, #1535) > answers a client holding the lifecycle grant for another tenant exactly as it answers an unknown Mission: complete, resume on a completed Mission and a stale expected_version alike, leaving the Mission unchanged; a client whose policy names the Mission's tenant acts on it",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
@@ -24609,13 +24609,13 @@
      "file": "src/services/authorization-server/test/lifecycle-crash-restart.test.ts",
      "level": "endpoint",
      "surface": "lifecycle-endpoint",
-     "name": "a lifecycle transition survives an abrupt process exit (@spec status#lifecycle-processing, #1684, D826) > after an acknowledged revocation, an abrupt kill leaves the terminal state, its version and the retained response: the retransmit replays the same bytes, with no second transition"
+     "name": "a lifecycle transition survives an abrupt process exit (@spec status#lifecycle-processing, #1684, D826) > after an acknowledged completion, an abrupt kill leaves the terminal state, its version and the retained response: the retransmit replays the same bytes, with no second transition"
     },
     {
      "file": "src/services/authorization-server/test/lifecycle-crash-restart.test.ts",
      "level": "endpoint",
      "surface": "lifecycle-endpoint",
-     "name": "a lifecycle transition survives an abrupt process exit (@spec status#lifecycle-processing, #1684, D826) > a kill between the commit and the response's retention is recovered by finalizing the committed revocation from its retained observation, with its original timestamps, never executing it again"
+     "name": "a lifecycle transition survives an abrupt process exit (@spec status#lifecycle-processing, #1684, D826) > a kill between the commit and the response's retention is recovered by finalizing the committed completion from its retained observation, with its original timestamps, never executing it again"
     },
     {
      "file": "src/services/authorization-server/test/kernel-store-durability.test.ts",
@@ -24630,7 +24630,7 @@
      "name": "the kernel store's durability, independent of its locking (@spec status#lifecycle-processing, #1684, D826) > runs a witnessed kernel at synchronous=FULL with the exclusive locking it requires, on its first open and after reopening"
     }
    ],
-   "notes": "#1535 finding 9 (D649, -01). Mutation: answering a failed commit with 200 fails the cited test (expected 200 to be 503). Partial (#1638 review; #1659, D771): the failure path is the first cited test. The ordering witness, on a file-backed store, reads at response release (where send() retains the bytes it delivers), not at signing, through a second connection rather than the writing one: the writing connection holds no open transaction, and the second connection already sees the transition, its version and the claimed nonce. Mutation: releasing the acknowledgement inside the transition's transaction fails it on the open transaction, and, with that assertion removed, on the second connection's read (state active, version 1). Configuration (#1684, D826): every file-backed kernel writer connection runs WAL with synchronous=FULL, set and read back on its first open and after reopening (a reopened WAL file otherwise runs at WAL's default, NORMAL), under normal locking, or exclusive under a recovery witness. FULL adds a WAL synchronization at each commit, which supports power-loss durability where the storage stack honors synchronization; no test here proves that. Crash/restart witnesses (#1684): the AS runs in a child process on a file-backed store, is killed with SIGKILL at a deterministic barrier, and is reopened on the same files with the WAL preserved. After an acknowledged revocation, the terminal state, its version and the retained response survive, and the retransmit replays the same bytes with no second transition; killed between the commit and the response's retention, the retransmit is finalized from the retained observation with its original iat, exp and fresh_until, never executed again. Mutations: dropping the response's retention fails both witnesses; dropping FULL fails both on the reopened writer connection; re-dating the finalized observation, or executing the committed row again, fails the commit-to-retention witness. Tested after the owner's review (#1707 at 8ee2069e): process-crash evidence plus asserted durability configuration; survival of an operating-system crash or power loss rests on synchronous=FULL and the storage stack, which no test proves."
+   "notes": "#1535 finding 9 (D649, -01). Mutation: answering a failed commit with 200 fails the cited test (expected 200 to be 503). Partial (#1638 review; #1659, D771): the failure path is the first cited test. The ordering witness, on a file-backed store, reads at response release (where send() retains the bytes it delivers), not at signing, through a second connection rather than the writing one: the writing connection holds no open transaction, and the second connection already sees the transition, its version and the claimed nonce. Mutation: releasing the acknowledgement inside the transition's transaction fails it on the open transaction, and, with that assertion removed, on the second connection's read (state active, version 1). Configuration (#1684, D826): every file-backed kernel writer connection runs WAL with synchronous=FULL, set and read back on its first open and after reopening (a reopened WAL file otherwise runs at WAL's default, NORMAL), under normal locking, or exclusive under a recovery witness. FULL adds a WAL synchronization at each commit, which supports power-loss durability where the storage stack honors synchronization; no test here proves that. Crash/restart witnesses (#1684): the AS runs in a child process on a file-backed store, is killed with SIGKILL at a deterministic barrier, and is reopened on the same files with the WAL preserved. After an acknowledged completion (a revocation before W2 route retirement (D1441)), the terminal state, its version and the retained response survive, and the retransmit replays the same bytes with no second transition; killed between the commit and the response's retention, the retransmit is finalized from the retained observation with its original iat, exp and fresh_until, never executed again. Mutations: dropping the response's retention fails both witnesses (re-proved on the completion, W2); dropping FULL fails both on the reopened writer connection; re-dating the finalized observation, or executing the committed row again, fails the commit-to-retention witness (re-dating re-proved on the completion, W2). Tested after the owner's review (#1707 at 8ee2069e): process-crash evidence plus asserted durability configuration; survival of an operating-system crash or power loss rests on synchronous=FULL and the storage stack, which no test proves."
   },
   {
    "id": "status.lifecycle.final-check-not-suspension",
@@ -24850,7 +24850,7 @@
    "surface": "lifecycle-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "a caller not authorized for the Mission receives the not-found response where an authorized caller would receive a replay (its grant withdrawn after a success), stale_version (a stale expected_version) or conflict (complete on a revoked Mission)"
+    "normative": "a caller not authorized for the Mission receives the not-found response where an authorized caller would receive a replay (its grant withdrawn after a success), stale_version (a stale expected_version) or conflict (resume on a completed Mission)"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -24863,12 +24863,12 @@
     },
     {
      "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
-     "name": "Mission Lifecycle authorization for the acting party, operation and Mission (@spec status#lifecycle-authorization, #1535) > answers a client holding the lifecycle grant for another tenant exactly as it answers an unknown Mission: revoke, complete on a revoked Mission and a stale expected_version alike, leaving the Mission unchanged; a client whose policy names the Mission's tenant acts on it",
+     "name": "Mission Lifecycle authorization for the acting party, operation and Mission (@spec status#lifecycle-authorization, #1535) > answers a client holding the lifecycle grant for another tenant exactly as it answers an unknown Mission: complete, resume on a completed Mission and a stale expected_version alike, leaving the Mission unchanged; a client whose policy names the Mission's tenant acts on it",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1535 finding 3 (D649). Proved by letting a retained row skip authorization (the retransmit test fails) and by skipping the Mission scope for suspend only and for complete only (the tenant test fails with stale_version and with conflict)."
+   "notes": "#1535 finding 3 (D649). Proved by letting a retained row skip authorization (the retransmit test fails) and by skipping the Mission scope for suspend only and for complete only (the tenant test fails with stale_version and with conflict). W2 route retirement (D1441): the tenant test refuses `complete`, a stale `suspend`, and `resume` on a completed Mission, one operation each; skipping the Mission scope for one operation at a time fails it alone: `complete` with a signed 200, `suspend` with 409 stale_version, and `resume` with 409 conflict, each for 404."
   },
   {
    "id": "status.discharge.same-nonce-verbatim-replay",
@@ -25926,7 +25926,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "A forwarded discharge from a caller without the mission_status grant (the same check the Status route applies) is answered with a Discharge Receipt: typ mission-discharge-receipt+jwt, the Status kid and ES256, Content-Type application/mission-discharge-receipt+jwt, payload exactly {iss, aud, nonce, iat, exp, discharge_receipt}, aud the authenticated requester, nonce the request's, exp at the Status lifetime, discharge_receipt {mission_id (the old child), echoed target form, event_id, outcome: forwarded}, and neither the replacement's identifier nor any version. A byte-identical retransmission replays the stored bytes; a fresh-nonce replay (in the other target form) returns a new receipt echoing the new nonce, with no second commit."
+   "notes": "A forwarded discharge from a caller without the mission_status grant (the Status read policy's check; W2 route retirement (D1441): the witness states the source's grants in place of a development-route read) is answered with a Discharge Receipt: typ mission-discharge-receipt+jwt, the Status kid and ES256, Content-Type application/mission-discharge-receipt+jwt, payload exactly {iss, aud, nonce, iat, exp, discharge_receipt}, aud the authenticated requester, nonce the request's, exp at the Status lifetime, discharge_receipt {mission_id (the old child), echoed target form, event_id, outcome: forwarded}, and neither the replacement's identifier nor any version. A byte-identical retransmission replays the stored bytes; a fresh-nonce replay (in the other target form) returns a new receipt echoing the new nonce, with no second commit."
   },
   {
    "id": "status.discharge.forwarded-result-verification",
@@ -27019,12 +27019,12 @@
     },
     {
      "file": "src/services/authorization-server/test/control-plane-responses.test.ts",
-     "name": "control-plane lifecycle response boundary > compares the termination reason: revoke replays byte for byte, a revoke retry with a fresh nonce is idempotent, and complete on the revoked Mission is a conflict (@spec status#idempotency, #705)",
+     "name": "control-plane lifecycle response boundary > compares the termination reason: complete replays byte for byte, a complete retry with a fresh nonce is idempotent, and complete on a Mission the record DELETE revoked is a conflict, the DELETE again 204 (@spec status#idempotency, #705)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#2095 fix round: the witnesses assert `complete` on a revoked Mission as a conflict and a repeat of the same state and reason as idempotent; they reach the revoked state through the reference Lifecycle `revoke` operation, which this draft refuses, and do not assert `suspend` against a terminated Mission."
+   "notes": "#2095 fix round: the witnesses assert `complete` on a revoked Mission as a conflict and a repeat of the same state and reason as idempotent, and do not assert `suspend` against a terminated Mission. W2 route retirement (D1441): the HTTP witness reaches the revoked state by the record DELETE, refuses `complete` on it 409 conflict with the cause unchanged, answers a second DELETE 204 with nothing changed, and shows idempotence and the byte-for-byte replay on `complete` of a completed Mission; the kernel witness still reaches the revoked state by a kernel revoke."
   },
   {
    "id": "status.request.served-audience-authorization",
@@ -27968,7 +27968,7 @@
     },
     {
      "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
-     "name": "Mission Lifecycle endpoint signed state-only response (@spec status#mission-status-response, status#mission-lifecycle-endpoint, #1191) > answers revoke with the signed state-only Mission Status Response: requester aud and sub, the request's nonce, and every required member",
+     "name": "Mission Lifecycle endpoint signed state-only response (@spec status#mission-status-response, status#mission-lifecycle-endpoint, #1191) > answers complete with the signed state-only Mission Status Response: requester aud and sub, the request's nonce, and every required member",
      "level": "endpoint",
      "surface": "verification"
     }
@@ -28007,7 +28007,7 @@
     },
     {
      "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
-     "name": "Mission Lifecycle endpoint signed state-only response (@spec status#mission-status-response, status#mission-lifecycle-endpoint, #1191) > answers revoke with the signed state-only Mission Status Response: requester aud and sub, the request's nonce, and every required member",
+     "name": "Mission Lifecycle endpoint signed state-only response (@spec status#mission-status-response, status#mission-lifecycle-endpoint, #1191) > answers complete with the signed state-only Mission Status Response: requester aud and sub, the request's nonce, and every required member",
      "level": "endpoint",
      "surface": "verification"
     },
@@ -28058,7 +28058,7 @@
     },
     {
      "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
-     "name": "Mission Lifecycle endpoint signed state-only response (@spec status#mission-status-response, status#mission-lifecycle-endpoint, #1191) > answers revoke with the signed state-only Mission Status Response: requester aud and sub, the request's nonce, and every required member",
+     "name": "Mission Lifecycle endpoint signed state-only response (@spec status#mission-status-response, status#mission-lifecycle-endpoint, #1191) > answers complete with the signed state-only Mission Status Response: requester aud and sub, the request's nonce, and every required member",
      "level": "endpoint",
      "surface": "verification"
     },
@@ -28109,7 +28109,7 @@
     },
     {
      "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
-     "name": "Mission Lifecycle endpoint signed state-only response (@spec status#mission-status-response, status#mission-lifecycle-endpoint, #1191) > answers revoke with the signed state-only Mission Status Response: requester aud and sub, the request's nonce, and every required member",
+     "name": "Mission Lifecycle endpoint signed state-only response (@spec status#mission-status-response, status#mission-lifecycle-endpoint, #1191) > answers complete with the signed state-only Mission Status Response: requester aud and sub, the request's nonce, and every required member",
      "level": "endpoint",
      "surface": "verification"
     },
@@ -28154,7 +28154,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
-     "name": "Mission Lifecycle endpoint signed state-only response (@spec status#mission-status-response, status#mission-lifecycle-endpoint, #1191) > answers revoke with the signed state-only Mission Status Response: requester aud and sub, the request's nonce, and every required member",
+     "name": "Mission Lifecycle endpoint signed state-only response (@spec status#mission-status-response, status#mission-lifecycle-endpoint, #1191) > answers complete with the signed state-only Mission Status Response: requester aud and sub, the request's nonce, and every required member",
      "level": "endpoint",
      "surface": "verification"
     },
@@ -28205,7 +28205,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
-     "name": "Mission Lifecycle endpoint signed state-only response (@spec status#mission-status-response, status#mission-lifecycle-endpoint, #1191) > answers revoke with the signed state-only Mission Status Response: requester aud and sub, the request's nonce, and every required member",
+     "name": "Mission Lifecycle endpoint signed state-only response (@spec status#mission-status-response, status#mission-lifecycle-endpoint, #1191) > answers complete with the signed state-only Mission Status Response: requester aud and sub, the request's nonce, and every required member",
      "level": "endpoint",
      "surface": "verification"
     },
@@ -28870,7 +28870,7 @@
    "assertion": "refusal",
    "observation": {
     "normative": "a suspend carrying on_expiry=revoke is refused, as an unauthorized lifecycle request, to a caller holding the authorization for suspend but not the deployment's direct-revoke authorization for that Mission, both when it would arm a schedule on an active Mission and when it would replace the schedule of a Mission another party already suspended; a caller holding both commits it",
-    "local": "The deployment's direct-revoke authorization is mission_lifecycle, narrowed where the deployment binds a policy to the client (a lifecycleClientGrants entry naming its operations); one predicate (mayPerform, provider.ts) decides a direct operation and a schedule of that kind alike. The refused client holds mission_lifecycle and mission_resume under a policy naming suspend and resume only: it is refused a direct revoke as well, and may still schedule a resume."
+    "local": "The deployment's direct-revoke authorization is mission_lifecycle, narrowed where the deployment binds a policy to the client (a lifecycleClientGrants entry naming its operations); one predicate (mayPerform, provider.ts) decides a direct operation and a schedule of that kind alike. The refused client holds mission_lifecycle and mission_resume under a policy naming suspend and resume only, and may still schedule a resume. W2 (D1441): the witness composition adopts a record policy, so it serves no direct Lifecycle revoke (a revocation is the record DELETE), and the revoke schedule's bar is the policy's revoke operation, which mayPerform decides."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -28888,7 +28888,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1535 finding 16 (D649), superseding D285 item 7 (a revoke schedule needed only the suspend authorization). Proved by checking the scheduled kind only for resume (the refusal test fails on arming) and only when arming on an active Mission (it fails on the replacement)."
+   "notes": "#1535 finding 16 (D649), superseding D285 item 7 (a revoke schedule needed only the suspend authorization). Proved by checking the scheduled kind only for resume (the refusal test fails on arming) and only when arming on an active Mission (it fails on the replacement). W2 (D1441): re-proved on the record composition, where dropping the policy's operations check fails the refusal test on arming (a signed 200 for 404)."
   },
   {
    "id": "status.lifecycle.schedule-committing-party-recorded",
@@ -28941,7 +28941,7 @@
    "surface": "lifecycle-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "an authenticated caller holding no `mission_lifecycle` grant or deployment-defined equivalent is refused `revoke`, and the Mission's state is unchanged",
+    "normative": "an authenticated caller holding no `mission_lifecycle` grant or deployment-defined equivalent is refused a lifecycle operation (`suspend` in the witnesses), and the Mission's state is unchanged",
     "local": "the dev route authenticates service-token principals; the refused caller there is the approval service's credential, scoped mission_approval only, so approving for a Subject confers no lifecycle authority. At the advertised endpoint the grant is the deployment's lifecycleClientGrants entry for the authenticated client_id, and a client holding none, or only mission_status, is refused"
    },
    "level": "endpoint",
@@ -28949,7 +28949,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/workload-principal-agent.test.ts",
-     "name": "an agent acting for its own workload principal (@spec mission#authority-sources, mission#mission-bound-tokens, status#lifecycle-authorization, #1194) > step 7 (lifecycle authorization): a caller without the lifecycle grant, the approval service included, is refused revoke with the not-found response and the Mission stays active",
+     "name": "an agent acting for its own workload principal (@spec mission#authority-sources, mission#mission-bound-tokens, status#lifecycle-authorization, #1194) > step 7 (lifecycle authorization): a caller without the lifecycle grant, the approval service included, is refused suspend with the not-found response and the Mission stays active",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
@@ -28960,7 +28960,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1194. Proved by disabling the mission_lifecycle scope check on the lifecycle route (provider.ts): the approval service's revoke then returns 200."
+   "notes": "#1194. Proved by disabling the mission_lifecycle scope check on the lifecycle route (provider.ts): the approval service's revoke then returns 200. W2 route retirement (D1441): re-vehicled to `suspend`; dropping the same check fails both witnesses (the approval service's and the unauthorized client's suspend succeed, 200 for 404)."
   },
   {
    "id": "status.lifecycle.per-mission-authorization",
@@ -28985,7 +28985,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
-     "name": "Mission Lifecycle authorization for the acting party, operation and Mission (@spec status#lifecycle-authorization, #1535) > answers a client holding the lifecycle grant for another tenant exactly as it answers an unknown Mission: revoke, complete on a revoked Mission and a stale expected_version alike, leaving the Mission unchanged; a client whose policy names the Mission's tenant acts on it",
+     "name": "Mission Lifecycle authorization for the acting party, operation and Mission (@spec status#lifecycle-authorization, #1535) > answers a client holding the lifecycle grant for another tenant exactly as it answers an unknown Mission: complete, resume on a completed Mission and a stale expected_version alike, leaving the Mission unchanged; a client whose policy names the Mission's tenant acts on it",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
@@ -29008,7 +29008,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1535 finding 1 (D649). Proved by dropping the Mission scope (both scope tests fail), by skipping it for suspend only (the tenant test fails on the stale expected_version: 409 stale_version) and for complete only (it fails on complete: 409 conflict), by dropping the requesting-client match and the Subject sub match (the scope test fails), and by dropping the operations check (the revoke-schedule test fails on the direct revoke)."
+   "notes": "#1535 finding 1 (D649). Proved by dropping the Mission scope (both scope tests fail), by skipping it for suspend only (the tenant test fails on the stale expected_version: 409 stale_version) and for complete only (it fails on complete: 409 conflict; W2 route retirement (D1441): re-vehicled, skipping it for complete fails the tenant's complete with a signed 200, and for resume fails resume on a completed Mission with 409 conflict), by dropping the requesting-client match and the Subject sub match (the scope test fails), and by dropping the operations check (the revoke-schedule test fails on arming the revoke schedule; W2, D1441: its composition serves no direct Lifecycle revoke)."
   },
   {
    "id": "status.lifecycle.act-not-a-grant",
@@ -29054,7 +29054,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/workload-principal-agent.test.ts",
-     "name": "an agent acting for its own workload principal (@spec mission#authority-sources, mission#mission-bound-tokens, status#lifecycle-authorization, #1194) > step 7 (lifecycle authorization): a caller without the lifecycle grant, the approval service included, is refused revoke with the not-found response and the Mission stays active",
+     "name": "an agent acting for its own workload principal (@spec mission#authority-sources, mission#mission-bound-tokens, status#lifecycle-authorization, #1194) > step 7 (lifecycle authorization): a caller without the lifecycle grant, the approval service included, is refused suspend with the not-found response and the Mission stays active",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
@@ -29066,7 +29066,7 @@
     },
     {
      "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
-     "name": "Mission Lifecycle authorization for the acting party, operation and Mission (@spec status#lifecycle-authorization, #1535) > answers a client holding the lifecycle grant for another tenant exactly as it answers an unknown Mission: revoke, complete on a revoked Mission and a stale expected_version alike, leaving the Mission unchanged; a client whose policy names the Mission's tenant acts on it",
+     "name": "Mission Lifecycle authorization for the acting party, operation and Mission (@spec status#lifecycle-authorization, #1535) > answers a client holding the lifecycle grant for another tenant exactly as it answers an unknown Mission: complete, resume on a completed Mission and a stale expected_version alike, leaving the Mission unchanged; a client whose policy names the Mission's tenant acts on it",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     }
@@ -29145,7 +29145,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
-     "name": "Mission Lifecycle endpoint signed state-only response (@spec status#mission-status-response, status#mission-lifecycle-endpoint, #1191) > answers revoke with the signed state-only Mission Status Response: requester aud and sub, the request's nonce, and every required member",
+     "name": "Mission Lifecycle endpoint signed state-only response (@spec status#mission-status-response, status#mission-lifecycle-endpoint, #1191) > answers complete with the signed state-only Mission Status Response: requester aud and sub, the request's nonce, and every required member",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
@@ -29180,7 +29180,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
-     "name": "Mission Lifecycle endpoint signed state-only response (@spec status#mission-status-response, status#mission-lifecycle-endpoint, #1191) > answers revoke with the signed state-only Mission Status Response: requester aud and sub, the request's nonce, and every required member",
+     "name": "Mission Lifecycle endpoint signed state-only response (@spec status#mission-status-response, status#mission-lifecycle-endpoint, #1191) > answers complete with the signed state-only Mission Status Response: requester aud and sub, the request's nonce, and every required member",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
@@ -29215,7 +29215,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "once a current schedule's suspend_until passes before expires_at, the Mission is reported active (on_expiry resume) or terminated with reason revoked (on_expiry revoke) with the corresponding transition emitted, without any further lifecycle request",
-    "local": "The scheduler arms an in-process timer for each committed schedule; the expiry clock also applies a due schedule on any read of the record, so a read after the deadline reports the committed transition before the timer is delivered. A scheduled revoke records terminated_at at the deadline. The tests read the stored row before any request to show that the timer, not a read, applied it. A scheduled revocation also destroys the Mission's OAuth grant, as a direct revoke does; that effect is a durable delivery of the committed terminal event (which names the schedule it applied), owed whether a read, a request or the timer committed it, and retried after a failure (the suspension schedule effects tests)."
+    "local": "The scheduler arms an in-process timer for each committed schedule; the expiry clock also applies a due schedule on any read of the record, so a read after the deadline reports the committed transition before the timer is delivered. A scheduled revoke records terminated_at at the deadline. The tests read the stored row before any request to show that the timer, not a read, applied it. A scheduled revocation also destroys the Mission's OAuth grant, as the record DELETE does; that effect is a durable delivery of the committed terminal event (which names the schedule it applied), owed whether a read, a request or the timer committed it, and retried after a failure (the suspension schedule effects tests)."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -29251,7 +29251,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "while a Mission is suspended under a schedule, the signed Mission Status Response carries suspend_until and on_expiry with the recorded values; neither appears while the Mission is active, suspended without a deadline, or after the suspension ends",
-    "local": "Observed through the Mission Status operation and the Lifecycle endpoint's own signed response, which share one observation (observeInCallerTx)."
+    "local": "Observed through the Mission's own client's signed Mission Status read at the Mission Record endpoint (W2, D1441) and the Lifecycle endpoint's own signed response, which share one observation (observeInCallerTx)."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -29269,7 +29269,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1002 (D416). Proved by omitting both members from the observation (both tests fail)."
+   "notes": "#1002 (D416). Proved by omitting both members from the observation (both tests fail). W2 (D1441): re-proved with the read moved to the signed GET, where the same mutation fails the reporting test and the three schedule-record tests."
   },
   {
    "id": "status.lifecycle.schedule-grant-loss-not-cancel",
@@ -29407,7 +29407,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "after a current schedule's deadline, a read, a lifecycle request and a token release each see the state on_expiry produces, whether or not the timer has run: a due schedule is applied before the read answers or the request is judged, the release fence refuses a due revocation of the Mission or an ancestor without committing it, and a due transition that cannot be persisted is answered unavailable, never with the stored state",
-    "local": "applyExpiry projects expiry, then applyDueSchedule commits the owed transition; when that write fails it re-reads the row, re-evaluates a concurrent update and otherwise throws MissionStateUnavailableError (Status 503 unavailable, token endpoint temporarily_unavailable). The release fence reads observedForRelease, a read-only projection of a due revoke over the Mission and its ancestors that writes nothing. Expiry's precedence over a deadline is status.lifecycle.schedule-expiry-governs"
+    "local": "applyExpiry projects expiry, then applyDueSchedule commits the owed transition; when that write fails it re-reads the row, re-evaluates a concurrent update and otherwise throws MissionStateUnavailableError (503 unavailable at the signed Mission Status read of the Mission Record endpoint, token endpoint temporarily_unavailable). The release fence reads observedForRelease, a read-only projection of a due revoke over the Mission and its ancestors that writes nothing. Expiry's precedence over a deadline is status.lifecycle.schedule-expiry-governs"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -29479,7 +29479,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1535 finding 11 (D649, -01). Tested (#1659, D771): the release fence projects a due revoke read-only over the Mission and its ancestors, and a due transition whose write fails is answered unavailable at the Status operation and temporarily_unavailable at the token endpoint, signing no stale state. Mutations: a fence that does not project the due revoke fails the exact-deadline and ancestor tests (the token is released; the child release is not refused); answering a failed write from the stored row fails the two Status 503 tests and the refresh 503 test (a signed stale state, and 400 suspended instead of 503). The superseded-schedule, expiry-precedence and due-resume tests are controls that pass under both mutations."
+   "notes": "#1535 finding 11 (D649, -01). Tested (#1659, D771): the release fence projects a due revoke read-only over the Mission and its ancestors, and a due transition whose write fails is answered unavailable at the Status operation and temporarily_unavailable at the token endpoint, signing no stale state. Mutations: a fence that does not project the due revoke fails the exact-deadline and ancestor tests (the token is released; the child release is not refused); answering a failed write from the stored row fails the two Status 503 tests and the refresh 503 test (a signed stale state, and 400 suspended instead of 503). W2 (D1441): the Status read is the owner's signed GET at the Mission Record endpoint, and the same mutation fails both 503 tests there (a signed stale state). The superseded-schedule, expiry-precedence and due-resume tests are controls that pass under both mutations."
   },
   {
    "id": "status.lifecycle.schedule-late-delivery-expiry",
@@ -31751,7 +31751,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/tracer.test.ts",
-     "name": "M1 tracer slice > AS metadata advertises mission_bound_authorization_supported, the adapter introspection endpoint, and the mission_max_stale_seconds ceiling",
+     "name": "M1 tracer slice > AS metadata advertises the Mission Record endpoint in place of mission_bound_authorization_supported, the adapter introspection endpoint, and the mission_max_stale_seconds ceiling",
      "level": "endpoint",
      "surface": "deployment-documentation"
     }
@@ -111126,7 +111126,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "A Mission whose approved session's device_code expired unredeemed is reported terminated by revocation, or active until its expires_at, by the deployment's one documented choice.",
-    "local": "This deployment lets the Mission run to its expires_at and never revokes it because its approved session's device_code expired unredeemed. Mission Status reports it active until its expires_at and terminated with reason expired after it."
+    "local": "This deployment lets the Mission run to its expires_at and never revokes it because its approved session's device_code expired unredeemed. The Delegated signed Mission Status read at the Mission Record endpoint (a confidential reader holding the record policy's mission:read and the Status read grant) reports it active until its expires_at and terminated with reason expired after it."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -111138,7 +111138,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1202: this deployment's one choice is to let the Mission run to its expires_at, never revoking it for an unredeemed device_code, as it does for an unredeemed authorization code; docs/provider-integration-port.md, section 3.4, documents it. The surface is Mission Status, since an unredeemed session issued no token to introspect. The witness lapses two approved sessions' device codes: each poll answers expired_token and Mission Status reports both Missions active; with the kernel's clock advanced past the shorter Mission's expires_at, it reports that Mission terminated with reason expired, and the other stays active. The choice is the absence of a revocation, so there is no guard to remove."
+   "notes": "#1202: this deployment's one choice is to let the Mission run to its expires_at, never revoking it for an unredeemed device_code, as it does for an unredeemed authorization code; docs/provider-integration-port.md, section 3.4, documents it. The surface is Mission Status, since an unredeemed session issued no token to introspect. The witness lapses two approved sessions' device codes: each poll answers expired_token and Mission Status reports both Missions active; with the kernel's clock advanced past the shorter Mission's expires_at, it reports that Mission terminated with reason expired, and the other stays active. The choice is the absence of a revocation, so there is no guard to remove. W2 route retirement (D1441): the read is the Delegated signed GET in place of the development Status route."
   },
   {
    "id": "device-authorization.issuance.continuing-refusal-preserves-code",
@@ -111642,7 +111642,7 @@
    "surface": "device-authorization-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "An AS supporting this profile publishes mission_device_authorization_supported as true in its authorization server metadata, beside mission_bound_authorization_supported and its device_authorization_endpoint; an AS without the profile does not.",
+    "normative": "An AS supporting this profile publishes mission_device_authorization_supported as true in its authorization server metadata, beside its device_authorization_endpoint; an AS without the profile does not.",
     "local": "Published on this AS's OpenID Connect discovery document, only where the opt-in device-authorization capability is on."
    },
    "level": "endpoint",
@@ -111655,7 +111655,7 @@
      "surface": "device-authorization-endpoint"
     }
    ],
-   "notes": "#1202: the reference AS side is built, opt-in behind the device-authorization capability (D412), on oidc-provider 9.10.0's device flow. Proved by removing the metadata member and by enabling the capability by default (the default assembly then advertises it)."
+   "notes": "#1202: the reference AS side is built, opt-in behind the device-authorization capability (D412), on oidc-provider 9.10.0's device flow. Proved by removing the metadata member and by enabling the capability by default (the default assembly then advertises it). W2 route retirement (D1441): the observation no longer names mission_bound_authorization_supported, which the binding's rename retired (the client checks mission_binding_profile_supported, binding-profile's own rows) and which the witness's record composition does not advertise; the witness asserts its absence."
   },
   {
    "id": "core.submission.alternative-carriage-only-by-profile",
