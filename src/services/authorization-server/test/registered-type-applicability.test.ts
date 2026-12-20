@@ -21,7 +21,7 @@ const controlledClock = await vi.hoisted(async () => {
 import { decodeJwt } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PAY, paymentType } from "./payment-type.helper.js";
-import { approvedMission, decide, type Json, newKeys, type PayHarness, payAssembly, payServers, RS_A, RS_B, redeem } from "./registered-type-as.helper.js";
+import { approvedMission, decide, type Json, newKeys, PAY_AGENT, type PayHarness, payAssembly, payServers, RS_A, RS_B, redeem } from "./registered-type-as.helper.js";
 
 const VOUCHER = "https://x.example/types/voucher";
 /** A deployment-defined type whose definition admits any entry: one with no `locations`, or with no action. It defines no applicability by `resource`. */
@@ -76,6 +76,16 @@ describe("an entry of a deployment-defined type without locations applies only w
       expect(refused.body.error, label).toBe("invalid_target");
       expect(refused.body, label).not.toHaveProperty("access_token");
     }
+  });
+
+  it("scopes the Mission Status read view to an audience as token emission does: an entry without locations appears only where its type keys it by resource, at the audience its resource names", async () => {
+    const { missionId } = await approvedMission(h, [KEYED_RESOURCE, KEYED_PREFIX, BY_RESOURCE], RS_A);
+    // The Mission holds all three entries.
+    expect(h.as.kernel.currentRecord(missionId)?.authority_set).toEqual([KEYED_RESOURCE, KEYED_PREFIX, BY_RESOURCE]);
+    const view = (audience: string) => h.as.kernel.statusObservation(missionId, { audience, requester: PAY_AGENT }).payload.authorization_details;
+    // At RS_A, only the keyed entry naming it; at RS_B, none.
+    expect(view(RS_A)).toEqual([KEYED_RESOURCE]);
+    expect(view(RS_B)).toEqual([]);
   });
 
   it("refuses as unclassified, before any decision, an entry that names no action, with an empty or an absent actions member, and creates no Mission", async () => {

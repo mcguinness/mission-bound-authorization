@@ -6411,10 +6411,12 @@ export class MissionKernel {
     // @spec resource-access#resource-matching (#1440): an entry is scoped to
     // the audience when its resource tree overlaps it, through the shared
     // matcher, as at token emission: a finer or `prefix` entry the audience
-    // serves appears, and a sibling sharing its characters does not.
+    // serves appears, and a sibling sharing its characters does not. An entry
+    // of a deployment-defined type is read by its registration, as at
+    // emission (mission-base#subset condition 3, Stage 3 W1a review).
     const audience = opts.audience;
     const scoped = audience
-      ? this.effectiveAuthoritySet(record).filter((e) => entryOverlapsResource(e, audience))
+      ? this.effectiveAuthoritySet(record).filter((e) => entryOverlapsResource(e, audience, this.deploymentTypes()))
       : undefined;
     const payload: Record<string, unknown> = {
       sub: opts.actingParty ?? opts.caller ?? record.client_id,

@@ -728,7 +728,8 @@ export async function handleTokenExchangeGrant(
   }
   // @spec id-continuation-assertion — at most one authorization_details, a JSON
   // array of objects (ICA -02 5.5.3 rule 1; a repeated parameter is refused
-  // by oidc-provider, since only `resource` may repeat on this grant). An
+  // by oidc-provider, since only `resource` and `audience` may repeat on this
+  // grant). An
   // empty array requests nothing, as oidc-provider's own RAR check treats it.
   // The authorization rule evaluates it below.
   let requestedDetails: Record<string, unknown>[] | undefined;
