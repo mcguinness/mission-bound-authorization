@@ -270,14 +270,15 @@ export async function approvedMission(
  * review and decision to approve them, with no expectation about the
  * outcome: the status and body of the step that answered (the review where
  * it refuses, else the decision), the client redirect, and how many
- * Missions the approval created.
+ * Missions the approval created. `approver` selects the Approver and Subject
+ * as {@link floorApprovalHeaders} does (Bob for Alice unless given).
  */
 export async function decide(
   h: PayHarness,
   entries: readonly Json[],
   resource = RS_A,
   client = PAY_AGENT,
-  options: { render?: boolean } = {},
+  options: { render?: boolean; approver?: { sub?: string; subject?: string | null } } = {},
 ): Promise<{ status: number; body: string; location: string; created: number }> {
   const pushed = await push(h, entries, resource, client);
   expect(pushed.status, JSON.stringify(pushed.body)).toBe(201);
@@ -291,7 +292,7 @@ export async function decide(
   const opened = res.headers.get("location") ?? "";
   expect(opened, opened).toContain("/interaction/");
   const uid = opened.split("/interaction/")[1] as string;
-  const headers = { ...floorApprovalHeaders(h.sessions, uid, cookieOf(jar)), "content-type": "application/json" };
+  const headers = { ...floorApprovalHeaders(h.sessions, uid, cookieOf(jar), options.approver), "content-type": "application/json" };
   const { "content-type": _type, ...rendering } = headers;
   let render_revision: string | null = null;
   // `render: false` posts the decision with no rendering, as a client of the decision route may.

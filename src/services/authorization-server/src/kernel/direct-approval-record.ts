@@ -20,7 +20,7 @@ import { createHash } from "node:crypto";
 import { approvalPolicyDigest, authorityHash, canonicalize, isRfc3339Instant, type JsonValue } from "@mission/core";
 import { type ApprovalFloorPolicy, loadApprovalFloor } from "@mission/demo-data";
 import type { Database } from "@mission/store";
-import { evaluateApprovalFloor } from "./approval-floor.js";
+import { evaluateApprovalFloor, isWriteBearing } from "./approval-floor.js";
 import {
   type AgrAssertion,
   type ApprovalGovernanceRecord,
@@ -199,8 +199,8 @@ export function evaluateDirectApprovalRule(
   }
   const writes = new Set(rule.write_actions);
   const evaluated = [...inputs.authority, ...(inputs.ceiling ?? [])];
-  // An entry with no `actions` array may write (Stage 3 W1a review).
-  if (evaluated.some((e) => !Array.isArray(e.actions) || e.actions.some((a) => writes.has(a))) && (subject === approver || !grants?.write)) {
+  // An entry naming no action, its `actions` absent or empty, may write (Stage 3 W1a review, D1435).
+  if (isWriteBearing(evaluated, writes) && (subject === approver || !grants?.write)) {
     return { decision: "deny", reason: "write-bearing authority needs a distinct Approver holding write" };
   }
   const floor = evaluateApprovalFloor(

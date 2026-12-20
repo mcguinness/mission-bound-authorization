@@ -43,6 +43,7 @@ import {
   assertContributing,
   type UnsignedApprovalGovernanceRecord,
 } from "./approval-governance.js";
+import { isWriteBearing } from "./approval-floor.js";
 import type { MissionKernel } from "./kernel.js";
 import {
   ceilingConsentHash,
@@ -303,13 +304,14 @@ export function drawdownGovernanceGate(
     !rule.consent.subjects.includes(subject) ||
     !activators?.includes(principal) ||
     (subject !== principal && !grants?.approves_for.includes(subject)) ||
-    (consent.authority.some((e) => e.actions.some((a) => writes.has(a))) && (subject === principal || !grants?.write))
+    // An entry naming no action, its `actions` absent or empty, may write (D1435).
+    (isWriteBearing(consent.authority, writes) && (subject === principal || !grants?.write))
   ) {
     return no("governance_consent_ineligible");
   }
   const classOf = (a: string): RuntimeActionClass | undefined =>
     Object.hasOwn(rule.classification, a) ? rule.classification[a] : undefined;
-  const actions = facts.authority.flatMap((e) => e.actions);
+  const actions = facts.authority.flatMap((e) => (Array.isArray(e.actions) ? e.actions : []));
   if (actions.some((a) => classOf(a) === undefined)) return no("governance_unclassified_action");
   if (actions.some((a) => HIGH_RISK_CLASSES.has(classOf(a) as RuntimeActionClass))) return no("governance_high_risk");
   const decidedMs = Date.parse(facts.decided_at);

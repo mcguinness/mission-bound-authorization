@@ -938,7 +938,7 @@ import {
 } from "../kernel/derive.js";
 import type { IssuerEvidenceStore } from "../kernel/issuer-evidence.js";
 import { ExpiryPassedError, IntentError, roundedIntegersByEntry, roundedLimitRefusal } from "../kernel/intent.js";
-import { actionClassesAt, evaluateApprovalFloor } from "../kernel/approval-floor.js";
+import { actionClassesAt, evaluateApprovalFloor, isWriteBearing } from "../kernel/approval-floor.js";
 import { ActivationRefusedError, DefinitiveSourceRefusalError } from "../kernel/authority-source.js";
 import { audienceProjection, audienceReferences, intentAudienceRefusal, unapprovedCarriage } from "../kernel/approved-audience.js";
 import {
@@ -5533,11 +5533,11 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
   /**
    * Who may approve, beyond {@link deferralSubjectRefusal}: write-bearing
    * authority needs a distinct Approver with the approver role (D37), as at the
-   * Mission approval, read from the successor's derived authority.
+   * Mission approval, read from the successor's derived authority. An entry
+   * naming no action is write-bearing ({@link isWriteBearing}, D1435).
    */
   const deferralWriteRefusal = (review: DeferralReview, approver: string): string | undefined => {
-    const writeBearing = review.successor.some((e) => !Array.isArray(e.actions) || e.actions.some((a) => WRITE_ACTIONS.has(a)));
-    if (writeBearing && (approver === review.predecessor.subject.sub || !opts.approverRoleSubs.has(approver))) {
+    if (isWriteBearing(review.successor, WRITE_ACTIONS) && (approver === review.predecessor.subject.sub || !opts.approverRoleSubs.has(approver))) {
       return "write-bearing authority requires a distinct approver";
     }
     return undefined;
@@ -5842,10 +5842,11 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         evaluateApprovalFloor(opts.approvalFloor, entries, { acr: p.acr, auth_time: p.auth_time }, { interactive: p.interactive, nowSeconds: nowS() });
       const approvesFor = (p: Principal) =>
         opts.knownSubjects.has(p.subject) && (p.subject === p.sub || opts.approverApprovesFor.get(p.sub)?.has(p.subject) === true);
-      // An entry with no `actions` array, which RFC 9396 permits, may write:
-      // it needs the distinct Approver too (Stage 3 W1a review).
+      // An entry naming no action, its `actions` absent (which RFC 9396
+      // permits) or empty, may write: it needs the distinct Approver too
+      // (Stage 3 W1a review, D1435).
       const distinct = (p: Principal, entries: readonly AuthorityEntry[]) =>
-        !entries.some((e) => !Array.isArray(e.actions) || e.actions.some((a) => WRITE_ACTIONS.has(a))) ||
+        !isWriteBearing(entries, WRITE_ACTIONS) ||
         (p.sub !== p.subject && opts.approverRoleSubs.has(p.sub));
       const parties = (p: Principal) => ({
         clientId: String(params.client_id),
@@ -9740,9 +9741,9 @@ async function decide(
   // @spec approval-ceremony#principals, approval-ceremony#errors (#2095): an
   // Approver this policy does not authorize is refused `access_denied`
   // through the authorization response, and nothing is created.
-  // An entry with no `actions` array, which RFC 9396 permits, may write (Stage 3 W1a review).
-  const writeBearing = authority.some((e) => !Array.isArray(e.actions) || e.actions.some((a) => WRITE_ACTIONS.has(a)));
-  if (writeBearing && (approver === subject || !opts.approverRoleSubs.has(approver))) {
+  // An entry naming no action, its `actions` absent (which RFC 9396 permits)
+  // or empty, may write (Stage 3 W1a review, D1435).
+  if (isWriteBearing(authority, WRITE_ACTIONS) && (approver === subject || !opts.approverRoleSubs.has(approver))) {
     await finish({ error: "access_denied", error_description: "write-bearing missions require a distinct approver" });
     return;
   }

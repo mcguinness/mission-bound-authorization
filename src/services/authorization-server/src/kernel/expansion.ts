@@ -669,7 +669,7 @@ export function restrictedSinceAdjudication(
     lostSince.some((l) => l.lost(a) && selectorOverlapsEntry(l.approved, e));
   if (
     successor.some((e) =>
-      e.actions.some(
+      (Array.isArray(e.actions) ? e.actions : []).some(
         (a) =>
           lostFromApproved(e, a) ||
           since.some((r) => selects(r, a) && selectorOverlapsEntry(r, e) && !alreadyContained(r, e, a)),

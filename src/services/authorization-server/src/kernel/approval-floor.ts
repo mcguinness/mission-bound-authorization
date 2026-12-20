@@ -137,6 +137,22 @@ export function crossDomainAt(policy: ApprovalFloorPolicy, entry: AuthorityEntry
 }
 
 /**
+ * @spec mission#approval-authentication (Governance D37; Stage 3 W1a, D1435):
+ * whether authority is write-bearing, so its approval needs an Approver
+ * distinct from the Subject who may approve writes. An entry is when it names
+ * one of `writes`, the write actions of the surface deciding, or names no
+ * action: `actions` absent, which RFC 9396 permits, empty, or not an array.
+ * Such an entry states authority no classification has classified, so it may
+ * write until classified, and none of the three qualifies for a less
+ * restrictive approval path.
+ */
+export function isWriteBearing(entries: readonly { actions?: unknown }[], writes: ReadonlySet<string>): boolean {
+  return entries.some(
+    (e) => !Array.isArray(e.actions) || e.actions.length === 0 || e.actions.some((a) => typeof a === "string" && writes.has(a)),
+  );
+}
+
+/**
  * @spec mission#approval-authentication, mission-metering (#2032): the
  * cumulative consumption bounds Mission Metering defines as Mission Intent
  * members. Any of them makes the Intent carry high-risk authority.
