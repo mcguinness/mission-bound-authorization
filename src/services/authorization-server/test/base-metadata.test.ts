@@ -38,6 +38,7 @@ const controlledClock = await vi.hoisted(async () => {
   return installControlledClock(CONTROLLED_CLOCK_MS);
 });
 
+import { readFileSync } from "node:fs";
 import { type AuthorityDependencyDeclaration, AuthorityDependencyResolver } from "@mission/core";
 import { AUTHORITY_DEPENDENCIES, parseIdentityState } from "@mission/demo-data";
 import { afterAll, describe, expect, it, vi } from "vitest";
@@ -171,6 +172,14 @@ describe("each deployment row's members on the Mission Record configuration (@sp
     for (const capabilities of [[], ISSUANCE_ONLY]) {
       expectExactly(await metadata([...capabilities], layered("base-only")), ["mission_supported"], String(capabilities));
     }
+  });
+
+  it("the checked-in advertisement gate claims a ledger capability for every capability verified for the advertisement, and for no other, Token Exchange's among them (reference-claims.json, scripts/check-advertisement-gate.mjs, D1438)", () => {
+    const claims = JSON.parse(readFileSync(new URL("../../../../reference-claims.json", import.meta.url), "utf8")) as {
+      verified_capabilities: Record<string, string>;
+    };
+    expect(Object.keys(claims.verified_capabilities).sort()).toEqual([...MISSION_BASE_VERIFIED_CAPABILITIES].sort());
+    expect(claims.verified_capabilities["token-exchange"]).toBe("base.token-exchange");
   });
 
   it("base only beside Token Exchange alone: mission_supported and the exchange grant, and no layer or profile member; the layered configurations withhold every layer member beside it, and a profile defining an exchange token type withholds every member (@spec mission-base#metadata, mission-base#exchange, mission-base#exchange-types, Stage 3 W1a RC6, D1424)", async () => {
