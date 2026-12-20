@@ -291,6 +291,29 @@ describe("the base's exchange checks in order on the base-only configuration wit
     expectIssued(await exchange(valid.token, valid.k), [ENTRY], "valid, within");
   });
 
+  it("the request's own target and authorization_details refusals belong to step 6: a subject token this AS did not issue answers step 1, an ended Mission step 4 and an expired token step 5, whatever targets or authorization_details the request carries; a valid token answers each for the request (Stage 3 W1a review)", async () => {
+    const requests: [string, Record<string, string>, string, string][] = [
+      ["two different targets", { audience: RS_B }, "invalid_target", "resource and audience name different targets"],
+      ["authorization_details that does not parse", { authorization_details: "[{" }, "invalid_request", "authorization_details must be a JSON array"],
+      ["authorization_details that is not an array", { authorization_details: JSON.stringify(ENTRY) }, "invalid_request", "authorization_details must be a JSON array"],
+    ];
+    const expired = await subject();
+    pastExpiry(expired.token);
+    const { token: at, missionId, k } = await subject();
+    const foreign = await resigned(at, {}, foreignKeys.privateKey, "foreign-key");
+    for (const [label, extra, error, description] of requests) {
+      // Steps 1 and 6 both fail: step 1 answers.
+      expectRefused(await exchange(foreign, k, PAY_AGENT, extra), "invalid_request", "subject_token is not signed by this AS's access-token key", `not issued, ${label}`);
+      // Steps 5 and 6 both fail: step 5 answers.
+      expectRefused(await exchange(expired.token, expired.k, PAY_AGENT, extra), "invalid_request", EXPIRED, `expired, ${label}`);
+      // Step 6 alone fails.
+      expectRefused(await exchange(at, k, PAY_AGENT, extra), error, description, `valid, ${label}`);
+    }
+    h.as.kernel.transition(missionId, "revoke");
+    // Steps 4 and 6 both fail: step 4 answers with the Mission's end.
+    for (const [label, extra] of requests) expectEnded(await exchange(at, k, PAY_AGENT, extra), "revoked", `revoked, ${label}`);
+  });
+
   it("step 4 before step 5 where the token expires with its Mission: past the Mission's expiry, the expired token answers the Mission's end, mission_error expired", async () => {
     const { token: at, missionId, k } = await subject();
     const mission = h.as.kernel.get(missionId);

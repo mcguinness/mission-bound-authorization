@@ -79,6 +79,11 @@ interface NarrowingRequest {
   roundedByEntry: ReadonlySet<string>[];
   /** The target the request names, if it names one. */
   named: string | undefined;
+  /**
+   * The request's own refusal of its targets or `authorization_details`,
+   * which the subset rule answers at step 6, after steps 1 to 5.
+   */
+  deferred?: { error: string; description: string };
 }
 
 /**
@@ -154,15 +159,23 @@ function parseNarrowingRequest(ctx: KoaContextWithOIDC): NarrowingRequest | unde
     txError(ctx, 400, "invalid_request", "actor_token is not supported on this exchange");
     return undefined;
   }
+  // @spec mission-base#exchange (Stage 3 W1a review): the request's own
+  // targets and `authorization_details` are the subset rule's (step 6), so
+  // their refusals are kept for that step and answer only after steps 1 to 5.
+  const refuseAtStep6 = (error: string, description: string): NarrowingRequest => ({
+    subjectToken,
+    requested: undefined,
+    roundedByEntry: [],
+    named: undefined,
+    deferred: { error, description },
+  });
   const resource = params.resource;
   const audience = params.audience;
   if ((resource !== undefined && (typeof resource !== "string" || !resource)) || (audience !== undefined && (typeof audience !== "string" || !audience))) {
-    txError(ctx, 400, "invalid_target", "a narrowing exchange names at most one target");
-    return undefined;
+    return refuseAtStep6("invalid_target", "a narrowing exchange names at most one target");
   }
   if (resource !== undefined && audience !== undefined && resource !== audience) {
-    txError(ctx, 400, "invalid_target", "resource and audience name different targets");
-    return undefined;
+    return refuseAtStep6("invalid_target", "resource and audience name different targets");
   }
   let requested: AuthorityEntry[] | undefined;
   let roundedByEntry: ReadonlySet<string>[] = [];
@@ -173,23 +186,16 @@ function parseNarrowingRequest(ctx: KoaContextWithOIDC): NarrowingRequest | unde
       try {
         parsed = JSON.parse(requestedRaw);
       } catch {
-        txError(ctx, 400, "invalid_request", "authorization_details must be a JSON array");
-        return undefined;
+        return refuseAtStep6("invalid_request", "authorization_details must be a JSON array");
       }
       // @spec resource-access#entry-validation (#2096, D1404): the limits are
       // read from the client's text, so text the strict reader cannot read is
       // refused as text that does not parse.
       const rounded = roundedIntegersByEntry(requestedRaw);
-      if (!rounded) {
-        txError(ctx, 400, "invalid_request", "authorization_details must be a JSON array");
-        return undefined;
-      }
+      if (!rounded) return refuseAtStep6("invalid_request", "authorization_details must be a JSON array");
       roundedByEntry = rounded;
     }
-    if (!Array.isArray(parsed)) {
-      txError(ctx, 400, "invalid_request", "authorization_details must be a JSON array");
-      return undefined;
-    }
+    if (!Array.isArray(parsed)) return refuseAtStep6("invalid_request", "authorization_details must be a JSON array");
     requested = parsed as AuthorityEntry[];
   }
   return { subjectToken, requested, roundedByEntry, named: (resource ?? audience) as string | undefined };
@@ -351,6 +357,10 @@ export async function handleNarrowingExchange(
   // 6. The subset rule: the bound is the presented token's authority within
   // the Mission's current effective set; a requested set is issued whole or
   // refused; the token carries only the entries approved for its audience.
+  if (request.deferred) {
+    txError(ctx, 400, request.deferred.error, request.deferred.description);
+    return;
+  }
   // The target the request names, else the presented token's own single audience.
   const target = request.named ?? (typeof claims.aud === "string" ? claims.aud : undefined);
   // @spec intent#ceiling (Audiences): the Intent's audience bound opens this
