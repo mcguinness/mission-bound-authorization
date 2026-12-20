@@ -183,6 +183,8 @@ describe("the base flow reads a payment entry keyed by locations (@spec mission-
     expect(refreshed.body.authorization_details).toEqual([entry]);
     expect(refreshed.body).not.toHaveProperty("scope");
     // @spec mission-base#token-response (RC5): the committed Mission members, unchanged.
+    expect(issued.body.mission_id).toEqual(expect.stringMatching(/^msn_/));
+    expect(Date.parse(String(issued.body.mission_expires_at))).toBeGreaterThan(Date.now());
     expect(refreshed.body.mission_id).toBe(issued.body.mission_id);
     expect(refreshed.body.mission_expires_at).toBe(issued.body.mission_expires_at);
     expect(decodeJwt(String(refreshed.body.access_token)).authorization_details).toEqual([entry]);
