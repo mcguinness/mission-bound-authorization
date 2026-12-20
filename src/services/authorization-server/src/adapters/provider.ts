@@ -5840,8 +5840,11 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         evaluateApprovalFloor(opts.approvalFloor, entries, { acr: p.acr, auth_time: p.auth_time }, { interactive: p.interactive, nowSeconds: nowS() });
       const approvesFor = (p: Principal) =>
         opts.knownSubjects.has(p.subject) && (p.subject === p.sub || opts.approverApprovesFor.get(p.sub)?.has(p.subject) === true);
+      // An entry with no `actions` array, which RFC 9396 permits, may write:
+      // it needs the distinct Approver too (Stage 3 W1a review).
       const distinct = (p: Principal, entries: readonly AuthorityEntry[]) =>
-        !entries.some((e) => e.actions.some((a) => WRITE_ACTIONS.has(a))) || (p.sub !== p.subject && opts.approverRoleSubs.has(p.sub));
+        !entries.some((e) => !Array.isArray(e.actions) || e.actions.some((a) => WRITE_ACTIONS.has(a))) ||
+        (p.sub !== p.subject && opts.approverRoleSubs.has(p.sub));
       const parties = (p: Principal) => ({
         clientId: String(params.client_id),
         subject: { iss: opts.issuer, sub: p.subject },
@@ -5860,7 +5863,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       const mayLearn = (p: Principal, derived?: readonly AuthorityEntry[]): boolean => {
         if (!derived || !strengthMet(p) || !approvesFor(p) || !distinct(p, derived)) return false;
         const classified = derived
-          .map((e) => ({ ...e, actions: e.actions.filter((a) => actionClassesAt(opts.approvalFloor, e, a) !== undefined) }))
+          .map((e) => ({ ...e, actions: (Array.isArray(e.actions) ? e.actions : []).filter((a) => actionClassesAt(opts.approvalFloor, e, a) !== undefined) }))
           .filter((e) => e.actions.length > 0);
         if (floorFor(p, classified).outcome === "refused") return false;
         try {

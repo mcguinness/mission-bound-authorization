@@ -19,7 +19,7 @@ const controlledClock = await vi.hoisted(async () => {
 import { decodeJwt } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PAY, paymentType } from "./payment-type.helper.js";
-import { decide, type Json, newKeys, type PayHarness, payAssembly, payServers, push, RS_A, redeem } from "./registered-type-as.helper.js";
+import { decide, type Json, newKeys, type PayHarness, payAssembly, payServers, push, RS_A, RS_B, redeem } from "./registered-type-as.helper.js";
 
 const VOUCHER = "https://x.example/types/voucher";
 /** A deployment-defined type whose definition admits any entry: one with no `locations`, or with no action. */
@@ -29,15 +29,18 @@ const BASE = "https://pay-a.example/";
 
 const BY_RESOURCE: Json = { type: VOUCHER, resource: RS_A, actions: ["pay"] };
 const BY_PREFIX: Json = { type: VOUCHER, resource: BASE, resource_match: "prefix", actions: ["pay"] };
+const NO_ACTION: Json = { type: VOUCHER, locations: [RS_B], actions: [] };
+const ABSENT_ACTIONS: Json = { type: VOUCHER, locations: [RS_B] };
 
 let h: PayHarness;
 
 beforeAll(async () => {
   h = await payAssembly({
     types: { [PAY]: paymentType(), [VOUCHER]: voucher } as never,
-    ceiling: [BY_RESOURCE, BY_PREFIX],
+    ceiling: [BY_RESOURCE, BY_PREFIX, NO_ACTION, ABSENT_ACTIONS],
     classification: [
       { type: VOUCHER, resource: BASE, cross_domain: false, actions: { pay: "consequential_write" } },
+      { type: VOUCHER, resource: RS_B, cross_domain: false, actions: { pay: "consequential_write" } },
     ],
   });
 });
@@ -73,4 +76,18 @@ describe("an entry of a deployment-defined type without locations applies nowher
     }
   });
 
+  it("refuses as unclassified, before any decision, an entry that names no action, with an empty or an absent actions member, and creates no Mission", async () => {
+    for (const [label, entry] of [
+      ["empty actions", NO_ACTION],
+      ["absent actions", ABSENT_ACTIONS],
+    ] as const) {
+      const decided = await decide(h, [entry], RS_B);
+      expect(decided.status, `${label}: ${decided.body}`).toBe(400);
+      expect(JSON.parse(decided.body), label).toEqual({
+        error: "access_denied",
+        error_description: `the approval-authentication floor's classification names no action of the entry at locations ["${RS_B}"]; unclassified authority is refused`,
+      });
+      expect(decided.created, label).toBe(0);
+    }
+  });
 });

@@ -183,6 +183,18 @@ export function evaluateApprovalFloor(
   const invoked = new Set<string>();
   for (const entry of derived) {
     const applicable = classificationsFor(policy, entry) ?? [];
+    // An entry naming no action states authority no classification names,
+    // since a classification names actions: unclassified, and refused
+    // (@spec mission-base#subset, Stage 3 W1a review). RFC 9396 makes
+    // `actions` optional, and a deployment-defined type need not require it.
+    const actions: readonly unknown[] = Array.isArray(entry.actions) ? entry.actions : [];
+    if (actions.length === 0) {
+      return {
+        outcome: "refused",
+        reason: `the approval-authentication floor's classification names no action of the entry at ${placeOf(entry)}; unclassified authority is refused`,
+        unclassified: true,
+      };
+    }
     for (const action of entry.actions) {
       // Every applicable classification must name the action, and each class
       // it names invokes its floors: two classes for one action both bind

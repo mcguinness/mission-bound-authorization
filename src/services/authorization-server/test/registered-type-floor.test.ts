@@ -92,6 +92,23 @@ describe("the approval floor classifies a locations-keyed entry of a deployment-
     });
   });
 
+  it("refuses as unclassified an entry naming no action, with an empty or an absent actions member, at a classified location or an unclassified one (Stage 3 W1a review)", () => {
+    for (const location of [HIGH, LOW, UNCLASSIFIED]) {
+      for (const entry of [{ ...at([location]), actions: [] }, (({ actions: _a, ...rest }) => rest)(at([location]) as never)]) {
+        for (const [achieved, interactive] of [
+          [{}, false],
+          [browser, true],
+        ] as const) {
+          expect(evaluateApprovalFloor(POLICY, [entry as unknown as AuthorityEntry], achieved, { interactive, nowSeconds: now }), location).toEqual({
+            outcome: "refused",
+            reason: `the approval-authentication floor's classification names no action of the entry at locations ["${location}"]; unclassified authority is refused`,
+            unclassified: true,
+          });
+        }
+      }
+    }
+  });
+
   it("classifies a mission_resource_access entry by its resource as before, and an entry of another type only by its own type's classification", () => {
     const payments = APPROVAL_FLOOR.classification[0]?.resource as string;
     const read = { type: "mission_resource_access", resource: payments, actions: ["payments:invoice.read"] } as AuthorityEntry;
