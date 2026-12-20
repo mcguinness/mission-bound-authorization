@@ -277,6 +277,7 @@ export async function decide(
   entries: readonly Json[],
   resource = RS_A,
   client = PAY_AGENT,
+  options: { render?: boolean } = {},
 ): Promise<{ status: number; body: string; location: string; created: number }> {
   const pushed = await push(h, entries, resource, client);
   expect(pushed.status, JSON.stringify(pushed.body)).toBe(201);
@@ -292,16 +293,20 @@ export async function decide(
   const uid = opened.split("/interaction/")[1] as string;
   const headers = { ...floorApprovalHeaders(h.sessions, uid, cookieOf(jar)), "content-type": "application/json" };
   const { "content-type": _type, ...rendering } = headers;
-  const review = await fetch(`${h.issuer}/interaction/${uid}`, { headers: rendering });
-  const render_revision = review.headers.get(RENDER_REVISION_HEADER);
-  if (review.status !== 200 || !render_revision) {
-    return { status: review.status, body: await review.text(), location: "", created: h.as.kernel.allMissions().length - before };
+  let render_revision: string | null = null;
+  // `render: false` posts the decision with no rendering, as a client of the decision route may.
+  if (options.render !== false) {
+    const review = await fetch(`${h.issuer}/interaction/${uid}`, { headers: rendering });
+    render_revision = review.headers.get(RENDER_REVISION_HEADER);
+    if (review.status !== 200 || !render_revision) {
+      return { status: review.status, body: await review.text(), location: "", created: h.as.kernel.allMissions().length - before };
+    }
   }
   const decided = await fetch(`${h.issuer}/interaction/${uid}/decide`, {
     method: "POST",
     redirect: "manual",
     headers,
-    body: JSON.stringify({ decision: "approve", render_revision }),
+    body: JSON.stringify(render_revision === null ? { decision: "approve" } : { decision: "approve", render_revision }),
   });
   let location = decided.headers.get("location") ?? "";
   const body = await decided.text();

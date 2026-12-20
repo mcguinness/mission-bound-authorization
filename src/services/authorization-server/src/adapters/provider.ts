@@ -5534,7 +5534,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
    * Mission approval, read from the successor's derived authority.
    */
   const deferralWriteRefusal = (review: DeferralReview, approver: string): string | undefined => {
-    const writeBearing = review.successor.some((e) => e.actions.some((a) => WRITE_ACTIONS.has(a)));
+    const writeBearing = review.successor.some((e) => !Array.isArray(e.actions) || e.actions.some((a) => WRITE_ACTIONS.has(a)));
     if (writeBearing && (approver === review.predecessor.subject.sub || !opts.approverRoleSubs.has(approver))) {
       return "write-bearing authority requires a distinct approver";
     }
@@ -9738,7 +9738,8 @@ async function decide(
   // @spec approval-ceremony#principals, approval-ceremony#errors (#2095): an
   // Approver this policy does not authorize is refused `access_denied`
   // through the authorization response, and nothing is created.
-  const writeBearing = authority.some((e) => e.actions.some((a) => WRITE_ACTIONS.has(a)));
+  // An entry with no `actions` array, which RFC 9396 permits, may write (Stage 3 W1a review).
+  const writeBearing = authority.some((e) => !Array.isArray(e.actions) || e.actions.some((a) => WRITE_ACTIONS.has(a)));
   if (writeBearing && (approver === subject || !opts.approverRoleSubs.has(approver))) {
     await finish({ error: "access_denied", error_description: "write-bearing missions require a distinct approver" });
     return;

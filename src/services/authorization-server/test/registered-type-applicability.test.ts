@@ -86,6 +86,16 @@ describe("an entry of a deployment-defined type without locations applies only w
         error_description: `the approval-authentication floor's classification names no action of the entry at locations ["${RS_B}"]; unclassified authority is refused`,
       });
       expect(decided.created, label).toBe(0);
+      // The decision posted with no rendering is refused the same way, to the client's redirect.
+      const unrendered = await decide(h, [entry], RS_B, undefined, { render: false });
+      expect(unrendered.status, `${label}, unrendered: ${unrendered.body}`).toBe(303);
+      const answer = new URL(unrendered.location).searchParams;
+      expect([answer.get("error"), answer.get("error_description"), answer.get("code")], `${label}, unrendered`).toEqual([
+        "access_denied",
+        `the approval-authentication floor's classification names no action of the entry at locations ["${RS_B}"]; unclassified authority is refused`,
+        null,
+      ]);
+      expect(unrendered.created, `${label}, unrendered`).toBe(0);
     }
   });
 });

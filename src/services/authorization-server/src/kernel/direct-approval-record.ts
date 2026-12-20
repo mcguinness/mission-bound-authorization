@@ -199,7 +199,8 @@ export function evaluateDirectApprovalRule(
   }
   const writes = new Set(rule.write_actions);
   const evaluated = [...inputs.authority, ...(inputs.ceiling ?? [])];
-  if (evaluated.some((e) => e.actions.some((a) => writes.has(a))) && (subject === approver || !grants?.write)) {
+  // An entry with no `actions` array may write (Stage 3 W1a review).
+  if (evaluated.some((e) => !Array.isArray(e.actions) || e.actions.some((a) => writes.has(a))) && (subject === approver || !grants?.write)) {
     return { decision: "deny", reason: "write-bearing authority needs a distinct Approver holding write" };
   }
   const floor = evaluateApprovalFloor(
