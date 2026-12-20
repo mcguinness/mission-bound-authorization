@@ -17,6 +17,7 @@ import { expect } from "vitest";
 import { TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
 import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs, type MissionLayers } from "../src/index.js";
 import type { DeploymentDefinedTypes } from "../src/kernel/authorization-details-metadata.js";
+import { RENDER_REVISION_HEADER } from "../src/adapters/approval-render-revision.js";
 import { floorApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
 import { PAY, payEntry, paymentType } from "./payment-type.helper.js";
 
@@ -65,8 +66,13 @@ export interface PayHarness {
 
 const authKeys = await generateKeyPair("ES256", { extractable: true });
 
-/** A client registration of `id` for the payment type. */
-async function registration(id: string, method: "private_key_jwt" | "client_secret_basic" | "none", extra: Json = {}): Promise<Json> {
+/** A client registration of `id` for the payment type, and any other type in `types`. */
+async function registration(
+  id: string,
+  method: "private_key_jwt" | "client_secret_basic" | "none",
+  extra: Json = {},
+  types: readonly string[] = [],
+): Promise<Json> {
   return {
     client_id: id,
     client_name: id,
@@ -74,7 +80,7 @@ async function registration(id: string, method: "private_key_jwt" | "client_secr
     response_types: ["code"],
     redirect_uris: [REDIRECT_URI],
     token_endpoint_auth_method: method,
-    authorization_details_types: [PAY],
+    authorization_details_types: [PAY, ...types.filter((t) => t !== PAY)],
     ...(method === "private_key_jwt"
       ? {
           token_endpoint_auth_signing_alg: "ES256",
@@ -95,12 +101,16 @@ export const payServers: Server[] = [];
  * at both audiences, its ceiling, and both audiences Mission-aware. Its
  * default capabilities are the issuance-only set and Token Exchange alone,
  * the configuration that advertises `mission_supported` with the exchange.
+ * `ceiling` and `classification` add entries to the derivation ceiling and
+ * the approval floor's classification, for a type `types` registers.
  */
 export async function payAssembly(
   options: {
     types?: DeploymentDefinedTypes;
     capabilities?: readonly string[];
     layers?: MissionLayers;
+    ceiling?: readonly Json[];
+    classification?: readonly Json[];
     extra?: Json;
   } = {},
 ): Promise<PayHarness> {
@@ -124,6 +134,7 @@ export async function payAssembly(
         ...APPROVAL_FLOOR.classification,
         { type: PAY, resource: RS_A, cross_domain: false, actions: { pay: "consequential_write" } },
         { type: PAY, resource: RS_B, cross_domain: false, actions: { pay: "consequential_write" } },
+        ...(options.classification ?? []),
       ],
     },
     missionRecords: {
@@ -131,17 +142,17 @@ export async function payAssembly(
       operators: [{ id: "pay-operator", secret: "pay-operator-secret-0123456789-0123456789", owners: confidential }],
     },
     testClients: [
-      await registration(PAY_AGENT, "private_key_jwt"),
-      await registration(PAY_SECRET, "client_secret_basic"),
-      await registration(PAY_PUBLIC, "none"),
-      await registration(PAY_DPOP_REQUIRED, "client_secret_basic", { dpop_bound_access_tokens: true }),
+      await registration(PAY_AGENT, "private_key_jwt", {}, Object.keys(options.types ?? {})),
+      await registration(PAY_SECRET, "client_secret_basic", {}, Object.keys(options.types ?? {})),
+      await registration(PAY_PUBLIC, "none", {}, Object.keys(options.types ?? {})),
+      await registration(PAY_DPOP_REQUIRED, "client_secret_basic", { dpop_bound_access_tokens: true }, Object.keys(options.types ?? {})),
     ],
     additionalAuthorizationDetailsTypes: options.types ?? { [PAY]: paymentType() },
-    derivationPolicy: { ...DERIVATION_POLICY, ceiling: [...DERIVATION_POLICY.ceiling, ...PAY_CEILING] },
+    derivationPolicy: { ...DERIVATION_POLICY, ceiling: [...DERIVATION_POLICY.ceiling, ...PAY_CEILING, ...(options.ceiling ?? [])] },
     authoritySources: {
       ...AUTHORITY_SOURCES,
       entries: AUTHORITY_SOURCES.entries.map((e) =>
-        e.id === "acme-people" ? { ...e, clients: [...(e.clients ?? []), ...clients], ceiling: [...e.ceiling, ...PAY_CEILING] } : e,
+        e.id === "acme-people" ? { ...e, clients: [...(e.clients ?? []), ...clients], ceiling: [...e.ceiling, ...PAY_CEILING, ...(options.ceiling ?? [])] } : e,
       ),
     },
     scopeProjection: {
@@ -252,6 +263,56 @@ export async function approvedMission(
   const created = h.as.kernel.allMissions().filter((m) => m.approval_event_id === `apev_${uid}`);
   expect(created).toHaveLength(1);
   return { code, missionId: created[0]?.id as string };
+}
+
+/**
+ * PAR and the authorization endpoint for `entries`, then the Approver's
+ * review and decision to approve them, with no expectation about the
+ * outcome: the status and body of the step that answered (the review where
+ * it refuses, else the decision), the client redirect, and how many
+ * Missions the approval created.
+ */
+export async function decide(
+  h: PayHarness,
+  entries: readonly Json[],
+  resource = RS_A,
+  client = PAY_AGENT,
+): Promise<{ status: number; body: string; location: string; created: number }> {
+  const pushed = await push(h, entries, resource, client);
+  expect(pushed.status, JSON.stringify(pushed.body)).toBe(201);
+  const before = h.as.kernel.allMissions().length;
+  const jar: Jar = new Map();
+  const res = await fetch(`${h.issuer}/auth?${new URLSearchParams({ client_id: client, request_uri: String(pushed.body.request_uri) })}`, {
+    redirect: "manual",
+    headers: { cookie: cookieOf(jar) },
+  });
+  keep(jar, res);
+  const opened = res.headers.get("location") ?? "";
+  expect(opened, opened).toContain("/interaction/");
+  const uid = opened.split("/interaction/")[1] as string;
+  const headers = { ...floorApprovalHeaders(h.sessions, uid, cookieOf(jar)), "content-type": "application/json" };
+  const { "content-type": _type, ...rendering } = headers;
+  const review = await fetch(`${h.issuer}/interaction/${uid}`, { headers: rendering });
+  const render_revision = review.headers.get(RENDER_REVISION_HEADER);
+  if (review.status !== 200 || !render_revision) {
+    return { status: review.status, body: await review.text(), location: "", created: h.as.kernel.allMissions().length - before };
+  }
+  const decided = await fetch(`${h.issuer}/interaction/${uid}/decide`, {
+    method: "POST",
+    redirect: "manual",
+    headers,
+    body: JSON.stringify({ decision: "approve", render_revision }),
+  });
+  let location = decided.headers.get("location") ?? "";
+  const body = await decided.text();
+  // Follow the approval's redirects within the AS to the client's redirect, which carries the code.
+  let hop = decided;
+  while (hop.status === 303 && location.startsWith(h.issuer)) {
+    hop = await fetch(location, { redirect: "manual", headers: { cookie: cookieOf(jar) } });
+    keep(jar, hop);
+    location = hop.headers.get("location") ?? "";
+  }
+  return { status: decided.status, body, location, created: h.as.kernel.allMissions().length - before };
 }
 
 export const newKeys = async (): Promise<DpopKeys> => {

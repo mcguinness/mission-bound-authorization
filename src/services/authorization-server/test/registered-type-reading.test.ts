@@ -138,6 +138,21 @@ describe("an entry of a registered type applies to an audience only where its lo
     // comparison, the type admits only the equal entry, so the narrower one inherits none.
     expect(derivedAudiences(at(payEntry(RS_A, 50000)), references, TYPES)).toEqual([]);
   });
+
+  it("applies an entry of a registered type without locations to no audience, by its resource, a prefix it names or a base above it (Stage 3 W1a review)", () => {
+    const voucher = "https://x.example/types/voucher";
+    const types = { ...TYPES, [voucher]: { metadata: { description: "admits any entry" }, validate: () => undefined } };
+    const base = "https://pay-a.example/";
+    const mapping = { audiences: { [RS_A]: { version: "1", mission_aware: true }, [base]: { version: "1", mission_aware: true } } } as never;
+    for (const entry of [
+      { type: voucher, resource: RS_A, actions: ["pay"] },
+      { type: voucher, resource: base, resource_match: "prefix", actions: ["pay"] },
+    ]) {
+      for (const served of [RS_A, base]) expect(entryOverlapsResource(entry as never, served, types as never), `${entry.resource} at ${served}`).toBe(false);
+      expect(mappedAudiences(mapping, at(entry), types as never), entry.resource).toEqual([]);
+      expect(derivedAudiences(at(entry), audienceReferences([at(entry)], [[RS_A, base]]), types as never), entry.resource).toEqual([]);
+    }
+  });
 });
 
 describe("the base flow reads a payment entry keyed by locations (@spec mission-base#subset, mission-base#token-response, mission-base#introspection, mission-base#exchange, D1424)", () => {

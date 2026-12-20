@@ -563,11 +563,12 @@ export function delegatedRoutingRefusal(
  * `//` base overlaps only an entry naming it exactly.
  *
  * @spec mission-base#subset condition 3 (Stage 3 W1a RC1, D1424): an entry of
- * a type the caller registers (`registered`) that carries `locations` applies
- * to `served` only where its `locations` include it, compared as strings,
- * and, where it also carries a `resource`, where that overlaps too. Absent
- * `registered`, as every resource server's caller passes it, the entry is
- * read by its `resource` alone, as before.
+ * a type the caller registers (`registered`) applies to `served` only where
+ * its `locations` include it, compared as strings, and, where it also
+ * carries a `resource`, where that overlaps too. A registration defines no
+ * other applicability, so such an entry without `locations` applies nowhere
+ * (Stage 3 W1a review). Absent `registered`, as every resource server's
+ * caller passes it, the entry is read by its `resource` alone, as before.
  */
 export function entryOverlapsResource(
   entry: { readonly resource?: unknown; readonly resource_match?: unknown },
@@ -575,8 +576,8 @@ export function entryOverlapsResource(
   registered?: RegisteredEntryTypes,
 ): boolean {
   const resource = entry.resource;
-  if (registeredTypeOf(entry, registered) !== undefined && Object.hasOwn(entry, "locations")) {
-    if (!locationsInclude(entry, served)) return false;
+  if (registeredTypeOf(entry, registered) !== undefined) {
+    if (!Object.hasOwn(entry, "locations") || !locationsInclude(entry, served)) return false;
     if (resource === undefined) return true;
   }
   if (typeof resource !== "string") return false;
