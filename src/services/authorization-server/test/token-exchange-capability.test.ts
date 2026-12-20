@@ -169,6 +169,7 @@ describe("Token Exchange alone on the base-only configuration selects only the s
     expect(res.body).not.toHaveProperty("mission_error");
   });
 
+  // Six assemblies, each with its own server: past the default 5 seconds under load.
   it("is served wherever a profile registering the exchange grant is enabled without it, as the effective capabilities report (D1429, Stage 3 W1a review)", async () => {
     // Capabilities a profile needs beside it, none of which registers the exchange grant.
     const PREREQUISITES: Record<string, string[]> = { expansion: ["token-revocation"] };
@@ -189,7 +190,7 @@ describe("Token Exchange alone on the base-only configuration selects only the s
       );
       expectIssued(res, [ENTRY], profile);
     }
-  });
+  }, 60_000);
 });
 
 describe("the base's exchange checks in order on the base-only configuration with Token Exchange alone, steps 1 to 4 (@spec mission-base#exchange, Stage 3 W1a RC6, D1424)", () => {
