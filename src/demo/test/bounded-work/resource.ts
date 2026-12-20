@@ -17,24 +17,39 @@ export async function payments(
   // the issuer's own by default, and `authorization` this resource's
   // credential there. `algorithms` lists the JWS algorithms accepted, EdDSA
   // and RS256 by default (RFC 9068 Section 2.1). `window` is the acceptance
-  // window in seconds, at most and by default 300, and `tolerance` the clock
-  // tolerance configured for local validation, 0 by default.
+  // window in seconds, at most and by default 300. `correction` is what the
+  // deployment's clock synchronization adds to `clock` to reach the issuer's
+  // time, 0 by default, and `uncertainty` bounds the error left after it, 0 by
+  // default (this fixture's clock is the one the issuer reads), or null where
+  // nothing bounds it. No positive expiry leeway: `tolerance` must be 0 or
+  // absent (D1438).
   options: {
     cache?: number;
     introspection?: string;
     authorization?: string;
     algorithms?: string[];
     window?: number;
+    correction?: number;
+    uncertainty?: number | null;
     tolerance?: number;
     // The merchants the payment type admits.
     merchants?: string[];
   } = {},
 ) {
   const window = options.window ?? 300;
-  const tolerance = options.tolerance ?? 0;
+  const correction = options.correction ?? 0;
+  const uncertainty = options.uncertainty === undefined ? 0 : options.uncertainty;
   const merchants = options.merchants ?? ['shop'];
   if (!Number.isSafeInteger(window) || window <= 0 || window > 300) throw Error('window');
-  if (!Number.isSafeInteger(tolerance) || tolerance < 0) throw Error('tolerance');
+  if ((options.tolerance ?? 0) !== 0) throw Error('tolerance: no positive expiry leeway (D1438)');
+  if (!Number.isSafeInteger(correction)) throw Error('correction');
+  if (uncertainty !== null && (!Number.isSafeInteger(uncertainty) || uncertainty < 0)) throw Error('uncertainty');
+  // The issuer's time as this resource knows it.
+  const now = () => clock() + correction;
+  // Whether issuer time `instant` may have been reached. The uncertainty only
+  // ever brings a refusal earlier, and where nothing bounds it every instant
+  // may have been reached: the resource refuses.
+  const reached = (instant: number) => uncertainty === null || now() + uncertainty >= instant;
   const key: JWTVerifyGetKey = typeof keys === 'string' ? createRemoteJWKSet(new URL(keys)) : async () => keys;
   const app = new Hono();
   const resource = await listen(app);
@@ -68,8 +83,8 @@ export async function payments(
     const bound = options.cache === undefined ? undefined : Math.min(options.cache, window);
     const hit = bound === undefined ? undefined : cached.get(token);
     // A hit keeps the age the response already had: it never resets it.
-    if (hit && clock() - hit.observed < bound!) return hit.claims;
-    const sent = clock();
+    if (hit && !reached(hit.observed + bound!)) return hit.claims;
+    const sent = now();
     const r = await fetch(options.introspection ?? `${issuer}/introspect`, {
       method: 'POST',
       headers: {
@@ -89,7 +104,7 @@ export async function payments(
     const observed = Math.min(Number.isFinite(date) ? date : Infinity, sent - age);
     // A response whose age already reaches the bound, the cache's or else the
     // window, establishes nothing.
-    if (clock() - observed >= (bound ?? window)) return null;
+    if (reached(observed + (bound ?? window))) return null;
     learn(claims, observed);
     // Only a response that shows the Mission active is kept.
     const shown = (claims.mission as { state?: unknown } | undefined)?.state;
@@ -97,10 +112,11 @@ export async function payments(
       cached.set(token, { claims, observed });
     return claims;
   }
-  // Local validation accepts a JWT until its `exp`, allowing the configured
-  // clock tolerance only up to the window less the token's lifetime, so that
-  // tolerance never extends reliance past `iat` plus the window. A token whose
-  // lifetime exceeds the window is refused. Null when the token fails.
+  // Local validation accepts a JWT until its `exp` on the issuer's time as
+  // this resource knows it, with no leeway past `exp`: clock uncertainty only
+  // brings the refusal earlier, and a resource that cannot bound it refuses
+  // (D1438). A token whose lifetime exceeds the window is refused. Null when
+  // the token fails.
   async function verify(token: string) {
     const { payload } = await jwtVerify(token, key, {
       algorithms: options.algorithms ?? ['EdDSA', 'RS256'],
@@ -108,7 +124,7 @@ export async function payments(
       audience: resource.url,
       typ: 'at+jwt',
       requiredClaims: ['exp', 'iat', 'client_id', 'sub', 'jti'],
-      currentDate: new Date(clock() * 1000),
+      currentDate: new Date(now() * 1000),
       // Bounded below, from the verified `exp` and `iat`.
       clockTolerance: window,
     });
@@ -116,7 +132,7 @@ export async function payments(
     if (!Number.isSafeInteger(exp) || !Number.isSafeInteger(iat)) return null;
     const lifetime = exp! - iat!;
     if (lifetime <= 0 || lifetime > window) return null;
-    if (clock() >= exp! + Math.min(tolerance, window - lifetime)) return null;
+    if (reached(exp!)) return null;
     return payload;
   }
   // Validates the token itself or by introspection; null when it fails.
@@ -137,14 +153,14 @@ export async function payments(
       const { payload, protectedHeader } = await jwtVerify(proof, EmbeddedJWK, {
         typ: 'dpop+jwt',
         algorithms: ['ES256', 'EdDSA'],
-        currentDate: new Date(clock() * 1000),
+        currentDate: new Date(now() * 1000),
       });
       const { htm, htu, iat, jti, ath } = payload;
       if (
         htm !== 'POST' ||
         htu !== `${resource.url}/pay` ||
         typeof iat !== 'number' ||
-        Math.abs(iat - clock()) > 60 ||
+        Math.abs(iat - now()) > 60 ||
         typeof jti !== 'string' ||
         proofs.has(jti) ||
         ath !== createHash('sha256').update(token).digest('base64url') ||
@@ -178,7 +194,7 @@ export async function payments(
       claims.iss !== issuer ||
       claims.aud !== resource.url ||
       !Number.isInteger(claims.exp) ||
-      (mode === 'introspect' && (claims.exp <= clock() || claims.active !== true))
+      (mode === 'introspect' && (reached(claims.exp) || claims.active !== true))
     )
       return deny(401, invalid);
     // The sender constraint (RFC 9449 Section 7): a token bound to a key needs

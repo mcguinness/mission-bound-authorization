@@ -44,9 +44,9 @@ async function setup(
   external = false,
   // The resource's introspection cache bound, and an intermediate cache
   // between the resource and the introspection endpoint. Both off by default.
-  // The resource's acceptance window and configured clock tolerance, and a
-  // rewriting proxy in front of the introspection endpoint.
-  options: { cache?: number; relay?: boolean; window?: number; tolerance?: number; via?: boolean; merchants?: string[] } = {},
+  // The resource's acceptance window, and a rewriting proxy in front of the
+  // introspection endpoint.
+  options: { cache?: number; relay?: boolean; window?: number; via?: boolean; merchants?: string[] } = {},
 ) {
   let now = T0;
   const origin = await generateKeyPair('ES256');
@@ -103,7 +103,6 @@ async function setup(
     ...(options.relay ? { introspection: `${relay.url}/introspect` } : {}),
     ...(via ? { introspection: `${via.url}/introspect` } : {}),
     ...(options.window !== undefined ? { window: options.window } : {}),
-    ...(options.tolerance !== undefined ? { tolerance: options.tolerance } : {}),
     ...(options.merchants ? { merchants: options.merchants } : {}),
   });
   if (options.merchants) as.control.merchants = options.merchants;
@@ -1694,24 +1693,23 @@ it('accepts an access token signed with EdDSA or RS256 through the issuer\'s JWK
     await f.close();
   }
 });
-it('applies the acceptance window to local validation: a token lifetime up to the window is accepted, a longer one refused, and configured clock tolerance never extends reliance past iat plus the window (@spec mission-base#window, #2095, D1422, D1424)', async () => {
-  // A 300-second window and 280 seconds of configured tolerance.
-  const f = await setup('local', false, false, false, { tolerance: 280 });
+it('applies the acceptance window to local validation with no expiry leeway: a token lifetime up to the window is accepted until its exp and refused at it, a longer one is refused, and a positive tolerance is refused at construction (@spec mission-base#window, #2095, D1422, D1424, D1438)', async () => {
+  // A 300-second window.
+  const f = await setup('local', false, false, false);
   try {
-    // A 60-second token: the tolerance applied is 240, the window less its lifetime.
+    // A 60-second token: accepted until its exp, refused at it.
     const w = await f.start();
     const issued = decodeJwt(w.access_token);
     expect(issued.exp! - issued.iat!).toBe(60);
-    f.advance(60);
-    expect((await f.call(w.access_token, 1)).status).toBe(200);
-    // The last permitted instant, iat + 299, then iat + 300: the 280 seconds
-    // configured would allow 40 more.
-    f.advance(239);
+    f.advance(59);
     expect((await f.call(w.access_token, 1)).status).toBe(200);
     f.advance(1);
-    expect(f.now()).toBe(issued.iat! + 300);
+    expect(f.now()).toBe(issued.exp);
     expect((await f.call(w.access_token, 1)).status).toBe(401);
-    // A 300-second token leaves no tolerance: accepted until its exp, refused at it.
+    // No positive expiry leeway is configurable.
+    for (const tolerance of [1, 30, 280])
+      await expect(payments(f.as.url, f.as.jwks, f.now, 'local', false, { tolerance })).rejects.toThrow('tolerance');
+    // A 300-second token: accepted until its exp, refused at it.
     f.as.control.ttl = 300;
     const full = await f.start(900);
     const claims = decodeJwt(full.access_token);
@@ -2207,8 +2205,8 @@ it('relies on no Mission that an introspection response reports in a state other
   }
 });
 it('refuses at the earlier of the Mission\'s expires_at and the end of the acceptance window, measured on a faked clock, under local validation and a cached introspection response (@spec mission-base#window, #2095, D1422, D1424)', async () => {
-  // 300-second tokens and 30 seconds of configured tolerance, which the window leaves no room for.
-  const f = await setup('local', false, false, false, { tolerance: 30 });
+  // 300-second tokens, which the window leaves no room to outlive.
+  const f = await setup('local', false, false, false);
   try {
     f.as.control.ttl = 300;
     // The window ends first: the token is minted at the instant the Mission ends.
@@ -2223,7 +2221,7 @@ it('refuses at the earlier of the Mission\'s expires_at and the end of the accep
   } finally {
     await f.close();
   }
-  // expires_at comes first: a 30-second Mission and 300-second tokens, with no tolerance.
+  // expires_at comes first: a 30-second Mission and 300-second tokens.
   for (const mode of ['local', 'introspect'] as const) {
     const g = await setup(mode, false, false, false, mode === 'introspect' ? { cache: 300 } : {});
     try {

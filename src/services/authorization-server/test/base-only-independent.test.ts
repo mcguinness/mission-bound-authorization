@@ -229,11 +229,26 @@ let published: Metadata;
 type Px = Awaited<ReturnType<typeof proxy>>;
 type Rs = Awaited<ReturnType<typeof payments>>;
 let pxAs: Px, pxIntro: Px, pxC: Px, pxE: Px, pxRsL: Px, pxRsI: Px;
-let rsL0: Rs, rsL30: Rs, rsL280: Rs, rsAhead: Rs, rsI: Rs, rsC: Rs, rsE: Rs, rsGov: Rs, rsMis: Rs, rsPolicy: Rs;
+let rsL0: Rs, rsI: Rs, rsC: Rs, rsE: Rs, rsGov: Rs, rsMis: Rs, rsPolicy: Rs;
 /** The merchants rsPolicy admits, read at each payment: its own policy, which a test changes while a Mission is active. */
 const admitted = ["shop"];
 let plainRoute: { url: string; close: () => Promise<void> };
 const closers: (() => unknown)[] = [];
+/**
+ * The clocks of the locally validating resources measured against an exact
+ * one (D1438): how far each runs ahead of the issuer's, the correction its
+ * synchronization supplies, and the uncertainty left after that, null where
+ * nothing bounds it.
+ */
+const CLOCKS = [
+  { name: "fast, bounded", skew: 30, correction: 0, uncertainty: 30 },
+  { name: "fast, corrected", skew: 30, correction: -30, uncertainty: 0 },
+  { name: "slow, corrected with a residual uncertainty", skew: -30, correction: 28, uncertainty: 3 },
+  { name: "slow, bounded", skew: -30, correction: 0, uncertainty: 30 },
+  { name: "slow, unbounded", skew: -30, correction: 0, uncertainty: null },
+] as const;
+type Clock = { name: string; skew: number; correction: number; uncertainty: number | null; rs: Rs };
+let clocked: Clock[] = [];
 
 /** A route outside any Mission: it validates an ordinary JWT access token itself, and governs nothing. Test infrastructure. */
 async function ungovernedRoute(): Promise<{ url: string; close: () => Promise<void> }> {
@@ -282,10 +297,11 @@ beforeAll(async () => {
   pxC = await proxy(issuer);
   pxE = await proxy(issuer);
   rsL0 = await local();
-  rsL30 = await local({ tolerance: 30 });
-  rsL280 = await local({ tolerance: 280 });
-  // A locally validating resource whose clock runs 30 seconds ahead, with a 30-second tolerance.
-  rsAhead = await payments(issuer, jwks, () => nowS() + 30, "local", false, { tolerance: 30 });
+  clocked = [];
+  for (const c of CLOCKS) {
+    const options = { correction: c.correction, uncertainty: c.uncertainty };
+    clocked.push({ ...c, rs: await payments(issuer, jwks, () => nowS() + c.skew, "local", false, options) });
+  }
   rsPolicy = await local({ merchants: admitted });
   rsI = await introspecting({ introspection: `${pxIntro.url}/introspect` });
   rsC = await introspecting({ cache: 60, introspection: `${pxC.url}/introspect` });
@@ -293,13 +309,13 @@ beforeAll(async () => {
   rsGov = await local();
   rsMis = await local();
   plainRoute = await ungovernedRoute();
-  for (const c of [pxIntro, pxC, pxE, rsL0, rsL30, rsL280, rsAhead, rsI, rsC, rsE, rsGov, rsMis, rsPolicy, plainRoute]) closers.push(c.close);
+  for (const c of [pxIntro, pxC, pxE, rsL0, ...clocked.map((k) => k.rs), rsI, rsC, rsE, rsGov, rsMis, rsPolicy, plainRoute]) closers.push(c.close);
   // The metadata each payment resource publishes (RFC 9728). The reference
   // fetches none: what it treats as authenticated is static configuration.
   const prm = async (rs: Rs) => (await (await fetch(`${rs.url}/.well-known/oauth-protected-resource`)).json()) as Record<string, unknown>;
   const governing = await prm(rsGov);
   const misbound = await prm(rsMis);
-  const payResources = [rsL0, rsL30, rsL280, rsAhead, rsI, rsC, rsE, rsGov, rsPolicy].map((r) => r.url);
+  const payResources = [rsL0, ...clocked.map((k) => k.rs), rsI, rsC, rsE, rsGov, rsPolicy].map((r) => r.url);
   const ceiling = payResources.flatMap((rs) => [entry(rs, 50000), entry(rs, 60000)]);
   as = await buildAuthorizationServer({
     issuer,
@@ -1165,102 +1181,97 @@ describe("isolation and the acceptance window against the reference, measured on
     }
   });
 
-  it("configured clock tolerance never extends reliance past iat plus the window: with 30 seconds configured, a 300-second original token is refused at its exp; with 280 seconds configured, a shorter-lived token issued by exchange late in its subject token's life is accepted past its exp only up to iat plus 300, while a 300-second token there is refused at its exp", async () => {
-    const t30 = await begun(rsL30.url);
-    const t280 = await begun(rsL280.url);
+  it("no expiry leeway on the exact clock: a 300-second original token, and a shorter-lived token issued by exchange late in its subject token's life, are each accepted until their exp and refused at it, never past iat plus the window (D1438)", async () => {
+    const t = await begun(rsL0.url);
     const start = freshSecond();
-    const full30 = await mint("original", t30.w, rsL30.url);
-    const full280 = await mint("original", t280.w, rsL280.url);
-    for (const h of [full30, full280]) expect(Number(h.claims.exp) - Number(h.claims.iat)).toBe(300);
+    const full = await mint("original", t.w, rsL0.url);
+    expect(Number(full.claims.exp) - Number(full.claims.iat)).toBe(300);
     at(start + 100);
-    const x = await t280.w.narrow(detail(rsL280.url, 25000));
+    const x = await t.w.narrow(detail(rsL0.url, 25000));
     expect(x).toMatchObject({ status: 200, token_type: "Bearer" });
     const short = decodeJwt(String(x.access_token));
     // Its expiry is its subject token's: a shorter lifetime, not a fresh interval.
-    expect(Number(short.exp)).toBe(Number(full280.claims.exp));
-    const lifetime = Number(short.exp) - Number(short.iat);
+    const exp = Number(full.claims.exp);
+    expect(Number(short.exp)).toBe(exp);
+    const lifetime = exp - Number(short.iat);
     expect(lifetime).toBeLessThan(300);
-    const exp30 = Number(full30.claims.exp);
-    at(exp30 - 1);
-    expect(await statusAt(rsL30, full30.token)).toBe(200);
-    at(exp30);
-    expect(await statusAt(rsL30, full30.token)).toBe(401);
-    const exp280 = Number(full280.claims.exp);
-    at(exp280);
-    expect(await statusAt(rsL280, full280.token)).toBe(401);
-    expect(await statusAt(rsL280, String(x.access_token))).toBe(200);
-    const end = Number(short.iat) + 300;
-    at(end - 1);
-    expect(await statusAt(rsL280, String(x.access_token))).toBe(200);
-    at(end);
-    expect(await statusAt(rsL280, String(x.access_token))).toBe(401);
+    at(exp - 1);
+    expect(await statusAt(rsL0, full.token)).toBe(200);
+    expect(await statusAt(rsL0, String(x.access_token))).toBe(200);
+    at(exp);
+    expect(await statusAt(rsL0, full.token)).toBe(401);
+    expect(await statusAt(rsL0, String(x.access_token))).toBe(401);
     windowRows.push({
-      boundary: "configured tolerance",
-      tolerance30: { lifetime: 300, lastAccepted: exp30 - 1 - Number(full30.claims.iat), refusedAt: exp30 - Number(full30.claims.iat) },
-      tolerance280: {
-        fullLifetime: { lifetime: 300, refusedAt: exp280 - Number(full280.claims.iat) },
-        shortLifetime: { lifetime, exp: lifetime, lastAccepted: end - 1 - Number(short.iat), refusedAt: end - Number(short.iat) },
-      },
+      boundary: "no expiry leeway, exact clock",
+      original: { lifetime: 300, lastAccepted: 299, refusedAt: 300 },
+      exchangedLate: { lifetime, lastAccepted: lifetime - 1, refusedAt: lifetime },
     });
   });
 
-  it("configured clock tolerance against an earlier expires_at: the reference ends the Mission at its expires_at, refusing the refresh with mission_error expired; a locally validating resource with an exact clock accepts each token past its exp, to one second short of its exp plus the tolerance it allows (30 seconds configured, or 280 configured and capped at the window less the token's lifetime), and so past the Mission's expires_at; one whose clock runs 30 seconds ahead, with 30 seconds configured, refuses each at its exp", async () => {
-    // [resource, configured tolerance, how far its clock runs ahead]
-    const cases = [
-      [rsL30, 30, 0],
-      [rsL280, 280, 0],
-      [rsAhead, 30, 30],
+  // Before D1438 the fixture applied a configured clock tolerance up to the
+  // window less the token's lifetime. On an exact clock, 30 and 280 seconds of
+  // it accepted each token of a 120-second Mission to 28 and 179 seconds past
+  // the Mission's expires_at (3e169dd1d). That formula is now a mutant this
+  // test kills.
+  it("no expiry leeway under each clock: on the shared clock no locally validating resource accepts a token at or after its exp, which the reference keeps no later than the Mission's expires_at; an exact clock, a corrected fast or slow clock and a slow clock with only a bound refuse at exp, or as much earlier as the remaining uncertainty requires; a fast clock with only a bound refuses that much earlier; a clock nothing bounds refuses from issuance; for 300-second tokens and for an earlier Mission expiry, original and exchanged, Bearer and DPoP-bound (D1438)", async () => {
+    const configs: Clock[] = [{ name: "exact", skew: 0, correction: 0, uncertainty: 0, rs: rsL0 }, ...clocked];
+    const missions = [
+      ["300-second tokens", 3600],
+      ["earlier Mission expiry", 120],
     ] as const;
-    const held: { rs: Rs; kind: Kind; h: Held; until: number; tolerance: number; ahead: number; w: Job }[] = [];
-    for (const [rs, tolerance, ahead] of cases) {
-      const m = await begun(rs.url, { lifetime: 120 });
-      const until = Date.parse(String(m.t.mission_expires_at));
-      for (const kind of KINDS) {
-        const h = await mint(kind, m.w, rs.url);
-        expect(Number(h.claims.exp) * 1000).toBeLessThanOrEqual(until);
-        held.push({ rs, kind, h, until, tolerance, ahead, w: m.w });
-      }
-    }
-    // The last accepted second on the shared clock: exp plus the tolerance the
-    // resource allows (at most the window less the token's lifetime), less one,
-    // less how far its clock runs ahead.
-    const last = ({ h, tolerance, ahead }: (typeof held)[number]) => {
-      const exp = Number(h.claims.exp);
-      return exp + Math.min(tolerance, 300 - (exp - Number(h.claims.iat))) - 1 - ahead;
-    };
-    const expiresAt = Math.ceil(Math.max(...held.map(({ until }) => until)) / 1000);
-    const probes = [...new Set([expiresAt, ...held.flatMap((c) => [last(c), last(c) + 1])])].sort((a, b) => a - b);
-    for (const second of probes) {
-      at(second);
-      for (const c of held) {
-        const label = `${c.rs.url} ${c.kind} at iat+${second - Number(c.h.claims.iat)}`;
-        if (second <= last(c)) expect(await statusAt(c.rs, c.h.token, c.h.key), label).toBe(200);
-        else expect(await present(c.rs, c.h.token, c.h.key), label).toEqual([401, challengeAs(schemeOf(c.h), c.rs, 'error="invalid_token"')]);
-      }
-      if (second === expiresAt) {
-        // Every token's Mission has reached its expires_at: the reference issues nothing more.
-        for (const [rs] of cases) {
-          const w = held.find((c) => c.rs === rs)!.w;
-          expect(await w.renew(), rs.url).toMatchObject({ status: 400, error: "invalid_grant", mission_error: "expired" });
+    type Case = { c: Clock; mission: string; kind: Kind; h: Held; until: number; w: Job };
+    const cases: Case[] = [];
+    for (const c of configs)
+      for (const [mission, lifetime] of missions) {
+        const m = await begun(c.rs.url, { lifetime });
+        const until = Date.parse(String(m.t.mission_expires_at));
+        for (const kind of KINDS) {
+          const h = await mint(kind, m.w, c.rs.url);
+          expect(Number(h.claims.exp) * 1000).toBeLessThanOrEqual(until);
+          cases.push({ c, mission, kind, h, until, w: m.w });
         }
       }
+    const issued = nowS();
+    // The first second on the shared clock at which a resource refuses: the
+    // token's exp, less how far the corrected clock runs ahead, less the
+    // uncertainty. Where nothing bounds the uncertainty, from issuance.
+    const refusedFrom = ({ c, h }: Case) =>
+      c.uncertainty === null ? issued : Number(h.claims.exp) - (c.skew + c.correction) - c.uncertainty;
+    const probes: { second: number; k: Case; accepted: boolean }[] = [];
+    for (const k of cases) {
+      const exp = Number(k.h.claims.exp);
+      const from = refusedFrom(k);
+      expect(from, `${k.c.name} ${k.mission} ${k.kind}`).toBeLessThanOrEqual(exp);
+      if (k.c.uncertainty !== null) probes.push({ second: from - 1, k, accepted: true });
+      probes.push({ second: from, k, accepted: false });
+      if (from < exp) probes.push({ second: exp, k, accepted: false });
     }
-    // Past expires_at on the shared clock: 28 seconds (30 configured) and 179 seconds (280 configured, capped at the window less the lifetime); none with the clock running ahead by the tolerance.
-    for (const c of held) {
-      const iat = Number(c.h.claims.iat);
+    probes.sort((a, b) => a.second - b.second);
+    for (const { second, k, accepted } of probes) {
+      at(second);
+      const label = `${k.c.name}, ${k.mission}, ${k.kind}, at iat+${second - Number(k.h.claims.iat)}`;
+      if (accepted) expect(await statusAt(k.c.rs, k.h.token, k.h.key), label).toBe(200);
+      else expect(await present(k.c.rs, k.h.token, k.h.key), label).toEqual([401, challengeAs(schemeOf(k.h), k.c.rs, 'error="invalid_token"')]);
+    }
+    // Each earlier-expiring Mission has passed its expires_at: the reference issues nothing more.
+    for (const w of new Set(cases.filter((k) => k.mission === "earlier Mission expiry").map((k) => k.w))) {
+      expect(nowS() * 1000).toBeGreaterThanOrEqual(Math.max(...cases.filter((k) => k.w === w).map((k) => k.until)));
+      expect(await w.renew()).toMatchObject({ status: 400, error: "invalid_grant", mission_error: "expired" });
+    }
+    for (const k of cases) {
+      const iat = Number(k.h.claims.iat);
+      const from = refusedFrom(k);
       windowRows.push({
-        boundary: "configured tolerance, earlier expires_at",
-        kind: c.kind,
-        tolerance: c.tolerance,
-        clockAhead: c.ahead,
-        expiresAtMs: c.until - iat * 1000,
-        exp: Number(c.h.claims.exp) - iat,
-        lastAccepted: last(c) - iat,
-        refusedAt: last(c) + 1 - iat,
+        boundary: "no expiry leeway",
+        clock: k.c.name,
+        mission: k.mission,
+        kind: k.kind,
+        exp: Number(k.h.claims.exp) - iat,
+        expiresAtMs: k.until - iat * 1000,
+        lastAccepted: k.c.uncertainty === null ? "none" : from - 1 - iat,
+        refusedAt: from - iat,
       });
     }
-    expect(held.filter((c) => c.ahead === 0).every((c) => last(c) * 1000 > c.until)).toBe(true);
-    expect(held.filter((c) => c.ahead > 0).every((c) => last(c) < Number(c.h.claims.exp))).toBe(true);
   });
 
   it("reports at introspection, by default and on no option, a token of a suspended or an ended Mission as active false with the Mission's state, and its termination once ended; the introspecting resource relies on neither, relies again once the Mission is active, and the client pauses and then ends the work", async () => {
