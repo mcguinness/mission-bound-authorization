@@ -59,6 +59,16 @@ let as: BuiltAs;
 let server: Server;
 let approvals = 0;
 let nonces = 0;
+const STOP = { id: "cpr-stop", secret: crypto.randomUUID() };
+
+/** The operator's record DELETE of `missionId`: a revocation. */
+const revokeByRecord = async (missionId: string): Promise<number> =>
+  (
+    await fetch(`${ISSUER}/missions/${encodeURIComponent(missionId)}`, {
+      method: "DELETE",
+      headers: { authorization: `Basic ${Buffer.from(`${STOP.id}:${STOP.secret}`).toString("base64")}` },
+    })
+  ).status;
 const freshNonce = (): string => `nonce-cpr-${(nonces += 1)}`;
 
 const proposal = (): AuthorityEntry[] => [
@@ -132,7 +142,12 @@ const loseTheResponseBytes = (missionId: string, nonce: string): void => {
 
 describe("control-plane lifecycle response boundary", () => {
   beforeAll(async () => {
-    as = await buildAuthorizationServer({ issuer: ISSUER, allowHeadlessAdjudication: true });
+    as = await buildAuthorizationServer({
+      issuer: ISSUER,
+      allowHeadlessAdjudication: true,
+      // W2 (D1441): a revocation is the record policy's operator DELETE.
+      missionRecords: { clients: [], operators: [{ ...STOP, owners: ["ap-agent"] }] },
+    });
     server = as.provider.listen(PORT);
   });
   afterAll(() => {
@@ -201,10 +216,10 @@ describe("control-plane lifecycle response boundary", () => {
     expect(await retry.json()).toMatchObject({ error: "conflict" });
   });
 
-  it("compares the termination reason: revoke replays byte for byte, a revoke retry with a fresh nonce is idempotent, and complete on the revoked Mission is a conflict (@spec status#idempotency, #705)", async () => {
+  it("compares the termination reason: complete replays byte for byte, a complete retry with a fresh nonce is idempotent, and complete on a Mission the record DELETE revoked is a conflict, the DELETE again 204 (@spec status#idempotency, #705)", async () => {
     const record = approveOnAs();
     const nonce = freshNonce();
-    const first = await lifecycle(record.id, { operation: "revoke", nonce });
+    const first = await lifecycle(record.id, { operation: "complete", nonce });
     expect(first.status).toBe(200);
     const original = await first.text();
     const outcome = signedMission(original) as {
@@ -213,10 +228,10 @@ describe("control-plane lifecycle response boundary", () => {
       version: number;
     };
     expect(outcome.state).toBe("terminated");
-    expect(outcome.termination).toMatchObject({ reason: "revoked", version: outcome.version });
+    expect(outcome.termination).toMatchObject({ reason: "completed", version: outcome.version });
     // Same resulting state AND reason under a fresh nonce: idempotent success
     // reporting the recorded termination, with no new version.
-    const again = await lifecycle(record.id, { operation: "revoke", nonce: freshNonce() });
+    const again = await lifecycle(record.id, { operation: "complete", nonce: freshNonce() });
     expect(again.status).toBe(200);
     expect(signedMission(await again.text())).toMatchObject({
       state: outcome.state,
@@ -224,15 +239,24 @@ describe("control-plane lifecycle response boundary", () => {
       version: outcome.version,
     });
     // Same state, different reason: a conflict, and the cause is unchanged.
-    const completed = await lifecycle(record.id, { operation: "complete", nonce: freshNonce() });
+    // W2 (D1441): the revocation is the record DELETE.
+    const revoked = approveOnAs();
+    expect(await revokeByRecord(revoked.id)).toBe(204);
+    const cause = as.kernel.get(revoked.id);
+    expect(cause?.termination).toMatchObject({ reason: "revoked" });
+    const completed = await lifecycle(revoked.id, { operation: "complete", nonce: freshNonce() });
     expect(completed.status).toBe(409);
     expect(await completed.json()).toMatchObject({
       error: "conflict",
       error_description: "complete is not legal from terminated (revoked)",
     });
-    expect(as.kernel.get(record.id)?.termination).toEqual(outcome.termination);
+    expect(as.kernel.get(revoked.id)?.termination).toEqual(cause?.termination);
+    // The base's DELETE of an ended Mission ends nothing further.
+    expect(await revokeByRecord(revoked.id)).toBe(204);
+    expect(as.kernel.get(revoked.id)?.termination).toEqual(cause?.termination);
+    expect(as.kernel.get(revoked.id)?.version).toBe(cause?.version);
     // The nonce replay returns the stored body byte for byte.
-    const replay = await lifecycle(record.id, { operation: "revoke", nonce });
+    const replay = await lifecycle(record.id, { operation: "complete", nonce });
     expect(replay.status).toBe(200);
     expect(await replay.text()).toBe(original);
   });

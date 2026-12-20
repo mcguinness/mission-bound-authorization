@@ -619,7 +619,7 @@ describe("Mission Lifecycle authorization for the acting party, operation and Mi
     ).rejects.toThrow(/unknown operation discharge/);
   });
 
-  it("answers a client holding the lifecycle grant for another tenant exactly as it answers an unknown Mission: suspend, resume on a completed Mission and a stale expected_version alike, leaving the Mission unchanged; a client whose policy names the Mission's tenant acts on it", async () => {
+  it("answers a client holding the lifecycle grant for another tenant exactly as it answers an unknown Mission: complete, resume on a completed Mission and a stale expected_version alike, leaving the Mission unchanged; a client whose policy names the Mission's tenant acts on it", async () => {
     const m = approve();
     const before = as.kernel.get(m.id);
     const shape = (a: LifecycleAnswer) => ({
@@ -630,8 +630,9 @@ describe("Mission Lifecycle authorization for the acting party, operation and Mi
       json: a.json,
     });
     const n = nonce();
-    const refused = await lifecycleRequest(ISSUER, tenantClient, { mission_id: m.id, operation: "suspend", nonce: n });
-    const unknown = await lifecycleRequest(ISSUER, tenantClient, { mission_id: UNKNOWN, operation: "suspend", nonce: n });
+    // Each refusal names its own operation, so each is proved alone.
+    const refused = await lifecycleRequest(ISSUER, tenantClient, { mission_id: m.id, operation: "complete", nonce: n });
+    const unknown = await lifecycleRequest(ISSUER, tenantClient, { mission_id: UNKNOWN, operation: "complete", nonce: n });
     expect(refused.status, refused.text).toBe(404);
     expect(refused.json).toEqual({
       error: "not_found",
