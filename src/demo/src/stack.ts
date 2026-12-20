@@ -1009,7 +1009,7 @@ export async function composeStack(opts: {
           version: "v1",
           entries: [
             {
-              origin: { iss: ISS, sub: "alice" },
+              origin: { iss: asUrl, sub: "alice" },
               local_sub: "alice-ledgercloud",
               observed_at: "2020-01-01T00:00:00Z",
               valid_until: "2099-01-01T00:00:00Z",
