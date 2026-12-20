@@ -410,41 +410,45 @@ describe("an agent acting for its own workload principal (@spec mission#authorit
     expect((claims.mission as { id: string }).id).toBe(missionId);
   });
 
-  it("step 7 (lifecycle authorization): a caller without the lifecycle grant, the approval service included, is refused revoke with the not-found response and the Mission stays active", async () => {
+  it("step 7 (lifecycle authorization): a caller without the lifecycle grant, the approval service included, is refused suspend with the not-found response and the Mission stays active", async () => {
     const nonce = crypto.randomUUID();
-    const refused = await lifecycle(missionId, { operation: "revoke", nonce }, APPROVAL_ONLY_TOKEN);
+    const refused = await lifecycle(missionId, { operation: "suspend", nonce }, APPROVAL_ONLY_TOKEN);
     const refusedBody = (await refused.json()) as Record<string, unknown>;
     expect(refused.status).toBe(404);
     expect(refusedBody.error).toBe("not_found");
     // The same response an unknown Mission reference gets: no enumeration oracle.
-    const unknown = await lifecycle("msn_no_such_mission_1194", { operation: "revoke", nonce }, LIFECYCLE_TOKEN);
+    const unknown = await lifecycle("msn_no_such_mission_1194", { operation: "suspend", nonce }, LIFECYCLE_TOKEN);
     expect(unknown.status).toBe(404);
     expect(refusedBody).toEqual(await unknown.json());
     expect(as.kernel.get(missionId)?.state).toBe("active");
   });
 
-  it("step 7a (no role entitlement): the Mission's Subject, authenticated as itself, and its Approver, carried by the approval service, are each refused revoke without the deployment's lifecycle authorization, and the Mission stays active", async () => {
-    // @spec mission#revocation (#1503 finding 14): the Subject and the Approver
-    // are parties the deployment's policy can authorize; neither role alone does.
+  it("step 7a (no role entitlement): the Mission's Subject, authenticated as itself, and its Approver, carried by the approval service, are each refused suspend without the deployment's lifecycle authorization, and the Mission stays active", async () => {
+    // @spec status#lifecycle-authorization (#1503 finding 14): the Subject and
+    // the Approver are parties the deployment's policy can authorize; neither
+    // role alone does. Revocation's own witness is the record DELETE
+    // (record-revocation.test.ts, W2 D1441).
     const record = as.kernel.get(missionId);
     expect(record?.subject.sub).toBe(WORKLOAD);
     expect(Object.values(TEST_APPROVAL_PRINCIPALS)[0]?.approver?.sub).toBe(record?.approval_basis.consent_principal.sub);
     for (const caller of [SUBJECT_TOKEN, APPROVAL_ONLY_TOKEN]) {
-      const refused = await lifecycle(missionId, { operation: "revoke" }, caller);
+      const refused = await lifecycle(missionId, { operation: "suspend" }, caller);
       expect(refused.status, caller).toBe(404);
       expect(((await refused.json()) as Record<string, unknown>).error, caller).toBe("not_found");
     }
     expect(as.kernel.get(missionId)?.state).toBe("active");
   });
 
-  it("step 8 (revoke): the administrator's lifecycle grant revokes the Mission, after which refresh and the agent's exchange are refused", async () => {
-    const res = await lifecycle(missionId, { operation: "revoke" }, LIFECYCLE_TOKEN);
+  it("step 8 (complete): the administrator's lifecycle grant completes the Mission, after which refresh and the agent's exchange are refused", async () => {
+    // W2 (D1441): the Lifecycle revoke retires; revocation's witness is the
+    // record DELETE (record-revocation.test.ts).
+    const res = await lifecycle(missionId, { operation: "complete" }, LIFECYCLE_TOKEN);
     const text = await res.text();
     expect(res.status, text).toBe(200);
     // The signed state-only Mission Status Response (@spec status#mission-lifecycle-endpoint).
     const body = (decodeJwt(text) as { mission: { state?: string; termination?: { reason?: string } } }).mission;
     expect(body.state).toBe("terminated");
-    expect(body.termination?.reason).toBe("revoked");
+    expect(body.termination?.reason).toBe("completed");
 
     const refresh = await tokenRequest({ grant_type: "refresh_token", refresh_token: issued.refresh_token as string }, keys);
     expect(refresh.status).toBe(400);
@@ -456,7 +460,7 @@ describe("an agent acting for its own workload principal (@spec mission#authorit
     const exchanged = await tokenRequest(exchange(issued.access_token as string, { resource: RESOURCE }), keys);
     expect(exchanged.status).toBe(400);
     expect(exchanged.body.error).toBe("invalid_request");
-    expect(exchanged.body.mission_error).toBe("revoked");
+    expect(exchanged.body.mission_error).toBe("completed");
     expect(exchanged.body.access_token).toBeUndefined();
   });
 });
