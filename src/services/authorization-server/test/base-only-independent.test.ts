@@ -766,15 +766,16 @@ for (const validation of ["introspect", "local"] as const) {
       step = "";
       const sent = pxAs.log.slice(logFrom);
       const pushed = sent.filter((s) => s.path === "/request");
-      expect(pushed.length).toBeGreaterThanOrEqual(3);
       for (const s of pushed) {
         expect(s.fields.mission_expires_in).toBeDefined();
         expect(s.fields.authorization_details, "a pushed request with mission_expires_in").toEqual(expect.any(String));
         expect(JSON.parse(String(s.fields.authorization_details))).toEqual([expect.objectContaining({ type: PAY })]);
       }
       const exchanges = sent.filter((s) => s.fields.grant_type === EXCHANGE);
-      expect(exchanges.length).toBeGreaterThanOrEqual(6);
       for (const s of exchanges) expect(s.fields.subject_token_type).toBe(access);
+      // Each request is checked before the counts, which depend on the steps above.
+      expect(pushed.length).toBeGreaterThanOrEqual(3);
+      expect(exchanges.length).toBeGreaterThanOrEqual(6);
       const mine = transcript.filter((e) => e.mode === validation && typeof e.response === "object");
       const missionResponses = mine.filter((e) => e.path === "/token" && e.status === 200 && (e.response as Record<string, unknown>).mission_id !== undefined);
       expect(missionResponses.length).toBeGreaterThanOrEqual(6);
