@@ -15,8 +15,12 @@
  *    resume schedule, including on another party's suspended Mission, and the
  *    refusal changes nothing; a caller holding suspend but not revoke
  *    authorization cannot arm or replace a revoke schedule (#1535); the
- *    deployment's direct-resume and direct-revoke authorizations are the
- *    scheduling bars, under either deployment choice;
+ *    deployment's direct-resume authorization and its Lifecycle policy's
+ *    revoke operation are the scheduling bars, under either deployment
+ *    choice, though the composition serves no direct Lifecycle revoke;
+ *  - observation is the Mission's own client's signed Mission Status read
+ *    at the Mission Record endpoint, and a manual revocation is the record
+ *    policy's operator DELETE (W2, D1441);
  *  - the committing party, replacement, omission, the incomplete pair, and the
  *    members the Status response reports;
  *  - deadlines: applied without a further request, after the committing
@@ -33,8 +37,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CANONICAL_RESOURCE, DERIVATION_POLICY, DEV_SERVICE_TOKEN } from "@mission/demo-data";
-import { decodeJwt, generateKeyPair } from "jose";
+import { CANONICAL_RESOURCE, DERIVATION_POLICY } from "@mission/demo-data";
+import { type CryptoKey, decodeJwt, generateKeyPair, importJWK, SignJWT } from "jose";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   type AuthorityEntry,
@@ -54,6 +58,7 @@ import {
 import { aiAgents } from "./actor-profiles.helper.js";
 import { testAuthoritySourceCatalog } from "./authority-source.helper.js";
 import {
+  CLIENT_ASSERTION_TYPE,
   decodeStatusResponse,
   type LifecycleAnswer,
   type LifecycleTestClient,
@@ -68,6 +73,10 @@ const PLAIN_PORT = 14837;
 const PLAIN_ISSUER = `http://localhost:${PLAIN_PORT}`;
 const RESTART_ISSUER = "http://localhost:14838";
 const UNKNOWN = "msn_unknown_0000000000000000000000";
+/** Every Mission here is ap-agent's: it reads them by the signed GET under the record policy. */
+const OWNER = "ap-agent";
+/** The record policy's operator for ap-agent's Missions: a revocation is its DELETE. */
+const STOP = { id: "sched-stop", secret: crypto.randomUUID() };
 
 /**
  * The kernel's clock and the scheduler's timers in one: `advance` moves time
@@ -173,11 +182,58 @@ async function op(
   return lifecycleRequest(issuer, client, { nonce: nonce(), ...members }, assertion);
 }
 
-/** The `mission` member of a signed Mission Status response, read through the Status operation. */
+let ownerKey: CryptoKey;
+
+/** The owner's endpoint token with `mission:read`, by the client credentials grant. */
+async function ownerToken(): Promise<string> {
+  const assertion = await new SignJWT({})
+    .setProtectedHeader({ alg: "ES256", kid: "ap-agent-auth" })
+    .setIssuer(OWNER)
+    .setSubject(OWNER)
+    .setAudience(ISSUER)
+    .setIssuedAt()
+    .setExpirationTime("2m")
+    .setJti(crypto.randomUUID())
+    .sign(ownerKey);
+  const res = await fetch(`${ISSUER}/token`, {
+    method: "POST",
+    body: new URLSearchParams({ grant_type: "client_credentials", resource: `${ISSUER}/missions`, scope: "mission:read", client_assertion: assertion, client_assertion_type: CLIENT_ASSERTION_TYPE }),
+  });
+  const body = (await res.json()) as Record<string, unknown>;
+  expect(res.status, JSON.stringify(body)).toBe(200);
+  return String(body.access_token);
+}
+
+/**
+ * @spec mission-base#management, status#mission-status-response (W2, D1441):
+ * the owner's signed Mission Status read at the Mission Record endpoint, as
+ * the wire carries it, any status code.
+ */
+async function statusRead(id: string): Promise<{ status: number; text: string }> {
+  const res = await fetch(`${ISSUER}/missions/${encodeURIComponent(id)}`, {
+    headers: {
+      authorization: `Bearer ${await ownerToken()}`,
+      accept: "application/mission-status-response+jwt",
+      "mission-nonce": crypto.randomUUID().replaceAll("-", ""),
+    },
+  });
+  return { status: res.status, text: await res.text() };
+}
+
+/** The `mission` member of the owner's signed Mission Status read. */
 async function status(id: string): Promise<Record<string, unknown>> {
-  const res = await fetch(`${ISSUER}/missions/${id}/status`, { headers: { "x-service-token": DEV_SERVICE_TOKEN } });
-  expect(res.status, await res.clone().text()).toBe(200);
-  return (decodeJwt(await res.text()) as Record<string, unknown>).mission as Record<string, unknown>;
+  const res = await statusRead(id);
+  expect(res.status, res.text).toBe(200);
+  return (decodeJwt(res.text) as Record<string, unknown>).mission as Record<string, unknown>;
+}
+
+/** The operator's record DELETE of `id`: a revocation. */
+async function revoke(id: string): Promise<number> {
+  const res = await fetch(`${ISSUER}/missions/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers: { authorization: `Basic ${Buffer.from(`${STOP.id}:${STOP.secret}`).toString("base64")}` },
+  });
+  return res.status;
 }
 
 /** The stored row, read without the expiry clock: what committed, and nothing a read applied. */
@@ -230,9 +286,13 @@ beforeAll(async () => {
     distinctResumeGrant: true,
     suspensionSchedules: { timers: clock },
     now: clock.now,
+    // W2 (D1441): the owner observes by the signed GET, and an operator revokes by DELETE.
+    missionRecords: { clients: [{ id: OWNER, scopes: ["mission:read"] }], operators: [{ ...STOP, owners: [OWNER] }] },
+    missionStatusRateLimit: { requests: 100_000, windowSeconds: 60 },
   });
   server = as.provider.listen(PORT);
   await new Promise<void>((r) => server.once("listening", () => r()));
+  ownerKey = (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey;
   // The deployment that departs from the distinct-resume SHOULD: `mission_lifecycle` authorizes `resume`.
   plain = await buildAuthorizationServer({
     issuer: PLAIN_ISSUER,
@@ -326,10 +386,15 @@ describe("suspension schedule authorization at commit (@spec status#lifecycle-au
 
   it("refuses a caller holding suspend but not revoke authorization a revoke schedule, armed on an active Mission or replacing another party's schedule, as an unknown Mission, leaving state, version, schedule and committing party unchanged, while it may still schedule a resume (#1535)", async () => {
     const revokeSchedule = { operation: "suspend", suspend_until: at(60), on_expiry: "revoke" };
-    // A direct revoke is outside its authorization.
+    // W2 (D1441): this composition serves no direct Lifecycle revoke, whoever
+    // asks (a revocation is the record DELETE); the revoke schedule's bar is
+    // the Lifecycle policy's revoke operation.
     const direct = approve();
-    const directRes = await op(nonRevoker, { mission_id: direct.id, operation: "revoke" });
-    expect(directRes.status, directRes.text).toBe(404);
+    for (const caller of [nonRevoker, operator]) {
+      const directRes = await op(caller, { mission_id: direct.id, operation: "revoke" });
+      expect(directRes.status, directRes.text).toBe(400);
+      expect(directRes.json?.error).toBe("invalid_request");
+    }
     expect(stored(as.kernel, direct.id).state).toBe("active");
     // Arming on an active Mission.
     const active = approve();
@@ -352,7 +417,7 @@ describe("suspension schedule authorization at commit (@spec status#lifecycle-au
     expect(events(as.kernel, scheduled.id)).toHaveLength(eventsBefore);
     const unknown = await op(nonRevoker, { mission_id: UNKNOWN, ...revokeSchedule });
     const shape = (a: LifecycleAnswer) => ({ ...a.json, nonce: undefined });
-    for (const refused of [directRes, armed, replaced]) {
+    for (const refused of [armed, replaced]) {
       expect(refused.json?.error).toBe("not_found");
       expect(shape(refused)).toEqual(shape(unknown));
     }
@@ -612,7 +677,8 @@ describe("suspension schedule deadlines (@spec status#mission-lifecycle-endpoint
       for (const [m, operation] of terminal) {
         expect((await op(operator, { mission_id: m.id, operation: "suspend", suspend_until: at(30), on_expiry: "resume" })).status).toBe(200);
         generations.push(as.kernel.get(m.id)?.schedule?.generation as number);
-        expect((await op(operator, { mission_id: m.id, operation })).status).toBe(200);
+        if (operation === "revoke") expect(await revoke(m.id)).toBe(204);
+        else expect((await op(operator, { mission_id: m.id, operation })).status).toBe(200);
       }
       const before = terminal.map(([m]) => ({ record: as.kernel.get(m.id), emitted: events(as.kernel, m.id).length }));
       await clock.advance(31_000);
@@ -772,10 +838,11 @@ describe("suspension schedule deadlines (@spec status#mission-lifecycle-endpoint
   });
 
   it("serializes a deadline with a manual transition: whichever commits first decides, and the other acts on the state it left", async () => {
-    // The manual revoke lands first; the deadline then finds no current schedule.
+    // The manual revocation (the operator's DELETE) lands first; the deadline
+    // then finds no current schedule.
     const first = approve();
     expect((await op(operator, { mission_id: first.id, operation: "suspend", suspend_until: at(30), on_expiry: "resume" })).status).toBe(200);
-    expect((await op(operator, { mission_id: first.id, operation: "revoke" })).status).toBe(200);
+    expect(await revoke(first.id)).toBe(204);
     const revoked = stored(as.kernel, first.id);
     // The deadline passes before its timer runs; a manual resume then reads the
     // record through the expiry clock, which applies the due revoke first.
@@ -992,12 +1059,6 @@ describe("suspension scheduler deployment (@spec status#mission-lifecycle-endpoi
 });
 
 describe("a due schedule whose transition cannot be persisted (@spec status#mission-lifecycle-endpoint, status#mission-status-errors, #1659 D771)", () => {
-  /** The Status read as the wire carries it, any status code. */
-  async function statusRead(id: string): Promise<{ status: number; text: string }> {
-    const res = await fetch(`${ISSUER}/missions/${id}/status`, { headers: { "x-service-token": DEV_SERVICE_TOKEN } });
-    return { status: res.status, text: await res.text() };
-  }
-
   /** The next state write fails in storage, as a disk error would. */
   function failNextWrite(): void {
     const kernel = as.kernel as unknown as { setState: (...args: unknown[]) => unknown };
