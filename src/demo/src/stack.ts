@@ -5,6 +5,7 @@
  * surfaces exercise the identical enforcement path.
  */
 
+import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { IssuerKeys } from "@mission/core";
@@ -165,6 +166,15 @@ export interface AuthServerExtras {
    * `mission_lifecycle` grant to this client alone. Trusted console only.
    */
   lifecycleConsole: LifecycleConsoleCredentials;
+  /**
+   * @spec mission-base#management (W2 route retirement, D1441 B and C): the
+   * shared composition's record operator, which ends a Mission of
+   * `ap-agent` by its identifier with HTTP Basic at the Mission Record
+   * endpoint and holds no other authority, no read included. Evidence is
+   * read separately, by `ap-agent`'s own endpoint token. Absent under the
+   * `as-native` target. Trusted console only.
+   */
+  recordOperator?: { id: string; secret: string };
   /** AROP Deferred Token Response store (drive open/approve/deny headlessly). */
   deferrals: DeferralStore;
   ras: ResourceAuthorizationServer;
@@ -814,6 +824,12 @@ export async function composeStack(opts: {
     const transactionAuthorization = paymentsTransactionAuthorization({ challengeIssuers, ars, viewFor: (missionId) => viewFor(missionId) });
     operationProfiles = transactionAuthorization.operationProfiles;
     const lifecycleConsole = await constructing(() => newLifecycleConsole());
+    // @spec mission-base#management (W2 route retirement, D1441 B): the
+    // shared composition adopts the record policy whole. `ap-agent`, whose
+    // registration already lists client_credentials, reads its own Missions;
+    // one operator ends them. docs/record-policy-migration.md records what
+    // the policy changes here. The as-native target is unchanged (D332).
+    const recordOperator = asNative ? undefined : { id: "demo-record-operator", secret: randomBytes(32).toString("base64url") };
     const kernelStore = opts.kernelStore;
     if (kernelStore) await constructing(() => mkdirSync(dirname(kernelStore.file), { recursive: true }));
     const as = await constructing(() => buildAuthorizationServer({
@@ -835,6 +851,9 @@ export async function composeStack(opts: {
       // @spec status#lifecycle-authorization: one dedicated lifecycle console
       // holds the lifecycle grant; no other client does.
       lifecycleClients: [lifecycleConsole.registration],
+      ...(recordOperator
+        ? { missionRecords: { clients: [{ id: "ap-agent", scopes: ["mission:read"] }], operators: [{ ...recordOperator, owners: ["ap-agent"] }] } }
+        : {}),
       serviceTokenPrincipals: {
         [approverServiceToken]: { principal_id: "svc:approver-console", scopes: [MISSION_APPROVAL_SCOPE],
           approver: { sub: "bob", acr: "mfa", auth_time: Math.floor(Date.now() / 1000) } },
@@ -1034,6 +1053,7 @@ export async function composeStack(opts: {
       ...(approverIdp ? { approverProvider: { issuer: approverIdp.issuer, logins: approverIdp.logins } } : {}),
       ...(requestIntake && originatorAccount ? { requestIntake: { service: requestIntake, originator: originatorAccount } } : {}),
       lifecycleConsole: lifecycleConsole.credentials,
+      ...(recordOperator ? { recordOperator } : {}),
       deferrals: as.deferrals,
       ras,
       saas,

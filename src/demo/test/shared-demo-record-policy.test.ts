@@ -1,0 +1,284 @@
+/**
+ * @spec mission-base#management, status#conditional-revocation (W2 route
+ * retirement slice 3, D1441 B and C): the shared demo composition under the
+ * record policy it adopts whole. Each row of its migration matrix
+ * (docs/record-policy-migration.md) is asserted here, and the exhibit's
+ * revocation runs end to end: the record operator's DELETE, then evidence
+ * read by `ap-agent`'s own endpoint token, interpreted by the D1441 C table.
+ */
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { CANONICAL_RESOURCE, DEV_SERVICE_TOKEN } from "@mission/demo-data";
+import { Fga } from "@mission/pdp";
+import { createRemoteJWKSet, exportJWK, generateKeyPair } from "jose";
+import { afterAll, beforeAll, describe, expect, it, type MockInstance, vi } from "vitest";
+import { issueMissionToken } from "../src/approval-console.js";
+import { lifecycleClientAssertion, requestLifecycle } from "../src/lifecycle-client.js";
+import { clientAssertionSigner, type DpopKeys, dpopProofFor, type IssuedMission } from "../src/oauth-client.js";
+import { freshMissionNonce, operatorBasic, recordReadToken, revokeWithEvidence } from "../src/revocation-evidence.js";
+import { composeStack, type DemoStack } from "../src/stack.js";
+
+const PORT = 14973;
+const ISSUER = `http://localhost:${PORT}`;
+const RECORDS = `${ISSUER}/missions`;
+const CLIENT_ASSERTION_TYPE = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
+const tempFile = (prefix: string, name: string): string => join(mkdtempSync(join(tmpdir(), prefix)), name);
+/** The controlled clock every component in this file reads (D1091). */
+const CLOCK_MS = Date.parse("2026-11-02T12:00:00Z");
+const EXPIRES_AT = new Date(CLOCK_MS + 30 * 86_400_000).toISOString();
+
+describe("the shared demo composition under its record policy (@spec mission-base#management, status#conditional-revocation, W2 route retirement slice 3, D1441 B and C)", () => {
+  let fgaBootstrap: MockInstance;
+  let stack: DemoStack;
+  const previousLegacyIssuers = process.env.MISSION_LEGACY_ISSUERS;
+  beforeAll(async () => {
+    // Legacy mode (#2095): this deployment's issuer is in the reference's default configuration.
+    process.env.MISSION_LEGACY_ISSUERS = ISSUER;
+    vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+    vi.setSystemTime(CLOCK_MS);
+    fgaBootstrap = vi.spyOn(Fga, "bootstrap").mockResolvedValue({
+      fga: { checkWithContext: async () => true, checkStored: async () => true, client: { write: async () => ({}) }, modelId: "test" } as unknown as Fga,
+      storeId: "test",
+      modelId: "test",
+    });
+    stack = await composeStack({
+      openfgaUrl: "http://unused.test",
+      presharedKey: "unused",
+      withAuthServer: true,
+      asPort: PORT,
+      claimsFile: tempFile("record-policy-claims-", "claims.sqlite"),
+      writeReservationsFile: tempFile("record-policy-reservations-", "write-reservations.sqlite"),
+      resourcePolicyStore: { bootstrap: "development" },
+    });
+  });
+  afterAll(async () => {
+    if (stack) {
+      await stack.authServer?.closeAuthServer();
+      await stack.reconciler.stop();
+      await stack.decisionChannel.close();
+      await stack.masGovernedChannel?.close();
+      stack.pdpClaims.close();
+      stack.writeReservations.close();
+      stack.evidenceRetention.close();
+      stack.payments.db.close();
+      stack.kernel.db.close();
+    }
+    fgaBootstrap.mockRestore();
+    vi.useRealTimers();
+    if (previousLegacyIssuers === undefined) delete process.env.MISSION_LEGACY_ISSUERS;
+    else process.env.MISSION_LEGACY_ISSUERS = previousLegacyIssuers;
+  });
+
+  const authServer = () => {
+    if (!stack.authServer) throw new Error("the stack runs the AS");
+    return stack.authServer;
+  };
+  const operator = () => {
+    const op = authServer().recordOperator;
+    if (!op) throw new Error("the shared composition has a record operator");
+    return op;
+  };
+  const intent = () =>
+    JSON.stringify({ intent: { goal: "Read approved Acme invoices", target_resources: [CANONICAL_RESOURCE], expires_at: EXPIRES_AT } });
+  const details = () => JSON.stringify([{ type: "mission_resource_access", resource: CANONICAL_RESOURCE, actions: ["payments:invoice.read"] }]);
+  const issue = (): Promise<IssuedMission> =>
+    issueMissionToken(ISSUER, authServer().agentClientJwk, { missionIntent: intent(), authorizationDetails: details() }, authServer().approverConsole);
+  const missionOf = (issued: IssuedMission): string => {
+    const id = (issued.artifacts.token.response.mission as { id?: unknown } | undefined)?.id ?? issued.artifacts.token.response.mission_id;
+    if (typeof id !== "string") throw new Error("the token response names the Mission");
+    return id;
+  };
+  const readerToken = async (): Promise<string> => recordReadToken(ISSUER, RECORDS, await clientAssertionSigner(ISSUER, authServer().agentClientJwk));
+  const evidenceAs = (token: () => Promise<string>) => ({
+    token,
+    issuer: ISSUER,
+    reader: "ap-agent",
+    keys: createRemoteJWKSet(new URL(`${ISSUER}/jwks`)),
+  });
+  /** `ap-agent`'s token request, authenticated and DPoP-bound to `keys` (retrying once with the server's nonce). */
+  const token = async (params: Record<string, string>, keys: DpopKeys): Promise<{ status: number; body: Record<string, unknown> }> => {
+    const endpoint = `${ISSUER}/token`;
+    const assertion = await clientAssertionSigner(ISSUER, authServer().agentClientJwk);
+    const send = async (nonce?: string) =>
+      fetch(endpoint, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", dpop: await dpopProofFor(keys, endpoint, "POST", nonce) },
+        body: new URLSearchParams({ ...params, client_assertion: await assertion(), client_assertion_type: CLIENT_ASSERTION_TYPE }).toString(),
+      });
+    let res = await send();
+    const nonce = res.headers.get("dpop-nonce");
+    if (res.status === 400 && nonce) res = await send(nonce);
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  };
+  const clientCredentials = async (assertion: string, resource: string) => {
+    const res = await fetch(`${ISSUER}/token`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "client_credentials", resource, scope: "mission:read", client_assertion: assertion, client_assertion_type: CLIENT_ASSERTION_TYPE }),
+    });
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  };
+
+  it("grants and registrations: ap-agent's own registration lets it take a bearer record endpoint token with mission:read, a client credentials token for any other resource is refused invalid_target, the lifecycle console, whose registration lists no client_credentials, is refused the grant, and the operator's identifier and secret obtain no token", async () => {
+    const sign = await clientAssertionSigner(ISSUER, authServer().agentClientJwk);
+    const granted = await clientCredentials(await sign(), RECORDS);
+    expect(granted.status).toBe(200);
+    expect(granted.body).toMatchObject({ token_type: "Bearer", scope: "mission:read", expires_in: 300 });
+
+    const elsewhere = await clientCredentials(await sign(), CANONICAL_RESOURCE);
+    expect(elsewhere).toMatchObject({ status: 400, body: { error: "invalid_target" } });
+
+    const consoleCreds = authServer().lifecycleConsole;
+    const unregistered = await clientCredentials(await lifecycleClientAssertion(ISSUER, consoleCreds), RECORDS);
+    // The provider's registration check: the server enables the grant, the registration does not list it.
+    expect(unregistered).toMatchObject({ status: 400, body: { error: "invalid_request", error_description: "requested grant type is not allowed for this client" } });
+
+    const op = operator();
+    const byOperator = await fetch(`${ISSUER}/token`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", authorization: operatorBasic(op) },
+      body: new URLSearchParams({ grant_type: "client_credentials", resource: RECORDS, scope: "mission:read" }),
+    });
+    expect(byOperator.status).toBe(401);
+    expect(((await byOperator.json()) as { error?: string }).error).toBe("invalid_client");
+  });
+
+  it("discovery: the metadata advertises the Mission Record endpoint, mission_status_supported and the Lifecycle endpoint, and neither mission_bound_authorization_supported, mission_status_endpoint nor any Mission request member, the full assembly not being a verified configuration; the record endpoint's protected resource metadata is served", async () => {
+    const meta = (await (await fetch(`${ISSUER}/.well-known/oauth-authorization-server`)).json()) as Record<string, unknown>;
+    expect(meta.mission_record_endpoint).toBe(RECORDS);
+    expect(meta.mission_status_supported).toBe(true);
+    expect(meta.mission_lifecycle_endpoint).toBe(`${ISSUER}/mission/lifecycle`);
+    for (const member of [
+      "mission_bound_authorization_supported",
+      "mission_status_endpoint",
+      "mission_supported",
+      "mission_derivation_supported",
+      "mission_intent_supported",
+      "mission_binding_profile_supported",
+    ]) {
+      expect(Object.hasOwn(meta, member), member).toBe(false);
+    }
+    const prm = await fetch(`${ISSUER}/.well-known/oauth-protected-resource/missions`);
+    expect(prm.status).toBe(200);
+    expect(((await prm.json()) as { resource?: string }).resource).toBe(RECORDS);
+  });
+
+  it("PAR: a Mission request carrying authorization_details without mission_expires_in is refused invalid_request; the demo client's request, which carries it, is issued", async () => {
+    const sign = await clientAssertionSigner(ISSUER, authServer().agentClientJwk);
+    const par = await fetch(`${ISSUER}/request`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: "ap-agent",
+        response_type: "code",
+        redirect_uri: "http://localhost:9999/cb",
+        resource: CANONICAL_RESOURCE,
+        code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+        code_challenge_method: "S256",
+        mission_intent: intent(),
+        authorization_details: details(),
+        client_assertion: await sign(),
+        client_assertion_type: CLIENT_ASSERTION_TYPE,
+      }),
+    });
+    expect(par.status).toBe(400);
+    expect(await par.json()).toMatchObject({ error: "invalid_request", error_description: "a Mission request requires mission_expires_in" });
+    const issued = await issue();
+    expect(stack.kernel.get(missionOf(issued))?.state).toBe("active");
+  });
+
+  it("legacy routes: the Status POST, the development Status GET and the Lifecycle revoke on the form and development routes are not served, while suspend and resume at the Lifecycle endpoint are", async () => {
+    const id = missionOf(await issue());
+    const statusPost = await fetch(`${ISSUER}/mission/status`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ mission_id: id, nonce: freshMissionNonce() }),
+    });
+    expect(statusPost.status).toBe(404);
+    const devGet = await fetch(`${ISSUER}/missions/${encodeURIComponent(id)}/status`, { headers: { "x-service-token": authServer().approverServiceToken } });
+    expect(devGet.status).toBe(404);
+
+    const consoleCreds = authServer().lifecycleConsole;
+    const revoke = await requestLifecycle(ISSUER, consoleCreds, { mission_id: id, operation: "revoke", nonce: crypto.randomUUID() });
+    expect(revoke.status).toBe(400);
+    expect(JSON.parse(revoke.text)).toMatchObject({ error: "invalid_request" });
+    const devRevoke = await fetch(`${ISSUER}/missions/${encodeURIComponent(id)}/lifecycle`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
+      body: JSON.stringify({ operation: "revoke", nonce: crypto.randomUUID() }),
+    });
+    expect(devRevoke.status).toBe(400);
+    expect(await devRevoke.json()).toMatchObject({ error: "invalid_request" });
+    expect(stack.kernel.get(id)?.state).toBe("active");
+    const suspend = await requestLifecycle(ISSUER, consoleCreds, { mission_id: id, operation: "suspend", nonce: crypto.randomUUID() });
+    expect(suspend.status).toBe(200);
+    expect(stack.kernel.get(id)?.state).toBe("suspended");
+    const resume = await requestLifecycle(ISSUER, consoleCreds, { mission_id: id, operation: "resume", nonce: crypto.randomUUID() });
+    expect(resume.status).toBe(200);
+    expect(stack.kernel.get(id)?.state).toBe("active");
+  });
+
+  it("revocation: the Mission's own client cannot end it and the operator's credential reads nothing; the operator's DELETE ends it, the separately authorized signed read confirms it terminated revoked (ending confirmed with signed evidence), and the refresh is then refused mission_error revoked", async () => {
+    const issued = await issue();
+    const id = missionOf(issued);
+    const byClient = await fetch(`${RECORDS}/${encodeURIComponent(id)}`, { method: "DELETE", headers: { authorization: `Bearer ${await readerToken()}` } });
+    expect(byClient.status).toBe(403);
+    expect(byClient.headers.get("www-authenticate")).toMatch(/^Bearer error="insufficient_scope", scope="mission:end"/);
+    const operatorRead = await fetch(`${RECORDS}/${encodeURIComponent(id)}`, {
+      headers: { authorization: operatorBasic(operator()), accept: "application/mission-status-response+jwt", "mission-nonce": freshMissionNonce() },
+    });
+    expect(operatorRead.status).toBe(401);
+    expect(stack.kernel.get(id)?.state).toBe("active");
+
+    const result = await revokeWithEvidence({ records: RECORDS, id, operator: operator(), evidence: evidenceAs(readerToken) });
+    expect(result.del).toEqual({ kind: "ended" });
+    expect(result.evidence).toMatchObject({ kind: "verified", state: "terminated", reason: "revoked" });
+    expect(result.interpretation).toEqual({ ending: "confirmed", message: "ending confirmed with signed evidence" });
+    expect(stack.kernel.get(id)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+
+    const refreshToken = issued.artifacts.token.response.refresh_token;
+    expect(typeof refreshToken).toBe("string");
+    const refreshed = await token({ grant_type: "refresh_token", refresh_token: String(refreshToken) }, issued.dpopKeys);
+    expect(refreshed.status).toBe(400);
+    expect(refreshed.body).toMatchObject({ error: "invalid_grant", mission_error: "revoked" });
+    expect(refreshed.body.access_token).toBeUndefined();
+  });
+
+  it("a failed evidence read never reports a confirmed ending as failed: when the reader's token is refused, the DELETE's 204 stands as ending confirmed, signed evidence unavailable", async () => {
+    const id = missionOf(await issue());
+    const { privateKey } = await generateKeyPair("ES256", { extractable: true });
+    const wrongKey = await clientAssertionSigner(ISSUER, { ...(await exportJWK(privateKey)) } as Record<string, unknown>);
+    const result = await revokeWithEvidence({
+      records: RECORDS,
+      id,
+      operator: operator(),
+      evidence: evidenceAs(() => recordReadToken(ISSUER, RECORDS, wrongKey)),
+    });
+    expect(result.del).toEqual({ kind: "ended" });
+    expect(result.evidence.kind).toBe("unavailable");
+    expect(result.interpretation).toMatchObject({ ending: "confirmed", message: "ending confirmed, signed evidence unavailable" });
+    expect(stack.kernel.get(id)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+  });
+
+  it("a conditional DELETE whose tag does not match is refused 412 with the Mission unchanged and no evidence read: conditional revocation refused, obtain fresh state", async () => {
+    const id = missionOf(await issue());
+    const version = stack.kernel.get(id)?.version;
+    let reads = 0;
+    const result = await revokeWithEvidence({
+      records: RECORDS,
+      id,
+      operator: operator(),
+      ifMatch: '"stale"',
+      evidence: evidenceAs(async () => {
+        reads += 1;
+        return readerToken();
+      }),
+    });
+    expect(result.del).toEqual({ kind: "precondition-failed" });
+    expect(result.evidence).toEqual({ kind: "not-read" });
+    expect(reads).toBe(0);
+    expect(result.interpretation).toEqual({ ending: "unchanged", message: "conditional revocation refused", next: "obtain fresh state" });
+    expect(stack.kernel.get(id)).toMatchObject({ state: "active", version });
+  });
+});
