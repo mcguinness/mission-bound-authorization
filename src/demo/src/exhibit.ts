@@ -29,7 +29,7 @@ import {
 import { SAAS_RESOURCE } from "@mission/mcp-saas";
 import type { TokenFacts } from "@mission/mcp-payments";
 import type { Decision, EvaluationRequest } from "@mission/pdp";
-import { calculateJwkThumbprint, decodeJwt, exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
+import { calculateJwkThumbprint, createRemoteJWKSet, decodeJwt, exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
 import {
   assertDemoApprovalFloor,
   callWithTransactionCredential,
@@ -40,6 +40,7 @@ import {
 import { resourcePolicyStoreFromEnv } from "./resource-policy-store.js";
 import { label as humanName } from "./labels.js";
 import { clientAssertionSigner, dpopProofFor, tokenGrantRequest } from "./oauth-client.js";
+import { recordReadToken, revokeWithEvidence } from "./revocation-evidence.js";
 import { issueMissionToken } from "./approval-console.js";
 import { defaultMissionExpiry } from "./mission-expiry.js";
 
@@ -1953,14 +1954,37 @@ async function main() {
   focusedMissionId = expansion.successor.id;
   rail(stack);
 
-  // 10e. revoke the successor over the wire.
-  hop("Operator", "AS", "POST /missions/{id}/lifecycle (revoke successor)", "HTTP");
-  httpReq("POST", `${asUrl}/missions/${expansion.successor.id}/lifecycle`, {
-    headers: { "content-type": "application/json", "x-service-token": "<service token>" },
-    body: { operation: "revoke", nonce: "<nonce>" },
+  // 10e. revoke the successor over the wire: the record operator's DELETE,
+  // then evidence read under its own authorization (D1441 C). The DELETE
+  // answers 204 with no body; the signed read observes the Mission's state,
+  // and is not a receipt for which request ended it.
+  const operator = as.recordOperator;
+  if (!operator) throw new Error("expected the shared composition's record operator");
+  const records = `${asUrl}/missions`;
+  hop("Operator", "AS", "DELETE /missions/{id} (revoke successor)", "HTTP Basic");
+  httpReq("DELETE", `${records}/${expansion.successor.id}`, { headers: { authorization: "Basic <record operator>" } });
+  const readerAssertion = await clientAssertionSigner(asUrl, as.agentClientJwk);
+  const revocation = await revokeWithEvidence({
+    records,
+    id: expansion.successor.id,
+    operator,
+    evidence: {
+      token: () => recordReadToken(asUrl, records, readerAssertion),
+      issuer: asUrl,
+      reader: "ap-agent",
+      keys: createRemoteJWKSet(new URL(`${asUrl}/jwks`)),
+    },
   });
-  const revokeRes = await lifecycle("revoke", expansion.successor.id);
-  httpRes(revokeRes.status, revokeRes.body);
+  const del = revocation.del;
+  if (del.kind === "lost") console.log(`  ${C.dim}no response: ${del.detail}${C.reset}`);
+  else httpRes(del.kind === "ended" ? 204 : del.kind === "precondition-failed" ? 412 : del.status);
+  hop("ap-agent", "AS", "GET /missions/{id} (signed evidence, its own endpoint token)", "HTTP");
+  httpReq("GET", `${records}/${expansion.successor.id}`, {
+    headers: { authorization: "Bearer <ap-agent endpoint token>", accept: "application/mission-status-response+jwt", "mission-nonce": "<nonce>" },
+  });
+  if (revocation.evidence.kind === "verified") httpRes(200, revocation.evidence.payload);
+  else console.log(`  ${C.dim}evidence: ${revocation.evidence.kind}${"detail" in revocation.evidence ? ` (${revocation.evidence.detail})` : ""}${C.reset}`);
+  note(revocation.interpretation.message);
   rail(stack);
 
   // ---- 11. Evidence -------------------------------------------------------
