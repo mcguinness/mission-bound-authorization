@@ -23791,7 +23791,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Same observable from the other direction. This deployment authenticates operational callers as service-token principals, so the administrator caller IS the principal holding `mission_lifecycle` (it can revoke, suspend, resume, complete): there is no separate Subject/Approver caller identity at this endpoint to test independently. The test's lifecycle-only token performs a state transition and is then refused `discharge`, which is exactly the non-implication the clause requires; a deployment that models Subject/Approver callers must re-prove it for those identities. #1535: the existing test's lifecycle-only caller is also outside the authority mapping, so it does not distinguish the grant check; the grant test does (a caller the mapping admits, holding mission_lifecycle with mission_discharge withdrawn, is refused). Proved by dropping the grant check (that test replays the discharge)."
+   "notes": "Same observable from the other direction. This deployment authenticates operational callers as service-token principals, so the administrator caller IS the principal holding `mission_lifecycle` (it can suspend, resume and complete; under the test's record policy, revocation is the record DELETE, W2 D1441): there is no separate Subject/Approver caller identity at this endpoint to test independently. The test's lifecycle-only token performs a state transition and is then refused `discharge`, which is exactly the non-implication the clause requires; a deployment that models Subject/Approver callers must re-prove it for those identities. #1535: the existing test's lifecycle-only caller is also outside the authority mapping, so it does not distinguish the grant check; the grant test does (a caller the mapping admits, holding mission_lifecycle with mission_discharge withdrawn, is refused). Proved by dropping the grant check (that test replays the discharge)."
   },
   {
    "id": "status.discharge.anti-oracle-collapse",
@@ -29197,7 +29197,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "D921 item 1: the Lifecycle success response is stated in Operations. partial: the `revoke` witnesses check the signed response, `aud` and `sub` as the client, the request's `nonce`, and no `authorization_details`; the `suspend`, `resume` and `complete` witness checks the signed media type, `aud`, `sub` and `nonce`, but not the absence of `authorization_details` for those operations."
+   "notes": "D921 item 1: the Lifecycle success response is stated in Operations. partial: the `complete` witness and the `revoke` witness (lifecycle-revoke-only, retiring with the Lifecycle `revoke` in W2 slice 7, D1441) check the signed response, `aud` and `sub` as the client, the request's `nonce`, and no `authorization_details`; the `suspend`, `resume` and `complete` witness checks the signed media type, `aud`, `sub` and `nonce`, but not the absence of `authorization_details` for `suspend` and `resume`."
   },
   {
    "id": "status.lifecycle.schedule-applied-at-deadline",
