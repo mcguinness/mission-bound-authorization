@@ -13,7 +13,7 @@
 import { createServer, type Server } from "node:http";
 import { CANONICAL_RESOURCE } from "@mission/demo-data";
 import { privateKeyJwtClient, type StatusClientCredential, selectStatusTransport } from "@mission/pdp";
-import { decodeJwt, importJWK, type JWK } from "jose";
+import { decodeJwt, exportJWK, generateKeyPair, importJWK, type JWK } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { lifecycleClientAssertion, newLifecycleRequest, transmitLifecycle } from "../src/lifecycle-client.js";
 import { loadMasPilotConfig, type MasPilotConfig, relocateMissionIssuer } from "../src/mas-pilot/config.js";
@@ -313,5 +313,23 @@ describe("the MAS pilot's MAS under its record policy (@spec mission-base#manage
     const after = await signedRead(await tokenFor(pdp), id, PDP_ENFORCEMENT_SCOPE);
     expect(after.status).toBe(200);
     expect(after.payload?.mission).toMatchObject({ id, state: "terminated", termination: { reason: "revoked" } });
+  });
+
+  it("a failed evidence read never reports the console's revocation as failed: with an evidence reader the token endpoint refuses, the console answers 200, ending confirmed, caller lacks evidence authorization, and the Mission is terminated revoked", async () => {
+    const id = await approve();
+    const { privateKey } = await generateKeyPair("ES256", { extractable: true });
+    // The console's evidence reader signs with a key the MAS does not hold for ap-agent.
+    const unknownReader = masConsoleRoutes({ ...mas, operator: { ...mas.operator, agentClientJwk: { ...(await exportJWK(privateKey)) } } });
+    expect(await unknownReader("POST", `/missions/${id}/revoke`, {})).toEqual({
+      status: 200,
+      body: {
+        mission_id: id,
+        delete_status: 204,
+        evidence: "unauthorized",
+        ending: "confirmed",
+        interpretation: "ending confirmed, caller lacks evidence authorization",
+      },
+    });
+    expect(mas.built.kernel.get(id)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
   });
 });
