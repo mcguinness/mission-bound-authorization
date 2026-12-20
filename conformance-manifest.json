@@ -126644,9 +126644,15 @@
      "name": "ending a none Mission at the Mission Record endpoint under the explicit policy (@spec mission-base#lifecycle, mission-base#management, #2095, D1411) > mission:end authorizes no read: the endpoint token of a client the policy lets end only carries mission:end alone, and a GET with it is refused insufficient_scope (@spec mission-base#management, #2095, D1411)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-delegated-status-read.test.ts",
+     "name": "a signed Status read by a client that is not the Mission's client, at the Mission Record endpoint (@spec mission-base#management, status#mission-status-authentication, W2 slice 1, D1441 A) > gives a reader authorized only for signed Status no revocation authority: 403 without mission:end, the uniform 404 with it, the Mission unchanged",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "The reference AS checks read and end independently on the same Mission, with separate operator policy. Witnessed on the main authorization server (Stage 2 round 2, D1411)."
+   "notes": "The reference AS checks read and end independently on the same Mission, with separate operator policy. Witnessed on the main authorization server (Stage 2 round 2, D1411). A reader authorized only for signed Status gets 403 on DELETE without mission:end and the uniform 404 with it, even holding every lifecycle grant, the Mission unchanged (D1441 A)."
   },
   {
    "id": "base.management.authorization-required",
@@ -126684,9 +126690,15 @@
      "name": "the Mission Record endpoint's credentials and grants, on the candidate configuration (@spec mission-base#management, #2095) > issues no Mission Record endpoint token to a registered client without a client-wide grant, even for its own Mission, where a client with a grant receives one (@spec mission-base#management, #2095)",
      "surface": "lifecycle-endpoint",
      "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-delegated-status-read.test.ts",
+     "name": "a signed Status read by a client that is not the Mission's client, at the Mission Record endpoint (@spec mission-base#management, status#mission-status-authentication, W2 slice 1, D1441 A) > returns the unknown-identifier 404 where the Status read policy does not authorize the client for the Mission, and serves the same client where it does",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Client-wide tokens for another owner and operator requests outside policy receive 404. The independent fixture covers per-Mission policy. No external user-token issuer is exercised here. Round 11, on the minimal Mission Record configuration (no optional capability): a registered client without a client-wide grant receives no endpoint token (400 invalid_request: client_credentials is registered only for the listed clients; invalid_target behind it), even for its own Mission, where a listed client does. Proved by registering the grant type and synthesizing a grant."
+   "notes": "Client-wide tokens for another owner and operator requests outside policy receive 404. The independent fixture covers per-Mission policy. No external user-token issuer is exercised here. Round 11, on the minimal Mission Record configuration (no optional capability): a registered client without a client-wide grant receives no endpoint token (400 invalid_request: client_credentials is registered only for the listed clients; invalid_target behind it), even for its own Mission, where a listed client does. Proved by registering the grant type and synthesizing a grant. The Delegated case (W2 route retirement slice 1, D1441 A): another client's signed read under the deployment's Status read policy for that client and that Mission (the mission_status grant, then its coverage), with the audience authorized by the record grant; a client without the grant, a Mission outside the coverage, and the Mission's own client reading another's Mission each get the unknown-identifier 404. Mutants dropping the grant check, the coverage check, the audience check, or deriving the grant from the token's scope were each killed by an assertion."
   },
   {
    "id": "base.management.client-wide-delete-exclusive-control",
@@ -126786,9 +126798,21 @@
      "name": "Mission requests and the Mission Record endpoint > advertises one record URL, separates scope from ownership and signs a fresh read after operator DELETE",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-delegated-status-read.test.ts",
+     "name": "a signed Status read by a client that is not the Mission's client, at the Mission Record endpoint (@spec mission-base#management, status#mission-status-authentication, W2 slice 1, D1441 A) > returns the unknown-identifier 404 where the Status read policy does not authorize the client for the Mission, and serves the same client where it does",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-delegated-status-read.test.ts",
+     "name": "a signed Status read by a client that is not the Mission's client, at the Mission Record endpoint (@spec mission-base#management, status#mission-status-authentication, W2 slice 1, D1441 A) > gives a reader authorized only for signed Status no JSON record, under any Accept that admits JSON",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Missing and other-owner records are indistinguishable on GET and both DELETE authentication paths."
+   "notes": "Missing and other-owner records are indistinguishable on GET and both DELETE authentication paths. The Delegated read (D1441 A): an unauthorized Mission and an unauthorized projection (the JSON record to a signed-only reader, under five Accept values) match the unknown-identifier 404 in status, body less the nonce, content type, cache control and challenge."
   },
   {
    "id": "base.management.get-members",
