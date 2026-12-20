@@ -120923,9 +120923,39 @@
      "name": "stops relying on a Mission as soon as an introspection response reports that it ended, refusing its other tokens while their cached responses are within the age bound (@spec mission-base#window, #2095, D1422, D1424)",
      "level": "endpoint",
      "surface": "resource-operation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "bounded-work Section 5.3 steps 1 to 6 with the fixture client and the fixture resource under introspection, against the reference authorization server (@spec mission-base#requesting, mission-base#token-response, mission-base#exchange, mission-base#window, mission-base#decision, mission-base#rs-enforcement, Stage 3 W1a C1, D1422, D1424) > step 5: W1's access token stops being accepted within the acceptance window: under introspection it is refused at the ending instant, by a fresh introspection response reporting W1 terminated",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "isolation and the acceptance window against the reference, measured on the controlled clock (@spec mission-base#window, mission-base#lifecycle, mission-base#rs-enforcement, Stage 3 W1a C2, D1422, D1424) > the original token: accepted just before the ending under local validation and introspection; refused by a fresh introspection response at the ending instant; under local validation accepted at the ending and at the last second before its exp, and refused at its exp, no more than 300 seconds after the ending",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "isolation and the acceptance window against the reference, measured on the controlled clock (@spec mission-base#window, mission-base#lifecycle, mission-base#rs-enforcement, Stage 3 W1a C2, D1422, D1424) > the exchanged Bearer token: accepted just before the ending under local validation and introspection; refused by a fresh introspection response at the ending instant; under local validation accepted at the ending and at the last second before its exp, and refused at its exp, no more than 300 seconds after the ending",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "isolation and the acceptance window against the reference, measured on the controlled clock (@spec mission-base#window, mission-base#lifecycle, mission-base#rs-enforcement, Stage 3 W1a C2, D1422, D1424) > the exchanged DPoP-bound token: accepted just before the ending under local validation and introspection; refused by a fresh introspection response at the ending instant; under local validation accepted at the ending and at the last second before its exp, and refused at its exp, no more than 300 seconds after the ending",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "isolation and the acceptance window against the reference, measured on the controlled clock (@spec mission-base#window, mission-base#lifecycle, mission-base#rs-enforcement, Stage 3 W1a C2, D1422, D1424) > after the resource learns the ending from the reference: a resource reusing cached introspection responses refuses the original and both exchanged tokens at once, though each cached response is within its age bound, once a fresh response for another token of the Mission reports it terminated; past its age bound a cached response gives way to a fresh inactive one",
+     "level": "endpoint",
+     "surface": "resource-operation"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference. A notice from the token's authorization server stops reliance under local validation, one from another issuer does not, and a notice stops only the Mission it names (supporting). Stage 3 W1b (D1422): under introspection with the bounded cache on, an ending notice stops reliance at once although the cached active response is 1 second old, and a relayed active response observed before the ending never restores it; W2 continues. Stage 3 W1a (D1424): an introspection response reporting the ending stops reliance on the Mission's other tokens while their cached active responses are within the age bound; W2 continues. The fixture's resource never reads the Mission Record, so that channel does not arise. The fixture's authorization server discloses `state` and `termination` in an inactive introspection response only when configured (`control.disclose`, off by default); the base registers those members for introspection where disclosed, and without disclosure `{\"active\":false}` says nothing about the Mission."
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference. A notice from the token's authorization server stops reliance under local validation, one from another issuer does not, and a notice stops only the Mission it names (supporting). Stage 3 W1b (D1422): under introspection with the bounded cache on, an ending notice stops reliance at once although the cached active response is 1 second old, and a relayed active response observed before the ending never restores it; W2 continues. Stage 3 W1a (D1424): an introspection response reporting the ending stops reliance on the Mission's other tokens while their cached active responses are within the age bound; W2 continues. The fixture's resource never reads the Mission Record, so that channel does not arise. The fixture's authorization server discloses `state` and `termination` in an inactive introspection response only when configured (`control.disclose`, off by default); the base registers those members for introspection where disclosed, and without disclosure `{\"active\":false}` says nothing about the Mission. Cross-implementation [X] (Stage 3 W1a C, D1424): the independent fixture's parties against the reference authorization server in its base-only configuration with Token Exchange alone (base-only-independent.test.ts): under introspection a fresh response reporting the ending refuses the original and both exchanged tokens at the ending instant, and once a fresh response for another of the Mission's tokens reports it terminated, cached responses within their age bound no longer serve. The reference offers no channel to a locally validating resource server (`revocation-propagation` adds only `mission_max_stale_seconds`), so local reliance ends at `exp`, within the window."
   },
   {
    "id": "base.mission-claim.jwt-lifetime",
@@ -120985,9 +121015,39 @@
      "name": "refuses at the earlier of the Mission's expires_at and the end of the acceptance window, measured on a faked clock, under local validation and a cached introspection response (@spec mission-base#window, #2095, D1422, D1424)",
      "level": "endpoint",
      "surface": "resource-operation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "bounded-work Section 5.3 steps 1 to 6 with the fixture client and the fixture resource under local validation, against the reference authorization server (@spec mission-base#requesting, mission-base#token-response, mission-base#exchange, mission-base#window, mission-base#decision, mission-base#rs-enforcement, Stage 3 W1a C1, D1422, D1424) > step 5: W1's access token stops being accepted within the acceptance window: under local validation it is accepted after the ending until the instant before its exp, and refused at its exp, at most 300 seconds after the ending",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "isolation and the acceptance window against the reference, measured on the controlled clock (@spec mission-base#window, mission-base#lifecycle, mission-base#rs-enforcement, Stage 3 W1a C2, D1422, D1424) > the original token: accepted just before the ending under local validation and introspection; refused by a fresh introspection response at the ending instant; under local validation accepted at the ending and at the last second before its exp, and refused at its exp, no more than 300 seconds after the ending",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "isolation and the acceptance window against the reference, measured on the controlled clock (@spec mission-base#window, mission-base#lifecycle, mission-base#rs-enforcement, Stage 3 W1a C2, D1422, D1424) > the exchanged Bearer token: accepted just before the ending under local validation and introspection; refused by a fresh introspection response at the ending instant; under local validation accepted at the ending and at the last second before its exp, and refused at its exp, no more than 300 seconds after the ending",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "isolation and the acceptance window against the reference, measured on the controlled clock (@spec mission-base#window, mission-base#lifecycle, mission-base#rs-enforcement, Stage 3 W1a C2, D1422, D1424) > the exchanged DPoP-bound token: accepted just before the ending under local validation and introspection; refused by a fresh introspection response at the ending instant; under local validation accepted at the ending and at the last second before its exp, and refused at its exp, no more than 300 seconds after the ending",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "isolation and the acceptance window against the reference, measured on the controlled clock (@spec mission-base#window, mission-base#lifecycle, mission-base#rs-enforcement, Stage 3 W1a C2, D1422, D1424) > the earlier expires_at: the original token and each exchanged one carry an exp the reference pins to the last whole second at or before the Mission's expires_at, and the resource accepts each the second before its exp and refuses it from its exp, under local validation and from a cached introspection response it reuses without a further call",
+     "level": "endpoint",
+     "surface": "resource-operation"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Refusal at the Mission's `expires_at` under local validation and introspection. Stage 3 W1a (D1424), on a faked clock: under local validation a token minted at the instant the Mission ends is accepted to plus 299 and refused at plus 300 (30 seconds of configured tolerance clamps to 0); `expires_at` refuses at that instant under local validation and from a cached introspection response."
+   "notes": "Independent HTTP fixture, #2095. Refusal at the Mission's `expires_at` under local validation and introspection. Stage 3 W1a (D1424), on a faked clock: under local validation a token minted at the instant the Mission ends is accepted to plus 299 and refused at plus 300 (30 seconds of configured tolerance clamps to 0); `expires_at` refuses at that instant under local validation and from a cached introspection response. Cross-implementation [X] (Stage 3 W1a C, D1424): the independent fixture's parties against the reference authorization server in its base-only configuration with Token Exchange alone (base-only-independent.test.ts): original and exchanged tokens are accepted to the second before `exp` and refused at `exp`, no more than 300 seconds after the ending, and refused from an `exp` the reference pins to the last whole second at or before `expires_at`, under local validation and from a cached introspection response. A locally validating resource server learns `expires_at` only through `exp`, so it relies on the authorization server's duty to keep `exp` no later than `expires_at`."
   },
   {
    "id": "base.window.rs-clock-tolerance",
@@ -121013,9 +121073,15 @@
      "name": "applies the acceptance window to local validation: a token lifetime up to the window is accepted, a longer one refused, and configured clock tolerance never extends reliance past iat plus the window (@spec mission-base#window, #2095, D1422, D1424)",
      "level": "endpoint",
      "surface": "resource-operation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "isolation and the acceptance window against the reference, measured on the controlled clock (@spec mission-base#window, mission-base#lifecycle, mission-base#rs-enforcement, Stage 3 W1a C2, D1422, D1424) > configured clock tolerance never extends reliance past iat plus the window: with 30 seconds configured, a 300-second original token is refused at its exp; with 280 seconds configured, a shorter-lived token issued by exchange late in its subject token's life is accepted past its exp only up to iat plus 300, while a 300-second token there is refused at its exp",
+     "level": "endpoint",
+     "surface": "resource-operation"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference. Stage 3 W1a (D1424), on a faked clock: with 280 seconds of configured tolerance a 60-second token is accepted to `iat` plus 299 and refused at `iat` plus 300; a 300-second token gets no tolerance and is refused at `exp`; a 301-second token is refused; a 120-second window refuses a 300-second token; a window above 300 is refused at configuration."
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference. Stage 3 W1a (D1424), on a faked clock: with 280 seconds of configured tolerance a 60-second token is accepted to `iat` plus 299 and refused at `iat` plus 300; a 300-second token gets no tolerance and is refused at `exp`; a 301-second token is refused; a 120-second window refuses a 300-second token; a window above 300 is refused at configuration. Cross-implementation [X] (Stage 3 W1a C, D1424): the independent fixture's parties against the reference authorization server in its base-only configuration with Token Exchange alone (base-only-independent.test.ts): with 30 seconds configured a 300-second token is refused at `exp`; with 280 seconds a shorter-lived exchanged token is accepted past its `exp` only to `iat` plus 300."
   },
   {
    "id": "base.window.rs-reuse-age",
@@ -121053,9 +121119,33 @@
      "name": "bounds by the window the age of an introspection response that an intermediate cache serves, even when it keeps no cache of its own (@spec mission-base#window, #2095, D1422, D1424)",
      "level": "endpoint",
      "surface": "resource-operation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "isolation and the acceptance window against the reference, measured on the controlled clock (@spec mission-base#window, mission-base#lifecycle, mission-base#rs-enforcement, Stage 3 W1a C2, D1422, D1424) > the earlier expires_at: the original token and each exchanged one carry an exp the reference pins to the last whole second at or before the Mission's expires_at, and the resource accepts each the second before its exp and refuses it from its exp, under local validation and from a cached introspection response it reuses without a further call",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "isolation and the acceptance window against the reference, measured on the controlled clock (@spec mission-base#window, mission-base#lifecycle, mission-base#rs-enforcement, Stage 3 W1a C2, D1422, D1424) > after the resource learns the ending from the reference: a resource reusing cached introspection responses refuses the original and both exchanged tokens at once, though each cached response is within its age bound, once a fresh response for another token of the Mission reports it terminated; past its age bound a cached response gives way to a fresh inactive one",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "isolation and the acceptance window against the reference, measured on the controlled clock (@spec mission-base#window, mission-base#lifecycle, mission-base#rs-enforcement, Stage 3 W1a C2, D1422, D1424) > introspection failure with no usable cached observation: the original and both exchanged tokens are refused while the reference's introspection endpoint answers 503; once it answers they are accepted, and in a later outage a cached response serves to the second before its age bound and not at it",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "isolation and the acceptance window against the reference, measured on the controlled clock (@spec mission-base#window, mission-base#lifecycle, mission-base#rs-enforcement, Stage 3 W1a C2, D1422, D1424) > an authorization server clock behind the resource's ages each introspection response it dates: dated beyond the age bound before the resource's request, a fresh response reporting the Mission active establishes nothing, and the original and both exchanged tokens are refused at once; dated 50 seconds before, it is reused to the 9th second and, in an outage, not at the 10th",
+     "level": "endpoint",
+     "surface": "resource-operation"
     }
    ],
-   "notes": "Independent HTTP fixture, Stage 3 W1b (D1422). The only witness is the independent bounded-work fixture, not the reference AS. The resource's bounded introspection cache (optional, off by default; a 20-second bound inside the fixture's acceptance window, 300 seconds by default and configurable) reuses a response at ages 10 and 19 after the Mission ended and refuses at 20, a hit never resetting the age; the age counts from the authorization server's observation through 15 seconds of transit and through an intermediate cache's copy served with `Date` and `Age`, either alone, or both. Stage 3 W1a (D1424): a resource keeping no cache of its own refuses a response an intermediate cache serves at `Age` 120 under a 120-second window."
+   "notes": "Independent HTTP fixture, Stage 3 W1b (D1422). The only witness is the independent bounded-work fixture, not the reference AS. The resource's bounded introspection cache (optional, off by default; a 20-second bound inside the fixture's acceptance window, 300 seconds by default and configurable) reuses a response at ages 10 and 19 after the Mission ended and refuses at 20, a hit never resetting the age; the age counts from the authorization server's observation through 15 seconds of transit and through an intermediate cache's copy served with `Date` and `Age`, either alone, or both. Stage 3 W1a (D1424): a resource keeping no cache of its own refuses a response an intermediate cache serves at `Age` 120 under a 120-second window. Cross-implementation [X] (Stage 3 W1a C, D1424): the independent fixture's parties against the reference authorization server in its base-only configuration with Token Exchange alone (base-only-independent.test.ts): cached responses of the reference are reused only within their age bound, the age counted from the earlier of the response's `Date` and the resource's sending less `Age`."
   },
   {
    "id": "base.window.rs-fail-closed",
@@ -121074,7 +121164,7 @@
     "normative": "A resource server that cannot establish the Mission's state within the window's bounds refuses the operation."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
@@ -121093,9 +121183,21 @@
      "name": "refuses an operation when it cannot establish the Mission's state: introspection unavailable or unreachable with no usable cached observation, or a response whose age it cannot bound (@spec mission-base#window, #2095, D1422, D1424)",
      "level": "endpoint",
      "surface": "resource-operation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "isolation and the acceptance window against the reference, measured on the controlled clock (@spec mission-base#window, mission-base#lifecycle, mission-base#rs-enforcement, Stage 3 W1a C2, D1422, D1424) > introspection failure with no usable cached observation: the original and both exchanged tokens are refused while the reference's introspection endpoint answers 503; once it answers they are accepted, and in a later outage a cached response serves to the second before its age bound and not at it",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "isolation and the acceptance window against the reference, measured on the controlled clock (@spec mission-base#window, mission-base#lifecycle, mission-base#rs-enforcement, Stage 3 W1a C2, D1422, D1424) > an authorization server clock behind the resource's ages each introspection response it dates: dated beyond the age bound before the resource's request, a fresh response reporting the Mission active establishes nothing, and the original and both exchanged tokens are refused at once; dated 50 seconds before, it is reused to the 9th second and, in an outage, not at the 10th",
+     "level": "endpoint",
+     "surface": "resource-operation"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. An unavailable introspection endpoint yields refusal. Stage 3 W1b (D1422): with introspection unavailable, a cached response is used only within its age bound and the operation is refused past it. Stage 3 W1a (D1424): refused with introspection unavailable or unreachable and nothing usable cached, with a malformed, negative or fractional `Age`, and in an outage past the bound. Still partial: no case skews the authorization server's clock. The resource counts a response's observation as no later than its own sending less `Age`, so clock error can only age a response, by design rather than by a witnessed case; an unboundable delay is the malformed `Age` case."
+   "notes": "Independent HTTP fixture, #2095. An unavailable introspection endpoint yields refusal. Stage 3 W1b (D1422): with introspection unavailable, a cached response is used only within its age bound and the operation is refused past it. Stage 3 W1a (D1424): refused with introspection unavailable or unreachable and nothing usable cached, with a malformed, negative or fractional `Age`, and in an outage past the bound. The resource counts a response's observation as no later than its own sending less `Age`, so clock error can only age a response, by design rather than by a witnessed case; an unboundable delay is the malformed `Age` case. Cross-implementation [X] (Stage 3 W1a C, D1424): the independent fixture's parties against the reference authorization server in its base-only configuration with Token Exchange alone (base-only-independent.test.ts): with the reference's introspection endpoint answering 503 the original and both exchanged tokens are refused, and a cached response serves to the second before its age bound and not at it; with the reference's clock 120 seconds behind the resource, a fresh response reporting the Mission active establishes nothing and every token is refused, and 50 seconds behind, a response is reused to the 9th second and not at the 10th in an outage."
   },
   {
    "id": "base.management.end-once",
@@ -121219,9 +121321,15 @@
      "name": "never uses a first token response without mission_id or with an altered confirmation for the work: no resource call carries its token (@spec mission-base#extension-points, mission-base#requesting, #2095, D1422, D1424)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "the fixture client's decisions on the reference's responses (@spec mission-base#token-response, mission-base#requesting, Stage 3 W1a C1, D1422, D1424) > never uses a first token response from the reference that a proxy has stripped of mission_id: the client requests revocation of its access and refresh tokens at the reference's revocation endpoint, the reference answers unsupported_token_type for the structured access token and revokes the refresh token, which ends the unused Mission with reason revoked; it then reports both tokens inactive, and no payment carries the access token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. The fixture's client refuses a first token response whose `mission_intent_hash` or `mission_subject` is absent or inconsistent under the profile, and (Stage 3 W1b, D1422) one whose extension confirmation of the signed input is absent, from a server that ignores the input, or names another input, Mission or issuer; it never calls the resource with that response's token and revokes it, which then introspects inactive. Stage 3 W1a (D1424): through a rewriting proxy, a first response without `mission_id` or with an altered confirmation is never used; no resource call carries its token."
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS. The fixture's client refuses a first token response whose `mission_intent_hash` or `mission_subject` is absent or inconsistent under the profile, and (Stage 3 W1b, D1422) one whose extension confirmation of the signed input is absent, from a server that ignores the input, or names another input, Mission or issuer; it never calls the resource with that response's token and revokes it, which then introspects inactive. Stage 3 W1a (D1424): through a rewriting proxy, a first response without `mission_id` or with an altered confirmation is never used; no resource call carries its token. Cross-implementation [X] (Stage 3 W1a C, D1424): the independent fixture's parties against the reference authorization server in its base-only configuration with Token Exchange alone (base-only-independent.test.ts): a first response from the reference stripped of `mission_id` by a proxy is never used; no payment carries its token."
   },
   {
    "id": "base.requesting.details-required",
@@ -121259,9 +121367,21 @@
      "name": "carries authorization_details in every request it sends with mission_expires_in, and sends no such request without them (@spec mission-base#requesting, #2095, D1422, D1424)",
      "level": "endpoint",
      "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "bounded-work Section 5.3 steps 1 to 6 with the fixture client and the fixture resource under introspection, against the reference authorization server (@spec mission-base#requesting, mission-base#token-response, mission-base#exchange, mission-base#window, mission-base#decision, mission-base#rs-enforcement, Stage 3 W1a C1, D1422, D1424) > the client's requests as the proxy saw them: each pushed request carrying mission_expires_in carries authorization_details, and each exchange names the access-token type as subject_token_type; no Mission token response, access token or introspection response carries scope",
+     "level": "endpoint",
+     "surface": "par"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "bounded-work Section 5.3 steps 1 to 6 with the fixture client and the fixture resource under local validation, against the reference authorization server (@spec mission-base#requesting, mission-base#token-response, mission-base#exchange, mission-base#window, mission-base#decision, mission-base#rs-enforcement, Stage 3 W1a C1, D1422, D1424) > the client's requests as the proxy saw them: each pushed request carrying mission_expires_in carries authorization_details, and each exchange names the access-token type as subject_token_type; no Mission token response, access token or introspection response carries scope",
+     "level": "endpoint",
+     "surface": "par"
     }
    ],
-   "notes": "The signed external request includes the payment details and the base-only AS enforces their presence. Other entry types are outside this example. Witnessed on the main authorization server (Stage 2 round 4, D1415). The base-only configuration runs the whole lifecycle with no layer member. Round 4 review fixes (D1415). Stage 3 W1a (D1424), client side: the independent fixture's client, observed through a rewriting proxy, carries `authorization_details` in every request it sends with `mission_expires_in` and sends none without them. The fixture's authorization server implements no derivation specification, so the exception does not arise."
+   "notes": "The signed external request includes the payment details and the base-only AS enforces their presence. Other entry types are outside this example. Witnessed on the main authorization server (Stage 2 round 4, D1415). The base-only configuration runs the whole lifecycle with no layer member. Round 4 review fixes (D1415). Stage 3 W1a (D1424), client side: the independent fixture's client, observed through a rewriting proxy, carries `authorization_details` in every request it sends with `mission_expires_in` and sends none without them. The fixture's authorization server implements no derivation specification, so the exception does not arise. Cross-implementation [X] (Stage 3 W1a C, D1424): the independent fixture's parties against the reference authorization server in its base-only configuration with Token Exchange alone (base-only-independent.test.ts): every pushed request to the reference carrying `mission_expires_in` carries `authorization_details`."
   },
   {
    "id": "base.requesting.invalid-request",
@@ -121413,9 +121533,15 @@
      "name": "revokes at the revocation endpoint the tokens of a first token response it will not use, so the authorization server reports them inactive (@spec mission-base#requesting, #2095, D1422, D1424)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "the fixture client's decisions on the reference's responses (@spec mission-base#token-response, mission-base#requesting, Stage 3 W1a C1, D1422, D1424) > never uses a first token response from the reference that a proxy has stripped of mission_id: the client requests revocation of its access and refresh tokens at the reference's revocation endpoint, the reference answers unsupported_token_type for the structured access token and revokes the refresh token, which ends the unused Mission with reason revoked; it then reports both tokens inactive, and no payment carries the access token",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "The client attempts both revocations after a missing confirmation. This deployment supports refresh revocation and rejects individual structured JWT revocation. Stage 3 W1a (D1424): the independent fixture's client revokes both the access and the refresh token of a first response it will not use at the RFC 7009 endpoint, and both then introspect inactive."
+   "notes": "The client attempts both revocations after a missing confirmation. This deployment supports refresh revocation and rejects individual structured JWT revocation. Stage 3 W1a (D1424): the independent fixture's client revokes both the access and the refresh token of a first response it will not use at the RFC 7009 endpoint, and both then introspect inactive. Cross-implementation [X] (Stage 3 W1a C, D1424): the independent fixture's parties against the reference authorization server in its base-only configuration with Token Exchange alone (base-only-independent.test.ts): the client requests revocation of both tokens at the reference; the reference answers `unsupported_token_type` for the structured access token (RFC 7009 Section 2.2.1) and revokes the refresh token, which ends the unused Mission, and both then introspect inactive."
   },
   {
    "id": "base.approval.entry-within-request",
@@ -121843,9 +121969,33 @@
      "name": "verifies the signature of an ended Mission's access token as history and names the Mission from mission.id, yet reports the Mission ended and never active, deciding current state only by a separate Mission Record query (@spec mission-base#decision, #2095, D1422, D1424)",
      "level": "endpoint",
      "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "bounded-work Section 5.3 steps 1 to 6 with the fixture client and the fixture resource under introspection, against the reference authorization server (@spec mission-base#requesting, mission-base#token-response, mission-base#exchange, mission-base#window, mission-base#decision, mission-base#rs-enforcement, Stage 3 W1a C1, D1422, D1424) > R7 and R8 before the ending: the resource names W1 from one of its tokens, an auditor verifies that token through the issuer's JWKS and names W1 from mission.id, and the record reads W1 active",
+     "level": "endpoint",
+     "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "bounded-work Section 5.3 steps 1 to 6 with the fixture client and the fixture resource under local validation, against the reference authorization server (@spec mission-base#requesting, mission-base#token-response, mission-base#exchange, mission-base#window, mission-base#decision, mission-base#rs-enforcement, Stage 3 W1a C1, D1422, D1424) > R7 and R8 before the ending: the resource names W1 from one of its tokens, an auditor verifies that token through the issuer's JWKS and names W1 from mission.id, and the record reads W1 active",
+     "level": "endpoint",
+     "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "bounded-work Section 5.3 steps 1 to 6 with the fixture client and the fixture resource under introspection, against the reference authorization server (@spec mission-base#requesting, mission-base#token-response, mission-base#exchange, mission-base#window, mission-base#decision, mission-base#rs-enforcement, Stage 3 W1a C1, D1422, D1424) > step 2: a party holding none of W1's credentials, the record operator, ends W1 with 204; R8 after: the record reads W1 terminated with reason revoked, and the auditor, verifying W1's token as history, reports it ended and never active",
+     "level": "endpoint",
+     "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "bounded-work Section 5.3 steps 1 to 6 with the fixture client and the fixture resource under local validation, against the reference authorization server (@spec mission-base#requesting, mission-base#token-response, mission-base#exchange, mission-base#window, mission-base#decision, mission-base#rs-enforcement, Stage 3 W1a C1, D1422, D1424) > step 2: a party holding none of W1's credentials, the record operator, ends W1 with 204; R8 after: the record reads W1 terminated with reason revoked, and the auditor, verifying W1's token as history, reports it ended and never active",
+     "level": "endpoint",
+     "surface": "verification"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference. Stage 3 W1a (D1424): an auditor verifies an ended Mission's access token as history, with EdDSA and RS256, before and after `exp`, names the Mission from `mission.id`, and decides current state only by a Mission Record query: it reports the Mission ended and never active, reports `unknown` when the query fails, and the record stays `terminated`. Partial: a current entitlement check is not exercised, since the auditor reports state, not authority."
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference. Stage 3 W1a (D1424): an auditor verifies an ended Mission's access token as history, with EdDSA and RS256, before and after `exp`, names the Mission from `mission.id`, and decides current state only by a Mission Record query: it reports the Mission ended and never active, reports `unknown` when the query fails, and the record stays `terminated`. Partial: a current entitlement check is not exercised, since the auditor reports state, not authority. Cross-implementation [X] (Stage 3 W1a C, D1424): the independent fixture's parties against the reference authorization server in its base-only configuration with Token Exchange alone (base-only-independent.test.ts): the auditor verifies W1's reference token through the issuer's JWKS before and after the ending and reports W1 ended and never active from the record. Still partial pending a call on the entitlement clause."
   },
   {
    "id": "base.record.expires-after-created",
@@ -122091,9 +122241,33 @@
      "name": "the narrowing exchange's response (@spec mission-base#exchange, mission#self-exchange, #2095) > issues one access token for the same Mission and no refresh token: issued_token_type, DPoP-bound to the proof key, the issued entries exactly, the Mission's identifier and expiry, no-store",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "bounded-work Section 5.3 steps 1 to 6 with the fixture client and the fixture resource under introspection, against the reference authorization server (@spec mission-base#requesting, mission-base#token-response, mission-base#exchange, mission-base#window, mission-base#decision, mission-base#rs-enforcement, Stage 3 W1a C1, D1422, D1424) > step 4: W2 continues unaffected: its refresh is issued for W2 with mission_id and mission_expires_at as committed and no scope member, its payment is accepted, and its record reads as before W1 ended",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "bounded-work Section 5.3 steps 1 to 6 with the fixture client and the fixture resource under local validation, against the reference authorization server (@spec mission-base#requesting, mission-base#token-response, mission-base#exchange, mission-base#window, mission-base#decision, mission-base#rs-enforcement, Stage 3 W1a C1, D1422, D1424) > step 4: W2 continues unaffected: its refresh is issued for W2 with mission_id and mission_expires_at as committed and no scope member, its payment is accepted, and its record reads as before W1 ended",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "bounded-work Section 5.3 steps 1 to 6 with the fixture client and the fixture resource under introspection, against the reference authorization server (@spec mission-base#requesting, mission-base#token-response, mission-base#exchange, mission-base#window, mission-base#decision, mission-base#rs-enforcement, Stage 3 W1a C1, D1422, D1424) > step 6: under W2 the client's exchange for 60000 against the 50000 approval is refused invalid_authorization_details, as are another currency, another merchant and an unknown member; one for 25000 is a Bearer token with no refresh token, and the resource refuses 25001 and accepts 25000 under it; a new approval for 60000 is a new Mission, and W2's record reads the same",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "bounded-work Section 5.3 steps 1 to 6 with the fixture client and the fixture resource under local validation, against the reference authorization server (@spec mission-base#requesting, mission-base#token-response, mission-base#exchange, mission-base#window, mission-base#decision, mission-base#rs-enforcement, Stage 3 W1a C1, D1422, D1424) > step 6: under W2 the client's exchange for 60000 against the 50000 approval is refused invalid_authorization_details, as are another currency, another merchant and an unknown member; one for 25000 is a Bearer token with no refresh token, and the resource refuses 25001 and accepts 25000 under it; a new approval for 60000 is a new Mission, and W2's record reads the same",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture and the reference, #2095. Stage 3 W1a (D1424): refresh responses, rotating or not and under a layered configuration, and same-Mission exchange responses carry `mission_id` and `mission_expires_at` exactly as committed, and a refresh carries no first-issuance member. The fixture asserts `mission_id` on an exchange and a refresh response."
+   "notes": "Independent HTTP fixture and the reference, #2095. Stage 3 W1a (D1424): refresh responses, rotating or not and under a layered configuration, and same-Mission exchange responses carry `mission_id` and `mission_expires_at` exactly as committed, and a refresh carries no first-issuance member. The fixture asserts `mission_id` on an exchange and a refresh response. Cross-implementation [X] (Stage 3 W1a C, D1424): the independent fixture's parties against the reference authorization server in its base-only configuration with Token Exchange alone (base-only-independent.test.ts): the reference's refresh and exchange responses to the fixture client carry `mission_id` and `mission_expires_at`."
   },
   {
    "id": "base.token-response.public-client-refresh",
@@ -123353,9 +123527,21 @@
      "name": "names the access token type as subject_token_type on every exchange it sends (@spec mission-base#exchange, #2095, D1422, D1424)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "bounded-work Section 5.3 steps 1 to 6 with the fixture client and the fixture resource under introspection, against the reference authorization server (@spec mission-base#requesting, mission-base#token-response, mission-base#exchange, mission-base#window, mission-base#decision, mission-base#rs-enforcement, Stage 3 W1a C1, D1422, D1424) > the client's requests as the proxy saw them: each pushed request carrying mission_expires_in carries authorization_details, and each exchange names the access-token type as subject_token_type; no Mission token response, access token or introspection response carries scope",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "bounded-work Section 5.3 steps 1 to 6 with the fixture client and the fixture resource under local validation, against the reference authorization server (@spec mission-base#requesting, mission-base#token-response, mission-base#exchange, mission-base#window, mission-base#decision, mission-base#rs-enforcement, Stage 3 W1a C1, D1422, D1424) > the client's requests as the proxy saw them: each pushed request carrying mission_expires_in carries authorization_details, and each exchange names the access-token type as subject_token_type; no Mission token response, access token or introspection response carries scope",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095 (D1386). A requirement on the request. The reference's clients and test helpers send the type of what they present, but no client-side witness checks it; the authorization server's refusal of a mistyped subject token is base.exchange.step1-subject-type. Stage 3 W1a (D1424): the independent fixture's client, observed through a rewriting proxy, names the access-token type on every exchange it sends. Partial: the designation clause is not exercised; the fixture has no designation."
+   "notes": "#2095 (D1386). A requirement on the request. The reference's clients and test helpers send the type of what they present, but no client-side witness checks it; the authorization server's refusal of a mistyped subject token is base.exchange.step1-subject-type. Stage 3 W1a (D1424): the independent fixture's client, observed through a rewriting proxy, names the access-token type on every exchange it sends. Partial: the designation clause is not exercised; the fixture has no designation. Cross-implementation [X] (Stage 3 W1a C, D1424): the independent fixture's parties against the reference authorization server in its base-only configuration with Token Exchange alone (base-only-independent.test.ts): every exchange the fixture client sends to the reference names the access-token type. Still partial pending a call on the designation clause."
   },
   {
    "id": "base.exchange.step1-subject-type",
@@ -124395,9 +124581,33 @@
      "name": "the same-Mission exchange where a Bearer exchange is permitted (@spec mission-base#exchange, RFC 9449 Section 5.2, D1424) > requires a DPoP proof of a client registered dpop_bound_access_tokens whatever the configuration: refused invalid_dpop_proof without one, and issued with one",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "bounded-work Section 5.3 steps 1 to 6 with the fixture client and the fixture resource under introspection, against the reference authorization server (@spec mission-base#requesting, mission-base#token-response, mission-base#exchange, mission-base#window, mission-base#decision, mission-base#rs-enforcement, Stage 3 W1a C1, D1422, D1424) > step 6: under W2 the client's exchange for 60000 against the 50000 approval is refused invalid_authorization_details, as are another currency, another merchant and an unknown member; one for 25000 is a Bearer token with no refresh token, and the resource refuses 25001 and accepts 25000 under it; a new approval for 60000 is a new Mission, and W2's record reads the same",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "bounded-work Section 5.3 steps 1 to 6 with the fixture client and the fixture resource under local validation, against the reference authorization server (@spec mission-base#requesting, mission-base#token-response, mission-base#exchange, mission-base#window, mission-base#decision, mission-base#rs-enforcement, Stage 3 W1a C1, D1422, D1424) > step 6: under W2 the client's exchange for 60000 against the 50000 approval is refused invalid_authorization_details, as are another currency, another merchant and an unknown member; one for 25000 is a Bearer token with no refresh token, and the resource refuses 25001 and accepts 25000 under it; a new approval for 60000 is a new Mission, and W2's record reads the same",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "isolation and the acceptance window against the reference, measured on the controlled clock (@spec mission-base#window, mission-base#lifecycle, mission-base#rs-enforcement, Stage 3 W1a C2, D1422, D1424) > the exchanged Bearer token: accepted just before the ending under local validation and introspection; refused by a fresh introspection response at the ending instant; under local validation accepted at the ending and at the last second before its exp, and refused at its exp, no more than 300 seconds after the ending",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "isolation and the acceptance window against the reference, measured on the controlled clock (@spec mission-base#window, mission-base#lifecycle, mission-base#rs-enforcement, Stage 3 W1a C2, D1422, D1424) > the exchanged DPoP-bound token: accepted just before the ending under local validation and introspection; refused by a fresh introspection response at the ending instant; under local validation accepted at the ending and at the last second before its exp, and refused at its exp, no more than 300 seconds after the ending",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Applies only where the authorization server offers Token Exchange under a Mission; one that does not answers unsupported_grant_type (RFC 6749 Section 5.2) (base.token-exchange); Round 11 (owner ruling: conditional applicability). The base-only Mission Record configuration with Token Exchange alone (`token-exchange`, Stage 3 W1a, D1424) advertises `mission_supported` and offers the exchange (base-metadata.test.ts); the minimal Mission Record configuration and the issuance-only launcher, which do not enable it, still answer unsupported_grant_type with no token or Mission member (minimal-baseline-config.test.ts, issuance-only-capabilities.test.ts, token-exchange-capability.test.ts; core.self-exchange.unsupported-refusal). Stage 3 W1a (D1424 option A): witnessed with the Bearer exchange configured (`bearerTokenExchange`, off by default). A confidential client exchanging an unbound subject token gets a Bearer token without a proof and a token bound to the proven key with one; a public client, with or without a proof, and another confidential client's unbound token are refused `invalid_request` at step 3 with no Mission member, even under an ended Mission; a client registered `dpop_bound_access_tokens` still needs a proof. With the option off, every Mission access token is DPoP-bound and an unbound subject token is refused for every client, which is stricter."
+   "notes": "Applies only where the authorization server offers Token Exchange under a Mission; one that does not answers unsupported_grant_type (RFC 6749 Section 5.2) (base.token-exchange); Round 11 (owner ruling: conditional applicability). The base-only Mission Record configuration with Token Exchange alone (`token-exchange`, Stage 3 W1a, D1424) advertises `mission_supported` and offers the exchange (base-metadata.test.ts); the minimal Mission Record configuration and the issuance-only launcher, which do not enable it, still answer unsupported_grant_type with no token or Mission member (minimal-baseline-config.test.ts, issuance-only-capabilities.test.ts, token-exchange-capability.test.ts; core.self-exchange.unsupported-refusal). Stage 3 W1a (D1424 option A): witnessed with the Bearer exchange configured (`bearerTokenExchange`, off by default). A confidential client exchanging an unbound subject token gets a Bearer token without a proof and a token bound to the proven key with one; a public client, with or without a proof, and another confidential client's unbound token are refused `invalid_request` at step 3 with no Mission member, even under an ended Mission; a client registered `dpop_bound_access_tokens` still needs a proof. With the option off, every Mission access token is DPoP-bound and an unbound subject token is refused for every client, which is stricter. Cross-implementation [X] (Stage 3 W1a C, D1424): the independent fixture's parties against the reference authorization server in its base-only configuration with Token Exchange alone (base-only-independent.test.ts) (supporting): the fixture client, a confidential client, exchanges an unbound subject token for a Bearer token without a proof."
   },
   {
    "id": "base.exchange.token-type-refusal",
@@ -124506,9 +124716,57 @@
      "name": "Token Exchange alone on the base-only configuration selects only the same-Mission exchange (@spec mission-base#exchange, mission-base#exchange-types, Stage 3 W1a RC6, D1424) > serves the same-Mission exchange, and refuses invalid_request, issuing nothing, each exchange token type a profile defines and each other operation: the designation and its redemption, the handoff grant, the child's JWT authorization grant, a Chain Presentation, an Identity Continuation Assertion and an Expansion; the JWT bearer grant is unsupported_grant_type",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/delegation-exchange.test.ts",
+     "name": "the designation token type selects designation and its redemption (@spec mission#designation, mission-base#exchange-types, #2095, D1386) > the designation response and the delegated exchange's response carry no refresh_token (@spec mission-base#exchange, Stage 3 W1a C4)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/continuation-grant.test.ts",
+     "name": "RFC 8693 token exchange: ICA subject token -> continuation ID-JAG (@spec id-continuation-assertion) > the ID-JAG response carries no refresh_token (@spec mission-base#exchange, Stage 3 W1a C4)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/renewal-successors.test.ts",
+     "name": "every response delivering a child-bound grant carries no refresh token (@spec mission-base#exchange, child-delegation#child-creation, child-delegation#creation-idempotency, child-delegation#carryover-commit, Stage 3 W1a C4) > the child-creation response, its lost-response recovery under the same creation_request_id, and a carryover replacement's retrieval each issue a JWT grant with no refresh_token, for a refresh parent and a child actor issued refresh tokens",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/cross-org-grant-endpoint.test.ts",
+     "name": "the minted token and derivation evidence (@spec cross-org-delegation#projection-exchange, #projection) > the projection exchange's response carries no refresh_token (@spec mission-base#exchange, Stage 3 W1a C4)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "bounded-work Section 5.3 steps 1 to 6 with the fixture client and the fixture resource under introspection, against the reference authorization server (@spec mission-base#requesting, mission-base#token-response, mission-base#exchange, mission-base#window, mission-base#decision, mission-base#rs-enforcement, Stage 3 W1a C1, D1422, D1424) > step 6: under W2 the client's exchange for 60000 against the 50000 approval is refused invalid_authorization_details, as are another currency, another merchant and an unknown member; one for 25000 is a Bearer token with no refresh token, and the resource refuses 25001 and accepts 25000 under it; a new approval for 60000 is a new Mission, and W2's record reads the same",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "bounded-work Section 5.3 steps 1 to 6 with the fixture client and the fixture resource under local validation, against the reference authorization server (@spec mission-base#requesting, mission-base#token-response, mission-base#exchange, mission-base#window, mission-base#decision, mission-base#rs-enforcement, Stage 3 W1a C1, D1422, D1424) > step 6: under W2 the client's exchange for 60000 against the 50000 approval is refused invalid_authorization_details, as are another currency, another merchant and an unknown member; one for 25000 is a Bearer token with no refresh token, and the resource refuses 25001 and accepts 25000 under it; a new approval for 60000 is a new Mission, and W2's record reads the same",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "isolation and the acceptance window against the reference, measured on the controlled clock (@spec mission-base#window, mission-base#lifecycle, mission-base#rs-enforcement, Stage 3 W1a C2, D1422, D1424) > the exchanged Bearer token: accepted just before the ending under local validation and introspection; refused by a fresh introspection response at the ending instant; under local validation accepted at the ending and at the last second before its exp, and refused at its exp, no more than 300 seconds after the ending",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "isolation and the acceptance window against the reference, measured on the controlled clock (@spec mission-base#window, mission-base#lifecycle, mission-base#rs-enforcement, Stage 3 W1a C2, D1422, D1424) > the exchanged DPoP-bound token: accepted just before the ending under local validation and introspection; refused by a fresh introspection response at the ending instant; under local validation accepted at the ending and at the last second before its exp, and refused at its exp, no more than 300 seconds after the ending",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture and narrowing-exchange.test.ts, #2095. Partial: the narrowing exchange's response carries no refresh token, with requested_token_type given or omitted; a request for a refresh token family is refused, issuing no token. The Dispatch Handoff exchange's response, and the selected Agent's narrowing exchange after the handoff, carry none (dispatch-handoff.test.ts). The designation and delegated exchange responses are not asserted to carry none. Applies only where the authorization server offers Token Exchange under a Mission; one that does not answers unsupported_grant_type (RFC 6749 Section 5.2) (base.token-exchange); Round 11 (owner ruling: conditional applicability). The base-only Mission Record configuration with Token Exchange alone (`token-exchange`, Stage 3 W1a, D1424) advertises `mission_supported` and offers the exchange (base-metadata.test.ts); the minimal Mission Record configuration and the issuance-only launcher, which do not enable it, still answer unsupported_grant_type with no token or Mission member (minimal-baseline-config.test.ts, issuance-only-capabilities.test.ts, token-exchange-capability.test.ts; core.self-exchange.unsupported-refusal). Stage 3 W1a (D1424): on the base-only configuration with Token Exchange alone, Bearer and DPoP-bound same-Mission exchange responses carry no refresh token, and the issued token resolves to the subject token's grant (no new lineage). Still partial: the designation, delegated exchange, continuation and cross-org exchange responses are not asserted to carry no refresh token."
+   "notes": "Independent HTTP fixture and narrowing-exchange.test.ts, #2095. Partial: the narrowing exchange's response carries no refresh token, with requested_token_type given or omitted; a request for a refresh token family is refused, issuing no token. The Dispatch Handoff exchange's response, and the selected Agent's narrowing exchange after the handoff, carry none (dispatch-handoff.test.ts). The designation and delegated exchange responses are not asserted to carry none. Applies only where the authorization server offers Token Exchange under a Mission; one that does not answers unsupported_grant_type (RFC 6749 Section 5.2) (base.token-exchange); Round 11 (owner ruling: conditional applicability). The base-only Mission Record configuration with Token Exchange alone (`token-exchange`, Stage 3 W1a, D1424) advertises `mission_supported` and offers the exchange (base-metadata.test.ts); the minimal Mission Record configuration and the issuance-only launcher, which do not enable it, still answer unsupported_grant_type with no token or Mission member (minimal-baseline-config.test.ts, issuance-only-capabilities.test.ts, token-exchange-capability.test.ts; core.self-exchange.unsupported-refusal). Stage 3 W1a (D1424): on the base-only configuration with Token Exchange alone, Bearer and DPoP-bound same-Mission exchange responses carry no refresh token, and the issued token resolves to the subject token's grant (no new lineage). Still partial: the designation, delegated exchange, continuation and cross-org exchange responses are not asserted to carry no refresh token. Stage 3 W1a C (D1424): the designation and delegated exchange, the ID-JAG, the child-bound grant's creation, recovery and carryover retrieval, and the cross-org projection exchange responses carry no refresh token, each proved by adding one (C4); the fixture's Bearer and DPoP-bound exchanges against the reference carry none [X]. Still partial pending a call: the Expansion completion and its replay (continuation-grant.ts) carry the new Mission's refresh token, which the creation-paths section permits for a creation path's first response; the row's observation names exchanges under the same Mission."
   },
   {
    "id": "base.exchange.check-order",
@@ -124661,9 +124919,33 @@
      "name": "the base's exchange checks in order on the base-only configuration with Token Exchange alone, steps 4 to 6 (@spec mission-base#exchange, Stage 3 W1a RC6, D1424) > step 4 before step 5 where the token expires with its Mission: past the Mission's expiry, the expired token answers the Mission's end, mission_error expired",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "bounded-work Section 5.3 steps 1 to 6 with the fixture client and the fixture resource under introspection, against the reference authorization server (@spec mission-base#requesting, mission-base#token-response, mission-base#exchange, mission-base#window, mission-base#decision, mission-base#rs-enforcement, Stage 3 W1a C1, D1422, D1424) > step 3: every issuance path for W1 refuses: the client's refresh gets invalid_grant with mission_error revoked and the client ends the work, and an exchange of W1's unexpired access token gets invalid_request with mission_error revoked; the client sends no further token request for W1",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "bounded-work Section 5.3 steps 1 to 6 with the fixture client and the fixture resource under local validation, against the reference authorization server (@spec mission-base#requesting, mission-base#token-response, mission-base#exchange, mission-base#window, mission-base#decision, mission-base#rs-enforcement, Stage 3 W1a C1, D1422, D1424) > step 3: every issuance path for W1 refuses: the client's refresh gets invalid_grant with mission_error revoked and the client ends the work, and an exchange of W1's unexpired access token gets invalid_request with mission_error revoked; the client sends no further token request for W1",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "bounded-work Section 5.3 steps 1 to 6 with the fixture client and the fixture resource under introspection, against the reference authorization server (@spec mission-base#requesting, mission-base#token-response, mission-base#exchange, mission-base#window, mission-base#decision, mission-base#rs-enforcement, Stage 3 W1a C1, D1422, D1424) > step 6: under W2 the client's exchange for 60000 against the 50000 approval is refused invalid_authorization_details, as are another currency, another merchant and an unknown member; one for 25000 is a Bearer token with no refresh token, and the resource refuses 25001 and accepts 25000 under it; a new approval for 60000 is a new Mission, and W2's record reads the same",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "bounded-work Section 5.3 steps 1 to 6 with the fixture client and the fixture resource under local validation, against the reference authorization server (@spec mission-base#requesting, mission-base#token-response, mission-base#exchange, mission-base#window, mission-base#decision, mission-base#rs-enforcement, Stage 3 W1a C1, D1422, D1424) > step 6: under W2 the client's exchange for 60000 against the 50000 approval is refused invalid_authorization_details, as are another currency, another merchant and an unknown member; one for 25000 is a Bearer token with no refresh token, and the resource refuses 25001 and accepts 25000 under it; a new approval for 60000 is a new Mission, and W2's record reads the same",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, narrowing-exchange.test.ts and delegation-exchange.test.ts, #2095. Exercises the gate's ended case (`invalid_request` with `mission_error`), the subset rule's own code, step 2 before step 3 (another client presenting the token under its own key is refused as not the token's client), step 3 before step 4 (a proof under another key answers before a suspended or revoked Mission), step 4 before step 5 (an expired subject under an ended Mission answers the Mission's end), and step 4 before step 6 (a known dependency failure answers `invalid_request`, with neither Mission member, for a request the subset rule refuses; D1378 ruling 5). #2095: the issuance gate answers before the subset rule on an empty effective set (narrowing exchange). The Dispatch Handoff, the designation and the delegated exchange witness step 4 before step 5 for the subject token's expiry and for its grant's revocation (a revoked or expired Mission answers its end; under an active one the token's own failure answers with no Mission member), and the designation and delegated exchange witness step 5 before step 6 (an expired token or designation whose subset would be refused answers its expiry). Applies only where the authorization server offers Token Exchange under a Mission; one that does not answers unsupported_grant_type (RFC 6749 Section 5.2) (base.token-exchange); Round 11 (owner ruling: conditional applicability). The base-only Mission Record configuration with Token Exchange alone (`token-exchange`, Stage 3 W1a, D1424) advertises `mission_supported` and offers the exchange (base-metadata.test.ts); the minimal Mission Record configuration and the issuance-only launcher, which do not enable it, still answer unsupported_grant_type with no token or Mission member (minimal-baseline-config.test.ts, issuance-only-capabilities.test.ts, token-exchange-capability.test.ts; core.self-exchange.unsupported-refusal). D1404: step 4 before step 6's limit reading: under a revoked Mission a narrowing request with max_children 0, or max_depth 1.0000000000000001, answers mission_error revoked with invalid_request, as a refresh answers it with invalid_grant. Proved by moving the Token Exchange limit check into the request parse, ahead of the gate (invalid_authorization_details instead). D1405: steps 4 and 5 before step 6's member and matcher checks: a narrowing request carrying `locations`, an unsupported member or a malformed delegate matcher answers mission_error revoked, with invalid_request, under a revoked Mission, and invalid_request with no Mission member for an expired token under an active one; with the token valid the same request is refused invalid_authorization_details. Those checks had run while the request was parsed, ahead of step 1. Proved by moving both back into the parse, and the matcher check alone (invalid_authorization_details instead). Text that does not parse, is not an array, or that the strict reader cannot read is still refused while the request is parsed. Stage 3 W1a (D1424): every adjacent pair (1 before 2, 2 before 3, 3 before 4, 4 before 5, 5 before 6, and 4 before 6) on the base-only configuration with Token Exchange alone, each beside controls in which the later step fails alone; the Mission's own expiry precedes the token's."
+   "notes": "Independent HTTP fixture, narrowing-exchange.test.ts and delegation-exchange.test.ts, #2095. Exercises the gate's ended case (`invalid_request` with `mission_error`), the subset rule's own code, step 2 before step 3 (another client presenting the token under its own key is refused as not the token's client), step 3 before step 4 (a proof under another key answers before a suspended or revoked Mission), step 4 before step 5 (an expired subject under an ended Mission answers the Mission's end), and step 4 before step 6 (a known dependency failure answers `invalid_request`, with neither Mission member, for a request the subset rule refuses; D1378 ruling 5). #2095: the issuance gate answers before the subset rule on an empty effective set (narrowing exchange). The Dispatch Handoff, the designation and the delegated exchange witness step 4 before step 5 for the subject token's expiry and for its grant's revocation (a revoked or expired Mission answers its end; under an active one the token's own failure answers with no Mission member), and the designation and delegated exchange witness step 5 before step 6 (an expired token or designation whose subset would be refused answers its expiry). Applies only where the authorization server offers Token Exchange under a Mission; one that does not answers unsupported_grant_type (RFC 6749 Section 5.2) (base.token-exchange); Round 11 (owner ruling: conditional applicability). The base-only Mission Record configuration with Token Exchange alone (`token-exchange`, Stage 3 W1a, D1424) advertises `mission_supported` and offers the exchange (base-metadata.test.ts); the minimal Mission Record configuration and the issuance-only launcher, which do not enable it, still answer unsupported_grant_type with no token or Mission member (minimal-baseline-config.test.ts, issuance-only-capabilities.test.ts, token-exchange-capability.test.ts; core.self-exchange.unsupported-refusal). D1404: step 4 before step 6's limit reading: under a revoked Mission a narrowing request with max_children 0, or max_depth 1.0000000000000001, answers mission_error revoked with invalid_request, as a refresh answers it with invalid_grant. Proved by moving the Token Exchange limit check into the request parse, ahead of the gate (invalid_authorization_details instead). D1405: steps 4 and 5 before step 6's member and matcher checks: a narrowing request carrying `locations`, an unsupported member or a malformed delegate matcher answers mission_error revoked, with invalid_request, under a revoked Mission, and invalid_request with no Mission member for an expired token under an active one; with the token valid the same request is refused invalid_authorization_details. Those checks had run while the request was parsed, ahead of step 1. Proved by moving both back into the parse, and the matcher check alone (invalid_authorization_details instead). Text that does not parse, is not an array, or that the strict reader cannot read is still refused while the request is parsed. Stage 3 W1a (D1424): every adjacent pair (1 before 2, 2 before 3, 3 before 4, 4 before 5, 5 before 6, and 4 before 6) on the base-only configuration with Token Exchange alone, each beside controls in which the later step fails alone; the Mission's own expiry precedes the token's. Cross-implementation [X] (Stage 3 W1a C, D1424): the independent fixture's parties against the reference authorization server in its base-only configuration with Token Exchange alone (base-only-independent.test.ts) (supporting): after the ending an exchange answers `mission_error` revoked; under an active Mission the subset step answers its own code."
   },
   {
    "id": "base.exchange.issued-token-bounds",
@@ -125147,9 +125429,27 @@
      "name": "stops the work on a mission_error from the authorization server, with a known or an unknown value, and requests no further token for it (@spec mission-base#gating, #2095, D1422, D1424)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "bounded-work Section 5.3 steps 1 to 6 with the fixture client and the fixture resource under introspection, against the reference authorization server (@spec mission-base#requesting, mission-base#token-response, mission-base#exchange, mission-base#window, mission-base#decision, mission-base#rs-enforcement, Stage 3 W1a C1, D1422, D1424) > step 3: every issuance path for W1 refuses: the client's refresh gets invalid_grant with mission_error revoked and the client ends the work, and an exchange of W1's unexpired access token gets invalid_request with mission_error revoked; the client sends no further token request for W1",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "bounded-work Section 5.3 steps 1 to 6 with the fixture client and the fixture resource under local validation, against the reference authorization server (@spec mission-base#requesting, mission-base#token-response, mission-base#exchange, mission-base#window, mission-base#decision, mission-base#rs-enforcement, Stage 3 W1a C1, D1422, D1424) > step 3: every issuance path for W1 refuses: the client's refresh gets invalid_grant with mission_error revoked and the client ends the work, and an exchange of W1's unexpired access token gets invalid_request with mission_error revoked; the client sends no further token request for W1",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "isolation and the acceptance window against the reference, measured on the controlled clock (@spec mission-base#window, mission-base#lifecycle, mission-base#rs-enforcement, Stage 3 W1a C2, D1422, D1424) > ending one Mission leaves another of the same client and subject unaffected, and an ordinary non-Mission token at an ungoverned route still accepted and still issued; the client reading the ended Mission's record treats it as ended and sends nothing more for it",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference. Stage 3 W1a (D1424): on a known and an unknown `mission_error` the client stops the work and sends no further token request while the Mission stays active."
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference. Stage 3 W1a (D1424): on a known and an unknown `mission_error` the client stops the work and sends no further token request while the Mission stays active. Cross-implementation [X] (Stage 3 W1a C, D1424): the independent fixture's parties against the reference authorization server in its base-only configuration with Token Exchange alone (base-only-independent.test.ts): after the reference's `mission_error` the client ends the work and sends no further token request."
   },
   {
    "id": "base.gating.mission-refusal-member",
@@ -125365,9 +125665,15 @@
      "name": "keeps its grant and stops automatic retries on a mission_refusal it does not recognize, retrying automatically only a reason it knows permits it (@spec mission-base#gating, #2095, D1422, D1424)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "the fixture client's decisions on the reference's responses (@spec mission-base#token-response, mission-base#requesting, Stage 3 W1a C1, D1422, D1424) > keeps its grant and stops automatic retries when a proxy rewrites the reference's refusal of a refresh under a suspended Mission to a mission_refusal it does not recognize, while it retries automatically the reference's own suspended; once the Mission is active again an explicit retry refreshes with the grant it kept",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference. Stage 3 W1a (D1424): on an unknown `mission_refusal` reason the client sends one refresh and nothing automatic after it, and an explicit resume refreshes with the grant it kept; the known reason `suspended` is retried."
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference. Stage 3 W1a (D1424): on an unknown `mission_refusal` reason the client sends one refresh and nothing automatic after it, and an explicit resume refreshes with the grant it kept; the known reason `suspended` is retried. Cross-implementation [X] (Stage 3 W1a C, D1424): the independent fixture's parties against the reference authorization server in its base-only configuration with Token Exchange alone (base-only-independent.test.ts): a proxy rewrites the reference's `suspended` refusal to an unknown reason; the client keeps its grant and stops automatic retries, while it retries the reference's own `suspended`."
   },
   {
    "id": "base.gating.code-refusal-ends-mission",
@@ -125667,6 +125973,46 @@
    "notes": "Independent HTTP fixture: a wrong code verifier is refused and the same code then redeems. Reference AS (#2095): an authorization code is held until the response is decided, so a refusal because of the audience or authority the request asks for (invalid_target, invalid_authorization_details) leaves it unconsumed with its original expiry and the Mission unchanged. Proved by consuming the code at once, by not counting those codes as leaving it usable, and by refusing a contained projection invalid_grant. Round 11: a refusal at a first code redemption that arrives before the Mission gate ran and carries neither Mission member keeps the held code: a missing or mismatched DPoP proof under dpop_jkt, a replayed DPoP proof (oidc-provider's invalid_grant) and invalid_scope. Before, each spent the code, and the client's correct retry then ended the Mission as a code replay. An account mismatch is unreachable from the wire: the code and its grant name one account. Refusals by or after the gate still spend the code, and a replayed code still revokes. Proved by dropping the before-the-gate rule, by keeping every code refusal, by marking the gate as run too early, and by letting a replay reach the hold. Round 11 completion (direction: keep both answers): a code granted two resources and redeemed naming none is refused invalid_target with no Mission member while its Mission is active, since no one audience resolves, leaving the Mission's state and version and the code as they were; once the Mission has ended it is refused invalid_grant with mission_error revoked and consumed, so presented again it is refused bare (base-candidate-witnesses.test.ts). Mutation proof: checking an ended Mission's code with no resource named against its granted resources, the active answer, fails it."
   },
   {
+   "id": "base.governed.classification",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "governed",
+   "text": "A resource is Mission-governed when the deployment classifies it so, or when protected resource metadata the authorization server has authenticated declares `mission_required` as `true` ({{rs-enforcement}}); metadata that omits the member does not clear a deployment's classification.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A resource the deployment classifies as Mission-governed, or for which authenticated metadata declares `mission_required` true, is governed; metadata omitting the member, or bound to another identifier, does not change that."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "authenticated resource metadata at the reference, with the fixture's resources (@spec mission-base#governed, D1422 item 6, Stage 3 W1a C3) > authenticated metadata declaring mission_required true, the governing resource's own, refuses an ordinary token for it invalid_target with the governed-resource refusal, while a Mission-bound token for it is issued and accepted there",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "authenticated resource metadata at the reference, with the fixture's resources (@spec mission-base#governed, D1422 item 6, Stage 3 W1a C3) > metadata setting mission_required false, or omitting it, leaves the deployment's governed classification in force: an ordinary token for either resource is refused invalid_target; false metadata on a resource the deployment does not classify governs nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "authenticated resource metadata at the reference, with the fixture's resources (@spec mission-base#governed, D1422 item 6, Stage 3 W1a C3) > metadata bound to another identifier establishes nothing for the resource: the misbound resource's own mission_required true, held under its identifier with a trailing slash, governs only that identifier; an ordinary token is issued for the resource itself, and the resource still refuses it at its governed payment",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "Cross-implementation [X] (Stage 3 W1a C, D1424): the independent fixture's parties against the reference authorization server in its base-only configuration with Token Exchange alone (base-only-independent.test.ts) (Stage 3 W1a C3, D1422 item 6): authenticated metadata declaring `mission_required` true governs the resource; metadata setting it false or omitting it leaves the deployment's classification in force; metadata held under another identifier (a trailing slash) governs only that identifier. The reference takes metadata only from authenticated static configuration and fetches none at runtime. Each case was proved by a mutant (G1 to G5)."
+  },
+  {
    "id": "base.governed.no-token-outside-mission",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "governed",
@@ -125690,9 +126036,21 @@
      "name": "a Mission-governed resource outside a Mission, on the candidate configuration (@spec mission-base#governed, #2095) > issues no token for the Mission-governed payments resource outside a Mission: an ordinary code naming it or granted it, an ordinary refresh naming it, and client credentials naming it are refused invalid_target (@spec mission-base#governed, #2095)",
      "surface": "token-endpoint",
      "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "authenticated resource metadata at the reference, with the fixture's resources (@spec mission-base#governed, D1422 item 6, Stage 3 W1a C3) > authenticated metadata declaring mission_required true, the governing resource's own, refuses an ordinary token for it invalid_target with the governed-resource refusal, while a Mission-bound token for it is issued and accepted there",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "authenticated resource metadata at the reference, with the fixture's resources (@spec mission-base#governed, D1422 item 6, Stage 3 W1a C3) > metadata setting mission_required false, or omitting it, leaves the deployment's governed classification in force: an ordinary token for either resource is refused invalid_target; false metadata on a resource the deployment does not classify governs nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#2095: which issuances are under a Mission (one that starts or derives from its grant lineage, a creation path's issuance, one derived from an exchange of a Mission-bound token, or one an issuer relationship names) is definitional and has no row of its own (coordinator choice, not part of owner ruling D1380). Round 11, on the minimal Mission Record configuration (no optional capability): an ordinary code naming or granted the governed resource, an ordinary refresh naming it, and client credentials naming it are refused invalid_target with no token. Proved by disabling the governed refusal."
+   "notes": "#2095: which issuances are under a Mission (one that starts or derives from its grant lineage, a creation path's issuance, one derived from an exchange of a Mission-bound token, or one an issuer relationship names) is definitional and has no row of its own (coordinator choice, not part of owner ruling D1380). Round 11, on the minimal Mission Record configuration (no optional capability): an ordinary code naming or granted the governed resource, an ordinary refresh naming it, and client credentials naming it are refused invalid_target with no token. Proved by disabling the governed refusal. Cross-implementation [X] (Stage 3 W1a C, D1424): the independent fixture's parties against the reference authorization server in its base-only configuration with Token Exchange alone (base-only-independent.test.ts) (supporting)."
   },
   {
    "id": "base.governed.invalid-target",
@@ -125718,9 +126076,27 @@
      "name": "witnesses that move the controlled clock forward (@spec mission-base#gating, mission-base#approval, mission-base#governed, #2095) > at refresh outside a Mission, refuses invalid_target a named and a defaulted Mission-governed audience before the refresh token is consumed or rotated, and the refresh token still redeems, rotating, for an ungoverned audience (@spec mission-base#governed, #2095)",
      "surface": "token-endpoint",
      "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "authenticated resource metadata at the reference, with the fixture's resources (@spec mission-base#governed, D1422 item 6, Stage 3 W1a C3) > authenticated metadata declaring mission_required true, the governing resource's own, refuses an ordinary token for it invalid_target with the governed-resource refusal, while a Mission-bound token for it is issued and accepted there",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "authenticated resource metadata at the reference, with the fixture's resources (@spec mission-base#governed, D1422 item 6, Stage 3 W1a C3) > metadata setting mission_required false, or omitting it, leaves the deployment's governed classification in force: an ordinary token for either resource is refused invalid_target; false metadata on a resource the deployment does not classify governs nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "authenticated resource metadata at the reference, with the fixture's resources (@spec mission-base#governed, D1422 item 6, Stage 3 W1a C3) > metadata bound to another identifier establishes nothing for the resource: the misbound resource's own mission_required true, held under its identifier with a trailing slash, governs only that identifier; an ordinary token is issued for the resource itself, and the resource still refuses it at its governed payment",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "Round 11, on the minimal Mission Record configuration (no optional capability): at refresh outside a Mission a named and a defaulted governed audience are refused invalid_target before the refresh token is consumed, and it still redeems and rotates for an ungoverned audience. Proved by moving the refusal after consumption."
+   "notes": "Round 11, on the minimal Mission Record configuration (no optional capability): at refresh outside a Mission a named and a defaulted governed audience are refused invalid_target before the refresh token is consumed, and it still redeems and rotates for an ungoverned audience. Proved by moving the refusal after consumption. Cross-implementation [X] (Stage 3 W1a C, D1424): the independent fixture's parties against the reference authorization server in its base-only configuration with Token Exchange alone (base-only-independent.test.ts) (supporting): authenticated metadata and deployment classification at the reference refuse an ordinary issuance `invalid_target`."
   },
   {
    "id": "base.lifecycle.rfc7009-refresh-revocation",
@@ -126022,9 +126398,33 @@
      "name": "relies on no Mission that an introspection response reports in a state other than active, recognized or not, and relies on it again once a later response reports it active (@spec mission-base#lifecycle, #2095, D1422, D1424)",
      "level": "endpoint",
      "surface": "resource-operation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "isolation and the acceptance window against the reference, measured on the controlled clock (@spec mission-base#window, mission-base#lifecycle, mission-base#rs-enforcement, Stage 3 W1a C2, D1422, D1424) > after the resource learns the ending from the reference: a resource reusing cached introspection responses refuses the original and both exchanged tokens at once, though each cached response is within its age bound, once a fresh response for another token of the Mission reports it terminated; past its age bound a cached response gives way to a fresh inactive one",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "isolation and the acceptance window against the reference, measured on the controlled clock (@spec mission-base#window, mission-base#lifecycle, mission-base#rs-enforcement, Stage 3 W1a C2, D1422, D1424) > a resource reusing cached introspection responses learns a suspension from the reference's fresh response for another token of the Mission: it refuses the cached token while the Mission is suspended, though its cached response is within the age bound, and relies on it again once a fresh response reports the Mission active",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "isolation and the acceptance window against the reference, measured on the controlled clock (@spec mission-base#window, mission-base#lifecycle, mission-base#rs-enforcement, Stage 3 W1a C2, D1422, D1424) > reports at introspection, by default and on no option, a token of a suspended or an ended Mission as active false with the Mission's state, and its termination once ended; the introspecting resource relies on neither, relies again once the Mission is active, and the client pauses and then ends the work",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "isolation and the acceptance window against the reference, measured on the controlled clock (@spec mission-base#window, mission-base#lifecycle, mission-base#rs-enforcement, Stage 3 W1a C2, D1422, D1424) > relies on no Mission that the reference's fresh introspection response, rewritten by a proxy, reports in a state it does not recognize: it refuses that token and a cached token of the same Mission, though the cached response is within its age bound, and relies on both again once a later response reports the Mission active",
+     "level": "endpoint",
+     "surface": "resource-operation"
     }
    ],
-   "notes": "The sentence binds every party that learns a Mission's state; this row tracks the resource server. Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference. Stage 3 W1a (D1424): `suspended` and the unrecognized `example_paused` are refused, including from another token's cached response, and a later active response restores reliance. The fixture's authorization server discloses `state` and `termination` in an inactive introspection response only when configured (`control.disclose`, off by default); the base registers those members for introspection where disclosed, and without disclosure `{\"active\":false}` says nothing about the Mission."
+   "notes": "The sentence binds every party that learns a Mission's state; this row tracks the resource server. Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference. Stage 3 W1a (D1424): `suspended` and the unrecognized `example_paused` are refused, including from another token's cached response, and a later active response restores reliance. The fixture's authorization server discloses `state` and `termination` in an inactive introspection response only when configured (`control.disclose`, off by default); the base registers those members for introspection where disclosed, and without disclosure `{\"active\":false}` says nothing about the Mission. Cross-implementation [X] (Stage 3 W1a C, D1424): the independent fixture's parties against the reference authorization server in its base-only configuration with Token Exchange alone (base-only-independent.test.ts): by default the reference reports a token of a suspended or ended Mission as `active` false with the Mission's state, and its termination once ended; the resource relies on neither, also for cached tokens of the Mission, and again once a fresh response reports it active; an unknown state a proxy writes is refused the same way. Suspension is reached through the kernel's transition, since the base-only configuration has no Lifecycle endpoint."
   },
   {
    "id": "base.lifecycle.terminated-is-ended",
@@ -126050,9 +126450,27 @@
      "name": "treats terminated with any reason, including one it does not recognize, as an ended Mission and never resumes the work, while another state only pauses it (@spec mission-base#lifecycle, #2095, D1422, D1424)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "isolation and the acceptance window against the reference, measured on the controlled clock (@spec mission-base#window, mission-base#lifecycle, mission-base#rs-enforcement, Stage 3 W1a C2, D1422, D1424) > ending one Mission leaves another of the same client and subject unaffected, and an ordinary non-Mission token at an ungoverned route still accepted and still issued; the client reading the ended Mission's record treats it as ended and sends nothing more for it",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "isolation and the acceptance window against the reference, measured on the controlled clock (@spec mission-base#window, mission-base#lifecycle, mission-base#rs-enforcement, Stage 3 W1a C2, D1422, D1424) > reports at introspection, by default and on no option, a token of a suspended or an ended Mission as active false with the Mission's state, and its termination once ended; the introspecting resource relies on neither, relies again once the Mission is active, and the client pauses and then ends the work",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "the fixture client's decisions on the reference's responses (@spec mission-base#token-response, mission-base#requesting, Stage 3 W1a C1, D1422, D1424) > treats a Mission Record from the reference that a proxy rewrites to terminated with a reason it does not recognize as an ended Mission: the work ends for good and the client sends nothing more for it to the reference or the resource, while the Mission is still active at the reference",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "The sentence binds every party that learns a Mission's state; this row tracks the client. Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference. Stage 3 W1a (D1424): `terminated` with a known or an unrecognized reason ends the work and it never resumes, while another state only pauses it."
+   "notes": "The sentence binds every party that learns a Mission's state; this row tracks the client. Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference. Stage 3 W1a (D1424): `terminated` with a known or an unrecognized reason ends the work and it never resumes, while another state only pauses it. Cross-implementation [X] (Stage 3 W1a C, D1424): the independent fixture's parties against the reference authorization server in its base-only configuration with Token Exchange alone (base-only-independent.test.ts): a record or introspection response reporting `terminated`, with a reason the client does not recognize included, ends the work for good."
   },
   {
    "id": "base.management.mixed-credentials",
@@ -126525,9 +126943,27 @@
      "name": "refuses an ordinary token at the governed operation with invalid_token, mission_denial mission_required and the metadata location, under local validation and introspection (@spec mission-base#rs-enforcement, #2095, D1422, D1424)",
      "level": "endpoint",
      "surface": "resource-operation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "bounded-work Section 5.3 steps 1 to 6 with the fixture client and the fixture resource under local validation, against the reference authorization server (@spec mission-base#requesting, mission-base#token-response, mission-base#exchange, mission-base#window, mission-base#decision, mission-base#rs-enforcement, Stage 3 W1a C1, D1422, D1424) > R9: an ordinary token for W1's resource, issued outside any Mission to a client with none, is refused at the governed payment with invalid_token, mission_denial mission_required and the metadata location; a Mission-bound token there is accepted",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "bounded-work Section 5.3 steps 1 to 6 with the fixture client and the fixture resource under introspection, against the reference authorization server (@spec mission-base#requesting, mission-base#token-response, mission-base#exchange, mission-base#window, mission-base#decision, mission-base#rs-enforcement, Stage 3 W1a C1, D1422, D1424) > R9: an ordinary token for W1's resource, issued outside any Mission to a client with none, is refused at the governed payment with invalid_token alone, since the reference reports a token without a mission claim inactive at introspection; a Mission-bound token there is accepted",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "authenticated resource metadata at the reference, with the fixture's resources (@spec mission-base#governed, D1422 item 6, Stage 3 W1a C3) > metadata bound to another identifier establishes nothing for the resource: the misbound resource's own mission_required true, held under its identifier with a trailing slash, governs only that identifier; an ordinary token is issued for the resource itself, and the resource still refuses it at its governed payment",
+     "level": "endpoint",
+     "surface": "resource-operation"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. No reference resource server is a witness. Under local validation and under introspection an ordinary token at a governed operation receives HTTP 401 with `error=\"invalid_token\"`, `mission_denial=\"mission_required\"` and `resource_metadata` (corrected in Stage 3 W0, D1422; both modes Stage 3 W1a, D1424)."
+   "notes": "Independent HTTP fixture, #2095. No reference resource server is a witness. Under local validation and under introspection an ordinary token at a governed operation receives HTTP 401 with `error=\"invalid_token\"`, `mission_denial=\"mission_required\"` and `resource_metadata` (corrected in Stage 3 W0, D1422; both modes Stage 3 W1a, D1424). Cross-implementation [X] (Stage 3 W1a C, D1424): the independent fixture's parties against the reference authorization server in its base-only configuration with Token Exchange alone (base-only-independent.test.ts): an ordinary token the reference issues outside any Mission is refused at the governed payment. The reference's ordinary path is test-only (`testClientCredentials`)."
   },
   {
    "id": "base.rs-enforcement.mission-denial",
@@ -126565,9 +127001,27 @@
      "name": "adds mission_denial only for a token it has validated, sender constraint included, and that is addressed to it: a DPoP-bound token presented as Bearer or with another key's proof, a token for another audience and an expired token get invalid_token alone (@spec mission-base#challenge, mission-base#rs-enforcement, #2095, D1422, D1424)",
      "level": "endpoint",
      "surface": "resource-operation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "bounded-work Section 5.3 steps 1 to 6 with the fixture client and the fixture resource under local validation, against the reference authorization server (@spec mission-base#requesting, mission-base#token-response, mission-base#exchange, mission-base#window, mission-base#decision, mission-base#rs-enforcement, Stage 3 W1a C1, D1422, D1424) > R9: an ordinary token for W1's resource, issued outside any Mission to a client with none, is refused at the governed payment with invalid_token, mission_denial mission_required and the metadata location; a Mission-bound token there is accepted",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "bounded-work Section 5.3 steps 1 to 6 with the fixture client and the fixture resource under introspection, against the reference authorization server (@spec mission-base#requesting, mission-base#token-response, mission-base#exchange, mission-base#window, mission-base#decision, mission-base#rs-enforcement, Stage 3 W1a C1, D1422, D1424) > R9: an ordinary token for W1's resource, issued outside any Mission to a client with none, is refused at the governed payment with invalid_token alone, since the reference reports a token without a mission claim inactive at introspection; a Mission-bound token there is accepted",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "authenticated resource metadata at the reference, with the fixture's resources (@spec mission-base#governed, D1422 item 6, Stage 3 W1a C3) > metadata bound to another identifier establishes nothing for the resource: the misbound resource's own mission_required true, held under its identifier with a trailing slash, governs only that identifier; an ordinary token is issued for the resource itself, and the resource still refuses it at its governed payment",
+     "level": "endpoint",
+     "surface": "resource-operation"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. The challenge carries the attribute for a valid ordinary token in both modes. Stage 3 W1a (D1424): the attribute is absent for a DPoP-bound token presented as Bearer or with another key's proof, a token for another audience and an expired token, in both modes."
+   "notes": "Independent HTTP fixture, #2095. The challenge carries the attribute for a valid ordinary token in both modes. Stage 3 W1a (D1424): the attribute is absent for a DPoP-bound token presented as Bearer or with another key's proof, a token for another audience and an expired token, in both modes. Cross-implementation [X] (Stage 3 W1a C, D1424): the independent fixture's parties against the reference authorization server in its base-only configuration with Token Exchange alone (base-only-independent.test.ts): under local validation the refusal carries `mission_denial=\"mission_required\"`; under introspection the reference reports a token without a `mission` claim inactive, so the resource cannot establish the token is otherwise valid and answers `invalid_token` alone, as the challenge rule requires."
   },
   {
    "id": "base.challenge.validated-token-only",
@@ -126605,9 +127059,21 @@
      "name": "accepts an access token signed with EdDSA or RS256 through the issuer's JWKS, and refuses alg none and an algorithm outside its configured set (@spec mission-base#rs-enforcement, #2095, D1422, D1424)",
      "level": "endpoint",
      "surface": "resource-operation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "isolation and the acceptance window against the reference, measured on the controlled clock (@spec mission-base#window, mission-base#lifecycle, mission-base#rs-enforcement, Stage 3 W1a C2, D1422, D1424) > the exchanged DPoP-bound token: accepted just before the ending under local validation and introspection; refused by a fresh introspection response at the ending instant; under local validation accepted at the ending and at the last second before its exp, and refused at its exp, no more than 300 seconds after the ending",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "bounded-work Section 5.3 steps 1 to 6 with the fixture client and the fixture resource under introspection, against the reference authorization server (@spec mission-base#requesting, mission-base#token-response, mission-base#exchange, mission-base#window, mission-base#decision, mission-base#rs-enforcement, Stage 3 W1a C1, D1422, D1424) > R9: an ordinary token for W1's resource, issued outside any Mission to a client with none, is refused at the governed payment with invalid_token alone, since the reference reports a token without a mission claim inactive at introspection; a Mission-bound token there is accepted",
+     "level": "endpoint",
+     "surface": "resource-operation"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference. A token that fails validation is refused with `invalid_token` and no Mission attribute. Stage 3 W1a (D1424): so is a token failing its sender constraint (Bearer, another key's proof, no proof), its audience or its expiry, in both modes; Mission-bound ES256 and `alg` none tokens also get `invalid_token` alone (supporting)."
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference. A token that fails validation is refused with `invalid_token` and no Mission attribute. Stage 3 W1a (D1424): so is a token failing its sender constraint (Bearer, another key's proof, no proof), its audience or its expiry, in both modes; Mission-bound ES256 and `alg` none tokens also get `invalid_token` alone (supporting). Cross-implementation [X] (Stage 3 W1a C, D1424): the independent fixture's parties against the reference authorization server in its base-only configuration with Token Exchange alone (base-only-independent.test.ts): an exchanged DPoP-bound token presented as Bearer, and an ordinary token the reference reports inactive, get `invalid_token` alone."
   },
   {
    "id": "base.challenge.unknown-denial-no-remedy",
@@ -126633,9 +127099,15 @@
      "name": "acts only on the error code for a mission_denial value it does not recognize, and seeks no Mission-bound token for it (@spec mission-base#challenge, #2095, D1422, D1424)",
      "level": "endpoint",
      "surface": "resource-operation"
+    },
+    {
+     "file": "src/services/authorization-server/test/base-only-independent.test.ts",
+     "name": "the fixture client's decisions on the reference's responses (@spec mission-base#token-response, mission-base#requesting, Stage 3 W1a C1, D1422, D1424) > acts only on the error code when a proxy rewrites the fixture resource's challenge to a reference token to carry a mission_denial value it does not recognize: with invalid_token it sends the reference the one refresh the bare code gives, with insufficient_scope nothing, and only mission_required sends a new Mission request",
+     "level": "endpoint",
+     "surface": "resource-operation"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference. Stage 3 W1a (D1424): for an unrecognized value with `invalid_token` the client refreshes, that code's remedy, and seeks no Mission-bound token; with `insufficient_scope` it sends nothing."
+   "notes": "Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference. Stage 3 W1a (D1424): for an unrecognized value with `invalid_token` the client refreshes, that code's remedy, and seeks no Mission-bound token; with `insufficient_scope` it sends nothing. Cross-implementation [X] (Stage 3 W1a C, D1424): the independent fixture's parties against the reference authorization server in its base-only configuration with Token Exchange alone (base-only-independent.test.ts): with an unknown `mission_denial` on a reference token the client sends the one refresh `invalid_token` gives and nothing for `insufficient_scope`."
   },
   {
    "id": "base.metadata.record-endpoint",
