@@ -44,3 +44,29 @@ Witness: `demo/test/shared-demo-record-policy.test.ts`.
 | Revocation authorization | The Lifecycle `revoke` by the lifecycle console, and on the development route by a service-token principal. | The record `DELETE` by `demo-record-operator` for `ap-agent`'s Missions. `ap-agent`'s own token lacks `mission:end` (403 `insufficient_scope`). The console BFF's in-process transitions are unchanged. |
 | Legacy routes | Served. | The Status POST and the development Status GET answer 404, `svc:console` included; the Lifecycle `revoke` on the form and development routes answers 400 `invalid_request`. The other Lifecycle operations stay (`suspend`, `resume` and `complete` asserted). |
 | Consumers | The exhibit's step 10e revoked through the development Lifecycle route and printed the signed response. | The exhibit ends the successor with the operator's `DELETE`, then `ap-agent` reads its signed representation and the exhibit prints the table's interpretation. |
+
+## MAS pilot (W2 slice 4)
+
+`buildPilotMas` (`demo/src/mas-pilot/mas-as.ts`): the MAS of both pilot
+topologies, `pnpm mas-pilot` and `pnpm mas-pilot:separated`
+(`mas-serve.ts`). The separated PDP's resolver moves to the signed `GET`; the
+as-native separated target keeps the Status `POST` until slice 5.
+
+The policy: `ap-agent` reads its own Missions with `mission:read`; each
+Status client registered with a record grant (the PDP) reads with
+`mission:read` for the audiences that grant lists; one record operator,
+`mas-pilot-record-operator`, ends Missions whose client is `ap-agent`. No
+grant carries `mission:end`. The PDP's registration change is explicit
+(D1441 B, D1447): `newStatusClientKey(id, { recordRead })`, or `grant_types`
+and `record` in `MAS_PILOT_STATUS_CLIENTS`.
+Witness: `demo/test/mas-pilot-record-policy.test.ts`.
+
+| Area | Before | After |
+|---|---|---|
+| Grants and registrations | Client credentials off at the server. The PDP's registration lists no grant type; it reads by its `mission_status` grant. | Client credentials on, for the record endpoint only. The PDP's registration lists `client_credentials` and its record grant is `mission:read` for its enforcement scope: asked for `mission:end` too, it is granted `mission:read` alone, with no refresh token; any other resource is refused `invalid_target`. A Status client whose registration lists no `client_credentials`, and the Lifecycle client, are refused the grant; a record grant for a registration that does not list it refuses the MAS's start; `MAS_PILOT_STATUS_CLIENTS` refuses any other grant type and a record grant without audiences. `ap-agent` takes its token; the operator's credential obtains none. |
+| Mission requests | `mission_expires_in` optional beside `authorization_details`; a lifetime needs a Mission Intent. | Required beside `authorization_details` (`invalid_request` without it). The console's approval sends it with an Intent. The Mission Intent requirement is unchanged. |
+| Discovery | `mission_bound_authorization_supported`; `mission_status_endpoint` with its authentication methods and algorithms; the Lifecycle endpoint. | `mission_record_endpoint`, `mission_status_supported`, `mission_status_signing_alg_values_supported` and the Lifecycle endpoint, from which the resolver selects the signed `GET`. `mission_bound_authorization_supported` and `mission_status_endpoint` withdrawn. No Mission request member before or after (legacy mode). |
+| Record and Status access | The Status `POST` for each registered Status client: Join Disclosure for the PDP's enrolled scope, `authority_hash` for its `provenance` privilege. | The PDP reads another client's Mission only as the signed representation, with its endpoint token: Join Disclosure (`subject`, `client_id`) for an audience it is enrolled for and none without an audience; `authority_hash` by its `provenance` privilege. An unenrolled reader without the privilege reads neither. An audience outside its record grant, the JSON record and an unknown Mission get 404; its `DELETE` gets 403 `insufficient_scope`. `ap-agent` reads its own Missions as JSON. |
+| Revocation authorization | The console's Lifecycle `revoke` as the Lifecycle client. | The record `DELETE` by `mas-pilot-record-operator` (HTTP Basic, `MAS_PILOT_RECORD_OPERATOR_SECRET` or generated at start) for `ap-agent`'s Missions; the console then reads evidence as `ap-agent` and reports the table's interpretation. The operator's credential reads nothing (401). Containment stays at the Lifecycle endpoint. |
+| Legacy routes | Served. | The Status `POST` answers 404, to the PDP's own request included; the Lifecycle `revoke` answers 400 `invalid_request`. The pilot registers no service-token principal holding the status read, so the development Status `GET` had no caller. |
+| Consumers | The separated PDP's resolver read the Status `POST`; the console and the tests revoked through the Lifecycle endpoint. | The resolver reads by the signed `GET` only and never falls back to the `POST`; the separated composition refuses a MAS advertising no signed Mission Status, a legacy `mission_status_endpoint` included. The launcher registers the PDP with its record grant. The separated, Join Assertion and launcher tests read and revoke at the record endpoint. |
