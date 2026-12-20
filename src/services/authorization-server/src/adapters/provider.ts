@@ -6399,16 +6399,17 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         // member only where Commitments is implemented.
         { commitments: implementsLayers(layersOf(opts)) },
         // @spec mission-base#management, status#mission-status-authentication
-        // (W2, D1441 A): a non-owner's signed read under the Status read
-        // policy, from the client's configured grants read now, never from
-        // the token's scope values: the read grant, then the Missions it
-        // covers, then the disclosure, as at the Status endpoint.
-        (client, missionId, audience) => {
+        // (W2, D1441 A): a signed read under the Status read policy, from
+        // the client's configured grants read now, never from the token's
+        // scope values. A non-owner needs the read grant, then the Missions
+        // it covers; every reader gets the disclosure its privileges give,
+        // as at the Status endpoint.
+        (client, missionId, audience, owner) => {
           const principal: ServiceTokenPrincipal = {
             principal_id: client,
             scopes: [...lifecycleGrantList(lifecycleClientGrants[client])],
           };
-          if (!mayReadStatus(principal) || !readCovers(principal, missionId)) return undefined;
+          if (!owner && (!mayReadStatus(principal) || !readCovers(principal, missionId))) return undefined;
           return {
             ...(joinDisclosureFor(principal, audience) ? { joinDisclosure: true as const } : {}),
             ...(discloseProvenance(principal) ? { discloseProvenance: true as const } : {}),

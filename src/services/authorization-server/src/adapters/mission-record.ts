@@ -149,14 +149,15 @@ function ifMatchTags(field: string): "*" | string[] | undefined {
 
 /**
  * @spec mission-base#management, status#mission-status-authentication (W2,
- * D1441 A): the deployment's Mission Status read policy for a signed read by
- * a client that is not the Mission's client, the base's Delegated case. The
- * disclosure the response carries, or undefined where the policy does not
- * authorize the client for that Mission. Supplied by the provider from the
+ * D1441 A): the deployment's Mission Status read policy for a signed read.
+ * For the Mission's own client (`owner`), authorized above, the disclosure
+ * its configured privileges give; for any other client, the base's Delegated
+ * case, the same disclosure only where the policy authorizes that client for
+ * that Mission, and undefined otherwise. Supplied by the provider from the
  * rules its Status endpoint applies, so the two cannot disagree.
  */
-export type DelegatedStatusRead = (
-  client: string, missionId: string, audience: string | undefined,
+export type StatusReadPolicy = (
+  client: string, missionId: string, audience: string | undefined, owner: boolean,
 ) => { joinDisclosure?: true; discloseProvenance?: true } | undefined;
 
 // @spec mission-base#management, status#mission-status
@@ -164,7 +165,7 @@ export async function serveRecord(
   ctx: KoaCtx, id: string, policy: RecordPolicy, provider: Provider, kernel: MissionKernel,
   issuer: string, signedType: string | undefined, rateLimited: (client: string, nonce: string) => boolean,
   implemented: { commitments: boolean } = { commitments: true },
-  delegatedRead: DelegatedStatusRead = () => undefined,
+  statusRead: StatusReadPolicy = (_client, _id, _audience, owner) => (owner ? {} : undefined),
 ): Promise<void> {
   ctx.set("Cache-Control", "no-store");
   ctx.set("Vary", "Accept");
@@ -237,8 +238,8 @@ export async function serveRecord(
     // that client and that Mission, and never ended. The JSON record, a
     // DELETE, and a read the policy does not authorize each get the 404 an
     // unknown identifier gets. The audience was authorized above.
-    const delegated = !owner && read && signed && grant ? delegatedRead(grant.id, id, typeof audience === "string" ? audience : undefined) : undefined;
-    if (!owner && !delegated) return fail(404, "not_found");
+    const disclosure = read && signed && grant ? statusRead(grant.id, id, typeof audience === "string" ? audience : undefined, owner) : undefined;
+    if (!owner && !disclosure) return fail(404, "not_found");
     // @spec mission-base#management, mission-base#lifecycle (#2095, D1411,
     // D1413): a client token is issued for no resource owner, so its DELETE
     // is client-wide. It needs, beside the policy's `mission:end` read above,
@@ -320,7 +321,7 @@ export async function serveRecord(
       ctx.body = await kernel.signedStatus(id, {
         nonce, requester: grant.id, caller: grant.id,
         ...(typeof audience === "string" ? { audience } : {}),
-        ...delegated,
+        ...disclosure,
       });
       ctx.set("Content-Type", signedType);
     } else {

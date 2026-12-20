@@ -61,6 +61,14 @@ interface Reader {
 
 const readers: Record<string, Reader> = {};
 
+/**
+ * The Mission's own client's Status grant and disclosure privileges, and the
+ * join enrollment, shared by both servers and read at each request: empty
+ * except while one test gives the owner a grant and privileges.
+ */
+const OWNER_STATUS = { grants: [] as string[], disclose: [] as string[] };
+const ENROLLMENT: Record<string, { roles: ("pdp" | "pep")[]; enforcementScopes: string[] }> = {};
+
 interface Composition {
   as: BuiltAs;
   server: Server;
@@ -71,6 +79,8 @@ interface Composition {
 let legacy: Composition;
 let record: Composition;
 let agentKey: CryptoKey;
+/** The Mission's own client, authenticating at the legacy server's Status endpoint. */
+let legacyOwner: LifecycleTestClient;
 
 async function listen(): Promise<{ server: Server; issuer: string }> {
   const server = createServer();
@@ -104,13 +114,17 @@ beforeAll(async () => {
   // An endpoint token with `mission:read` and no Status grant.
   await define("ungranted", { scopes: ["mission:read", "mission:end"], audiences: [RESOURCE] });
 
+  ENROLLMENT[readers.pdp!.client.clientId] = { roles: ["pdp"], enforcementScopes: [RESOURCE] };
   const all = Object.values(readers);
   const shared = {
     allowHeadlessAdjudication: true,
     serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
     testClients: all.map((r) => r.client.metadata),
-    lifecycleClientGrants: Object.fromEntries(all.filter((r) => r.status).map((r) => [r.client.clientId, r.status])) as never,
-    joinEnrollment: { [readers.pdp!.client.clientId]: { roles: ["pdp"], enforcementScopes: [RESOURCE] } },
+    lifecycleClientGrants: {
+      ...Object.fromEntries(all.filter((r) => r.status).map((r) => [r.client.clientId, r.status])),
+      [CLIENT]: OWNER_STATUS,
+    } as never,
+    joinEnrollment: ENROLLMENT,
     missionStatusRateLimit: { requests: 100_000, windowSeconds: 60 },
     now: () => new Date(FIXED_MS),
   };
@@ -132,6 +146,13 @@ beforeAll(async () => {
   b.server.on("request", recordAs.provider.callback());
   record = { as: recordAs, server: b.server, issuer: b.issuer, jwks: await keysOf(b.issuer) };
   agentKey = (await importJWK(recordAs.agentClientJwk as never, "ES256")) as CryptoKey;
+  legacyOwner = {
+    clientId: CLIENT,
+    kid: "ap-agent-auth",
+    alg: "ES256",
+    privateKey: (await importJWK(legacyAs.agentClientJwk as never, "ES256")) as CryptoKey,
+    metadata: {},
+  } as LifecycleTestClient;
 });
 
 afterAll(() => {
@@ -307,6 +328,38 @@ describe("a signed Status read by a client that is not the Mission's client, at 
       }
     }
     expect(compared).toBe(24);
+  });
+
+  it("gives the Mission's own client the disclosure its privileges give, as the Status endpoint does: authority_hash to a provenance holder, subject and client_id where it is enrolled as a PDP for the audience", async () => {
+    const owner = await token("owner");
+    const compare = async (audience: string | undefined, label: string) => {
+      const m = pair("active");
+      const n1 = nonce();
+      const n2 = nonce();
+      const viaPost = normalized(await verified(legacy, await statusPost(legacyOwner, m.legacy.id, n1, audience), CLIENT, n1, audience), legacy, m.legacy);
+      const viaGet = normalized(await verified(record, await signedGet(owner, m.record.id, n2, audience), CLIENT, n2, audience), record, m.record);
+      expect(viaGet, label).toEqual(viaPost);
+      return viaGet.mission as Json;
+    };
+    OWNER_STATUS.grants.push(MISSION_STATUS_SCOPE);
+    try {
+      // The read grant alone discloses nothing more.
+      let mission = await compare(RESOURCE, "grant only");
+      for (const member of ["authority_hash", "subject", "client_id"]) expect(Object.hasOwn(mission, member), member).toBe(false);
+      OWNER_STATUS.disclose.push("provenance");
+      ENROLLMENT[CLIENT] = { roles: ["pdp"], enforcementScopes: [RESOURCE] };
+      mission = await compare(RESOURCE, "provenance, enrolled for the audience");
+      expect(mission.authority_hash).toBe("AUTHORITY_HASH");
+      expect(mission.subject).toEqual({ iss: "ISSUER", sub: "alice" });
+      expect(mission.client_id).toBe(CLIENT);
+      mission = await compare(undefined, "provenance, no audience");
+      expect(mission.authority_hash).toBe("AUTHORITY_HASH");
+      expect(Object.hasOwn(mission, "subject")).toBe(false);
+    } finally {
+      OWNER_STATUS.grants.length = 0;
+      OWNER_STATUS.disclose.length = 0;
+      delete ENROLLMENT[CLIENT];
+    }
   });
 
   it("applies the disclosure rules: authority_hash only to the provenance holder, subject and client_id only to the PDP enrolled for that audience", async () => {
