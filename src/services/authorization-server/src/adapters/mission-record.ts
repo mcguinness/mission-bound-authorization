@@ -188,14 +188,22 @@ export async function serveRecord(
       ...(read && validNonce ? { nonce } : {}),
     };
   };
-  if (["authorization", "mission-nonce", "mission-audience", "accept"].some((name) =>
-      (ctx.req.headersDistinct[name]?.length ?? 0) > 1) ||
-      ctx.req.headers["transfer-encoding"] !== undefined || Number(ctx.req.headers["content-length"] ?? 0) !== 0 ||
-      Object.keys(ctx.query).length || ctx.get("authorization").includes(",")) return fail(400, "invalid_request");
-  if (read && !signed && !json) return fail(406, "not_acceptable");
-  if (signed ? (!validNonce || (audience !== undefined &&
+  // @spec status#mission-status-processing (W2, D1443): one order for every
+  // request here, the Status read's: the credential (step 1), then the
+  // request syntax (step 2), then authorization (step 3), then the read. Only
+  // a credential that cannot be read as one, a repeated or combined
+  // `Authorization` field (mission-base#management's mixed credentials),
+  // is refused before it.
+  if ((ctx.req.headersDistinct.authorization?.length ?? 0) > 1 || ctx.get("authorization").includes(",")) {
+    return fail(400, "invalid_request");
+  }
+  const malformed = () =>
+    ["mission-nonce", "mission-audience", "accept"].some((name) => (ctx.req.headersDistinct[name]?.length ?? 0) > 1) ||
+    ctx.req.headers["transfer-encoding"] !== undefined || Number(ctx.req.headers["content-length"] ?? 0) !== 0 ||
+    Object.keys(ctx.query).length > 0 ||
+    (signed ? (!validNonce || (audience !== undefined &&
       (typeof audience !== "string" || !/^[!-+\--~]{1,2048}$/.test(audience)))) :
-      nonce !== undefined || audience !== undefined) return fail(400, "invalid_request");
+      nonce !== undefined || audience !== undefined);
 
   const auth = ctx.get("authorization");
   let grant: RecordPolicy["clients"][number] | undefined;
@@ -212,6 +220,7 @@ export async function serveRecord(
   // Withdrawing any of them restores nothing, even under an endpoint token
   // issued before.
   if (!auth) return fail(401, "unauthorized", 'Bearer realm="missions"');
+  let client: string | undefined;
   if (/^Basic /i.test(auth)) {
     if (read) return fail(401, "unauthorized", 'Bearer realm="missions"');
     op = operator(auth, policy);
@@ -224,10 +233,15 @@ export async function serveRecord(
     }
     const scope = read ? "mission:read" : "mission:end";
     if (!token.scopes.has(scope)) return fail(403, "insufficient_scope", `Bearer error="insufficient_scope", scope="${scope}"`);
+    client = token.clientId;
     grant = policy.clients.find((c) => c.id === token.clientId && c.scopes.includes(scope));
-    if (signed && validNonce && token.clientId && rateLimited(token.clientId, nonce)) return;
-    if (!grant || (typeof audience === "string" && !grant.audiences?.includes(audience))) return fail(404, "not_found");
   }
+  if (read && !signed && !json) return fail(406, "not_acceptable");
+  if (malformed()) return fail(400, "invalid_request");
+  // @spec status#security-considerations: the per-consumer limit falls
+  // between request syntax and authorization, so no Mission has been read.
+  if (signed && validNonce && client && rateLimited(client, nonce)) return;
+  if (!op && (!grant || (typeof audience === "string" && !grant.audiences?.includes(audience)))) return fail(404, "not_found");
   try {
     const record = kernel.observedRecord(id);
     if (!record) return fail(404, "not_found");
