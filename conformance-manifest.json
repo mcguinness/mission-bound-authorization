@@ -14813,25 +14813,31 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "a party the deployment's policy authorizes to revoke the Mission, authenticated through a means independent of possession of any token, revokes it by its `mission_id`, after which every derivation under the Mission refuses",
-    "local": "the token-independent means is the advertised Mission Lifecycle endpoint: a lifecycle client registered with no grant at the token endpoint authenticates by private_key_jwt with its own key, presents no access, refresh or service token, and holds the deployment's configured `mission_lifecycle` authorization. The reference also serves an additional, token-authenticated path, which the requirement neither requires nor forbids: a service principal presenting a service token at the development route, under the same `mission_lifecycle` authorization"
+    "local": "the token-independent means is the Mission Record endpoint's DELETE of the Mission's identifier by an operator the record policy configures with the Mission's client among its owners. The operator authenticates by HTTP Basic with its own identifier and secret, presents no access, refresh or service token, and is no registered client: its credentials obtain no token at the token endpoint"
    },
    "level": "endpoint",
    "coverage": "tested",
    "tests": [
     {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: revocation by a party holding no token (@spec status#conformance, mission#revocation, #1182) > a security tool holding none of the Mission's tokens revokes it, and the refresh and a new exchange then refuse, issuing nothing",
+     "file": "src/services/authorization-server/test/record-revocation.test.ts",
+     "name": "revocation by a party holding no token, at the Mission Record endpoint (@spec mission#revocation, continuation#invariant, mission-base#management, W2 D1441) > an operator holding none of the Mission's tokens ends it by its identifier with HTTP Basic alone, and the refresh and a narrowing exchange that worked before then refuse mission_error revoked, issuing and saving nothing (provider Grant removed)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
     {
-     "file": "src/services/authorization-server/test/workload-principal-agent.test.ts",
-     "name": "an agent acting for its own workload principal (@spec mission#authority-sources, mission#mission-bound-tokens, status#lifecycle-authorization, #1194) > step 8 (revoke): the administrator's lifecycle grant revokes the Mission, after which refresh and the agent's exchange are refused",
+     "file": "src/services/authorization-server/test/record-revocation.test.ts",
+     "name": "revocation by a party holding no token, at the Mission Record endpoint (@spec mission#revocation, continuation#invariant, mission-base#management, W2 D1441) > an operator holding none of the Mission's tokens ends it by its identifier with HTTP Basic alone, and the refresh and a narrowing exchange that worked before then refuse mission_error revoked, issuing and saving nothing (provider Grant failed)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-revocation.test.ts",
+     "name": "revocation by a party holding no token, at the Mission Record endpoint (@spec mission#revocation, continuation#invariant, mission-base#management, W2 D1441) > serves no Mission Lifecycle or Mission Status route, and the operator's identifier and secret obtain no token at the token endpoint",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1182 (D378). #1503 finding 14 (D620): the obligation names a party the deployment's policy authorizes, not the Subject, the Approver or an administrator by role, so the former partial gap (Subject and Approver access to the surface not exercised) no longer describes an obligation; that no role alone authorizes revocation is core.revocation.no-role-entitlement. #1892 ruling 9 (D1026): re-quoted to the Mission Issuer's duty; the observation follows the text's \"independent of possession of any token\", replacing \"holding none of the Mission's tokens\", which a token-authenticated path also meets. The two witnesses prove different things. The revoke-only Lifecycle test carries every clause: a security tool registered with no grant at the token endpoint authenticates by private_key_jwt with its own key, presents no token, revokes by mission_id under its configured lifecycle authorization, and the refresh and a new narrowing exchange then refuse with nothing saved. The workload-principal test (step 8) authenticates by a service token at the development route: it witnesses an additional, token-authenticated revocation path, used by a party holding none of the Mission's tokens, and the refusals after it, not the token-independent means."
+   "notes": "#1182 (D378). #1503 finding 14 (D620): the obligation names a party the deployment's policy authorizes, not the Subject, the Approver or an administrator by role; that no role alone authorizes revocation is core.revocation.no-role-entitlement. #1892 ruling 9 (D1026): re-quoted to the Mission Issuer's duty; the observation follows the text's \"independent of possession of any token\". W2 route retirement (D1441): the witness is the record DELETE, in a composition that serves no Mission Lifecycle or Mission Status route. The operator ends the Mission by its identifier with HTTP Basic alone, and the refresh and a narrowing exchange that worked before then refuse `mission_error` `revoked` with nothing saved and the derivation count unchanged, with the provider Grant removed and with its removal failed. Mutation-proved on whole-file runs: a DELETE that answers 204 without ending the Mission fails the witnesses (state active), and letting a revoked Mission past both the derivation gate and the release fence issues tokens once the Grant outlives the ending (200 for 400). The Lifecycle endpoint's revoke, the former witness, retires in slice 7 (D1441 F)."
   },
   {
    "id": "core.revocation.authorized-revoker",
@@ -14851,37 +14857,31 @@
    "assertion": "refusal",
    "observation": {
     "normative": "the AS revokes a Mission on a request only from a party the deployment's policy authorizes to revoke that Mission; a party without that authorization, including one whose authorization reaches only another Mission or tenant and the Mission's own requesting client, is refused and the Mission is left unchanged",
-    "local": "the deployment's policy is the `mission_lifecycle` grant, optionally scoped per client to operations and to Missions by Subject and requesting client (#1535); a refusal takes the not-found response"
+    "local": "the deployment's policy is the record policy, read at each request: an operator whose owners include the Mission's client, or the Mission's client holding `mission:end` and the policy's exclusive control. A refusal takes the 404 an unknown identifier gets"
    },
    "level": "endpoint",
    "coverage": "tested",
    "tests": [
     {
-     "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
-     "name": "Mission Lifecycle authorization for the acting party, operation and Mission (@spec status#lifecycle-authorization, #1535) > answers a client holding the lifecycle grant for another tenant exactly as it answers an unknown Mission: revoke, complete on a revoked Mission and a stale expected_version alike, leaving the Mission unchanged; a client whose policy names the Mission's tenant acts on it",
+     "file": "src/services/authorization-server/test/record-revocation.test.ts",
+     "name": "no role authorizes revocation alone, at the Mission Record endpoint (@spec mission#revocation, mission-base#management, W2 D1441) > the Subject, the Approver, the Mission's own client without exclusive control and an operator for another tenant each get the 404 an unknown identifier gets, the Subject's access token and the approval service's credential authenticate no one, and the Mission is unchanged until the authorized operator ends it, reason revoked",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
     {
-     "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
-     "name": "Mission Lifecycle authorization for the acting party, operation and Mission (@spec status#lifecycle-authorization, #1535) > scopes a client's lifecycle grant to the Subject and the requesting client its policy names, refusing every other Mission as an unknown one",
+     "file": "src/services/authorization-server/test/renewal-none.test.ts",
+     "name": "a client-wide DELETE needs the exclusive-control policy under every renewal form (@spec mission-base#management, mission-base#lifecycle, #2095, D1413) > a client the policy lets read and end its own Missions without stating its exclusive control gets the uniform 404 on a DELETE of its own refresh Mission, which stays active and readable, while an operator ends it; the same client under a policy stating its exclusive control ends its refresh Mission, 204 (@spec mission-base#management, #2095, D1413)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
     {
-     "file": "src/services/authorization-server/test/workload-principal-agent.test.ts",
-     "name": "an agent acting for its own workload principal (@spec mission#authority-sources, mission#mission-bound-tokens, status#lifecycle-authorization, #1194) > step 7 (lifecycle authorization): a caller without the lifecycle grant, the approval service included, is refused revoke with the not-found response and the Mission stays active",
-     "level": "endpoint",
-     "surface": "lifecycle-endpoint"
-    },
-    {
-     "file": "src/demo/test/issuance-only-capabilities.test.ts",
-     "name": "the record operator and the separate lifecycle console > without the record endpoint, the Mission's own client holds no lifecycle grant: its revoke is answered as for an unknown Mission, and the console's revoke ends it (@spec status#lifecycle-authorization)",
+     "file": "src/services/authorization-server/test/renewal-none.test.ts",
+     "name": "ending a none Mission at the Mission Record endpoint under the explicit policy (@spec mission-base#lifecycle, mission-base#management, #2095, D1411) > another client the policy names gets the uniform 404 for the Mission, as for an unknown identifier, and the Mission stays active; a client the policy does not name obtains no endpoint token, whatever Missions it holds (@spec mission-base#lifecycle, mission-base#management, #2095, D1411)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "In the configuration that serves Lifecycle revoke, the Mission's own client, which holds no lifecycle grant, is refused revoke with the not-found response an unknown Mission receives, and the console holding the grant revokes. The record endpoint separately checks the operator and owner policy before DELETE."
+   "notes": "W2 route retirement (D1441): witnessed at the record DELETE. The Mission's own client holding `mission:end` without exclusive control, another client the policy names, clients authenticated under the Subject's and the Approver's identifiers, and an operator whose owners cover only another client each get the uniform 404, the Mission unchanged; the authorized operator ends it, and the same client under a policy stating its exclusive control ends its own. Mutation-proved on whole-file runs: an operator authorized for every Mission fails the record-revocation witness for the other tenant's operator, and dropping the exclusive-control check fails it for the Mission's own client (204 for 404 each). The Lifecycle endpoint's revoke and its policy, the former witnesses, retire in slice 7 (D1441 F)."
   },
   {
    "id": "core.revocation.no-role-entitlement",
@@ -14901,25 +14901,19 @@
    "assertion": "refusal",
    "observation": {
     "normative": "a caller whose only standing is being the Mission's Subject, its Approver, or an administrator, without the deployment's authorization to revoke that Mission, is refused revocation and the Mission stays active",
-    "local": "the witness Mission's Approver is the administrator who approved it, carried by the approval service; the Subject is the workload principal authenticated as itself. The reference has no administrator role apart from the grants a principal holds"
+    "local": "the callers authenticated as the Subject and as the Approver are clients registered under the Mission's Subject's and Approver's identifiers, each holding the record policy's `mission:end` with exclusive control over its own Missions; an administrator is an operator whose owners cover only another client. Each gets the 404 an unknown identifier gets, the Mission unchanged; the Subject's access token and the approval service's credential authenticate no one at the endpoint (401). The reference has no administrator role apart from the policy a party holds"
    },
    "level": "endpoint",
    "coverage": "tested",
    "tests": [
     {
-     "file": "src/services/authorization-server/test/workload-principal-agent.test.ts",
-     "name": "an agent acting for its own workload principal (@spec mission#authority-sources, mission#mission-bound-tokens, status#lifecycle-authorization, #1194) > step 7a (no role entitlement): the Mission's Subject, authenticated as itself, and its Approver, carried by the approval service, are each refused revoke without the deployment's lifecycle authorization, and the Mission stays active",
-     "level": "endpoint",
-     "surface": "lifecycle-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/workload-principal-agent.test.ts",
-     "name": "an agent acting for its own workload principal (@spec mission#authority-sources, mission#mission-bound-tokens, status#lifecycle-authorization, #1194) > step 7 (lifecycle authorization): a caller without the lifecycle grant, the approval service included, is refused revoke with the not-found response and the Mission stays active",
+     "file": "src/services/authorization-server/test/record-revocation.test.ts",
+     "name": "no role authorizes revocation alone, at the Mission Record endpoint (@spec mission#revocation, mission-base#management, W2 D1441) > the Subject, the Approver, the Mission's own client without exclusive control and an operator for another tenant each get the 404 an unknown identifier gets, the Subject's access token and the approval service's credential authenticate no one, and the Mission is unchanged until the authorized operator ends it, reason revoked",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1503 finding 14 (D620). Mutation-proved: entitling a caller whose identifier is the Mission's Subject fails step 7a for the Subject (200 for 404), and entitling a caller carrying the Mission's consent principal fails step 7a for the Approver (200 for 404)."
+   "notes": "#1503 finding 14 (D620). W2 route retirement (D1441): re-witnessed on the record DELETE, which replaces the Lifecycle revoke. Mutation-proved on a whole-file run: treating a client whose identifier is the Mission's Subject as its owner fails the witness for the Subject (204 for 404), treating one whose identifier is the Mission's consent principal as its owner fails it for the Approver (204 for 404), and an operator authorized for every Mission fails it for the other tenant's operator (204 for 404)."
   },
   {
    "id": "core.revocation.policy-terminated-revoked",
@@ -14963,13 +14957,13 @@
      "surface": "token-endpoint"
     },
     {
-     "file": "src/services/authorization-server/test/workload-principal-agent.test.ts",
-     "name": "an agent acting for its own workload principal (@spec mission#authority-sources, mission#mission-bound-tokens, status#lifecycle-authorization, #1194) > step 8 (revoke): the administrator's lifecycle grant revokes the Mission, after which refresh and the agent's exchange are refused",
+     "file": "src/services/authorization-server/test/record-revocation.test.ts",
+     "name": "no role authorizes revocation alone, at the Mission Record endpoint (@spec mission#revocation, mission-base#management, W2 D1441) > the Subject, the Approver, the Mission's own client without exclusive control and an operator for another tenant each get the 404 an unknown identifier gets, the Subject's access token and the approval service's credential authenticate no one, and the Mission is unchanged until the authorized operator ends it, reason revoked",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1503 finding 14 (D620): termination triggered by policy itself stays a revocation. Mutation-proved: recording the scheduled deadline's termination as `completed` fails the deadline test; the child and successor remediations committing `complete` in place of `revoke` fail their remediation tests (`completed` for `revoked`); and a revoke transition recording `completed` fails step 8."
+   "notes": "#1503 finding 14 (D620): termination triggered by policy itself stays a revocation. Mutation-proved: recording the scheduled deadline's termination as `completed` fails the deadline test; the child and successor remediations committing `complete` in place of `revoke` fail their remediation tests (`completed` for `revoked`); and a record DELETE committing `complete` in place of `revoke` fails the record-revocation witnesses (`completed` for `revoked`). W2 (D1441): the authorized party's revocation it is compared with is the record DELETE, replacing the Lifecycle revoke of step 8."
   },
   {
    "id": "core.revocation.subject-deprovisioned-terminates",
@@ -74096,13 +74090,19 @@
      "surface": "token-endpoint"
     },
     {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: revocation by a party holding no token (@spec status#conformance, mission#revocation, #1182) > a security tool holding none of the Mission's tokens revokes it, and the refresh and a new exchange then refuse, issuing nothing",
+     "file": "src/services/authorization-server/test/record-revocation.test.ts",
+     "name": "revocation by a party holding no token, at the Mission Record endpoint (@spec mission#revocation, continuation#invariant, mission-base#management, W2 D1441) > an operator holding none of the Mission's tokens ends it by its identifier with HTTP Basic alone, and the refresh and a narrowing exchange that worked before then refuse mission_error revoked, issuing and saving nothing (provider Grant removed)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-revocation.test.ts",
+     "name": "revocation by a party holding no token, at the Mission Record endpoint (@spec mission#revocation, continuation#invariant, mission-base#management, W2 D1441) > an operator holding none of the Mission's tokens ends it by its identifier with HTTP Basic alone, and the refresh and a narrowing exchange that worked before then refuse mission_error revoked, issuing and saving nothing (provider Grant failed)",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1588 (D709). Existing gate witnesses, also cited by continuation.ica-transport.refusal-codes and status.conformance.revoke-only-class. Witnessed: a still-valid Identity Continuation Assertion presented for a suspended or revoked Mission, or for one whose authority is fully contained, is refused and nothing is issued; a refresh token and a narrowing exchange that worked before the Mission's revocation are refused, issuing and saving nothing. Not witnessed: the cross-domain transport. Gated on the two Continuation transport capabilities (the asynchronous transport is refused under a Mission, #2095). continuation.cross-domain-transport means a deployment adopts cross-domain projection under this profile, not ordinary projection support, which cross-domain.projection names."
+   "notes": "#1588 (D709). Existing gate witnesses, also cited by continuation.ica-transport.refusal-codes. Witnessed: a still-valid Identity Continuation Assertion presented for a suspended or revoked Mission, or for one whose authority is fully contained, is refused and nothing is issued; a refresh token and a narrowing exchange that worked before the Mission's revocation are refused `mission_error` `revoked`, issuing and saving nothing, the derivation count unchanged. W2 (D1441): the revocation is the Mission Record endpoint's operator DELETE, and the refusals hold both where it removed the provider Grant and where that removal failed, so they are the Mission gate's and not the provider's. Mutation-proved on the record-revocation file: letting a revoked Mission past both the derivation gate and the release fence issues tokens on the refresh and the exchange once the Grant outlives the ending (200 for 400). Not witnessed: the cross-domain transport. Gated on the two Continuation transport capabilities (the asynchronous transport is refused under a Mission, #2095). continuation.cross-domain-transport means a deployment adopts cross-domain projection under this profile, not ordinary projection support, which cross-domain.projection names."
   },
   {
    "id": "continuation.invariant.possession-not-evidence",
@@ -74146,13 +74146,19 @@
      "surface": "token-endpoint"
     },
     {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: revocation by a party holding no token (@spec status#conformance, mission#revocation, #1182) > a security tool holding none of the Mission's tokens revokes it, and the refresh and a new exchange then refuse, issuing nothing",
+     "file": "src/services/authorization-server/test/record-revocation.test.ts",
+     "name": "revocation by a party holding no token, at the Mission Record endpoint (@spec mission#revocation, continuation#invariant, mission-base#management, W2 D1441) > an operator holding none of the Mission's tokens ends it by its identifier with HTTP Basic alone, and the refresh and a narrowing exchange that worked before then refuse mission_error revoked, issuing and saving nothing (provider Grant removed)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-revocation.test.ts",
+     "name": "revocation by a party holding no token, at the Mission Record endpoint (@spec mission#revocation, continuation#invariant, mission-base#management, W2 D1441) > an operator holding none of the Mission's tokens ends it by its identifier with HTTP Basic alone, and the refresh and a narrowing exchange that worked before then refuse mission_error revoked, issuing and saving nothing (provider Grant failed)",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1588 (D709). Existing gate witnesses, also cited by continuation.ica-transport.refusal-codes and status.conformance.revoke-only-class. Witnessed: a still-valid Identity Continuation Assertion presented for a suspended or revoked Mission, or for one whose authority is fully contained, is refused and nothing is issued; a refresh token and a narrowing exchange that worked before the Mission's revocation are refused, issuing and saving nothing. Not witnessed: the cross-domain transport. Issuer facet of the invariant; the relying-party facet is continuation.invariant.relying-party-no-artifact-decision. Gated on the two Continuation transport capabilities (the asynchronous transport is refused under a Mission, #2095). continuation.cross-domain-transport means a deployment adopts cross-domain projection under this profile, not ordinary projection support, which cross-domain.projection names. #2095: the clause names an access token serving as a transport reference in place of a refresh token, which neither remaining transport uses; the cited refresh-token witness stays as evidence for the issuer facet; the nearest witness for an access token is the refused narrowing exchange over the Mission's access token, and an access token serving as a transport reference is not witnessed."
+   "notes": "#1588 (D709). Existing gate witnesses, also cited by continuation.ica-transport.refusal-codes. Witnessed: a still-valid Identity Continuation Assertion presented for a suspended or revoked Mission, or for one whose authority is fully contained, is refused and nothing is issued; a refresh token and a narrowing exchange that worked before the Mission's revocation are refused `mission_error` `revoked`, issuing and saving nothing, the derivation count unchanged. W2 (D1441): the revocation is the Mission Record endpoint's operator DELETE, and the refusals hold both where it removed the provider Grant and where that removal failed, so they are the Mission gate's and not the provider's. Mutation-proved on the record-revocation file: letting a revoked Mission past both the derivation gate and the release fence issues tokens on the refresh and the exchange once the Grant outlives the ending (200 for 400). Not witnessed: the cross-domain transport. Issuer facet of the invariant; the relying-party facet is continuation.invariant.relying-party-no-artifact-decision. Gated on the two Continuation transport capabilities (the asynchronous transport is refused under a Mission, #2095). continuation.cross-domain-transport means a deployment adopts cross-domain projection under this profile, not ordinary projection support, which cross-domain.projection names. #2095: the clause names an access token serving as a transport reference in place of a refresh token, which neither remaining transport uses; the cited refresh-token witness stays as evidence for the issuer facet; the nearest witness for an access token is the refused narrowing exchange over the Mission's access token, and an access token serving as a transport reference is not witnessed."
   },
   {
    "id": "continuation.invariant.derivation-at-issuance",
