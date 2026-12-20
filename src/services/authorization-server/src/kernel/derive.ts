@@ -1267,6 +1267,29 @@ export function issuedWhole(
 }
 
 /**
+ * @spec mission#subset, mission#refresh-tokens, mission#transformation-capabilities
+ * (#2097, D1341): the entries of `granted` that `requested` names unchanged,
+ * each to be issued as it stands. A requested entry without a
+ * `capability_sources` member matches a granted entry equal to it once the
+ * granted entry's issuer-held bindings are set aside, since a request on the
+ * wire carries none. A requested entry with the member matches only a granted
+ * entry equal to it as it stands, so a request never substitutes or adds a
+ * binding: it takes the projection path, which refuses a binding the grant
+ * does not record. Equality is {@link entriesEqual}'s, with nothing
+ * normalized first.
+ */
+export function grantedEntriesNamedUnchanged(
+  requested: AuthorityEntry,
+  granted: readonly AuthorityEntry[],
+): AuthorityEntry[] {
+  if (requested.capability_sources !== undefined) return granted.filter((g) => entriesEqual(requested, g));
+  return granted.filter((g) => {
+    const { capability_sources: _issuerHeld, ...authority } = g;
+    return entriesEqual(requested, authority as AuthorityEntry);
+  });
+}
+
+/**
  * One projected fragment and the ORIGINS it was derived from: the origin of
  * every effective entry whose intersection with a candidate produced these
  * exact fragment bytes (de-duplication folds such pairings into one fragment,
