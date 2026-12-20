@@ -282,7 +282,7 @@ describe("the payments contract cutover's witnesses in the composed stack, under
       // 1. The gated tool, with the client's Accept-Txn-Challenge signal: denied, with a challenge.
       const challenged = await present(remit.accessToken, remit.dpopKeys, "send_remittance_email", args, { "accept-txn-challenge": "?1" });
       expect(challenged.ok).toBe(false);
-      expect(challenged.denial_reason, JSON.stringify(challenged)).toBe("action_approval_required");
+      expect(challenged.denial_reason, JSON.stringify(challenged)).toBe("approval_required");
       const challenge = challenged.transaction_challenge as string;
       const operation = decodeJwt(challenge).authorization_details as Entry[];
       expect(operation[0]?.resource_contract).toEqual(pinned?.resource_contract);

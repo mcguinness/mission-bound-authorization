@@ -122,6 +122,9 @@ const DISPATCH = "urn:ietf:params:oauth:grant-type:mission-dispatch";
 
 /** The optional capabilities D332 enables beyond the always-on issuance profile, and no others. */
 const ENABLED: ReadonlySet<ProviderCapability> = new Set<ProviderCapability>([
+  "introspection",
+  "revocation-propagation",
+  "derivation-limits",
   "lifecycle-revoke",
   "transaction-authorization",
 ]);
@@ -552,7 +555,7 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
     try {
       const challenged = await agent.client.callTool("send_remittance_email", args);
       expect(challenged.ok).toBe(false);
-      expect(challenged.denial_reason).toBe("action_approval_required");
+      expect(challenged.denial_reason).toBe("approval_required");
       expect(challenged.error).toBe("transaction_authorization_required");
       challenge = challenged.transaction_challenge as string;
       expect(challenge).toBeTruthy();
@@ -806,8 +809,16 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
     },
 
     async capabilitySet(): Promise<void> {
-      // D332: the floor's one capability plus transaction authorization, and nothing else.
-      expect([...AS_NATIVE_CAPABILITIES].sort()).toEqual(["lifecycle-revoke", "transaction-authorization"]);
+      // D332: the floor's set plus transaction authorization, and nothing else.
+      // The floor keeps Introspection, Revocation propagation and Derivation
+      // Limits on, as before each became a capability (#2018).
+      expect([...AS_NATIVE_CAPABILITIES].sort()).toEqual([
+        "derivation-limits",
+        "introspection",
+        "lifecycle-revoke",
+        "revocation-propagation",
+        "transaction-authorization",
+      ]);
       expect(AS_NATIVE_CAPABILITIES).toEqual(new Set([...ISSUANCE_ONLY_CAPABILITIES, "transaction-authorization"]));
       expect(authServer().capabilities).toEqual(AS_NATIVE_CAPABILITIES);
       const meta = (await (await fetch(`${asUrl}/.well-known/openid-configuration`)).json()) as Record<string, unknown>;
@@ -1508,7 +1519,7 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
       expect(launched.stack.masGovernedChannel).toBeUndefined();
       expect(launched.summary).toEqual(
         expect.arrayContaining([
-          "  AS capabilities    issuance profile + lifecycle-revoke, transaction-authorization",
+          "  AS capabilities    issuance profile + introspection, revocation-propagation, derivation-limits, lifecycle-revoke, transaction-authorization",
           "  dev ordinary token not served",
           "  signing keys       ephemeral (new at every restart)",
           "  kernel store       in memory (lost at restart)",
@@ -2180,6 +2191,111 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
     }
   });
 
+  // @spec request-provenance#capture (#939 slice 2b-2, D1221): one opt-in
+  // launch option configures the request intake and the AS together.
+  it("reads MISSION_REQUEST_INTAKE=1 into the requestIntake option, leaves the option absent when unset, refuses any other value by name, and composes the intake with the as-native target only (#939 slice 2b-2, D1221)", async () => {
+    const base = { MISSION_EPHEMERAL_KEYS: "1", MISSION_EPHEMERAL_EVIDENCE_KEYS: "1" };
+    expect(asNativeLaunchOptions({ ...base, MISSION_REQUEST_INTAKE: "1" }).requestIntake).toBe(true);
+    expect(asNativeLaunchOptions(base)).not.toHaveProperty("requestIntake");
+    expect(asNativeLaunchOptions({ ...base, MISSION_REQUEST_INTAKE: "" })).not.toHaveProperty("requestIntake");
+    for (const value of ["0", "true", "yes", " 1"]) {
+      expect(() => asNativeLaunchOptions({ ...base, MISSION_REQUEST_INTAKE: value }), value).toThrow(
+        `MISSION_REQUEST_INTAKE must be 1 or unset, not ${value}`,
+      );
+    }
+    fgaBootstrap.mockClear();
+    const { target: _target, ...shared } = launchOptions({ MISSION_REQUEST_INTAKE: "1" });
+    await expect(composeStack({ ...shared, withAuthServer: true })).rejects.toThrow(
+      /requestIntake composes the demo request intake with the as-native target only \(D1221\)/,
+    );
+    expect(fgaBootstrap).not.toHaveBeenCalled();
+  });
+
+  it("starts with MISSION_REQUEST_INTAKE=1 beside MISSION_KERNEL_STORE, the type's replay store in the kernel's file, and on close releases every listener it opened, the request intake's and the upstream provider's included, and the kernel's file (D1119 Q5, #1963, D1221)", async () => {
+    const { asToken, asStatus, asTxn, asContinuation } = TOPOLOGY.keys;
+    const dir = mkdtempSync(join(tmpdir(), "as-native-intake-kernel-"));
+    const ring = join(dir, "keys", "ring.json");
+    await initSigningKeyRing(ring, `http://localhost:${LAUNCH_AS_PORT}`, { asToken, asStatus, asTxn, asContinuation });
+    const kernelFile = join(dir, "state", "kernel.db");
+    const env = {
+      MISSION_KEY_RING: ring,
+      MISSION_KEY_BINDINGS: await bindingsFor(ring),
+      MISSION_KERNEL_STORE: kernelFile,
+      MISSION_KERNEL_WITNESS: initKernelWitness(kernelFile, join(dir, "witness", "kernel.witness")),
+      MISSION_RAS_REDEMPTIONS: rasStore(),
+      MISSION_REQUEST_INTAKE: "1",
+    };
+    const files = { claimsFile: tempClaimsFile(), writeReservationsFile: tempReservationsFile() };
+    // Every listener this composition opens, whatever its port.
+    const opened = new Set<NetServer>();
+    const listen = NetServer.prototype.listen;
+    const listening = vi.spyOn(NetServer.prototype, "listen").mockImplementation(function (this: NetServer, ...args: unknown[]) {
+      opened.add(this);
+      return listen.apply(this, args as never);
+    } as never);
+    let intakeIssuer: string | undefined;
+    try {
+      const launched = await launchAsNative({ ...launchOptions(env, files), approverIdpPort: LAUNCH_IDP_PORT });
+      try {
+        const intake = launched.stack.authServer?.requestIntake;
+        expect(intake).toBeDefined();
+        intakeIssuer = intake?.service.issuer as string;
+        expect(launched.summary).toContain(`  kernel store       ${kernelFile} (kept across restarts; recovery witness ${env.MISSION_KERNEL_WITNESS})`);
+        expect(launched.summary.some((line) => line.startsWith(`  request intake     ${intakeIssuer}/login`))).toBe(true);
+        // The replay pairs and acceptance records are kept on the kernel's database, in its file.
+        expect(launched.stack.kernel.db.name).toBe(kernelFile);
+        expect(
+          launched.stack.kernel.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'request_provenance_pairs'").get(),
+        ).toEqual({ name: "request_provenance_pairs" });
+        expect(await accepts(intakeIssuer)).toBe(true);
+      } finally {
+        await launched.close();
+      }
+      // The discovery listener, the request intake, the provider and the AS's own were open.
+      expect(opened.size).toBeGreaterThanOrEqual(4);
+      for (const server of opened) expect(server.listening).toBe(false);
+      expect(await accepts(intakeIssuer as string)).toBe(false);
+      expect(await accepts(`http://127.0.0.1:${LAUNCH_IDP_PORT}`)).toBe(false);
+    } finally {
+      listening.mockRestore();
+      await Promise.all(
+        [...opened].filter((server) => server.listening).map((server) => new Promise<void>((resolve) => server.close(() => resolve()))),
+      );
+    }
+    // Close released the kernel's file and its witness: the same configuration starts again.
+    const again = await launchAsNative(launchOptions(env, files));
+    try {
+      expect(again.stack.authServer?.requestIntake).toBeDefined();
+    } finally {
+      await again.close();
+    }
+  });
+
+  it("refuses startup with MISSION_REQUEST_INTAKE=1 when the AS cannot be built, its kernel file a directory, and keeps no listener it opened, the request intake's and the upstream provider's included (#939 slice 2b-2, D1221)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "as-native-intake-build-"));
+    // Every listener this composition opens, whatever its port.
+    const opened = new Set<NetServer>();
+    const listen = NetServer.prototype.listen;
+    const listening = vi.spyOn(NetServer.prototype, "listen").mockImplementation(function (this: NetServer, ...args: unknown[]) {
+      opened.add(this);
+      return listen.apply(this, args as never);
+    } as never);
+    try {
+      await expect(
+        launchAsNative({ ...launchOptions({ MISSION_REQUEST_INTAKE: "1" }), kernelStore: { file: dir }, approverIdpPort: LAUNCH_IDP_PORT }),
+      ).rejects.toThrow(/unable to open database/);
+      // The discovery listener, the request intake and the provider were open when the build failed.
+      expect(opened.size).toBeGreaterThanOrEqual(3);
+      for (const server of opened) expect(server.listening).toBe(false);
+      expect(await accepts(`http://127.0.0.1:${LAUNCH_IDP_PORT}`)).toBe(false);
+    } finally {
+      listening.mockRestore();
+      await Promise.all(
+        [...opened].filter((server) => server.listening).map((server) => new Promise<void>((resolve) => server.close(() => resolve()))),
+      );
+    }
+  });
+
   it("closes every listener it published and releases both store files on shutdown, in co-resident and remote PDP mode", async () => {
     for (const mode of ["co-resident", "remote"] as const) {
       const files = { claimsFile: tempClaimsFile(), writeReservationsFile: tempReservationsFile() };
@@ -2377,7 +2493,7 @@ describe("the as-native launcher process, the entry pnpm as-native runs, against
     try {
       await run.waitFor("ready. Ctrl-C to stop.");
       expect(run.stdout()).toContain(`  issuer             ${asUrl}  (JWKS ${asUrl}/jwks)`);
-      expect(run.stdout()).toContain("  AS capabilities    issuance profile + lifecycle-revoke, transaction-authorization");
+      expect(run.stdout()).toContain("  AS capabilities    issuance profile + introspection, revocation-propagation, derivation-limits, lifecycle-revoke, transaction-authorization");
       expect(run.stdout()).toContain("  dev ordinary token not served");
       expect(run.stdout()).toContain(`  resource audience  ${CANONICAL_RESOURCE}  (HTTP MCP, DPoP verified on every request)`);
       expect(run.stdout()).toContain("  MAS join route     not mounted");

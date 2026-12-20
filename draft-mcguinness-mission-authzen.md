@@ -199,10 +199,10 @@ specification defines the OpenID AuthZEN profile of that contract. Its
 Decision Base maps the decision inputs onto the AuthZEN Authorization
 API request, shapes permit and denial responses, and binds every
 runtime failure condition to a wire-visible identifier, so two
-implementations interoperate on decisions with the base alone. Six
+implementations interoperate on decisions with the base alone. Seven
 optional feature profiles compose on the base: Transaction Assurance,
 Runtime Evidence, Obligations, the Access Request and Approval Profile
-(ARAP), History, and Batch.
+(ARAP), History, Batch, and Speculative Evaluations.
 
 --- middle
 
@@ -251,7 +251,7 @@ interoperate on decisions alone. It defines:
   profile's failure conditions onto wire-visible identifiers
   ({{runtime-denial-classification}}, {{failure-condition-coverage}}).
 
-Six optional feature profiles compose on the base
+Seven optional feature profiles compose on the base
 ({{profiles-and-capabilities}}):
 
 - **Transaction Assurance**: the parameter-digest and idempotency-key
@@ -267,7 +267,10 @@ Six optional feature profiles compose on the base
 - **History**: policy-selected predicates over prior Decision and
   Execution Evidence ({{context-history}});
 - **Batch**: evaluations over the AuthZEN evaluations endpoint
-  ({{batch-evaluations}}).
+  ({{batch-evaluations}});
+- **Speculative Evaluations**: previews of whether candidate actions
+  would be permitted, without attempting them
+  ({{speculative-evaluations}}).
 
 Two companions extend the request without changing the base. Mission
 Capability Binding
@@ -303,7 +306,7 @@ The end-to-end flow is:
 
 # Profiles and Capabilities {#profiles-and-capabilities}
 
-This profile is a Decision Base plus six feature profiles. Each feature
+This profile is a Decision Base plus seven feature profiles. Each feature
 profile depends on the Decision Base alone; none depends on another:
 
 ~~~
@@ -314,6 +317,7 @@ Decision Base
  +-- ARAP
  +-- History
  +-- Batch
+ +-- Speculative Evaluations
 ~~~
 
 Feature profile selection is issuer or deployment policy plus
@@ -435,6 +439,21 @@ Batch:
     action, at the same enforcement strength.
   - Assurance: transport amortization only, never a change in per-item
     enforcement semantics.
+
+Speculative Evaluations:
+: - Prerequisites: the Decision Base.
+  - Roles: a requester authorized on the decision channel asks whether
+    candidate actions would be permitted; the PDP answers each with a
+    preview; a PEP refuses a preview presented for execution
+    ({{speculative-evaluations}}).
+  - Required members: the speculative request's shared `context` and
+    `items`, and the response `items`, whose permit previews carry
+    `prospective_conditions`.
+  - Absence: a requester learns whether an action is permitted only by
+    an evaluation, which is an attempt. A speculative request is never
+    evaluated as one.
+  - Assurance: planning without attempting: a preview spends no metered
+    capacity, consumes no permit, and enters no Mission history.
 
 # Conventions and Terminology {#conventions-and-definitions}
 
@@ -1153,6 +1172,17 @@ a `stale_state` denial ({{runtime-denial-classification}}).
   ({{runtime-denial-classification}}) when `context.taint` is absent
   from an in-scope decision.
 
+## Protected-Data Context {#context-protected-data}
+
+`protected_data`:
+: OPTIONAL, carried at `context.protected_data`. A registered
+  extension point owned by the harness profile
+  ({{I-D.draft-mcguinness-mission-harness}}), which defines the member
+  shape (`exposed`, `established_by`), the establishing layer's
+  attachment the PEP populates it from, its reading when absent, and
+  the exposure qualification it can satisfy. It never relaxes the
+  fail-closed default of `context.taint` ({{context-taint}}).
+
 ## Work-Item Context {#context-work-item}
 
 `work_item`:
@@ -1206,6 +1236,20 @@ deployment's maximum approval age
 ({{I-D.draft-mcguinness-mission-runtime}}), and that `approved_until`
 has not passed.
 
+The Mission checks also bind the approval to the qualified Mission
+identity: the bound Mission's `issuer` and `id` both equal those of
+the Mission the PDP evaluates. The PDP MUST establish that binding
+from integrity-protected approval material, such as verified signed
+`state`, or from the approval record it resolves by `id`, and MUST
+NOT take it from the request's `context.mission`. An approval bound
+to another Mission, including the predecessor of an expanded Mission
+({{requestable-denials}}), does not cover the action: the PDP MUST
+deny that re-evaluation with ARAP's `out_of_scope`. An approval whose
+Mission binding cannot be established is unverifiable. The binding
+is to the Mission's identity alone, not to a status observation: a
+change of the Mission's version does not break it, and the Mission's
+state is established at each re-evaluation as for any decision.
+
 This profile requires a verifiable completion time for an action-bound
 approval: `approved_at` when present, otherwise the PDP MUST establish
 the grant time from the approval record it resolves by `id` or from
@@ -1242,7 +1286,7 @@ instead returns one of ARAP's five registered re-evaluation reasons in
 - `grant_pending` (`retry`);
 - `policy_denied` (`none`);
 - `approval_unverifiable` (`none`), which also covers an approval
-  whose completion time cannot be established.
+  whose completion time or Mission binding cannot be established.
 
 These are ARAP-owned values carried under its extensibility rule
 {{ARAP}}, not values this profile defines.
@@ -1259,9 +1303,13 @@ This document defines one predicate type that policy MAY name,
 `action_class_completed`. It is satisfied when the PDP's evidence store
 holds, for the established Mission, at least one Decision Evidence
 record with `decision` `permit` to which the named class applied, and
-every such record has a linked Execution Evidence record
-({{I-D.draft-mcguinness-mission-runtime-evidence}}) whose `outcome` is
-`completed`. The named class applied to a record when its
+every such permit has a completion witness: a linked Execution
+Evidence record ({{I-D.draft-mcguinness-mission-runtime-evidence}})
+whose `outcome` is `completed` and in which each authorized digest
+present (`authorized_parameter_digest`,
+`authorized_evaluation_context_digest`) has an equal effective
+counterpart (`effective_parameter_digest`,
+`effective_evaluation_context_digest`). The named class applied to a record when its
 `action_classes` member lists that class or, in a record without
 `action_classes`, its `action_class` is that class, so an execution
 the class applied to counts whichever class was assigned. The
@@ -1279,9 +1327,48 @@ delete step's precondition this way:
 }
 ~~~
 
+The predicate is per permit: a permit has a completion witness when
+any of its executions is one, so a `failed` use of a multi-use permit,
+or a replay suppressed as `permit_consumed`, does not remove it. A
+predicate that requires every use of a permit to complete is a
+different predicate type.
+
+A single-use permit has one authorized completion
+({{I-D.draft-mcguinness-mission-runtime-evidence}}): only the
+completion that took its single use can be its witness, and any other
+`completed` record under it creates none, whatever its digests. The
+order in which records reach the evidence store does not establish
+which completion took the use, nor do the records' `sequence` or
+timestamps. Where no trusted source, such as the PEP's
+consumed-identifier store, establishes it, a single-use permit with
+more than one `completed` record has a witness only when each of them
+would be one on its own, and its completion is undetermined when only
+some would.
+
+A `completed` record whose effective digest differs from its
+authorized digest records an unauthorized execution
+({{I-D.draft-mcguinness-mission-runtime-evidence}}): it remains valid
+evidence, and it is not a completion witness. A `completed` record
+that carries an authorized digest without its effective counterpart is
+not a completion witness either, and a permit with such a record and
+no witness has an undetermined completion. The predicate is not
+satisfied when some permit has neither a witness nor an undetermined
+completion, and is otherwise not establishable while any permit's
+completion is undetermined. The evaluation relies on the evidence
+store returning the complete, current Mission history; sequence checks
+detect gaps only within the records returned
+({{I-D.draft-mcguinness-mission-runtime-evidence}}, Section "History
+Completeness").
+
 An extension predicate type MUST be either a collision-resistant name
 or a name coordinated within this document family, under the same rule
-as denial reasons ({{runtime-denial-classification}}).
+as denial reasons ({{runtime-denial-classification}}). The
+specification defining a predicate type states whether it selects an
+operation and which of its members names it; a `mission_history`
+entry for a type the PDP does not recognize carries no `action`. The
+harness profile defines the coordinated type
+`work_item_prerequisite_completed`
+({{I-D.draft-mcguinness-mission-harness}}).
 
 The OPTIONAL `context.mission_history` request object carries only what
 the PEP can supply in support of the policy-selected predicates, never
@@ -1323,7 +1410,11 @@ runtime profile fixes the fail-closed posture and the evidence
 store's freshness discipline
 ({{I-D.draft-mcguinness-mission-runtime}}). The PDP MUST record the
 evaluated predicates and their outcomes in Decision Evidence
-({{I-D.draft-mcguinness-mission-runtime-evidence}}).
+({{I-D.draft-mcguinness-mission-runtime-evidence}}). Where a
+predicate's type selects an operation, its `mission_history` entry
+carries that operation's identifier as `action`; an
+`action_class_completed` entry, which selects by class alone, carries
+none.
 
 ## Canonical Projections {#projections}
 
@@ -1348,11 +1439,11 @@ Authorization binding:
   contract reference ({{context-resource-contract}}),
   credential-derived facts, the Mission reference, the authority and
   view identity, the approval, and every policy-relevant context
-  input, including `taint`, `work_item`, the Mission history
-  reference, the capability source, and any extension member a
-  companion profile adds. This is what a permit is bound to. A new
-  companion context member is part of the authorization binding by
-  default; a companion narrows it only by amending this enumeration.
+  input, including `taint`, `protected_data`, `work_item`, the
+  Mission history reference, the capability source, and any extension
+  member a companion profile adds. This is what a permit is bound to.
+  A new companion context member is part of the authorization binding
+  by default; a companion narrows it only by amending this enumeration.
   It excludes only the request's volatile machinery: the
   `supported_obligations` declaration and transport metadata.
 
@@ -1866,6 +1957,132 @@ Evidence `contributing_constraints`:
 }
 ~~~
 
+## Speculative Evaluations {#speculative-evaluations}
+
+This section defines the Speculative Evaluations feature profile
+({{profiles-and-capabilities}}). A speculative evaluation asks whether
+candidate actions would be permitted under a Mission without attempting
+any of them, so a planner can weigh actions before the PEP requests a
+decision for the one it performs. A speculative result is a preview. It
+is not a decision on a consequential action, it authorizes nothing, and
+the action still needs an ordinary evaluation before it runs.
+
+A PDP claiming this feature profile serves speculative evaluation at an
+endpoint of its own, distinct from the evaluation and evaluations
+endpoints, at a location the deployment configures. The request is a
+JSON object with these members:
+
+`context`:
+: REQUIRED. An object: the decision context every item shares. It MUST
+  carry `context.mission` ({{context-mission}}).
+
+`items`:
+: REQUIRED. A non-empty array of objects. Each carries `id`, a string
+  unique within the request, and the `subject`, `resource`, `action`
+  and, optionally, `context` members of an evaluation request
+  ({{pdp-request}}).
+
+The PDP evaluates each item as the evaluation request formed from its
+`subject`, `resource` and `action` and its `context` merged with the
+shared `context`. A member present in both the item's `context` and the
+shared `context` is an item error, never an override of either. The
+request carries no top-level `subject`, `resource` or `action`, so an
+endpoint that does not recognize it finds no evaluation to perform.
+
+Each item is evaluated on the same terms as an ordinary evaluation: both
+authority bounds, Resource policy, and every check of the Decision Base
+and the composed feature profiles apply, except that the PDP makes no
+idempotency claim ({{idempotency-claim}}) and reserves no metered bound
+for the item, so a preview cannot see an existing claim or an exhausted
+counter. An item whose Mission the PDP
+cannot establish from `context.mission`, an unrecognized Mission
+included, fails closed: the PDP returns no permit preview for it and
+never evaluates it without that Mission ({{pdp-consistency-checks}}).
+
+The response carries `items`, one entry per request item in request
+order, each with the item's `id`, a boolean `decision`, and a `context`
+object:
+
+- A permit preview carries `prospective_conditions`: the decision
+  conditions ({{decision-conditions}}) an ordinary evaluation of the
+  item would return at that instant.
+- A deny carries `reason`, a value from
+  {{runtime-denial-classification}}, and MAY carry `next_action` and
+  `retry_after` ({{response-context}}).
+- An item the PDP cannot evaluate carries AuthZEN's per-evaluation
+  `error` object {{AUTHZEN}}: a malformed item, a member present in both
+  contexts, an input the PDP refuses before evaluation
+  ({{pdp-consistency-checks}}), or an item outside the requester's
+  authorized enforcement scope.
+
+No item carries an `evaluation_id`, `conditions`, `obligations`, or
+`decision_evidence`, so no preview can be redeemed, cached, or presented
+as a permit. A preview reflects what the PDP establishes when it
+evaluates the item, so the evaluation that follows can decide
+differently, for example with `duplicate_suppressed` or
+`quota_exceeded`.
+
+Submitted as items under one shared `context.mission`, the two
+journal-entry writes of the batch example ({{batch-evaluations}})
+receive these previews:
+
+~~~ json
+{
+  "items": [
+    {
+      "id": "je_2026Q3_inv_8421",
+      "decision": true,
+      "context": {
+        "prospective_conditions": {
+          "parameter_digest":
+            "sha-256:WPVi6EnQ7H9Fh-qk9ADxmTg8zruOdVUX1esl-v3TfCI",
+          "valid_until": "2026-11-02T08:15:00Z",
+          "use_limit": 1
+        }
+      }
+    },
+    {
+      "id": "je_2026Q3_inv_9310",
+      "decision": false,
+      "context": { "reason": "parameter_violation" }
+    }
+  ]
+}
+~~~
+
+A speculative evaluation is not an attempt. For a speculative
+evaluation, the PDP MUST NOT emit Decision Evidence or a Refusal Record,
+assign a Decision Evidence `sequence` position, claim an idempotency key
+({{idempotency-claim}}), or consume or reserve a metered bound, a
+duration lease included ({{I-D.draft-mcguinness-mission-metering}}).
+Nothing it produces enters Mission history ({{context-history}}), and it
+MUST NOT start an approval workflow.
+
+The PDP MAY keep an audit record of a speculative evaluation. A
+speculative deny the PDP would mark requestable
+({{requestable-denials}}) MAY carry `context.access_request`; the item
+has no `evaluation_id` for an access request to reference, so its
+denial binding is ARAP's PDP-signed `binding_token` form {{ARAP}}, and
+an approval obtained through it satisfies only a fresh ordinary
+evaluation. Such an audit record and such denial-binding state MUST be
+distinguishable from those of an evaluation, and MUST NOT count as an
+attempt, a completion, or a prerequisite in any calculation, such as a
+metered bound, a use limit, or a history predicate
+({{context-history}}).
+
+These guarantees hold through every component downstream of the PDP. A
+PEP MUST NOT treat a speculative result as a permit: one presented for
+execution is refused before any attempt, so it releases no effect,
+consumes no permit, and produces no Execution Evidence.
+
+Speculation never falls back to ordinary evaluation. A PDP MUST NOT
+evaluate a speculative request, or any item of one, as an ordinary
+evaluation, and a PDP claiming this feature profile MUST reject, as an
+AuthZEN request error rather than an attempt, an evaluation or
+evaluations request that carries a top-level `items` member. A requester
+whose PDP does not advertise this feature profile's capability URN
+({{capability-discovery}}) does not speculate.
+
 ## Timeouts, Retries, and Overload {#transport-behavior}
 
 An evaluation exchange carries metered and single-use consequences.
@@ -1947,16 +2164,19 @@ This profile defines the following AuthZEN response `context` members:
 : OPTIONAL. An object: ARAP's requestable-denial context object,
   imported as ARAP defines it; this profile adds no members and no
   additional required members. Present on an `out_of_authority` or
-  `approval_required` denial when the deployment exposes it as
-  requestable ({{requestable-denials}}). The access request the PEP
+  `approval_required` denial, or an `out_of_scope` or `approval_expired`
+  re-evaluation denial, when the deployment exposes it as requestable
+  ({{requestable-denials}}). The access request the PEP
   submits references the denied evaluation by the top-level
   `context.evaluation_id`, as {{ARAP}} specifies. Its presence does not
   change the `decision: false` result and does not grant access.
 
 `next_action`:
 : OPTIONAL on a denial. A string: `request`, `retry`, or `none`
-  ({{ARAP}}). `request` MUST be accompanied by a fresh
-  `context.access_request`. `retry` marks the denial transient: the
+  ({{ARAP}}). `request` names the access-request path: a denial the
+  PDP marks requestable carries a fresh `context.access_request`
+  beside it, and without one `request` authorizes no submission.
+  `retry` marks the denial transient: the
   same request is expected to succeed on re-evaluation after a delay.
   `none` marks it terminal for policy and local action alike. ARAP
   defines `next_action` for the denial of a re-evaluation that
@@ -2332,7 +2552,8 @@ Decision Evidence's `denial_reason`:
   decision.
 - `parameter_violation`: parameters violate a constraint the PDP
   evaluated, the recomputed digest does not match, or a required
-  `parameter_digest` is absent for a parameter-bound action.
+  `parameter_digest` is absent for a parameter-bound action. This
+  condition is never marked requestable ({{requestable-denials}}).
 - `duplicate_suppressed`: the request's `idempotency_key` and
   operation identity ({{projections}}) match a prior claim whose
   outcome is unresolved (transient) or completed (terminal), so the
@@ -2417,13 +2638,34 @@ the OAuth binding's open lifecycle state space
 
 A deny is terminal for the attempted action: the agent does not proceed
 on a denial. A deny need not end the task, however. For an
-`out_of_authority` or `approval_required` denial, the PDP MAY mark the
-denial **requestable** by including a `context.access_request` object,
+`out_of_authority` or `approval_required` denial, or an `out_of_scope`
+or `approval_expired` denial of a re-evaluation that presented an
+approval ({{context-approval}}), the PDP MAY mark the denial
+**requestable** by including a `context.access_request` object,
 composing this profile with ARAP {{ARAP}}. The PEP then submits an ARAP
 access request bound to the denied evaluation; an independent approver
 or policy adjudicates it, synchronously when policy auto-approves and
 otherwise asynchronously through ARAP's task handle; and on approval
 the PEP re-evaluates.
+
+A requestable `out_of_scope` or `approval_expired` denial asks for a
+replacement approval. The `context.access_request` the PDP includes
+in it MUST be bound to the denied evaluation: its `evaluation_id`, and
+the qualified Mission identity, action, `parameter_digest` and
+resource contract reference that evaluation established, never those
+of the presented approval; after a Mission expansion, they are the
+successor's. The presented approval stays insufficient: an approval
+granted on the new request satisfies only a fresh evaluation against
+current authority and state. The PDP MUST NOT mark an
+`approval_unverifiable` denial requestable, and that denial carries
+`next_action: none`.
+
+The PDP MUST NOT mark a `parameter_violation` denial requestable or
+include `context.access_request` in it, and the denial carries
+nothing, such as `next_action: request`, that implies an approval
+would override the violated constraint. A client that needs a wider
+constraint pursues a separate, explicit Mission expansion
+({{I-D.draft-mcguinness-oauth-mission-expansion}}).
 
 This is the demand-driven counterpart to the
 pre-consented drawdown of the experimental progressive authorization
@@ -2434,10 +2676,12 @@ instead of holding it up front.
 Auto-approval is bounded the same way in-ceiling drawdown is
 ({{I-D.draft-mcguinness-oauth-mission-progressive}}): a deployment SHOULD
 rate-limit and anomaly-check synchronous auto-approval, and MUST NOT
-auto-approve a request for an `approval_required` denial in the
-irreversible, external-commitment, or privileged-administration classes
-without an independent approver, so a compromised agent cannot drive the
-request loop to escalate itself unattended.
+auto-approve a request for an `approval_required` denial, or a request
+renewing or replacing an approval on an `out_of_scope` or
+`approval_expired` denial, in the irreversible, external-commitment, or
+privileged-administration classes without an independent approver, so a
+compromised agent cannot drive the request loop to escalate itself
+unattended, whatever the denial reason.
 
 An ARAP approval is input context, not a bearer grant: the PDP remains
 authoritative at enforcement, so the PEP MUST obtain a fresh decision,
@@ -2460,6 +2704,16 @@ An ARAP completion realizes one of two outcomes:
   relationship grant, or another authority-state change. The fresh
   evaluation observes that new state. Expansion is one realization,
   not ARAP's completion model.
+
+Where the realization is a Mission expansion, the fresh evaluation
+runs under the successor Mission, with the successor's
+`context.mission` and a credential bound to the successor, and a
+permit rests on the successor's authority, not on the ARAP approval.
+The expansion's approval is not an action-bound approval. Where
+policy gates the action on one, an approval bound to the predecessor
+does not satisfy that gate under the successor ({{context-approval}}):
+the PDP denies the re-evaluation `out_of_scope` when one is presented
+and `approval_required` when none is.
 
 The following example shows a requestable denial: deployment policy
 requires an action-bound approval for the journal-entry write, no valid
@@ -2785,6 +3039,8 @@ Decision Evidence, Execution Evidence, and Refusal Records of the
 runtime evidence companion
 ({{I-D.draft-mcguinness-mission-runtime-evidence}}) for every decision,
 execution outcome, and pre-decision refusal this profile produces. A
+speculative evaluation ({{speculative-evaluations}}) is not a decision
+on a consequential action and produces none of these records. A
 PEP/PDP pair claiming only the Decision Base satisfies the runtime
 profile's baseline evidence duty in its own internal form instead
 ({{I-D.draft-mcguinness-mission-runtime}}).
@@ -2798,7 +3054,7 @@ profile defines two Decision Evidence extension members:
 `mission_history`, the policy-selected history predicates and their
 outcomes ({{context-history}}), and `authority_bound` (below). It also
 carries coordinated extension members owned elsewhere, for example
-`taint` and `work_item` (owned by the harness profile,
+`taint`, `protected_data` and `work_item` (owned by the harness profile,
 {{I-D.draft-mcguinness-mission-harness}}) and `capability_source`
 (owned by Mission Capability Binding,
 {{I-D.draft-mcguinness-mission-capability-binding}}).
@@ -2817,8 +3073,9 @@ This profile maps its wire members into Decision Evidence as follows,
 in addition to the members other sections require the PDP to record:
 
 - `mission`, `subject`, `resource`, `action`, `audience`,
-  `credential`, `parameter_digest`, `obligations`, `taint`, and
-  `work_item` are populated from the correspondingly named members of
+  `credential`, `parameter_digest`, `obligations`, `taint`,
+  `protected_data`, and `work_item` are populated from the
+  correspondingly named members of
   the PDP request and response ({{pdp-request}}, {{pdp-response}}).
 - `mission_history` records the predicates the PDP evaluated and their
   outcomes ({{context-history}}); the PDP computes it, never copying it
@@ -2936,7 +3193,8 @@ Mission Capability Binding
 profile ({{I-D.draft-mcguinness-mission-harness}}) are normative
 references. The requirements that cite them bind only a deployment that
 adopts Capability Binding, or the harness capability the requirement
-names (PDP-enforced taint, for the taint members, and work-item
+names (PDP-enforced taint, for the taint members; exposure
+qualification, for the protected-data member; and work-item
 attribution, for the work-item member).
 
 A PEP conforming to the Decision Base MUST:
@@ -2996,7 +3254,9 @@ A PDP additionally claiming the Runtime Evidence profile
 ({{profiles-and-capabilities}}) MUST emit the records of
 {{I-D.draft-mcguinness-mission-runtime-evidence}} for every decision,
 and a Refusal Record for an in-scope request it refuses before
-evaluation ({{pdp-consistency-checks}}). A PDP claiming only the
+evaluation ({{pdp-consistency-checks}}). A speculative evaluation is
+not a decision for this purpose and produces no record
+({{speculative-evaluations}}). A PDP claiming only the
 Decision Base records a decision or refusal in its own internal form,
 sufficient to satisfy the runtime profile's baseline evidence duty
 ({{I-D.draft-mcguinness-mission-runtime}}) without this profile's
@@ -3081,6 +3341,18 @@ rate-limit access requests per Mission and surface request provenance to
 Approvers, so a compromised agent driving repeated requestable denials
 is visible to the humans adjudicating them.
 
+The speculative endpoint ({{speculative-evaluations}}) is a policy
+oracle that answers without an attempt, so probing it costs the prober
+no metered capacity and leaves no Decision Evidence. A PDP MUST answer a
+speculative request only from a requester it has authenticated, and
+only for items within the enforcement scope that requester is
+authorized for, as it does for an evaluation; an item outside that
+scope is an item error with no decision work. A deployment SHOULD
+further limit speculation to requesters authorized to ask about the
+item's subject and the Mission the request names, and SHOULD rate-limit
+it per Mission. An unrecognized `context.mission` fails closed for the
+affected items.
+
 ## Materialized View Fidelity
 
 A PDP that evaluates against a materialized view enlarging the
@@ -3131,7 +3403,7 @@ response members this document defines ({{pdp-request}},
 in an IANA registry. Members a companion adds are that companion's:
 `context.capability_source`
 ({{I-D.draft-mcguinness-mission-capability-binding}}), and
-`context.taint`, `context.work_item`, and
+`context.taint`, `context.protected_data`, `context.work_item`, and
 `action.properties.external_communication`
 ({{I-D.draft-mcguinness-mission-harness}}). The Mission-bound token
 claims this profile consumes are registered by
@@ -3142,7 +3414,7 @@ obligation type it uses, `step-up` ({{step-up}}), is registered by
 
 ## AuthZEN Policy Decision Point Capabilities Registration {#iana-capabilities}
 
-This document requests registration of the following seven
+This document requests registration of the following eight
 capabilities in the AuthZEN Policy Decision Point Capabilities registry
 established by {{AUTHZEN}}: one for the Decision Base and one for each
 feature profile ({{profiles-and-capabilities}}).
@@ -3196,6 +3468,13 @@ feature profile ({{profiles-and-capabilities}}).
 - Change Controller: the author of this document
 - Specification Document(s): this document
 
+- Capability Name: :mission-runtime-speculative
+- Capability URN: urn:ietf:params:authzen:mission-runtime-speculative
+- Capability Description: support for the Speculative Evaluations
+  feature profile ({{profiles-and-capabilities}}).
+- Change Controller: the author of this document
+- Specification Document(s): this document
+
 ## HTTP Field Name Registration
 
 This document registers the following in the "Hypertext Transfer
@@ -3212,6 +3491,56 @@ Protocol (HTTP) Field Name" registry ({{RFC9110}}):
 
 \[\[ To be removed from the final specification ]]
 
+- Changes a requirement (#2067): Speculative Evaluations, a seventh
+  optional feature profile with its own capability URN, previews whether
+  candidate actions would be permitted without attempting them. A
+  speculative request carries a shared `context.mission` and `items`,
+  each evaluated on the same terms as an evaluation and answered with a
+  preview: `prospective_conditions` on a permit, a reason on a deny, never
+  an `evaluation_id`, `conditions` or Decision Evidence. A speculative
+  evaluation emits no evidence, claims and reserves nothing (so a preview
+  cannot see an existing claim or an exhausted counter), enters no
+  Mission history and starts no approval workflow, and its audit records
+  and denial-binding state count toward no attempt, completion or
+  prerequisite. A PEP refuses a preview presented for execution, a
+  speculative request is never evaluated as an attempt, an evaluation
+  request carrying `items` is a request error, and the speculative
+  endpoint is treated as a policy oracle. Runtime Evidence and the PDP
+  checklist exclude speculative evaluations from the records emitted for
+  every decision.
+
+- Changes a requirement (#2067): Approval Context binds an action
+  approval to the qualified Mission identity, `issuer` and `id`, which
+  the PDP establishes from integrity-protected approval material or the
+  approval record, never from `context.mission`. An approval bound to
+  another Mission, a predecessor included, is denied `out_of_scope`,
+  and one whose binding cannot be established `approval_unverifiable`.
+  Requestable Denials: a `parameter_violation` denial is never
+  requestable, and after a Mission expansion the fresh evaluation runs
+  under the successor, whose action-bound approval the expansion's
+  approval does not supply. An `out_of_scope` or `approval_expired`
+  re-evaluation denial may be marked requestable for a replacement
+  approval, its `access_request` bound to the denied evaluation and its
+  auto-approval bounded as for `approval_required`; an
+  `approval_unverifiable` denial never is, and `next_action: request`
+  without an `access_request` authorizes no submission.
+
+- History Context: the specification defining a predicate type states
+  whether it selects an operation and which of its members names it.
+  Where a type selects one, its `mission_history` entry carries that
+  operation's identifier as `action`; an `action_class_completed`
+  entry, or one for a type the PDP does not recognize, carries none
+  (#2048).
+
+- Protected-Data Context: `context.protected_data` is a harness-owned
+  extension point carrying the exposure determination that the harness
+  profile's exposure qualification relies on. It is part of the
+  authorization binding and recorded in Decision Evidence, and
+  `taint_context_missing` is unchanged (#2044).
+
+- History Context: names `work_item_prerequisite_completed`, the
+  harness profile's coordinated predicate type (#815).
+
 - Changes a requirement (#1994): a mediated request carried with an
   action class other than the one the PDP's trusted declaration assigns
   its operation and phase has no class established, and the PDP refuses
@@ -3222,7 +3551,13 @@ Protocol (HTTP) Field Name" registry ({{RFC9110}}):
   a class that applies to the action calls for them, and
   `action_class_completed` counts a permit when the named class is in
   its `action_classes`, or is its `action_class` where the record
-  carries no `action_classes` (#1994).
+  carries no `action_classes` (#1994). Every such permit needs a
+  completion witness, a linked `completed` record whose effective
+  digests equal the authorized ones; a digest deviation is none, a
+  failed use or suppressed replay removes none, a single-use permit's
+  completion other than the one that took its use creates none, a
+  missing effective digest leaves completion undetermined, and the
+  evaluation relies on a complete history read (#2029).
 
 - Credential Decision Context: requiring a credential's whole authority
   description to be evaluable is this profile's credential validation

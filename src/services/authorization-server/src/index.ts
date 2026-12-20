@@ -41,7 +41,9 @@ import { DEFERRAL_EXPIRES_IN } from "./kernel/deferral-lifetime.js";
 import { INTERACTION_TTL_S, PROVIDER_CLOCK_TOLERANCE_S } from "./kernel/interaction-lifetime.js";
 import { REQUEST_PROVENANCE_EVIDENCE_TYPE } from "./kernel/request-provenance.js";
 import { createRequestProvenanceEvidenceType } from "./kernel/request-provenance-evidence.js";
-import { InMemoryRequestProvenanceStore, type RequestProvenanceStore } from "./kernel/request-provenance-store.js";
+import { type RequestProvenanceStore, SqliteRequestProvenanceStore } from "./kernel/request-provenance-store.js";
+import type { IntentSubmissionEvidenceType } from "./kernel/intent.js";
+import type { DeploymentDefinedTypes } from "./kernel/authorization-details-metadata.js";
 import type { ResourceContractDeclarations, ScopeProjectionMapping } from "@mission/core";
 import {
   type AuthorityDependencyDeclaration,
@@ -321,6 +323,7 @@ export {
   type ServiceTokenPrincipal,
 } from "./adapters/provider.js";
 export {
+  creationAcceptanceRef,
   DEFAULT_MAX_EVIDENCE_ENTRIES,
   DEFAULT_MAX_EVIDENCE_ENTRY_BYTES,
   DEFAULT_MAX_EVIDENCE_VERIFICATION_WORK,
@@ -336,6 +339,7 @@ export {
   type IntentSubmissionPresenter,
   provisionalIntentHash,
   registerIntentSubmissionEvidenceType,
+  resumeRecordedIntentSubmissionEvidence,
   SubmissionAdmission,
   type SubmissionAdmissionHold,
   type SubmissionEvidenceBounds,
@@ -356,6 +360,7 @@ export {
   type RequestProvenanceAcceptance,
   type RequestProvenanceRecord,
   type RequestProvenanceStore,
+  SqliteRequestProvenanceStore,
 } from "./kernel/request-provenance-store.js";
 export {
   deriveAuthoritySet,
@@ -464,6 +469,8 @@ export {
   SUPPORTED_AUTHORIZATION_DETAILS_TYPES,
   validateMissionResourceAccessSchema,
   type AuthorizationDetailsTypeMetadata,
+  type DeploymentDefinedType,
+  type DeploymentDefinedTypes,
 } from "./kernel/authorization-details-metadata.js";
 export * from "./kernel/types.js";
 export {
@@ -723,6 +730,8 @@ export {
   type GovernedPolicyApprovalConfig,
   GovernedPolicyConfigError,
   type GovernedPolicyConsent,
+  type GovernedPolicyConsentDisclosure,
+  governedPolicyConsentDisclosure,
   GovernedPolicyConsentStore,
   type GovernedPolicyDecision,
   GovernedPolicyError,
@@ -1048,6 +1057,13 @@ export interface BuiltAs {
    */
   missionApprovalDeferrals?: MissionApprovalDeferralStore;
   /**
+   * @spec request-provenance#replay (#1963): the `mission-request-provenance`
+   * replay store, present exactly where the type is enabled: by default the
+   * {@link SqliteRequestProvenanceStore} on `kernel.db`. Exposed so a test
+   * can observe the pairs and acceptance records it holds.
+   */
+  requestProvenanceStore?: RequestProvenanceStore;
+  /**
    * @spec runtime#input-authority-dependency (#830, D798): the declared
    * authority dependency this assembly gates issuance on, with `governed`
    * answered from this kernel's records, for the deployment's PDP or composed
@@ -1179,6 +1195,12 @@ const PUSHED_REQUEST_TTL_S = 60;
  * the interaction it opens (with the provider's clock tolerance), a deferred
  * code and the pending approval that code opens, and the skew allowance.
  * Each of those operations still ends at its own lifetime.
+ *
+ * It also covers the token exchanges (#939 slice 3a): a child creation has no
+ * pending step, and an expansion's deferral activates at most
+ * `DEFERRAL_EXPIRES_IN` (600 s) after it was opened, before its acceptance
+ * committed, which the interaction's lifetime term alone exceeds. Recovering
+ * a committed successor after that relies on no record.
  */
 export function requestProvenanceAcceptanceRetention(clockSkewSeconds: number, pendingLifetimeS?: number): number {
   return (
@@ -1321,16 +1343,25 @@ export async function buildAuthorizationServer(opts: {
   submissionEvidenceVerificationWork?: number;
   /**
    * @spec request-provenance#verification, request-provenance#replay (#939
-   * slice 2a-2): register the `mission-request-provenance` evidence type on
-   * this AS, with this trust configuration (the shape `@mission/demo-data`'s
-   * `loadRequestProvenanceConfig` returns) and replay store (default
-   * in-memory). Registered only where `config.enabled` is true. The shipped
-   * `config/request-provenance.json` is disabled, and `server.ts` and
-   * `stack.ts` never pass this option: enabling the real verifier in the
-   * reference composition is unauthorized (D1151, D1157). With a file-backed
-   * kernel store, an enabled type refuses construction, since its replay
-   * history and acceptance records do not survive a restart (D1119 Q5,
-   * #1963).
+   * slice 2a-2, #1963): register the `mission-request-provenance` evidence
+   * type on this AS, with this trust configuration (the shape
+   * `@mission/demo-data`'s `loadRequestProvenanceConfig` returns).
+   * Registered only where `config.enabled` is true. The shipped
+   * `config/request-provenance.json` is disabled, so the default is off, and
+   * `server.ts` never passes this option (D1151, D1157). The one composition
+   * that passes it is the `as-native` target under its opt-in
+   * `requestIntake` launch option (`MISSION_REQUEST_INTAKE=1`, #939 slice
+   * 2b-2), as D1221 authorizes: it enables the type together with the demo
+   * request intake, trusting that intake's one signer under the shipped
+   * file's declared bounds.
+   *
+   * The replay store defaults to {@link SqliteRequestProvenanceStore} on the
+   * kernel's database, so the replay history and acceptance records are as
+   * durable as the kernel: in memory without a kernel file, kept across a
+   * restart with one (D1119 Q5). `store` replaces it, for a test or an
+   * explicitly ephemeral demonstration, and only on an in-memory kernel: a
+   * supplied store beside a file-backed kernel store refuses construction,
+   * since only the kernel's own database survives a restart with it.
    */
   requestProvenance?: { config: RequestProvenanceConfig; store?: RequestProvenanceStore };
   /**
@@ -1643,6 +1674,16 @@ export async function buildAuthorizationServer(opts: {
    */
   transformationCapabilities?: TransformationCapabilities;
   /**
+   * @spec mission#other-types, mission#transformation-capabilities (#2019):
+   * deployment-defined `authorization_details` types supported beside
+   * `mission_resource_access`, each with its metadata entry and documented
+   * definition, declaring no transformation capability. Each is advertised in
+   * `authorization_details_types_supported` and the types metadata endpoint,
+   * accepted in an authority proposal and a token request, and carried as
+   * approved. Absent: `mission_resource_access` alone, the shipped server.
+   */
+  additionalAuthorizationDetailsTypes?: DeploymentDefinedTypes;
+  /**
    * The deployment's enabled capabilities (`adapters/capabilities.ts`).
    * Absent: every capability is on, which is the full reference assembly. A
    * disabled capability refuses with its path's standard error, and with
@@ -1695,14 +1736,16 @@ export async function buildAuthorizationServer(opts: {
   const progressive = opts.progressive
     ? validateProgressiveDrawdownOptions(opts.progressive, opts.approvalFloor ?? APPROVAL_FLOOR)
     : undefined;
-  // @spec request-provenance#replay (#939 slice 2a-2, D1119 Q5): the type's
-  // replay store keeps its history and acceptance records in memory only, so
-  // a deployment whose kernel state survives a restart cannot enable it: a
-  // restart would accept an unexpired assertion again (#1963).
+  // @spec request-provenance#replay (D1119 Q5, #1963): with a file-backed
+  // kernel store, the type's replay history and acceptance records must
+  // survive a restart with the kernel, so they live on the kernel's own
+  // database. A supplied store is not that database (it does not exist yet),
+  // so beside a kernel file it refuses, before anything is opened: a restart
+  // would forget its pairs and accept an unexpired assertion again.
   const requestProvenance = opts.requestProvenance?.config.enabled === true ? opts.requestProvenance : undefined;
-  if (requestProvenance && opts.kernelStore?.file) {
+  if (requestProvenance?.store && opts.kernelStore?.file) {
     throw new Error(
-      "mission-request-provenance cannot be enabled on a file-backed kernel store: its replay history and acceptance records are in memory only and do not survive a restart (D1119 Q5, #1963)",
+      "mission-request-provenance on a file-backed kernel store keeps its replay history and acceptance records on the kernel's database: a supplied replay store does not survive a restart with the kernel (D1119 Q5, #1963)",
     );
   }
   // Per-purpose keys on one jwks_uri (@spec mission#as-metadata; matrix D39):
@@ -1953,6 +1996,11 @@ export async function buildAuthorizationServer(opts: {
     dependencyTimers.push(timer);
   }
   const transformationCapabilities = opts.transformationCapabilities ?? TRANSFORMATION_CAPABILITIES;
+  // @spec request-provenance#verification, request-provenance#replay (#1963):
+  // this AS's own evidence types. The map is handed to the kernel now and
+  // the type registered into it once the kernel's database exists, below:
+  // the kernel reads the map at each call, and nothing calls before then.
+  const submissionEvidenceTypes = new Map<string, IntentSubmissionEvidenceType>();
   const kernel = new MissionKernel({
     capabilityResolver: trustedCapabilityResolver(),
     issuer: opts.issuer,
@@ -1960,6 +2008,7 @@ export async function buildAuthorizationServer(opts: {
     // every later narrowing apply the declared capability.
     narrowing: transformationCapabilities.narrowing,
     transformationCapabilities,
+    ...(opts.additionalAuthorizationDetailsTypes ? { deploymentTypes: opts.additionalAuthorizationDetailsTypes } : {}),
     ...(authorityDependencyGate ? { authorityDependencyGate } : {}),
     // @spec mission#transformation-capabilities (#1503 finding 7, D733): the
     // trusted entry-to-audience mapping (the same mapping the provider reads
@@ -1967,29 +2016,14 @@ export async function buildAuthorizationServer(opts: {
     // retained; a derived record inherits instead.
     entryAudiences: (entry) => mappedAudiences(opts.scopeProjection ?? SCOPE_PROJECTION, entry),
     policy: (opts.derivationPolicy ?? DERIVATION_POLICY) as never,
+    // @spec derivation-limits#conformance (#2018): the capability switch.
+    derivationLimits: capabilityEnabled(opts, "derivation-limits"),
     ...(opts.submissionEvidenceVerificationWork !== undefined
       ? { submissionEvidenceVerificationWork: opts.submissionEvidenceVerificationWork }
       : {}),
     // @spec request-provenance#verification (#939 slice 2a-2): this AS's own
     // evidence types, consulted before the process-wide registry.
-    ...(requestProvenance
-      ? {
-          submissionEvidenceTypes: new Map([
-            [
-              REQUEST_PROVENANCE_EVIDENCE_TYPE,
-              createRequestProvenanceEvidenceType({
-                trust: requestProvenance.config,
-                store: requestProvenance.store ?? new InMemoryRequestProvenanceStore(),
-                acceptanceRetentionSeconds: requestProvenanceAcceptanceRetention(
-                  requestProvenance.config.clock_skew_seconds,
-                  opts.deferredApproval?.pendingLifetimeS,
-                ),
-                ...(opts.now ? { now: opts.now } : {}),
-              }),
-            ],
-          ]),
-        }
-      : {}),
+    ...(requestProvenance ? { submissionEvidenceTypes } : {}),
     // @spec control-plane#deployment-declaration (D27) — in-memory by default;
     // the file-backed single-writer store is the declared opt-in.
     ...(opts.kernelStore?.file ? { store: { file: opts.kernelStore.file } } : {}),
@@ -2088,6 +2122,31 @@ export async function buildAuthorizationServer(opts: {
       opts.onLifecycleCommit?.(commit);
     },
   });
+  // @spec request-provenance#replay (#939 slice 2a-2, D1119 Q5, #1963): the
+  // type's replay store, by default on the kernel's database, so its pairs
+  // and acceptance records are exactly as durable as the kernel. Registered
+  // before anything else uses the kernel; a failure releases the kernel.
+  let requestProvenanceStore: RequestProvenanceStore | undefined;
+  if (requestProvenance) {
+    try {
+      requestProvenanceStore = requestProvenance.store ?? new SqliteRequestProvenanceStore(kernel.db);
+      submissionEvidenceTypes.set(
+        REQUEST_PROVENANCE_EVIDENCE_TYPE,
+        createRequestProvenanceEvidenceType({
+          trust: requestProvenance.config,
+          store: requestProvenanceStore,
+          acceptanceRetentionSeconds: requestProvenanceAcceptanceRetention(
+            requestProvenance.config.clock_skew_seconds,
+            opts.deferredApproval?.pendingLifetimeS,
+          ),
+          ...(opts.now ? { now: opts.now } : {}),
+        }),
+      );
+    } catch (e) {
+      kernel.close();
+      throw e;
+    }
+  }
   // @spec id-continuation-assertion, async-delegation, control-plane#serialization
   // (#250): the continuation and delegation-family projections live on the
   // kernel's database and are written in its committing transactions; the
@@ -2329,7 +2388,14 @@ export async function buildAuthorizationServer(opts: {
     accessTokenTTL: TOPOLOGY.ttls.accessTokenSeconds,
     // @spec mission#caller-authorization-and-minimization — the registered
     // RFC 7662 introspection principals (config/introspection.json).
-    introspectionPrincipals: [...INTROSPECTION_PRINCIPALS, ...(opts.testIntrospectionPrincipals ?? [])],
+    // @spec mission#optional-capabilities (#2018): the shipped registry is
+    // inert where the Introspection capability is off, since no route serves
+    // it; a principal the caller adds is a configured introspecting consumer,
+    // which the provider refuses at construction while the capability is off.
+    introspectionPrincipals: [
+      ...(capabilityEnabled(opts, "introspection") ? INTROSPECTION_PRINCIPALS : []),
+      ...(opts.testIntrospectionPrincipals ?? []),
+    ],
     // @spec mission#designation (#869, D449): config/delegation.json.
     designableClients: opts.designableClients ?? DESIGNABLE_CLIENTS,
     // @spec mission#authority-proposal (#1531, D741): config/governed-resources.json.
@@ -2468,6 +2534,7 @@ export async function buildAuthorizationServer(opts: {
     expansionDeferrals,
     expansionRateLimiter,
     ...(missionApprovalDeferrals ? { missionApprovalDeferrals } : {}),
+    ...(requestProvenanceStore ? { requestProvenanceStore } : {}),
     creationIdempotency,
     issuer: opts.issuer,
     signingKeyMode: "ring" in keySource ? "ring" : "ephemeral",

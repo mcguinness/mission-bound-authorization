@@ -107,6 +107,7 @@ import {
 import { COVERED_PHASES, committedDestinationHolds, isMissionBudgetBinding } from "./budget-metering.js";
 import { type DurationLeaseDomain, durationLeaseStep, renewalClaimIdentity } from "./duration-lease.js";
 import { permitDeadline } from "./permit-deadline.js";
+import { type ApprovalVerification, verifyApprovalBinding } from "./approval-binding.js";
 import type { ExecutionCapabilityDeclaration } from "./enforcement-scope.js";
 import {
   checkResourcePolicy,
@@ -131,6 +132,14 @@ import {
 import { type MissionStateObservation, parseStateObservation, rfc3339Ms, verifyStateAssertion } from "./state-observation.js";
 import { ownReadCeiling } from "./own-read-ceiling.js";
 import { parseWorkItem } from "./work-item.js";
+import {
+  assertHistoryBinding,
+  type HistoryBinding,
+  type HistoryPredicate,
+  type HistoryPredicateResult,
+  evaluateHistory,
+  unavailableHistory,
+} from "./history.js";
 
 export type { EntitlementObservation, EntitlementResolver, OriginPrincipal, PrincipalMappingObservation, PrincipalMappingResolver } from "@mission/core";
 
@@ -168,10 +177,17 @@ const DEFAULT_FRESHNESS_SKEW_TOLERANCE_SECONDS = 5;
 /** @spec authzen#context-approval */
 export interface ActionApproval {
   id: string;
-  approved_at: string;
+  approved_at?: string;
   /** ARAP: the approval's validity bound; the PDP refuses once now > this. */
   approved_until?: string;
   parameter_digest: string;
+  /**
+   * @spec authzen#context-approval (#2067, D1313): the integrity-protected
+   * approval material: the Access Request Service's signed `state`, or the
+   * transaction token a transaction-profile approval is carried in. The PDP
+   * verifies it under its own trust anchors and reads the approval, the
+   * qualified Mission identity it is bound to included, from it.
+   */
   state?: string;
   /**
    * @spec authzen#context-approval (#249, D553): the approved Resource the
@@ -281,6 +297,16 @@ export interface EvaluationRequest {
        * `resource` (./projections.ts).
        */
       resource_contract?: ResourceContractRef;
+      /**
+       * @spec runtime#evaluation-context-binding, harness#work-item-prerequisite
+       * (#815): a deployment-defined attribute, the `revision`-granularity
+       * fact the PEP captured for the operation target from the resource's
+       * authoritative interface ("authoritative facts remain available to
+       * the PDP wherever policy needs their values"), never an agent
+       * argument. `work_item_prerequisite_completed` joins on it; absent, that
+       * predicate cannot be established.
+       */
+      revision?: string;
     };
   };
   action: {
@@ -422,7 +448,7 @@ export interface EvaluationRequest {
      * no authority.
      */
     compensates_evaluation_id?: unknown;
-    action_approval?: ActionApproval;
+    approval?: ActionApproval;
     /**
      * @spec authority-server#mission-join (#557 review point 1) — present
      * EXACTLY on the baseline-Join path: an ordinary credential carrying no
@@ -498,6 +524,13 @@ export type DenialReason =
    */
   | "work_item_context_missing"
   /**
+   * @spec authzen#context-history, authzen#runtime-denial-classification
+   * (#2015): "Where deployment or Resource policy requires a history
+   * predicate that is unsatisfied or cannot be established, the PDP MUST deny
+   * with `history_not_satisfied`."
+   */
+  | "history_not_satisfied"
+  /**
    * @spec authzen#pdp-request rule 6, authzen#context-credential (#825, D312) —
    * the PEP-supplied credential facts are expired, inconsistent, or otherwise
    * not usable: a passed or unreadable `expires_at`, or a credential authority
@@ -505,7 +538,7 @@ export type DenialReason =
    */
   | "credential_invalid"
   | "parameter_violation"
-  | "action_approval_required"
+  | "approval_required"
   | "unsupported_authorization_type"
   /**
    * @spec runtime#input-resource-policy, authzen#runtime-denial-classification
@@ -572,6 +605,20 @@ export type DenialReason =
    */
   | "out_of_scope"
   /**
+   * @spec authzen#context-approval (#2067, D1313): ARAP's
+   * `approval_unverifiable`, for a presented approval whose Mission binding
+   * or grant time the PDP cannot establish from integrity-protected
+   * approval material: no material, material no trusted issuer verifies, or
+   * material that states no Mission identity.
+   */
+  | "approval_unverifiable"
+  /**
+   * @spec authzen#context-approval: ARAP's `approval_expired`, for a presented
+   * approval past the deployment's maximum approval age or its own validity
+   * bound.
+   */
+  | "approval_expired"
+  /**
    * @spec authzen#runtime-denial-classification `quota_exceeded`,
    * metering#authzen-binding, metering#aggregate-bounds (#816): metering the
    * request's amount would exceed a counter, the instance's `max_budget` or
@@ -595,6 +642,20 @@ export interface Decision {
   decision: boolean;
   context: Record<string, unknown>;
 }
+
+/**
+ * @spec authzen#context-approval: the ARAP re-evaluation reasons a presented
+ * approval that fails a Mission or ARAP check is denied with, never
+ * `approval_required`.
+ */
+type ApprovalFailure = "approval_unverifiable" | "approval_expired" | "out_of_scope";
+
+/** @spec authzen#context-approval: ARAP's default `next_action` for each reason. */
+const ARAP_NEXT_ACTION: Readonly<Record<ApprovalFailure, "request" | "none">> = {
+  approval_expired: "request",
+  out_of_scope: "request",
+  approval_unverifiable: "none",
+};
 
 /**
  * @spec authzen#pdp-request consistency check 11, authzen#context-operation-target
@@ -744,10 +805,18 @@ export interface EvaluateOptions {
   relationForAction: (action: string) => { relation: "payer" | "reader"; needsAmount: boolean } | null;
   /** Deployment/Resource policy: does this action require an action-bound approval? */
   requiresActionApproval?: (action: string, actionClass: string | undefined) => boolean;
-  /** Max approval age (seconds) the PDP enforces on context.action_approval. */
+  /** Max approval age (seconds) the PDP enforces on context.approval. */
   maxApprovalAgeSeconds?: number;
   /** For requestable denials: sign the PDP denial binding + the ARS endpoint. */
   requestable?: { sign: CryptoKey; kid: string; endpoint: string };
+  /**
+   * @spec authzen#context-approval (#2067, D1313): the trust anchors for
+   * integrity-protected approval material, from which the PDP establishes
+   * a presented approval's Mission binding. Bound PDP-side, like `history`:
+   * an enforcement component that could supply it could vouch for any
+   * approval. Absent, no presented approval verifies.
+   */
+  approvalVerification?: ApprovalVerification;
   /**
    * @spec runtime-evidence#decision-evidence-object,
    * runtime#agent-isolated-evidence-emission (#741) — the PDP's own Decision
@@ -983,6 +1052,15 @@ export interface EvaluateOptions {
    * nothing without its claim.
    */
   evaluationContextBinding?: EvaluationContextBindingDeclarations;
+  /**
+   * @spec authzen#context-history (#2015, D1223): this PDP's own history
+   * policy, the retained evidence it reads, and the key resolver that
+   * verifies each record. A PDP-side binding, like the operation
+   * declarations: an enforcement component that could supply it could select
+   * favorable predicates or vouch for its own history. Absent, no history
+   * predicate is selected.
+   */
+  history?: HistoryBinding;
 }
 
 /**
@@ -1036,6 +1114,12 @@ export type DecisionOptions = Omit<
   // @spec runtime#classification (#1994): so are the operation declarations
   // the class set comes from, for the reason the contract declarations are.
   | "operationDeclarations"
+  // @spec authzen#context-history (#2015): so is the history binding, for
+  // the reason the operation declarations are.
+  | "history"
+  // @spec authzen#context-approval (#2067): so are the approval-material
+  // trust anchors, for the reason the history binding is.
+  | "approvalVerification"
 >;
 
 /** What the claim step left for {@link evaluate} to finish. */
@@ -1078,6 +1162,18 @@ interface JoinTrace {
 }
 
 /**
+ * @spec authzen#context-history, runtime-evidence#evidence-extensions
+ * `mission_history` (#2015): the predicates this PDP's policy selected for
+ * the decision and their outcomes, recorded on its Decision Evidence whatever
+ * the decision. Each starts `unavailable` and takes its evaluated outcome
+ * once the Mission is established.
+ */
+interface HistoryTrace {
+  selected: HistoryPredicate[];
+  results: HistoryPredicateResult[];
+}
+
+/**
  * The PDP's decision entry point as an enforcement component sees it: submit
  * the evaluation request, receive the decision, with the PDP-built, PDP-signed
  * record at `context.decision_evidence` when the decision point behind it
@@ -1091,6 +1187,16 @@ interface JoinTrace {
  * own options on its side of the channel.
  */
 export type DecisionFn = (req: EvaluationRequest, opts: DecisionOptions) => Promise<Decision>;
+
+/**
+ * @spec authzen#speculative-evaluations (#2067, D1313): a decision point's
+ * speculative entry, for a planner weighing candidate actions. It returns
+ * previews, never a decision a PEP can execute.
+ */
+export type SpeculateFn = (
+  request: SpeculativeEvaluationRequest,
+  opts: DecisionOptions,
+) => Promise<SpeculativeEvaluationResponse>;
 
 /**
  * @spec authzen#response-context `evaluation_id`, runtime#idempotency (#917):
@@ -1176,14 +1282,18 @@ function declarationsOf(opts: Pick<EvaluateOptions, "operationDeclarations">): R
   return opts.operationDeclarations ?? RUNTIME_POSTURE.extensions?.execution_capabilities ?? [];
 }
 
-export async function evaluate(req: EvaluationRequest, opts: EvaluateOptions): Promise<Decision> {
-  // @spec runtime#input-resource-policy (#828): a decision reached without
-  // the Resource-policy bound would permit on the other bounds alone. Options
-  // assembled outside the type system (a widened or cast object) are checked
-  // here, before any evaluation work: no decision, never an implicit allow.
-  if (!isResourcePolicy(opts.resourcePolicy)) {
-    throw new ResourcePolicyConfigError("no Resource policy is bound to this decision");
-  }
+/**
+ * @spec authzen#pdp-consistency-checks, runtime-evidence#pre-decision-refusal:
+ * the checks {@link evaluate} applies before evaluation, in order: the first
+ * unusable input names the refusal, and otherwise the validated operation
+ * target is returned for the entry match. Pure: the caller records the
+ * refusal ({@link evaluate}) or reports it as an item error without a record
+ * ({@link speculate}, @spec authzen#speculative-evaluations).
+ */
+function preEvaluation(
+  req: EvaluationRequest,
+  opts: EvaluateOptions,
+): { refused: PdpRefusalReason } | { operationTarget: string } {
   // @spec authzen#pdp-request consistency check 11, authzen#context-operation-target,
   // resource-access#resource-matching (#1276, D457): every action this PDP
   // evaluates is evaluated against `mission_resource_access` authority, so the
@@ -1196,8 +1306,7 @@ export async function evaluate(req: EvaluationRequest, opts: EvaluateOptions): P
   const operationTarget = (req as { resource?: { properties?: { operation_target?: unknown } } } | undefined)?.resource
     ?.properties?.operation_target;
   if (!isOperationTarget(operationTarget)) {
-    await recordPdpRefusal(opts.refusals, "operation_target_invalid", req);
-    throw new DecisionRequestRefused("operation_target_invalid");
+    return { refused: "operation_target_invalid" };
   }
   // @spec authzen#context-action-phase, authzen#failure-condition-coverage
   // (#1629, D744): "The PDP MUST refuse, before evaluation, a request whose
@@ -1230,8 +1339,7 @@ export async function evaluate(req: EvaluationRequest, opts: EvaluateOptions): P
           phaseAbsentOnPhasedOperation(declarationsOf(opts), actionName, undefined) ||
           phaseUnmatchedWithFurtherClasses(declarationsOf(opts), actionName, undefined));
   if (phaseUnusable) {
-    await recordPdpRefusal(opts.refusals, "phase_invalid", req);
-    throw new DecisionRequestRefused("phase_invalid");
+    return { refused: "phase_invalid" };
   }
   // @spec authzen#pdp-consistency-checks check 12, authzen#context-compensation-link,
   // authzen#failure-condition-coverage (#252): `compensates_evaluation_id`,
@@ -1250,8 +1358,7 @@ export async function evaluate(req: EvaluationRequest, opts: EvaluateOptions): P
       ? !isEvaluationIdentifier(compensationLink)
       : actionPhase === "compensate";
   if (linkUnusable) {
-    await recordPdpRefusal(opts.refusals, "compensation_link_invalid", req);
-    throw new DecisionRequestRefused("compensation_link_invalid");
+    return { refused: "compensation_link_invalid" };
   }
   // @spec authzen#context-evaluation-binding, authzen#failure-condition-coverage,
   // runtime-evidence#pre-decision-refusal (#773): "The PDP MUST validate their
@@ -1263,8 +1370,7 @@ export async function evaluate(req: EvaluationRequest, opts: EvaluateOptions): P
   // a Refusal Record `evaluation_context_invalid`, with no decision, no
   // evaluation_id and no Decision Evidence.
   if (evaluationContextOf(req, opts) === "invalid") {
-    await recordPdpRefusal(opts.refusals, "evaluation_context_invalid", req);
-    throw new DecisionRequestRefused("evaluation_context_invalid");
+    return { refused: "evaluation_context_invalid" };
   }
   // @spec authzen#context-work-item, authzen#failure-condition-coverage
   // (#815): "The PDP MUST refuse, before evaluation, a request whose
@@ -1275,8 +1381,7 @@ export async function evaluate(req: EvaluationRequest, opts: EvaluateOptions): P
   // the evaluated denial `work_item_context_missing` (step 1b).
   const presentedWorkItem = (req as { context?: { work_item?: unknown } } | undefined)?.context?.work_item;
   if (presentedWorkItem !== undefined && parseWorkItem(presentedWorkItem) === undefined) {
-    await recordPdpRefusal(opts.refusals, "work_item_invalid", req);
-    throw new DecisionRequestRefused("work_item_invalid");
+    return { refused: "work_item_invalid" };
   }
   // @spec runtime#classification, authzen#pdp-consistency-checks,
   // runtime-evidence#pre-decision-refusal (#956, D814): every Enforcement Scope
@@ -1293,8 +1398,7 @@ export async function evaluate(req: EvaluationRequest, opts: EvaluateOptions): P
   // other than the one compared below.
   const carriedClass = (req as { context?: { action_class?: unknown } } | undefined)?.context?.action_class;
   if (typeof carriedClass !== "string" || carriedClass === "") {
-    await recordPdpRefusal(opts.refusals, "action_class_missing", req);
-    throw new DecisionRequestRefused("action_class_missing");
+    return { refused: "action_class_missing" };
   }
   // @spec runtime#classification, authzen#pdp-consistency-checks (#1994,
   // owner review): a class the PEP assigned that differs from the class this
@@ -1312,9 +1416,33 @@ export async function evaluate(req: EvaluationRequest, opts: EvaluateOptions): P
       isActionPhase(actionPhase) ? actionPhase : undefined,
     )
   ) {
-    await recordPdpRefusal(opts.refusals, "action_class_missing", req);
-    throw new DecisionRequestRefused("action_class_missing");
+    return { refused: "action_class_missing" };
   }
+  return { operationTarget };
+}
+
+export async function evaluate(req: EvaluationRequest, opts: EvaluateOptions): Promise<Decision> {
+  // @spec runtime#input-resource-policy (#828): a decision reached without
+  // the Resource-policy bound would permit on the other bounds alone. Options
+  // assembled outside the type system (a widened or cast object) are checked
+  // here, before any evaluation work: no decision, never an implicit allow.
+  if (!isResourcePolicy(opts.resourcePolicy)) {
+    throw new ResourcePolicyConfigError("no Resource policy is bound to this decision");
+  }
+  // @spec authzen#context-history (#2017): a history binding assembled
+  // outside a decision point is checked here, before any evaluation work.
+  if (opts.history !== undefined) assertHistoryBinding(opts.history);
+  // @spec authzen#speculative-evaluations (#2067, D1313): a request carrying
+  // the speculative request's `items` member is a speculation sent to the
+  // evaluation path. It is refused as a request error before any check, with
+  // no Refusal Record and no decision, never evaluated as an attempt.
+  if (carriesSpeculativeItems(req)) throw new SpeculativeRequestMisdirected();
+  const pre = preEvaluation(req, opts);
+  if ("refused" in pre) {
+    await recordPdpRefusal(opts.refusals, pre.refused, req);
+    throw new DecisionRequestRefused(pre.refused);
+  }
+  const { operationTarget } = pre;
   // @spec authzen#evaluation-request-digest-input: digest the request as
   // submitted, on receipt, before evaluation applies any default or enrichment.
   const requestDigest = evaluationRequestDigest(req);
@@ -1326,7 +1454,8 @@ export async function evaluate(req: EvaluationRequest, opts: EvaluateOptions): P
       const claim: ClaimContext = {};
       const join: JoinTrace = {};
       const bound: BoundTrace = {};
-      const decision = await evaluateInner(req, opts, operationTarget, contributions, claim, join, bound);
+      const history: HistoryTrace = { selected: [], results: [] };
+      const decision = await evaluateInner(req, opts, operationTarget, contributions, claim, join, bound, history, "execute");
       span.setAttribute("mission.action", req.action.name);
       span.setAttribute("mission.decision", decision.decision);
       if (decision.context.denial_reason) {
@@ -1347,6 +1476,7 @@ export async function evaluate(req: EvaluationRequest, opts: EvaluateOptions): P
             requestDigest,
             join,
             bound,
+            history,
             claim.metering,
           );
         }
@@ -1363,6 +1493,205 @@ export async function evaluate(req: EvaluationRequest, opts: EvaluateOptions): P
       span.end();
     }
   });
+}
+
+/**
+ * @spec authzen#speculative-evaluations (#2067, D1313): one item of a
+ * speculative request: the `subject`, `resource` and `action` of an
+ * evaluation and its own `context`, which the shared `context` completes.
+ */
+export interface SpeculativeEvaluationItem {
+  id: string;
+  subject: EvaluationRequest["subject"];
+  resource: EvaluationRequest["resource"];
+  action: EvaluationRequest["action"];
+  context?: Record<string, unknown>;
+}
+
+/**
+ * @spec authzen#speculative-evaluations: the speculative request. Its shared
+ * `context` carries `context.mission`; it has no top-level `subject`,
+ * `resource` or `action`, so an evaluation path that ignored `items` would
+ * find no evaluation to run.
+ */
+export interface SpeculativeEvaluationRequest {
+  context: Record<string, unknown>;
+  items: SpeculativeEvaluationItem[];
+}
+
+/**
+ * @spec authzen#speculative-evaluations: one item's preview. A permit preview
+ * carries `prospective_conditions`, a deny its `reason`, an item error
+ * AuthZEN's per-evaluation `error` object; none carries an `evaluation_id`,
+ * `conditions`, obligations or Decision Evidence.
+ */
+export interface SpeculativeItemResult {
+  id: string;
+  decision: boolean;
+  context: Record<string, unknown>;
+}
+
+export interface SpeculativeEvaluationResponse {
+  items: SpeculativeItemResult[];
+}
+
+/**
+ * @spec authzen#speculative-evaluations (#2067, D1313): an evaluation request
+ * carrying the speculative request's `items` member. It is a request error,
+ * never evaluated as an ordinary evaluation: the requester asked for a
+ * preview, and an attempt would spend the Mission's counters on it.
+ */
+export class SpeculativeRequestMisdirected extends Error {
+  constructor() {
+    super("a speculative request is not an evaluation request");
+    this.name = "SpeculativeRequestMisdirected";
+  }
+}
+
+/**
+ * @spec authzen#speculative-evaluations: a speculative request the PDP cannot
+ * read as a whole (no shared `context.mission`, no items, or an item without
+ * a unique `id`): a request error, with no item evaluated.
+ */
+export class SpeculativeRequestInvalid extends Error {
+  constructor(readonly why: string) {
+    super(`speculative request refused: ${why}`);
+    this.name = "SpeculativeRequestInvalid";
+  }
+}
+
+/**
+ * @spec authzen#speculative-evaluations: why a speculative request cannot be
+ * read as a whole, or `undefined`: its shared `context` must carry
+ * `context.mission`, and `items` must be a non-empty array of objects, each
+ * with an `id` unique within the request.
+ */
+export function speculativeRequestFault(request: unknown): string | undefined {
+  const body = objectOrUndefined(request);
+  const shared = objectOrUndefined(body?.context);
+  if (shared === undefined || objectOrUndefined(shared.mission) === undefined) {
+    return "the shared context carries no context.mission";
+  }
+  const items = body?.items;
+  if (!Array.isArray(items) || items.length === 0) return "no items";
+  const ids = items.map((item) => objectOrUndefined(item)?.id);
+  if (ids.some((id) => typeof id !== "string" || id.length === 0) || new Set(ids).size !== ids.length) {
+    return "every item needs a unique id";
+  }
+  return undefined;
+}
+
+/** Whether `req` carries the speculative request's own `items` member. */
+export function carriesSpeculativeItems(req: unknown): boolean {
+  return objectOrUndefined(req) !== undefined && Object.hasOwn(req as object, "items");
+}
+
+const objectOrUndefined = (v: unknown): Record<string, unknown> | undefined =>
+  v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;
+
+/** @spec authzen#speculative-evaluations: AuthZEN's per-evaluation error, for an item the PDP cannot evaluate. */
+function itemError(id: string, status: number, message: string): SpeculativeItemResult {
+  return { id, decision: false, context: { error: { status, message } } };
+}
+
+/**
+ * @spec authzen#speculative-evaluations (#2067, D1313): the preview of one
+ * decision, rebuilt rather than filtered, so nothing executable survives: a
+ * permit's conditions become `prospective_conditions`; a deny keeps its
+ * reason, and the transient or requestable members beside it. No
+ * `evaluation_id`, `decision_id`, `conditions`, obligations, policy view or
+ * Decision Evidence.
+ */
+function previewOf(id: string, decision: Decision): SpeculativeItemResult {
+  const c = decision.context;
+  if (decision.decision) {
+    return { id, decision: true, context: { prospective_conditions: c.conditions } };
+  }
+  return {
+    id,
+    decision: false,
+    context: {
+      reason: c.reason,
+      ...(c.next_action !== undefined ? { next_action: c.next_action } : {}),
+      ...(c.retry_after !== undefined ? { retry_after: c.retry_after } : {}),
+      ...(c.access_request !== undefined ? { access_request: c.access_request } : {}),
+    },
+  };
+}
+
+/**
+ * @spec authzen#speculative-evaluations (#2067, D1313): evaluate each item of
+ * a speculative request as a preview. Every item runs every check an
+ * evaluation runs, the two authority bounds, Resource policy, the approval
+ * and history checks and the claim domain's `declares()` among them, and
+ * none of an evaluation's effects: no Decision Evidence and no `sequence`
+ * position, no Refusal Record, no idempotency claim or budget reservation,
+ * no lease opened or extended, and no unauthorized-execution flag raised
+ * from the history read. A requestable deny may carry `access_request`,
+ * whose PDP-signed binding marks itself speculative; submitting it is the
+ * requester's own, separate step.
+ *
+ * Items are evaluated in request order. A member present in both an item's
+ * `context` and the shared `context` is an item error, never an override;
+ * so is an input the PDP would refuse before evaluation, and an item no
+ * decision could be obtained for.
+ */
+export async function speculate(request: unknown, opts: EvaluateOptions): Promise<SpeculativeEvaluationResponse> {
+  if (!isResourcePolicy(opts.resourcePolicy)) {
+    throw new ResourcePolicyConfigError("no Resource policy is bound to this speculative evaluation");
+  }
+  if (opts.history !== undefined) assertHistoryBinding(opts.history);
+  const fault = speculativeRequestFault(request);
+  if (fault !== undefined) throw new SpeculativeRequestInvalid(fault);
+  const { context: shared, items } = request as { context: Record<string, unknown>; items: unknown[] };
+  // The speculative options: no emission path and no Refusal Record path,
+  // whatever the caller bound, and a history read that flags nothing.
+  const specOpts: EvaluateOptions = { ...opts };
+  delete specOpts.evidence;
+  delete specOpts.refusals;
+  if (opts.history !== undefined) specOpts.history = { ...opts.history, onUnauthorizedExecution: () => {} };
+  const results: SpeculativeItemResult[] = [];
+  for (const raw of items as Record<string, unknown>[]) {
+    const id = raw.id as string;
+    const subject = objectOrUndefined(raw.subject);
+    const resource = objectOrUndefined(raw.resource);
+    const action = objectOrUndefined(raw.action);
+    const own = raw.context === undefined ? {} : objectOrUndefined(raw.context);
+    if (subject === undefined || resource === undefined || action === undefined || own === undefined) {
+      results.push(itemError(id, 400, "malformed item"));
+      continue;
+    }
+    const collisions = Object.keys(own).filter((k) => Object.hasOwn(shared, k));
+    if (collisions.length > 0) {
+      results.push(itemError(id, 400, `member present in both the item and the shared context: ${collisions.join(", ")}`));
+      continue;
+    }
+    const req = { subject, resource, action, context: { ...shared, ...own } } as unknown as EvaluationRequest;
+    const pre = preEvaluation(req, specOpts);
+    if ("refused" in pre) {
+      results.push(itemError(id, 400, pre.refused));
+      continue;
+    }
+    try {
+      const decision = await evaluateInner(
+        req,
+        specOpts,
+        pre.operationTarget,
+        new Set<string>(),
+        {},
+        {},
+        {},
+        { selected: [], results: [] },
+        "speculate",
+      );
+      results.push(previewOf(id, decision));
+    } catch {
+      // No decision obtainable for this item (an unreachable Resource policy,
+      // an unanswerable FGA check): it fails closed, never a permit preview.
+      results.push(itemError(id, 503, "no decision obtainable"));
+    }
+  }
+  return { items: results };
 }
 
 /**
@@ -1386,6 +1715,7 @@ async function emitDecisionEvidence(
   requestDigest: string,
   join: Readonly<JoinTrace>,
   bound: Readonly<BoundTrace>,
+  history: Readonly<HistoryTrace>,
   metering?: readonly DecisionMeteringEntry[],
 ): Promise<DecisionEvidenceObject> {
   const { view } = opts;
@@ -1495,6 +1825,10 @@ async function emitDecisionEvidence(
     // @spec metering#metering-evidence (#816): "a Decision Evidence record
     // emitted for a metered evaluation, permit or refusal, MUST carry it".
     ...(metering !== undefined ? { metering } : {}),
+    // @spec runtime-evidence#evidence-extensions `mission_history` (#2015):
+    // REQUIRED "when policy selected any history predicate for the decision",
+    // permit or denial; computed here, never copied from the request.
+    ...(history.results.length > 0 ? { mission_history: history.results } : {}),
     ...(decision.context.entry_digest !== undefined
       ? { entry_digest: decision.context.entry_digest as string }
       : {}),
@@ -1529,6 +1863,16 @@ async function evaluateInner(
   claim: ClaimContext,
   join: JoinTrace,
   bound: BoundTrace,
+  history: HistoryTrace,
+  /**
+   * @spec authzen#speculative-evaluations (#2067, D1313): `speculate` runs
+   * every check and none of the state-changing steps (the idempotency claim
+   * and its budget reservation, a retransmission, a lease commit). Never an
+   * option: a caller that could set it on an evaluation would obtain a
+   * permit with no claim behind it. Only {@link evaluate} and
+   * {@link speculate} pass it.
+   */
+  mode: "execute" | "speculate",
 ): Promise<Decision> {
   const { view, fga, modelId, now } = opts;
   const pvid = policyViewId(view, modelId);
@@ -1546,7 +1890,10 @@ async function evaluateInner(
   // token-validation and permit-boundary input. Read once and validated
   // below; never the entry-match operand (#1276, D457).
   const audience = req.resource.properties?.audience;
-  const decisionId = newDecisionId();
+  // @spec authzen#speculative-evaluations: a speculative item's internal
+  // identifier is never an evaluation identifier: it names only the denial
+  // binding of a requestable preview, and its prefix tells it apart.
+  const decisionId = mode === "speculate" ? `spc_${randomUUID()}` : newDecisionId();
   // @spec cross-domain#origin-principal-mapping, runtime-evidence#principal_mapping
   // — set once step 4a below validates the mapping (before entitlement lookup,
   // so it is present on an entitlement-caused principal_mapping_failed denial
@@ -1642,6 +1989,23 @@ async function evaluateInner(
   // @spec authzen#failure-condition-coverage); check 11 does not cover it.
   if (typeof audience !== "string" || audience.length === 0) return deny("out_of_authority");
 
+  // @spec authzen#context-history (#2015): the predicates this PDP's own
+  // policy selects for the operation, from the validated operation target
+  // and audience; the request selects none. Each is recorded `unavailable`
+  // until the Mission is established below.
+  if (opts.history) {
+    history.selected = [
+      ...opts.history.policy({
+        action: req.action.name,
+        ...(isActionPhase(req.context.action_phase) ? { actionPhase: req.context.action_phase } : {}),
+        operationTarget,
+        audience,
+        mission: { id: req.context.mission.id, issuer: req.context.mission.issuer },
+      }),
+    ];
+    history.results = unavailableHistory(history.selected);
+  }
+
   // 1. View consistency (@spec: view_inconsistent). `id`/`issuer` are the
   // mandatory identity check; `authority_hash` and `policy_view_id` (#702:
   // authority_hash is no longer on the baseline claim) are present-then-check
@@ -1655,6 +2019,24 @@ async function evaluateInner(
     (req.context.mission.policy_view_id !== undefined && req.context.mission.policy_view_id !== pvid)
   ) {
     return deny("view_inconsistent");
+  }
+
+  // 1-hist. History (@spec authzen#context-history, #2015): with the Mission
+  // established, each selected predicate is evaluated against the retained
+  // evidence, verified and linked, for this Mission. Recorded on every
+  // decision from here; the deny is taken after Resource policy (step 6c).
+  // @spec harness#work-item-prerequisite (#815): the request's own join
+  // keys, as validated here: the operation target, the well-formed work item,
+  // and the revision the PEP captured for the target, carried as the
+  // deployment-defined `resource.properties.revision`. They select which
+  // retained records can satisfy a predicate; none asserts an outcome.
+  if (opts.history && history.selected.length > 0) {
+    const revision = req.resource.properties?.revision;
+    history.results = await evaluateHistory(opts.history, history.selected, { id: view.id, issuer: view.issuer }, {
+      operationTarget,
+      ...(workItem !== undefined ? { workItem } : {}),
+      ...(typeof revision === "string" && revision.length > 0 ? { revision } : {}),
+    });
   }
 
   // 1a. Credential facts (@spec authzen#pdp-request rule 6, authzen#context-
@@ -2590,6 +2972,11 @@ async function evaluateInner(
     return { decision: false, context: base({ denial_reason: "resource_policy", reason: "resource_policy", next_action: "none" }) };
   }
 
+  // 6c. History (@spec authzen#context-history, #2015): a policy-required
+  // predicate that is unsatisfied or cannot be established denies
+  // `history_not_satisfied`. No outcome comes from any request member.
+  if (history.results.some((r) => r.outcome !== "satisfied")) return deny("history_not_satisfied");
+
   // 7. Numeric constraint (overlay, O-6): per-payment cap.
   // @spec runtime#input-parameters: keyed on the constraint's OWN presence
   // (`entry.constraints?.max_amount`), never on whether the mapped action's
@@ -2637,23 +3024,63 @@ async function evaluateInner(
   };
   if (!narrow(commonSatisfied)) return deny("parameter_violation", "mission");
 
-  /** The presented approval passes every check step 8 applies: contract, digest, age and validity bound. */
-  const approvalSatisfies = (): boolean => {
-    const appr = req.context.action_approval;
-    if (appr === undefined) return false;
-    if (!sameResourceContract(appr.resource?.properties?.resource_contract, permitContract)) return false;
+  // 8. Action-bound approval (@spec authzen#context-approval). A presented
+  //    approval is read from its integrity-protected material, verified
+  //    under this PDP's own trust anchors, once; every check below reads
+  //    that one outcome.
+  const presentedApproval = req.context.approval;
+  const approvalBinding =
+    presentedApproval === undefined
+      ? undefined
+      : await verifyApprovalBinding(presentedApproval, opts.approvalVerification, now());
+  /**
+   * The presented approval against every check step 8 applies, as its
+   * verified material states it: the Mission binding, the contract, the
+   * parameter digest, the grant age and the validity bound. `undefined` when
+   * none is presented; otherwise satisfied, or the ARAP re-evaluation reason
+   * it fails with.
+   */
+  const approvalCheck = (): { satisfied: true } | { satisfied: false; reason: ApprovalFailure } | undefined => {
+    if (approvalBinding === undefined) return undefined;
+    const fail = (reason: ApprovalFailure) => ({ satisfied: false as const, reason });
+    // @spec authzen#context-approval (#2067, D1313): the Mission binding is
+    // established from the material, never from `context.mission`; material
+    // that does not verify or states no Mission is unverifiable.
+    if (approvalBinding.kind === "unverifiable") return fail("approval_unverifiable");
+    if (approvalBinding.kind === "expired") return fail("approval_expired");
+    const a = approvalBinding.approval;
+    // The qualified Mission identity, `issuer` and `id` both: an approval
+    // bound to another Mission, the predecessor of an expanded one included,
+    // does not cover an action under this one.
+    if (a.mission.issuer !== view.issuer || a.mission.id !== view.id) return fail("out_of_scope");
+    // @spec authzen#context-approval, runtime#resource-contract rule 4 (#249,
+    // D553): "An approval given under one reference MUST NOT satisfy the
+    // approval requirement for an action under another"; the approved
+    // Resource's `properties.resource_contract` must equal the request's,
+    // member for member, absent only against absent, even when both
+    // references resolve and the parameters are unchanged.
+    if (!sameResourceContract(a.resource_contract, permitContract)) return fail("out_of_scope");
+    // The approval covers these parameters only.
+    if (a.parameter_digest !== req.context.parameter_digest) return fail("out_of_scope");
+    // A grant time or validity bound that cannot be read is not established.
+    const grantedAt = a.approved_at === undefined ? Number.NaN : Date.parse(a.approved_at);
+    const until = a.approved_until === undefined ? undefined : Date.parse(a.approved_until);
+    if (!Number.isFinite(grantedAt) || (until !== undefined && !Number.isFinite(until))) {
+      return fail("approval_unverifiable");
+    }
     const maxAge = (opts.maxApprovalAgeSeconds ?? 300) * 1000;
-    return (
-      appr.parameter_digest === req.context.parameter_digest &&
-      now().getTime() - Date.parse(appr.approved_at) <= maxAge &&
-      (appr.approved_until === undefined || now().getTime() <= Date.parse(appr.approved_until))
-    );
+    if (now().getTime() - grantedAt > maxAge) return fail("approval_expired");
+    // ARAP: honor the approval's validity bound when present.
+    if (until !== undefined && now().getTime() > until) return fail("approval_expired");
+    return { satisfied: true };
   };
+  const approvalSatisfies = (): boolean => approvalCheck()?.satisfied === true;
 
-  // 8. Action-bound approval (@spec authzen#context-approval): when policy
-  //    requires one, the presented approval MUST match the request's
-  //    parameter_digest and be within the max approval age; else deny
-  //    action_approval_required, marked requestable (@spec requestable-denials).
+  // When policy requires an action-bound approval, a presented one that fails
+  // a check is denied with the ARAP re-evaluation reason and ARAP's default
+  // `next_action`, never `approval_required`; with none presented, the
+  // denial is `approval_required`. Each is marked requestable
+  // (@spec requestable-denials, #2067, D1328) except `approval_unverifiable`.
   // @spec txn-authorization#applicability — the requirement is the DEPLOYMENT
   // predicate OR the matched entry's effective Common Constraint, so a
   // delegated leaf carrying `requires_action_approval: true` is gated even
@@ -2669,6 +3096,55 @@ async function evaluateInner(
     (actionClasses.length === 0
       ? opts.requiresActionApproval?.(req.action.name, actionClass) === true
       : anyClass((c) => opts.requiresActionApproval?.(req.action.name, c) === true)) || credentialRequiresApproval;
+  /**
+   * @spec authzen#requestable-denials, authzen#context-approval (#2067,
+   * D1313, D1328): a fresh `access_request` for this denied evaluation, or
+   * nothing where the deployment does not mark denials requestable. Its
+   * PDP-signed binding names THIS evaluation and the values it established:
+   * the decision id, the evaluated Mission's qualified identity (after an
+   * expansion, the successor's), the action, the request's
+   * `parameter_digest` and contract reference, never a presented approval's.
+   * The denial reason and the applicable action classes ride with it, so the
+   * Access Request Service bounds auto-approval for a renewal or replacement
+   * request exactly as for a first one.
+   */
+  const requestableAccessRequest = async (
+    reason: "approval_required" | "out_of_scope" | "approval_expired",
+  ): Promise<Record<string, unknown> | undefined> => {
+    if (!opts.requestable || !req.context.parameter_digest) return undefined;
+    // ARAP: the access request is valid only while the denial binding is.
+    const requestableExp = Math.floor(now().getTime() / 1000) + 300;
+    const binding = await new SignJWT({
+      decision_id: decisionId,
+      // @spec authzen#context-approval (#2067, D1313): the qualified
+      // Mission identity the approval will be bound to, from the view
+      // this PDP evaluated, never from the request.
+      mission_id: view.id,
+      mission_issuer: view.issuer,
+      action: req.action.name,
+      parameter_digest: req.context.parameter_digest,
+      // @spec authzen#context-approval (#249): the approved Resource's
+      // contract reference rides the PDP-signed binding material the
+      // Access Request Service binds its approval to (ARAP 12.3.1).
+      ...(permitContract !== undefined ? { resource_contract: permitContract } : {}),
+      reason,
+      action_classes: actionClasses.length > 0 ? [...actionClasses] : actionClass !== undefined ? [actionClass] : [],
+      // @spec authzen#speculative-evaluations (#2067, D1313): denial-binding
+      // state kept for a speculative deny is distinguishable from that of an
+      // execution decision.
+      ...(mode === "speculate" ? { speculative: true } : {}),
+    })
+      .setProtectedHeader({ alg: "ES256", kid: opts.requestable.kid, typ: "pdp-denial-binding+jwt" })
+      .setIssuedAt()
+      .setExpirationTime(requestableExp)
+      .sign(opts.requestable.sign);
+    return {
+      endpoint: opts.requestable.endpoint,
+      denial_binding: decisionId,
+      binding_token: binding,
+      expires_at: new Date(requestableExp * 1000).toISOString(),
+    };
+  };
   // @spec resource-access#initial-common-constraints (#1375): an entry carrying
   // `requires_action_approval: true` is satisfied only by an approval that
   // passes every check below; without one, an applicable entry that requires
@@ -2676,53 +3152,33 @@ async function evaluateInner(
   // the credential requires an approval for the action.
   if (!policyRequiresApproval && !approvalSatisfies()) narrow((e) => !entryRequiresApproval(e));
   if (policyRequiresApproval || candidates.every(entryRequiresApproval)) {
-    const appr = req.context.action_approval;
-    // @spec authzen#context-approval, runtime#resource-contract rule 4 (#249,
-    // D553): "An approval given under one reference MUST NOT satisfy the
-    // approval requirement for an action under another"; the approved
-    // Resource's `properties.resource_contract` must equal the request's,
-    // member for member, absent only against absent. A presented approval that
-    // does not is denied ARAP's `out_of_scope`, even when both references
-    // resolve and the parameters are unchanged.
-    if (appr !== undefined && !sameResourceContract(appr.resource?.properties?.resource_contract, permitContract)) {
-      return deny("out_of_scope");
-    }
-    const maxAge = (opts.maxApprovalAgeSeconds ?? 300) * 1000;
-    const valid =
-      appr !== undefined &&
-      appr.parameter_digest === req.context.parameter_digest &&
-      now().getTime() - Date.parse(appr.approved_at) <= maxAge &&
-      // ARAP: honor the approval's validity bound when present.
-      (appr.approved_until === undefined || now().getTime() <= Date.parse(appr.approved_until));
-    if (!valid) {
+    const check = approvalCheck();
+    if (check !== undefined && !check.satisfied) {
       const ctx: Record<string, unknown> = base({
-        denial_reason: "action_approval_required",
-        reason: "action_approval_required",
+        denial_reason: check.reason,
+        reason: check.reason,
+        next_action: ARAP_NEXT_ACTION[check.reason],
+      });
+      // @spec authzen#requestable-denials (#2067, D1328): an `out_of_scope` or
+      // `approval_expired` re-evaluation denial is requestable, for a
+      // replacement approval bound to this evaluation; the approval presented
+      // stays insufficient. `approval_unverifiable` never is.
+      if (check.reason !== "approval_unverifiable") {
+        const accessRequest = await requestableAccessRequest(check.reason);
+        if (accessRequest) ctx.access_request = accessRequest;
+      }
+      return { decision: false, context: ctx };
+    }
+    if (check === undefined) {
+      const ctx: Record<string, unknown> = base({
+        denial_reason: "approval_required",
+        reason: "approval_required",
         ...(req.context.parameter_digest ? { parameter_digest: req.context.parameter_digest } : {}),
       });
-      if (opts.requestable && req.context.parameter_digest) {
-        // ARAP: the access request is valid only while the denial binding is.
-        const requestableExp = Math.floor(now().getTime() / 1000) + 300;
-        const binding = await new SignJWT({
-          decision_id: decisionId,
-          mission_id: view.id,
-          action: req.action.name,
-          parameter_digest: req.context.parameter_digest,
-          // @spec authzen#context-approval (#249): the approved Resource's
-          // contract reference rides the PDP-signed binding material the
-          // Access Request Service binds its approval to (ARAP 12.3.1).
-          ...(permitContract !== undefined ? { resource_contract: permitContract } : {}),
-        })
-          .setProtectedHeader({ alg: "ES256", kid: opts.requestable.kid, typ: "pdp-denial-binding+jwt" })
-          .setIssuedAt()
-          .setExpirationTime(requestableExp)
-          .sign(opts.requestable.sign);
-        ctx.access_request = {
-          endpoint: opts.requestable.endpoint,
-          denial_binding: decisionId,
-          binding_token: binding,
-          expires_at: new Date(requestableExp * 1000).toISOString(),
-        };
+      const accessRequest = await requestableAccessRequest("approval_required");
+      if (accessRequest) {
+        ctx.access_request = accessRequest;
+        ctx.next_action = "request";
       }
       return { decision: false, context: ctx };
     }
@@ -2934,6 +3390,42 @@ async function evaluateInner(
     }
   }
 
+  /** The permit this evaluation reaches, once every step above has passed. */
+  const permit = (): Decision => ({
+    decision: true,
+    context: base({
+      entry_digest: committedEntryDigest(view.issuer, entry),
+      conditions: {
+        valid_until: validUntil,
+        ...(highConsequence || singleUseDefault ? { use_limit: 1 } : {}),
+        // @spec authzen#decision-conditions `work_item` (#815): "REQUIRED on a
+        // permit for a decision whose request carried `context.work_item`,
+        // and equal to it." The executing PEP compares it at every use.
+        ...(workItem !== undefined ? { work_item: workItem } : {}),
+        ...(req.context.parameter_digest ? { parameter_digest: req.context.parameter_digest } : {}),
+        // @spec authzen#response-context `action_phase` — the LIVE permit
+        // binding: the validated request phase, echoed so the executing PEP
+        // compares it against its own Operation Profile at every use. Present
+        // exactly when the operation is a phase of a compound action; the
+        // request mirror and the evidence member never substitute for it.
+        ...(isActionPhase(req.context.action_phase) ? { action_phase: req.context.action_phase } : {}),
+        // @spec authzen#response-context `resource_contract`,
+        // runtime#permit-binding (#249, D553): "REQUIRED on a permit for an
+        // action to which a resource contract applies, and equal to the
+        // validated request's `resource.properties.resource_contract`". The
+        // executing PEP compares it at every use.
+        ...(permitContract !== undefined ? { resource_contract: permitContract } : {}),
+        // @spec authzen#response-context `evaluation_context_digest`,
+        // runtime#evaluation-context-binding (#773): "The PDP MUST return the
+        // supplied context digest as a permit condition for a covered
+        // operation", equal to the validated request's. Echoed, never
+        // recomputed: the PDP holds neither the salt nor the PEP's
+        // observation.
+        ...(establishedContext !== undefined ? { evaluation_context_digest: establishedContext.digest } : {}),
+      },
+    }),
+  });
+
   // 9. Idempotency claim (@spec runtime#idempotency, authzen#parameter-digest,
   // #917): "Before issuing a permit for a keyed action in the
   // irreversible-action, external-commitment, or privileged-administration
@@ -2976,6 +3468,11 @@ async function evaluateInner(
       clock: () => now().getTime(),
       ...(budgetCharge !== undefined ? { budget: budgetCharge } : {}),
     };
+    // @spec authzen#speculative-evaluations (#2067, D1313): a speculative
+    // evaluation claims nothing and reserves nothing. Every check above ran;
+    // the claim and the budget reservation inside it do not, so the preview
+    // cannot see an existing claim or an exhausted counter.
+    if (mode === "speculate") return permit();
     // An unreachable domain throws here: no decision, so the PEP records
     // `pdp_unreachable` and nothing executes (runtime: "MUST fail closed
     // rather than issue a permit").
@@ -3014,7 +3511,9 @@ async function evaluateInner(
     if (outcome.metering !== undefined) claim.metering = outcome.metering;
   }
 
-  if (lease.kind === "leased") {
+  // @spec authzen#speculative-evaluations: a speculative evaluation opens or
+  // extends no lease.
+  if (lease.kind === "leased" && mode === "execute") {
     try {
       lease.commit(decisionId, deadline.validUntilMs);
     } catch (e) {
@@ -3027,38 +3526,5 @@ async function evaluateInner(
     // A keyed renewal's only effect is this extension: its claim settles here.
     if (claim.ticket && lease.renews !== undefined) claim.settled = LEASE_EXTENSION_OUTCOME;
   }
-  return {
-    decision: true,
-    context: base({
-      entry_digest: committedEntryDigest(view.issuer, entry),
-      conditions: {
-        valid_until: validUntil,
-        ...(highConsequence || singleUseDefault ? { use_limit: 1 } : {}),
-        // @spec authzen#decision-conditions `work_item` (#815): "REQUIRED on a
-        // permit for a decision whose request carried `context.work_item`,
-        // and equal to it." The executing PEP compares it at every use.
-        ...(workItem !== undefined ? { work_item: workItem } : {}),
-        ...(req.context.parameter_digest ? { parameter_digest: req.context.parameter_digest } : {}),
-        // @spec authzen#response-context `action_phase` — the LIVE permit
-        // binding: the validated request phase, echoed so the executing PEP
-        // compares it against its own Operation Profile at every use. Present
-        // exactly when the operation is a phase of a compound action; the
-        // request mirror and the evidence member never substitute for it.
-        ...(isActionPhase(req.context.action_phase) ? { action_phase: req.context.action_phase } : {}),
-        // @spec authzen#response-context `resource_contract`,
-        // runtime#permit-binding (#249, D553): "REQUIRED on a permit for an
-        // action to which a resource contract applies, and equal to the
-        // validated request's `resource.properties.resource_contract`". The
-        // executing PEP compares it at every use.
-        ...(permitContract !== undefined ? { resource_contract: permitContract } : {}),
-        // @spec authzen#response-context `evaluation_context_digest`,
-        // runtime#evaluation-context-binding (#773): "The PDP MUST return the
-        // supplied context digest as a permit condition for a covered
-        // operation", equal to the validated request's. Echoed, never
-        // recomputed: the PDP holds neither the salt nor the PEP's
-        // observation.
-        ...(establishedContext !== undefined ? { evaluation_context_digest: establishedContext.digest } : {}),
-      },
-    }),
-  };
+  return permit();
 }

@@ -59,8 +59,27 @@ export {
   type PdpRefusalReason,
   type PdpRefusalRecorder,
   pdpRefusalOf,
+  carriesSpeculativeItems,
+  speculate,
+  type SpeculateFn,
+  type SpeculativeEvaluationItem,
+  type SpeculativeEvaluationRequest,
+  type SpeculativeEvaluationResponse,
+  type SpeculativeItemResult,
+  SpeculativeRequestInvalid,
+  SpeculativeRequestMisdirected,
+  speculativeRequestFault,
 } from "./evaluate.js";
 export { createPdpRefusalRecorder, type PdpRefusalRecord, type PdpRefusalRecorderConfig } from "./refusal-record.js";
+export {
+  ARAP_APPROVAL_TYP,
+  type ApprovalBindingOutcome,
+  type ApprovalMaterialIssuer,
+  type ApprovalVerification,
+  txnApprovalId,
+  type VerifiedApproval,
+  verifyApprovalBinding,
+} from "./approval-binding.js";
 export {
   type MissionStateObservation,
   type MissionStatusVerifyOptions,
@@ -97,6 +116,7 @@ export {
   type StatusMissionView,
   type UnresolvedMission,
 } from "./mission-status-resolver.js";
+export { ownReadDecide } from "./status-state-source.js";
 export { PAYMENTS_RELATIONS, relationForAction, stalenessBound } from "./policy.js";
 export { RUNTIME_POSTURE, RUNTIME_CLASSES, LEASE_REQUIRED_CLASSES, applicableActionClasses, assignedClassConflicts, declaredActionClasses, executionCapabilitiesFor, executionLeaseMaxSeconds, executionLeaseMaxSecondsOver, loadRuntimePosture, PostureConfigError, postureStalenessBound, reversibleWriteKeyControl, reversibleWritePermitMaxSeconds, phaseAbsentOnPhasedOperation, phaseOnPhaselessOperation, phaseUnmatchedWithFurtherClasses, stalenessBoundOver, stateSourcePlacement, type RuntimePosture, type StalenessBound, type StateSourcePlacement, withAuthorityDependencies } from "./runtime-posture.js";
 export { executionLeaseMs, permitDeadline, type PermitCeiling, type PermitDeadline, type PermitDeadlineInput } from "./permit-deadline.js";
@@ -221,7 +241,7 @@ export {
   type PdpHttpServerHandle,
   type PdpRemoteServerConfig,
 } from "./server.js";
-export { evaluateRemote, isDecisionChannelRefusal, remoteClaimChannel, type RemotePdpClientConfig, requestMacParts } from "./client.js";
+export { evaluateRemote, isDecisionChannelRefusal, remoteClaimChannel, type RemotePdpClientConfig, requestMacParts, speculateRemote } from "./client.js";
 export { channelDeadlineMs, createDecisionChannel } from "./decision-channel.js";
 export {
   claimsWithinScope,
@@ -318,3 +338,19 @@ export {
   type WorkItemAttribution,
   type WorkItemRef,
 } from "./work-item.js";
+export {
+  assertHistoryBinding,
+  DEFAULT_HISTORY_READ_TIMEOUT_MS,
+  evaluateHistory,
+  HistoryBindingConfigError,
+  RECOGNIZED_HISTORY_PREDICATES,
+  type HistoryBinding,
+  type HistoryEvidenceReader,
+  type HistoryOutcome,
+  type HistoryPolicy,
+  type HistoryPredicate,
+  type HistoryPredicateResult,
+  type HistoryRequestFacts,
+  type HistorySelectionInput,
+  type UnauthorizedExecutionFlag,
+} from "./history.js";
