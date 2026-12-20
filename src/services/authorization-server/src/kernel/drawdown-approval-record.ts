@@ -311,7 +311,7 @@ export function drawdownGovernanceGate(
   }
   const classOf = (a: string): RuntimeActionClass | undefined =>
     Object.hasOwn(rule.classification, a) ? rule.classification[a] : undefined;
-  const actions = facts.authority.flatMap((e) => (Array.isArray(e.actions) ? e.actions : []));
+  const actions = facts.authority.flatMap((e) => e.actions);
   if (actions.some((a) => classOf(a) === undefined)) return no("governance_unclassified_action");
   if (actions.some((a) => HIGH_RISK_CLASSES.has(classOf(a) as RuntimeActionClass))) return no("governance_high_risk");
   const decidedMs = Date.parse(facts.decided_at);
