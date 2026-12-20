@@ -366,12 +366,17 @@ export type DeploymentDefinedTypes = Readonly<Record<string, DeploymentDefinedTy
  * capability." A type that supplies a `subset` comparison declares
  * `narrowing`, exactly `{"narrowing": true}`; a type that declares it
  * supplies one; and no type declares `delegation` or `projection`, which
- * this server implements for `mission_resource_access` alone.
+ * this server implements for `mission_resource_access` alone. A
+ * `resourceKeyed` member, where present, is a boolean (Stage 3 W1a
+ * closeout, D1435 call 4).
  */
 export function deploymentTypesViolation(types: DeploymentDefinedTypes): string | undefined {
   for (const [type, definition] of Object.entries(types)) {
     if (type === MISSION_RESOURCE_ACCESS_TYPE || type.length === 0) {
       return `${JSON.stringify(type)} cannot be configured as a deployment-defined authorization_details type`;
+    }
+    if (definition.resourceKeyed !== undefined && typeof definition.resourceKeyed !== "boolean") {
+      return `the deployment-defined type ${type} declares a resourceKeyed member that is not a boolean`;
     }
     const compares = definition.subset !== undefined;
     if (compares && typeof definition.subset !== "function") {

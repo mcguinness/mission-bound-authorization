@@ -231,9 +231,21 @@ describe("a deployment-defined type declares narrowing exactly where it supplies
     );
   });
 
+  it("permits a resourceKeyed member that is a boolean, and refuses any other value (Stage 3 W1a closeout, D1435 call 4)", () => {
+    for (const keyed of [true, false]) expect(deploymentTypesViolation({ [PAY]: { ...paymentType(), resourceKeyed: keyed } })).toBeUndefined();
+    for (const keyed of ["true", 1, null, {}]) {
+      expect(deploymentTypesViolation({ [PAY]: { ...paymentType(), resourceKeyed: keyed } as never }), JSON.stringify(keyed)).toBe(
+        `the deployment-defined type ${PAY} declares a resourceKeyed member that is not a boolean`,
+      );
+    }
+  });
+
   it("refuses to start with such a type, and publishes a compared type's narrowing declaration in its metadata entry", async () => {
     await expect(payAssembly({ types: { [PAY]: withCaps({ narrowing: true }) } })).rejects.toThrow(
       `the deployment-defined type ${PAY} declares narrowing but supplies no subset comparison`,
+    );
+    await expect(payAssembly({ types: { [PAY]: { ...paymentType(), resourceKeyed: "true" } as never } })).rejects.toThrow(
+      `the deployment-defined type ${PAY} declares a resourceKeyed member that is not a boolean`,
     );
     const h = await payAssembly({ types: { [PAY]: comparedPaymentType() } });
     const meta = await metadata(h);
