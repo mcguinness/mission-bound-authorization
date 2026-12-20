@@ -268,10 +268,14 @@ describe("the per-consumer limit on the signed Status read at the Mission Record
     } finally {
       observed.mockRestore();
     }
-    // The syntax step precedes the limit: an over-limit reader's malformed request is still invalid_request.
-    const malformed = await raw(url(limited, known.id), { authorization: read, accept: SIGNED, "mission-nonce": "short" });
+    // The syntax step precedes the limit: an over-limit reader's malformed
+    // request (a well-formed nonce, a malformed audience) is still invalid_request.
+    const malformed = await raw(url(limited, known.id), { authorization: read, accept: SIGNED, "mission-nonce": nonce(), "mission-audience": "a b" });
     expect(malformed.status, malformed.text).toBe(400);
     expect((JSON.parse(malformed.text) as Json).error).toBe("invalid_request");
+    // The limit precedes authorization: an audience the reader's grant does not list is refused rate_limited, not not_found.
+    const unlisted = await raw(url(limited, known.id), { authorization: read, accept: SIGNED, "mission-nonce": nonce(), "mission-audience": "https://unlisted.example/api" });
+    expect(unlisted.status, unlisted.text).toBe(429);
     // Another reader keeps its own window.
     const fresh = await raw(url(limited, known.id), { authorization: await token(limited, other), accept: SIGNED, "mission-nonce": nonce() });
     expect(fresh.status, fresh.text).toBe(200);
