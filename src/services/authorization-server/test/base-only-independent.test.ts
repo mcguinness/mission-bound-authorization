@@ -74,7 +74,7 @@ import {
 import { json, proxy, type Reply, type Seen } from "../../../demo/test/bounded-work/proxy.js";
 import { payments } from "../../../demo/test/bounded-work/resource.js";
 import { TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
-import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs } from "../src/index.js";
+import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs, governedResourceRefusal } from "../src/index.js";
 import { browserApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
 import { comparedPaymentType, PAY } from "./payment-type.helper.js";
 
@@ -1119,5 +1119,52 @@ describe("isolation and the acceptance window against the reference, measured on
     expect(await present(rsI, token)).toEqual([401, challenge(rsI, 'error="invalid_token"')]);
     expect(await m.w.check()).toMatchObject({ status: 200, state: "terminated" });
     expect(m.w.phase).toBe("ended");
+  });
+});
+
+// --- Authenticated resource metadata -----------------------------------------
+
+describe("authenticated resource metadata at the reference, with the fixture's resources (@spec mission-base#governed, D1422 item 6, Stage 3 W1a C3)", () => {
+  beforeAll(() => {
+    mode = "metadata";
+    step = "";
+  });
+
+  it("authenticated metadata declaring mission_required true, the governing resource's own, refuses an ordinary token for it invalid_target with the governed-resource refusal, while a Mission-bound token for it is issued and accepted there", async () => {
+    const prm = (await (await fetch(`${rsGov.url}/.well-known/oauth-protected-resource`)).json()) as Record<string, unknown>;
+    expect(prm).toMatchObject({ resource: rsGov.url, mission_required: true, authorization_servers: [issuer] });
+    const refused = await ordinary(rsGov.url);
+    expect(refused).toEqual({ status: 400, error: "invalid_target", error_description: governedResourceRefusal(rsGov.url) });
+    const { w } = await begun(rsGov.url);
+    expect(decodeJwt(w.access)).toMatchObject({ aud: rsGov.url, mission: { id: w.mission, issuer } });
+    expect(await w.pay(1)).toEqual({ status: 200 });
+  });
+
+  it("metadata setting mission_required false, or omitting it, leaves the deployment's governed classification in force: an ordinary token for either resource is refused invalid_target; false metadata on a resource the deployment does not classify governs nothing", async () => {
+    for (const resource of [CLASSIFIED_FALSE, CLASSIFIED_OMITS]) {
+      expect(await ordinary(resource), resource).toEqual({ status: 400, error: "invalid_target", error_description: governedResourceRefusal(resource) });
+    }
+    const issued = await ordinary(METADATA_FALSE);
+    expect(issued).toMatchObject({ status: 200, token_type: "Bearer" });
+    expect(decodeJwt(String(issued.access_token))).toMatchObject({ aud: METADATA_FALSE });
+  });
+
+  it("metadata bound to another identifier establishes nothing for the resource: the misbound resource's own mission_required true, held under its identifier with a trailing slash, governs only that identifier; an ordinary token is issued for the resource itself, and the resource still refuses it at its governed payment", async () => {
+    const prm = (await (await fetch(`${rsMis.url}/.well-known/oauth-protected-resource`)).json()) as Record<string, unknown>;
+    expect(prm).toMatchObject({ resource: rsMis.url, mission_required: true });
+    expect(await ordinary(`${rsMis.url}/`)).toEqual({
+      status: 400,
+      error: "invalid_target",
+      error_description: governedResourceRefusal(`${rsMis.url}/`),
+    });
+    const issued = await ordinary(rsMis.url);
+    expect(issued).toMatchObject({ status: 200, token_type: "Bearer" });
+    const claims = decodeJwt(String(issued.access_token));
+    expect(claims).toMatchObject({ aud: rsMis.url, client_id: PLAIN });
+    expect(claims).not.toHaveProperty("mission");
+    expect(await present(rsMis, String(issued.access_token))).toEqual([
+      401,
+      challenge(rsMis, 'error="invalid_token"', 'mission_denial="mission_required"'),
+    ]);
   });
 });
