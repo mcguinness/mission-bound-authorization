@@ -13,8 +13,11 @@
  *   reference authorization server's own flow (the submitting agent's PAR,
  *   the approval decided on the approval surface by the approval-service
  *   principal, and the token request that completes it, whose `mission`
- *   claim names the new Mission), and revoke or contain one at the advertised
- *   Mission Lifecycle endpoint as the Lifecycle client. Where the MAS runs
+ *   claim names the new Mission); revoke one by the record operator's
+ *   `DELETE` at the Mission Record endpoint, then read the Mission's signed
+ *   representation as `ap-agent` for evidence (D1441 C, D1447); and contain
+ *   one at the advertised Mission Lifecycle endpoint as the Lifecycle
+ *   client. Where the MAS runs
  *   the Join Assertion path, it also records a delegate edge in the MAS's
  *   actor records (#1561), the only way one is recorded. It reads a
  *   Mission's join evidence events from the MAS's kernel store (#1560), the
@@ -34,10 +37,11 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { CANONICAL_RESOURCE } from "@mission/demo-data";
 import { type ActorRecords, createHttpMediatedClient, type DpopKeys } from "@mission/mcp-payments";
-import { generateKeyPair } from "jose";
+import { createRemoteJWKSet, generateKeyPair } from "jose";
 import { resolveMissionApproval } from "../approval-console.js";
 import { newLifecycleRequest, transmitLifecycle } from "../lifecycle-client.js";
-import { redeemMissionApproval, submitMissionApproval } from "../oauth-client.js";
+import { clientAssertionSigner, redeemMissionApproval, submitMissionApproval } from "../oauth-client.js";
+import { recordReadToken, revokeWithEvidence } from "../revocation-evidence.js";
 import type { MasPilotParts } from "./compose.js";
 import { obtainEstateToken } from "./estate-client.js";
 import type { PilotMas } from "./mas-as.js";
@@ -148,25 +152,58 @@ export function masConsoleRoutes(
       const mission = decodePayload(issued.accessToken).mission as { id?: string; issuer?: string } | undefined;
       return { status: 201, body: { mission_id: mission?.id, issuer: mission?.issuer, subject, actions } };
     }
-    const lifecycle = /^\/missions\/([^/]+)\/(revoke|contain)$/.exec(path);
+    // @spec mission-base#management, status#mission-status-request (W2 slice
+    // 4, D1441 C and D, D1447): revocation is the record operator's bodyless
+    // `DELETE` with HTTP Basic, then a signed read the Mission's own client
+    // (`ap-agent`) is separately authorized for, interpreted by the D1441 C
+    // table. The operator's credential reads nothing; a 204 is never reported
+    // as a failed revocation, whatever the evidence read finds.
+    const revoke = /^\/missions\/([^/]+)\/revoke$/.exec(path);
+    if (method === "POST" && revoke) {
+      const missionId = decodeURIComponent(revoke[1] as string);
+      const records = `${issuer}/missions`;
+      const readerAssertion = await clientAssertionSigner(issuer, operator.agentClientJwk);
+      const { del, evidence, interpretation } = await revokeWithEvidence({
+        records,
+        id: missionId,
+        operator: operator.recordOperator,
+        evidence: {
+          token: () => recordReadToken(issuer, records, readerAssertion),
+          issuer,
+          reader: "ap-agent",
+          keys: createRemoteJWKSet(new URL(`${issuer}/jwks`)),
+        },
+      });
+      const observed = evidence.kind === "verified" ? (evidence.payload.mission as Json | undefined) : undefined;
+      const summary = {
+        mission_id: missionId,
+        ...(del.kind === "refused" || del.kind === "not-confirmed" ? { delete_status: del.status } : {}),
+        ...(del.kind === "ended" ? { delete_status: 204 } : {}),
+        ...(del.kind === "precondition-failed" ? { delete_status: 412 } : {}),
+        evidence: evidence.kind,
+        ending: interpretation.ending,
+        interpretation: interpretation.message,
+        ...(observed ? { state: observed.state, version: observed.version } : {}),
+      };
+      if (interpretation.ending === "confirmed" || interpretation.ending === "established") return { status: 200, body: summary };
+      return { status: del.kind === "refused" ? del.status : 502, body: summary };
+    }
+    const lifecycle = /^\/missions\/([^/]+)\/contain$/.exec(path);
     if (method === "POST" && lifecycle) {
-      const [, missionId, operation] = lifecycle as unknown as [string, string, "revoke" | "contain"];
-      const members: Record<string, string> = { operation };
-      if (operation === "contain") {
-        const actions = stringArray(body.actions);
-        if (!actions) return { status: 400, body: { error: "contain needs actions, a non-empty array of strings" } };
-        members.event = JSON.stringify({
-          type: "anomaly.detected",
-          source: "svc:mas-pilot-operator",
-          observed_at: new Date().toISOString(),
-          event_id: `evt-${crypto.randomUUID()}`,
-        });
-        members.remove = JSON.stringify([{ resource: CANONICAL_RESOURCE, actions }]);
-      }
+      const [, missionId] = lifecycle as unknown as [string, string];
+      const members: Record<string, string> = { operation: "contain" };
+      const actions = stringArray(body.actions);
+      if (!actions) return { status: 400, body: { error: "contain needs actions, a non-empty array of strings" } };
+      members.event = JSON.stringify({
+        type: "anomaly.detected",
+        source: "svc:mas-pilot-operator",
+        observed_at: new Date().toISOString(),
+        event_id: `evt-${crypto.randomUUID()}`,
+      });
+      members.remove = JSON.stringify([{ resource: CANONICAL_RESOURCE, actions }]);
       // @spec status#lifecycle-operations: a new operation, under a fresh nonce.
       const res = await transmitLifecycle(issuer, operator.lifecycle, newLifecycleRequest(missionId, members));
-      // A revocation answers with a signed Mission Status; a containment with
-      // the Mission's state as JSON.
+      // A containment answers with the Mission's state as JSON.
       const answered = res.contentType.includes("jwt") ? (decodePayload(res.text).mission as Json | undefined) : parseJson(res.text);
       if (res.status !== 200 || answered === undefined) return { status: res.status, body: { lifecycle_response: res.text } };
       const { state, version, containment_version } = answered;

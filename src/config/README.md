@@ -327,7 +327,8 @@ registrations (each with the access token format the estate issues it,
 introspection of opaque tokens (`introspection`: its registered
 introspection client, call timeout and positive-cache bound); the separated
 MAS (`separated_mas`, #818 slice 4b: its host and port, the PDP's client
-identifier at its Mission Status endpoint (`pdp_client_id`, #1407), the
+identifier for its signed Mission Status reads (`pdp_client_id`, #1407,
+D1447), the
 clients it enrolls by enforcement scope, each with its roles (`enrollment[]`:
 `client_id`, `roles` of `pep`, `pdp` or both, `enforcement_scopes`; Join
 Disclosure and a Join Assertion's `audience` take `pdp`, join-assertion

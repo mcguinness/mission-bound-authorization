@@ -10,11 +10,16 @@
  *
  * - The PDP resolves each referenced Mission through the MAS's signed
  *   Mission Status (`MissionStatusResolver`), configured from what the MAS
- *   publishes: its metadata (`issuer`, `jwks_uri`, `mission_status_endpoint`,
- *   `mission_max_stale_seconds`) and its status-response key. It is the
- *   client `separated_mas.pdp_client_id` at that endpoint, authenticating by
- *   private-key JWT (#1407). The state source is placed with the PDP
- *   (`separated_mas.state_source.placement`).
+ *   publishes: its metadata (`issuer`, `jwks_uri`, `mission_status_supported`,
+ *   `mission_record_endpoint`, `token_endpoint`,
+ *   `mission_status_signing_alg_values_supported`,
+ *   `mission_max_stale_seconds`) and its status-response key. It reads by the
+ *   signed GET at the record endpoint only (W2 slice 4, D1447): a MAS whose
+ *   metadata selects any other transport is refused at composition, and no
+ *   failed read falls back. It is the client `separated_mas.pdp_client_id`,
+ *   with an endpoint token (`mission:read`) it obtains by the client
+ *   credentials grant, authenticating by private-key JWT. The state source is
+ *   placed with the PDP (`separated_mas.state_source.placement`).
  * - Each decision reads within its action class's staleness window
  *   (`maxAgeSeconds`); a commit-phase decision reads the source now
  *   (`fresh: true`). The observation point is the response's signed `iat`,
@@ -58,8 +63,8 @@ export interface SeparatedMasPilotOptions extends MasPilotOptions {
   mas: { url: string; pdpKey: JWK };
   /** The resolver's clock. Defaults to `now`. */
   resolverNow?: () => Date;
-  /** Override the advertised Status endpoint (a test points it at a proxy or a double). */
-  statusEndpoint?: string;
+  /** Relocate the advertised record endpoint, the signed GET kept (a test points it at a proxy or a double). */
+  recordEndpoint?: string;
   /** Interpose on the PEP's Join Assertion requests (a test substitutes or withholds what the MAS returns). */
   wrapAssertionSource?: (source: JoinAssertionSource) => JoinAssertionSource;
 }
@@ -74,6 +79,12 @@ export interface SeparatedMasPilot extends MasPilotParts {
    */
   reloadTrust(): void;
 }
+
+/**
+ * The PDP's enforcement scope: its resolver's audience, the `Mission-Audience`
+ * of each signed read, and the audience its record grant at the MAS lists.
+ */
+export const PDP_ENFORCEMENT_SCOPE = CANONICAL_RESOURCE;
 
 /**
  * The PDP's own read for every decision and the PEP's one read per
@@ -121,6 +132,9 @@ export async function composeSeparatedMasPilot(opts: SeparatedMasPilotOptions): 
     mission_status_signing_alg_values_supported?: unknown;
   };
   const { keys: statusKeys, trust: trustStatusKids } = statusIssuer;
+  if (statusIssuer.transport.kind !== "signed-get") {
+    throw new Error(`the MAS at ${base} advertises no signed Mission Status: the pilot's PDP reads by the signed GET only`);
+  }
   const pdpKey = opts.mas.pdpKey;
   if (typeof pdpKey.kid !== "string" || pdpKey.d === undefined) throw new Error("the PDP's key is not a private JWK with a kid");
   const client = privateKeyJwtClient({
@@ -175,8 +189,8 @@ export async function composeSeparatedMasPilot(opts: SeparatedMasPilotOptions): 
   }
   const resolver = new MissionStatusResolver({
     issuer: metadata.issuer,
-    transport: opts.statusEndpoint === undefined ? statusIssuer.transport : relocatedReadEndpoint(statusIssuer.transport, opts.statusEndpoint),
-    audience: CANONICAL_RESOURCE,
+    transport: opts.recordEndpoint === undefined ? statusIssuer.transport : relocatedReadEndpoint(statusIssuer.transport, opts.recordEndpoint),
+    audience: PDP_ENFORCEMENT_SCOPE,
     keys: statusKeys,
     client,
     maxStaleSeconds: metadata.mission_max_stale_seconds,

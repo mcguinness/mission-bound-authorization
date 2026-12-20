@@ -46,7 +46,7 @@ import { type ScopeBindingLedger, scopeBindingsFromEnv } from "./scope-binding-l
 import { loadMasPilotConfig, type MasPilotConfig, relocateMissionIssuer } from "./config.js";
 import { buildPilotMas, masIssuer, newStatusClientKey } from "./mas-as.js";
 import { masConsoleRoutes, type OperatorConsole, pilotConsoleRoutes, startOperatorConsole } from "./operator-console.js";
-import { composeSeparatedMasPilot } from "./separated.js";
+import { composeSeparatedMasPilot, PDP_ENFORCEMENT_SCOPE } from "./separated.js";
 import { StartupCancelled, StartupScope } from "./startup.js";
 
 export type MasPilotTopology = "in-process" | "separated";
@@ -373,8 +373,14 @@ export async function launchMasPilot(options: MasPilotLaunchOptions, control: Ma
       } else {
         // @spec status#mission-status-authentication (#1407): the PDP's key is
         // generated here, where the PDP runs; the MAS gets the public half.
-        // The PDP's policy view commits `authority_hash` (#1682, D795).
-        const pdp = await newStatusClientKey(config.separated_mas.pdp_client_id, { disclose: ["provenance"] });
+        // The PDP's policy view commits `authority_hash` (#1682, D795). It
+        // reads by the signed GET (D1447): its registration lists
+        // `client_credentials`, and its record grant is `mission:read` for
+        // its own enforcement scope, the resolver's audience.
+        const pdp = await newStatusClientKey(config.separated_mas.pdp_client_id, {
+          disclose: ["provenance"],
+          recordRead: { audiences: [PDP_ENFORCEMENT_SCOPE] },
+        });
         pdpKey = pdp.privateJwk;
         const env: NodeJS.ProcessEnv = { ...process.env };
         for (const name of [
@@ -384,6 +390,7 @@ export async function launchMasPilot(options: MasPilotLaunchOptions, control: Ma
           "MAS_PILOT_JOIN_INTROSPECTION_SECRET",
           "MAS_PILOT_SCOPE_BINDINGS",
           "MAS_PILOT_DEVELOPMENT_STORE",
+          "MAS_PILOT_RECORD_OPERATOR_SECRET",
         ])
           delete env[name];
         // @spec authority-server#join-assertion-request (#1454): the MAS's

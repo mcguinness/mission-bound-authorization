@@ -13,10 +13,16 @@
  *
  * Environment:
  * - `MAS_PILOT_CONFIG`: the pilot configuration file (default: the shipped one).
- * - `MAS_PILOT_STATUS_CLIENTS`: the Mission Status endpoint's clients, a JSON
- *   array of `{ "client_id", "jwks" }`, each the PUBLIC half of a key generated
- *   where that client runs; registered here with the `mission_status` grant
- *   only (#1407). The PDP's (`separated_mas.pdp_client_id`) is one of them.
+ * - `MAS_PILOT_STATUS_CLIENTS`: the Mission Status clients, a JSON array of
+ *   `{ "client_id", "jwks" }`, each the PUBLIC half of a key generated where
+ *   that client runs; registered here with the `mission_status` grant
+ *   (#1407), optionally with `disclose`, the `grant_types` the registration
+ *   lists (`client_credentials` only) and a `record` grant (`audiences`) for
+ *   signed reads at the Mission Record endpoint (D1447). The PDP's
+ *   (`separated_mas.pdp_client_id`) is one of them.
+ * - `MAS_PILOT_RECORD_OPERATOR_SECRET` (optional, at least 32 characters):
+ *   the record operator's HTTP Basic secret for the revoking `DELETE`;
+ *   absent, generated at boot and held by the operator console only.
  * - `MISSION_KEY_RING` (with its key binding record, `MISSION_KEY_BINDINGS`,
  *   #1815) or `MISSION_EPHEMERAL_KEYS=1`, and optionally
  *   `MISSION_KERNEL_STORE`, as for the standalone authorization server
@@ -82,6 +88,13 @@ try {
 } catch (e) {
   fail(e instanceof Error ? e.message : String(e));
 }
+// @spec mission-base#management (D1441 D, D1447): the record operator's
+// HTTP Basic secret, where the operator supplies one; absent, generated at
+// this boot and held by the operator console only.
+const recordOperatorSecret = process.env.MAS_PILOT_RECORD_OPERATOR_SECRET;
+if (recordOperatorSecret !== undefined && recordOperatorSecret.length < 32) {
+  fail("MAS_PILOT_RECORD_OPERATOR_SECRET must be at least 32 characters");
+}
 const consoleToken = process.env.MAS_PILOT_OPERATOR_TOKEN;
 const consolePort = process.env.MAS_PILOT_OPERATOR_CONSOLE_PORT;
 if ((consoleToken === undefined) !== (consolePort === undefined)) {
@@ -127,6 +140,7 @@ try {
   if (kernelStore) mkdirSync(dirname(kernelStore.file), { recursive: true });
   mas = await buildPilotMas(config, {
     statusClients,
+    ...(recordOperatorSecret !== undefined ? { recordOperatorSecret } : {}),
     signingKeys: signingKeysFromEnv(process.env),
     ...(kernelStore ? { kernelStore } : {}),
     ...(joinIntrospectionSecret !== undefined
