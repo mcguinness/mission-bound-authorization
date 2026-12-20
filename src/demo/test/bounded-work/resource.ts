@@ -63,7 +63,9 @@ export async function payments(
   // observed the state. Empty unless `cache` is set.
   const cached = new Map<string, { claims: Record<string, unknown>; observed: number }>();
   async function introspect(token: string) {
-    const bound = options.cache;
+    // The cache bound never exceeds the acceptance window: no response older
+    // than the window establishes the Mission's state (Stage 3 W1a review).
+    const bound = options.cache === undefined ? undefined : Math.min(options.cache, window);
     const hit = bound === undefined ? undefined : cached.get(token);
     // A hit keeps the age the response already had: it never resets it.
     if (hit && clock() - hit.observed < bound!) return hit.claims;

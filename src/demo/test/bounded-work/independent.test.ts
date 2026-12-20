@@ -1511,6 +1511,36 @@ it('reuses a cached introspection response only while its age is under the bound
     await f.close();
   }
 });
+it('bounds the reuse of a cached or relayed introspection response by the acceptance window where the cache bound is longer (@spec mission-base#window, Stage 3 W1a review)', async () => {
+  const f = await setup('introspect', false, false, false, { window: 120, cache: 300, relay: true });
+  try {
+    f.as.control.ttl = 300;
+    // Observed active and kept; the Mission then ends at the AS, and the
+    // resource is not told, so each 200 below relies on the kept observation.
+    const w = await f.start();
+    expect((await f.call(w.access_token, 1)).status).toBe(200);
+    expect((await f.end(w.mission_id)).status).toBe(204);
+    f.advance(119);
+    expect((await f.call(w.access_token, 1)).status).toBe(200);
+    // Age 120, the window: under the cache bound and the token's exp, the
+    // kept response establishes nothing, and a fresh one reports the ending.
+    f.advance(1);
+    expect((await f.call(w.access_token, 1)).status).toBe(401);
+    // An intermediate cache's copy of another consumer's response, served
+    // with its Age: the same bound.
+    const v = await f.start();
+    expect(await f.prime(v.access_token)).toMatchObject({ status: 200, active: true });
+    expect((await f.end(v.mission_id)).status).toBe(204);
+    f.advance(119);
+    f.relay.hold = true;
+    expect((await f.call(v.access_token, 1)).status).toBe(200);
+    f.advance(1);
+    expect((await f.call(v.access_token, 1)).status).toBe(401);
+    f.relay.hold = false;
+  } finally {
+    await f.close();
+  }
+});
 it('counts a cached introspection response\'s age from the authorization server\'s observation, through transit and an intermediate cache (@spec mission-base#window, #2095, D1422)', async () => {
   const f = await setup('introspect', false, false, false, { cache: 20, relay: true });
   try {
