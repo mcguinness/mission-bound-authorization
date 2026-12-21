@@ -278,13 +278,17 @@ the Mission and the grant it delivers together: on the path this
 document defines, the authorization code, whose redemption starts the
 Mission's lineage ({{lineage}}) and which the authorization server
 issues only when the Mission is recorded. A declined or abandoned
-request creates neither. A retried or duplicate delivery of one approval
-decision within the approval interaction's lifetime MUST receive the
-outcome of the first, the same response or the same refusal. The
+request creates neither. The first decision delivered for an approval
+interaction is final, a refusal included: a retried, duplicate or
+contrary delivery MUST NOT change its outcome, create a second Mission
+or yield a second grant. Within the interaction's lifetime, the
+authorization server SHOULD answer such a delivery with the outcome of
+the first, the same response or the same refusal. Where it cannot, it
+MUST refuse the delivery without reauthorizing the request or extending
+or restoring a credential the first outcome delivered. The
 authorization server applies the authentication and authorization
 requirements of the approval mechanism before returning a recorded
-outcome. A retried or duplicate delivery MUST NOT create a second
-Mission or yield a second grant.
+outcome.
 
 ## What the Decision Fixes {#decision}
 
