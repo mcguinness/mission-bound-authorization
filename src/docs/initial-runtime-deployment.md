@@ -872,9 +872,9 @@ nothing here rests on it.
 It mints no ordinary token. It prints the issuer, the AS capability set, the
 signing-key source, the resource audience, the PDP mode, the record
 operator's identifier (never its secret), the approver login provider and the
-request intake, and needs only `pnpm setup` and `docker compose up -d`
-(OpenFGA). Shutdown and a failed startup, a bind or the AS's construction,
-close the provider's listener too:
+request intake. It needs `pnpm setup`, `docker compose up -d` (OpenFGA) and
+`MISSION_RECORD_OPERATOR_SECRET`. Shutdown and a failed startup, a bind or the
+AS's construction, close the provider's listener too:
 `the as-native launcher in process, OpenFGA client stubbed (D332) > closes every listener it published and releases both store files on shutdown, in co-resident and remote PDP mode`
 and
 `the as-native launcher in process, OpenFGA client stubbed (D332) > refuses startup when the AS port or the declared audience's port is taken, and keeps no port, store file or kernel file open`
