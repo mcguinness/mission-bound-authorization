@@ -1490,7 +1490,8 @@ drives an AS-issued Mission-bound token through that assembled path.
   - `AuthZEN profile members (@spec authzen#pdp-request, authzen#context-audience-freshness, #1004) > the PEP-supplied state is exactly active, and the PDP's own view wins on disagreement (@spec authzen#pdp-request rule 1) > the PDP's own revoked view against a PEP-supplied active state denies mission_inactive: the PDP's view wins` (PDP-level)
   - `compound-action phases (@spec runtime#compound-actions) > denies the fresh commit Decision when the Mission deactivates after prepare` (server-level)
 - **Separated configuration (#1101, D1258).** The PDP reads each Mission's
-  signed Mission Status at the AS as `pdp_client_id` (`ownReadDecide`), and the
+  signed Mission Status at the AS as `pdp_client_id`, by the signed `GET` at
+  its Mission Record endpoint (`ownReadDecide`), and the
   PEP awaits one read per enforcement through the same resolver
   (`statusViewSource`); `loadView` answers from that resolver's cache. The
   placement is `pdp`, every commit phase reads now, and the read's reliance

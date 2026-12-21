@@ -132,7 +132,8 @@ The separated AS-native configuration (#1101, D1258): the AS-native payments
 target with its authorization server in its own process and the payments PEP
 and PDP reaching it over HTTP. `authorization_server` is where the AS listens
 (its URL is the Mission issuer); `pdp_client_id` is the PDP's client at the
-AS's Mission Status endpoint; `txn_challenge_metadata` is the listener where
+AS's Mission Record endpoint, reading signed Mission Status by the signed
+`GET`; `txn_challenge_metadata` is the listener where
 the resource publishes its txn-challenge keys for the AS's Transaction
 Authorization Server; `state_source` places the Mission Status read with the
 PDP (`placement` must be `pdp`) and bounds it (`timeout_ms`,
