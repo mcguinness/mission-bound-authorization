@@ -171,16 +171,16 @@
     "content_sha256": "8fa58ddaeba1cdace35b5ec5f3443a3581eec959614875d7c2c4bf86b9741a30"
    },
    "draft-mcguinness-oauth-mission-base.md": {
-    "revision": "7bb854666c927ab06838e44092e7c484598d3903",
-    "content_sha256": "1a7e445f4569607bc3fe79eb7cd64be6aea1ccf3622f093515545c225609caf6"
+    "revision": "41bb2778b93aa4e9ecb2a33b41812660af692dc5",
+    "content_sha256": "7e7eae193ad6c8fd39acffce936d1a33bfd8d872d8fd45f1615acd4d6b1d9f9e"
    },
    "draft-mcguinness-oauth-mission-binding-profile.md": {
     "revision": "6007310c0f30de483884dfabce3f4883832fe01f",
     "content_sha256": "7d1b9c9ea694fbd1abe1526cc18378d4c111fd2a35ed1d909ca2d5a332f1b21d"
    },
    "draft-mcguinness-oauth-mission-commitments.md": {
-    "revision": "60629b02157b9366a13d51034b376260f0a8e907",
-    "content_sha256": "b4e8ed76802f8c2e26fbef312c1b3c2dc71ea4025d193021aa132507610bc034"
+    "revision": "41bb2778b93aa4e9ecb2a33b41812660af692dc5",
+    "content_sha256": "e391d3a0be48560dd7a9b016c11120a4527dacc8a60f49be13777e39167c9a09"
    },
    "draft-mcguinness-oauth-mission-derivation.md": {
     "revision": "cbfe15f4d777beb44f04c21609509f8b5b4ca1c2",
@@ -121794,9 +121794,9 @@
    "id": "base.approval.duplicate-delivery-outcome",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "approval",
-   "text": "A retried or duplicate delivery of one approval decision within the approval interaction's lifetime MUST receive the outcome of the first, the same response or the same refusal",
+   "text": "Within the interaction's lifetime, the authorization server SHOULD answer such a delivery with the outcome of the first, the same response or the same refusal.",
    "role": "AS",
-   "strength": "MUST",
+   "strength": "SHOULD",
    "applicability": {
     "kind": "unconditional"
    },
@@ -121912,15 +121912,15 @@
      "surface": "authorization-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture and reference AS, #2095. The fixture (src/demo/test/bounded-work) returns the first response to a repeated approval, also after the request expires, and the first refusal to a repeated or contrary decision after a refusal. The reference AS returns the first authorization response to a repeated authorization-code decision, browser or trusted approval service, before and after the interaction completed (round 10 completion). The decision marks the interaction result with the decision, the issuer-qualified Approver and Subject, and the channel (an interactive Approver session or a trusted approval service). The resume that answers records the authorization response it gave the client (a 303 to the request's redirect_uri, query or fragment, or a form_post page posting to it) on the approval event's row, once. A decision that then finds no interaction receives that response again only for the same decision, Approver, Subject and channel, with the interaction's cookie naming its uid, before the interaction's own expiry; anything else is refused as an unknown interaction is (400 invalid_request), and a request with no Approver session 401. The client is bound through the interaction, whose client_id must match the reservation's when the response is recorded; the decision request names no client. The interaction cookie is the uid and unsigned, so the Approver's session, not the cookie, carries the binding. Recovery writes nothing: no code is minted, saved, restored or extended, and no grant or Mission is written. A delivery racing the resume waits for it, and an interaction the resume consumed is never stored again. The first decision on an interaction is final. A contrary decision, before or after the resume, is refused 400 invalid_request and writes nothing. A repeat of a decision that completed as a refusal answers the first redirect to the resume and decides nothing again. Decisions read, check and write the interaction one at a time (in-process, D663). Other creation paths are outside the configurations that advertise the base (Round 11). On those paths: a repeated device decision after completion is refused 400 (its outcome lands on the device code and has no resume to record), and Deferred Mission Approval, template proposals and expansion deferrals answer a repeat with their own route's refusal. None creates a second Mission, grant or code. Round 11: the owner-approved base edit bounds the first outcome by the approval interaction's lifetime; the reference keeps it until the interaction's expiry, then refuses a repeat as an unknown interaction. Round 11: the recovery reads the interaction's cookie signed; an interaction or resume cookie naming the uid an `approval_event_id` exposes, unsigned or under a signature the AS did not make for it, recovers nothing of the first response, and the genuine signed cookies still recover it. A scheduled sweep erases a recorded response past its expiry with no later request, approval or restart (control-plane deployment table). Round 12 (#2095), on the reading the Round 12 review (a pasted message) accepted, which added base.approval.recorded-outcome-checks: a decision is the authenticated resource owner's (Approval and Creation: the authorization server \"verifies that the authenticated resource owner may approve each entry for this client\"), so a request that carries no Approver session is refused 401 before it counts as a delivery of that decision, as a refresh token under a failed client authentication is refused before reuse is decided. Within one process the Approver's session lasts five minutes and the interaction an hour: an exact repeat after the session lapsed is refused 401, and the same Approver signed in again receives the first decision's response, the same Location (approval-retry-restart.test.ts). With the kernel in memory a restart ends the interaction with every other state, its Mission included. Where the kernel is kept across a restart the twin row base.approval.duplicate-delivery-outcome-across-restart applies."
+   "notes": "Independent HTTP fixture and reference AS, #2095. The fixture (src/demo/test/bounded-work) returns the first response to a repeated approval, also after the request expires, and the first refusal to a repeated or contrary decision after a refusal. The reference AS returns the first authorization response to a repeated authorization-code decision, browser or trusted approval service, before and after the interaction completed (round 10 completion). The decision marks the interaction result with the decision, the issuer-qualified Approver and Subject, and the channel (an interactive Approver session or a trusted approval service). The resume that answers records the authorization response it gave the client (a 303 to the request's redirect_uri, query or fragment, or a form_post page posting to it) on the approval event's row, once. A decision that then finds no interaction receives that response again only for the same decision, Approver, Subject and channel, with the interaction's cookie naming its uid, before the interaction's own expiry; anything else is refused as an unknown interaction is (400 invalid_request), and a request with no Approver session 401. The client is bound through the interaction, whose client_id must match the reservation's when the response is recorded; the decision request names no client. The interaction cookie is the uid and unsigned, so the Approver's session, not the cookie, carries the binding. Recovery writes nothing: no code is minted, saved, restored or extended, and no grant or Mission is written. A delivery racing the resume waits for it, and an interaction the resume consumed is never stored again. The first decision on an interaction is final. A contrary decision, before or after the resume, is refused 400 invalid_request and writes nothing. A repeat of a decision that completed as a refusal answers the first redirect to the resume and decides nothing again. Decisions read, check and write the interaction one at a time (in-process, D663). Other creation paths are outside the configurations that advertise the base (Round 11). On those paths: a repeated device decision after completion is refused 400 (its outcome lands on the device code and has no resume to record), and Deferred Mission Approval, template proposals and expansion deferrals answer a repeat with their own route's refusal. None creates a second Mission, grant or code. Round 11: the owner-approved base edit bounds the first outcome by the approval interaction's lifetime; the reference keeps it until the interaction's expiry, then refuses a repeat as an unknown interaction. Round 11: the recovery reads the interaction's cookie signed; an interaction or resume cookie naming the uid an `approval_event_id` exposes, unsigned or under a signature the AS did not make for it, recovers nothing of the first response, and the genuine signed cookies still recover it. A scheduled sweep erases a recorded response past its expiry with no later request, approval or restart (control-plane deployment table). Round 12 (#2095), on the reading the Round 12 review (a pasted message) accepted, which added base.approval.recorded-outcome-checks: a decision is the authenticated resource owner's (Approval and Creation: the authorization server \"verifies that the authenticated resource owner may approve each entry for this client\"), so a request that carries no Approver session is refused 401 before it counts as a delivery of that decision, as a refresh token under a failed client authentication is refused before reuse is decided. Within one process the Approver's session lasts five minutes and the interaction an hour: an exact repeat after the session lapsed is refused 401, and the same Approver signed in again receives the first decision's response, the same Location (approval-retry-restart.test.ts). With the kernel in memory a restart ends the interaction with every other state, its Mission included. Where the kernel is kept across a restart the twin row base.approval.duplicate-delivery-outcome-across-restart applies. #2095 (D1452, owner ruling with a base-freeze exception): softened from MUST to SHOULD; the reference and the fixture keep the stronger behavior, so the witnesses stand. Finality and the fallback refusal are base.approval.decision-final and base.approval.recovery-unavailable-refusal."
   },
   {
    "id": "base.approval.duplicate-delivery-outcome-across-restart",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "approval",
-   "text": "A retried or duplicate delivery of one approval decision within the approval interaction's lifetime MUST receive the outcome of the first, the same response or the same refusal",
+   "text": "Within the interaction's lifetime, the authorization server SHOULD answer such a delivery with the outcome of the first, the same response or the same refusal.",
    "role": "AS",
-   "strength": "MUST",
+   "strength": "SHOULD",
    "applicability": {
     "kind": "capability",
     "capability": "base.kept-approval-interactions"
@@ -121941,7 +121941,7 @@
      "surface": "authorization-endpoint"
     }
    ],
-   "notes": "Applies only where the authorization server keeps approval interactions across a restart (base.kept-approval-interactions): the reference AS with its kernel kept in a file (kernelStore.file; MISSION_KERNEL_STORE in the shipped launchers, which then require the provider's cookie-signing keys, MISSION_COOKIE_KEYS). Round 12 (#2095): the kept kernel keeps each decision's recorded response until the interaction's original deadline, which neither the restart nor a replay moves. An exact repeat after a restart names no Approver session (the sessions are in memory) and is refused 401 (base.approval.recorded-outcome-checks); the same Approver signed in again receives that response, the same Location, until the deadline, and at it is refused 400 invalid_request with no Location; nothing recreates a code, grant or Mission. The code in that response names a credential the restarted provider never held (oidc-provider's memory adapter), and its redemption is refused invalid_grant. The Round 12 review (a pasted message) classifies that as provider-state durability, not a duplicate-delivery failure: the requirement does not make a code redeemable beyond its original validity. Durable provider storage is tracked apart from this row, and until it lands an assembly with a kept kernel conservatively advertises no Mission metadata member (approval-retry-restart.test.ts). Mutation proofs: dropping the kept keys from the kernel store configuration fails the replay after the restart; ignoring the deadline replays at it; re-arming the deadline at open moves it. The invalid_grant redemption has no coherent mutant: the kernel holds the code's SHA-256 digest, never its value, so nothing can recreate it."
+   "notes": "Applies only where the authorization server keeps approval interactions across a restart (base.kept-approval-interactions): the reference AS with its kernel kept in a file (kernelStore.file; MISSION_KERNEL_STORE in the shipped launchers, which then require the provider's cookie-signing keys, MISSION_COOKIE_KEYS). Round 12 (#2095): the kept kernel keeps each decision's recorded response until the interaction's original deadline, which neither the restart nor a replay moves. An exact repeat after a restart names no Approver session (the sessions are in memory) and is refused 401 (base.approval.recorded-outcome-checks); the same Approver signed in again receives that response, the same Location, until the deadline, and at it is refused 400 invalid_request with no Location; nothing recreates a code, grant or Mission. The code in that response names a credential the restarted provider never held (oidc-provider's memory adapter), and its redemption is refused invalid_grant. The Round 12 review (a pasted message) classifies that as provider-state durability, not a duplicate-delivery failure: the requirement does not make a code redeemable beyond its original validity. Durable provider storage is tracked apart from this row, and until it lands an assembly with a kept kernel conservatively advertises no Mission metadata member (approval-retry-restart.test.ts). Mutation proofs: dropping the kept keys from the kernel store configuration fails the replay after the restart; ignoring the deadline replays at it; re-arming the deadline at open moves it. The invalid_grant redemption has no coherent mutant: the kernel holds the code's SHA-256 digest, never its value, so nothing can recreate it. #2095 (D1452, owner ruling with a base-freeze exception): softened from MUST to SHOULD; the reference keeps the stronger behavior."
   },
   {
    "id": "base.approval.recorded-outcome-checks",
@@ -122012,7 +122012,7 @@
    "id": "base.approval.duplicate-delivery-no-second",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "approval",
-   "text": "A retried or duplicate delivery MUST NOT create a second Mission or yield a second grant.",
+   "text": "a retried, duplicate or contrary delivery MUST NOT change its outcome, create a second Mission or yield a second grant.",
    "role": "AS",
    "strength": "MUST NOT",
    "applicability": {
@@ -122076,7 +122076,93 @@
      "surface": "authorization-endpoint"
     }
    ],
-   "notes": "Independent HTTP fixture, #2095. Reference AS (Round 11): within the interaction's lifetime a repeat, after the resume, racing it or before it, stores no second Mission, grant or code; after the lifetime a repeat is refused with no Location, saves no grant and leaves one Mission for the approval event. The after-lifetime assertion has no mutant: nothing on that path can create. A repeated approval returns the first response, the same Mission identifier and code, so no second grant reaches the client; that no second Mission is created is not asserted. #2095 (owner ruling D1380): re-quoted to the grant lineage as the Mission's refresh tokens to its client. #2095 (cold read of the D1380 wording): re-quoted. A second code for the same Mission is a second grant. Round 12 (#2095): a decision delivered again after a restart on the file-backed kernel, exactly as before (refused 401) or by the Approver signed in again (refused 400 invalid_request with keys generated at each start; the first response with the provider's cookie-signing keys kept with the kernel, until the interaction's original deadline, and refused at it), and one delivered again within one process after the Approver's session lapsed, each leave the kernel one Mission for the approval event, its reservation's grant and the credential associations, and the provider's memory no Grant, code or token beyond the first decision's; the recovered code's redemption after a restart is refused invalid_grant (approval-retry-restart.test.ts). No coherent mutant: after the restart the interaction a creation needs is gone, and within one process the first decision's resume consumed it."
+   "notes": "Independent HTTP fixture, #2095. Reference AS (Round 11): within the interaction's lifetime a repeat, after the resume, racing it or before it, stores no second Mission, grant or code; after the lifetime a repeat is refused with no Location, saves no grant and leaves one Mission for the approval event. The after-lifetime assertion has no mutant: nothing on that path can create. A repeated approval returns the first response, the same Mission identifier and code, so no second grant reaches the client; that no second Mission is created is not asserted. #2095 (owner ruling D1380): re-quoted to the grant lineage as the Mission's refresh tokens to its client. #2095 (cold read of the D1380 wording): re-quoted. A second code for the same Mission is a second grant. Round 12 (#2095): a decision delivered again after a restart on the file-backed kernel, exactly as before (refused 401) or by the Approver signed in again (refused 400 invalid_request with keys generated at each start; the first response with the provider's cookie-signing keys kept with the kernel, until the interaction's original deadline, and refused at it), and one delivered again within one process after the Approver's session lapsed, each leave the kernel one Mission for the approval event, its reservation's grant and the credential associations, and the provider's memory no Grant, code or token beyond the first decision's; the recovered code's redemption after a restart is refused invalid_grant (approval-retry-restart.test.ts). No coherent mutant: after the restart the interaction a creation needs is gone, and within one process the first decision's resume consumed it. #2095 (D1452, owner ruling with a base-freeze exception): re-quoted to the sentence that now also names a contrary delivery; this row is its second-Mission and second-grant clauses, base.approval.decision-final its finality clause."
+  },
+  {
+   "id": "base.approval.decision-final",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "approval",
+   "text": "The first decision delivered for an approval interaction is final, a refusal included: a retried, duplicate or contrary delivery MUST NOT change its outcome, create a second Mission or yield a second grant.",
+   "role": "AS",
+   "strength": "MUST NOT",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "authorization-endpoint",
+   "assertion": "replay",
+   "observation": {
+    "normative": "After the first decision delivered for an approval interaction, no retried, duplicate or contrary delivery changes its outcome: a refusal stays a refusal and creates no Mission."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "returns the first outcome to a retried approval decision after the request expires",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "a decision completed as a refusal is final, and a decision writes its interaction alone, on the Mission Record configuration (@spec mission-base#approval, #2095) > an approval refused at the decision, repeated by the same Approver before the resume, decides nothing again: it receives the same redirect to the resume, the authority source is not consulted again, nothing is written, and the client receives the refusal Location",
+     "surface": "authorization-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "the first decision on an interaction is final: a contrary decision before the resume is refused as an unknown interaction on the Mission Record configuration (@spec mission-base#approval, #2095) > a decline, then an approval by the same Approver before the resume: the approval is refused 400 invalid_request and writes nothing, and the client receives the decline's refusal Location",
+     "surface": "authorization-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "the first decision on an interaction is final: a contrary decision before the resume is refused as an unknown interaction on the Mission Record configuration (@spec mission-base#approval, #2095) > an approval, then a decline by the same Approver before the resume: the decline is refused 400 invalid_request, and the client receives the approval's code under one Mission",
+     "surface": "authorization-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "a decision completed as a refusal is final, and a decision writes its interaction alone, on the Mission Record configuration (@spec mission-base#approval, #2095) > an Intent-only approval paused after its reservation, before its marked authorization_details are saved, while the same Approver's decline is decided, is refused 400 invalid_request: no code or Mission results, and the client receives the decline's refusal Location",
+     "surface": "authorization-endpoint",
+     "level": "endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/approval-decision-replay.test.ts",
+     "name": "a decision completed as a refusal is final, and a decision writes its interaction alone, on the Mission Record configuration (@spec mission-base#approval, #2095) > a decline paused in its interaction's section, before its result is stored, while the same Approver's approval is decided: the approval waits for the section and is refused 400 invalid_request before it reserves, and the client receives the decline's refusal Location",
+     "surface": "authorization-endpoint",
+     "level": "endpoint"
+    }
+   ],
+   "notes": "#2095 (D1452, owner ruling with a base-freeze exception): the finality clause, made explicit when recovery became a SHOULD: before, the MUST on returning the first outcome was what kept a refusal final. Fixture: a decline, then a repeated decline and a contrary approval, each receive the first refusal. Reference AS: a contrary approval after a decline is refused as an unknown interaction and writes no grant or code; an approval refused at the decision and repeated decides nothing again."
+  },
+  {
+   "id": "base.approval.recovery-unavailable-refusal",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "approval",
+   "text": "Where it cannot, it MUST refuse the delivery without reauthorizing the request or extending or restoring a credential the first outcome delivered.",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "authorization-endpoint",
+   "assertion": "replay",
+   "observation": {
+    "normative": "Where the authorization server cannot return the first outcome to a repeated delivery, it refuses the delivery: no Location, no code, no new grant, and the Mission and its reserved grant unchanged."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/approval-retry-restart.test.ts",
+     "name": "a decision delivered again after a restart creates no Mission and yields no grant (@spec mission-base#approval, #2095) > with keys generated at each start: an exact repeat names no Approver session and is refused 401, and the same Approver signed in again is refused as an unknown interaction, the earlier interaction cookie no longer verifying; the kernel keeps the one Mission, its reservation's grant and its associations",
+     "level": "endpoint",
+     "surface": "authorization-endpoint"
+    }
+   ],
+   "notes": "#2095 (D1452, owner ruling with a base-freeze exception): the fallback when recovery is unavailable. Reference AS: after a restart with cookie-signing keys generated at each start the first outcome cannot be recovered; an exact repeat is refused 401 and the Approver signed in again is refused 400, each with no Location and without the first code in the body, the provider's memory holding no Grant and the kernel's Mission, reserved grant and associations unchanged. The fixture always recovers, so it has no witness."
   },
   {
    "id": "base.decision.disclosed-description",
@@ -132377,7 +132463,7 @@
    "id": "commitments.approval-event.idempotency",
    "spec": "draft-mcguinness-oauth-mission-commitments.md",
    "anchor": "approval-event",
-   "text": "It is the approval's idempotency key: the authorization server recognizes a retried or duplicate delivery of one approval decision, such as a replayed callback or a double-submitted consent form, by it, and answers as its base requires, with the outcome of the first decision and never a second Mission or a second grant ({{I-D.draft-mcguinness-oauth-mission-base}}).",
+   "text": "It is the approval's idempotency key: the authorization server recognizes a retried or duplicate delivery of one approval decision, such as a replayed callback or a double-submitted consent form, by it, and answers as its base specifies: never a second Mission or a second grant, the first decision kept final, and its outcome returned where the authorization server can return it ({{I-D.draft-mcguinness-oauth-mission-base}}).",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -132567,7 +132653,7 @@
      "level": "endpoint"
     }
    ],
-   "notes": "#2095 (round 10 completion). Before the code is saved, a retried or concurrent delivery receives the first response (303 to the same resume URL), and one Mission and one code result. After the interaction completed, a repeated delivery receives the first authorization response: the identical Location (code, state, iss) or form_post page, the same refusal for a decline or an approval refused at the decision or at the commit, and the same code after its redemption, which the token endpoint refuses. The decision marks the interaction result with the decision, the issuer-qualified Approver and Subject, and the channel (an interactive Approver session or a trusted approval service). The resume that answers records the authorization response it gave the client (a 303 to the request's redirect_uri, query or fragment, or a form_post page posting to it) on the approval event's row, once. A decision that then finds no interaction receives that response again only for the same decision, Approver, Subject and channel, with the interaction's cookie naming its uid, before the interaction's own expiry; anything else is refused as an unknown interaction is (400 invalid_request), and a request with no Approver session 401. The client is bound through the interaction, whose client_id must match the reservation's when the response is recorded; the decision request names no client. The interaction cookie is the uid and unsigned, so the Approver's session, not the cookie, carries the binding. Recovery writes nothing: no code is minted, saved, restored or extended, and no grant or Mission is written. A delivery racing the resume waits for it, and an interaction the resume consumed is never stored again. The first decision on an interaction is final. A contrary decision, before or after the resume, is refused 400 invalid_request and writes nothing. A repeat of a decision that completed as a refusal answers the first redirect to the resume and decides nothing again. Decisions read, check and write the interaction one at a time (in-process, D663). Proved by mutants: the decision, Approver, Subject and channel comparisons dropped; a second code minted, or the code re-saved, restored or extended, at recovery; no wait for the resume; the consumed interaction stored again; the cookie unchecked; the outcome outliving the interaction; refusals or form_post pages not recorded. The first-decision rule: the standing check dropped or limited to one direction, the re-reads dropped, a refused repeat deciding again, and the section dropped. One mutant survives as equivalent under the in-memory adapter: saving the interaction as first read inside the section, which shares its params object with the fresh read. The paths that answer differently (device decisions, Deferred Mission Approval, template proposals, expansion deferrals) withhold mission_commitments_supported. The independent fixture returns an equal outcome to every repeat, after expiry too, and its first refusal to a contrary decision. Round 11: the recovery reads the interaction's cookie signed; an interaction or resume cookie naming the uid an `approval_event_id` exposes, unsigned or under a signature the AS did not make for it, recovers nothing of the first response, and the genuine signed cookies still recover it. A scheduled sweep erases a recorded response past its expiry with no later request, approval or restart (control-plane deployment table)."
+   "notes": "#2095 (round 10 completion). Before the code is saved, a retried or concurrent delivery receives the first response (303 to the same resume URL), and one Mission and one code result. After the interaction completed, a repeated delivery receives the first authorization response: the identical Location (code, state, iss) or form_post page, the same refusal for a decline or an approval refused at the decision or at the commit, and the same code after its redemption, which the token endpoint refuses. The decision marks the interaction result with the decision, the issuer-qualified Approver and Subject, and the channel (an interactive Approver session or a trusted approval service). The resume that answers records the authorization response it gave the client (a 303 to the request's redirect_uri, query or fragment, or a form_post page posting to it) on the approval event's row, once. A decision that then finds no interaction receives that response again only for the same decision, Approver, Subject and channel, with the interaction's cookie naming its uid, before the interaction's own expiry; anything else is refused as an unknown interaction is (400 invalid_request), and a request with no Approver session 401. The client is bound through the interaction, whose client_id must match the reservation's when the response is recorded; the decision request names no client. The interaction cookie is the uid and unsigned, so the Approver's session, not the cookie, carries the binding. Recovery writes nothing: no code is minted, saved, restored or extended, and no grant or Mission is written. A delivery racing the resume waits for it, and an interaction the resume consumed is never stored again. The first decision on an interaction is final. A contrary decision, before or after the resume, is refused 400 invalid_request and writes nothing. A repeat of a decision that completed as a refusal answers the first redirect to the resume and decides nothing again. Decisions read, check and write the interaction one at a time (in-process, D663). Proved by mutants: the decision, Approver, Subject and channel comparisons dropped; a second code minted, or the code re-saved, restored or extended, at recovery; no wait for the resume; the consumed interaction stored again; the cookie unchecked; the outcome outliving the interaction; refusals or form_post pages not recorded. The first-decision rule: the standing check dropped or limited to one direction, the re-reads dropped, a refused repeat deciding again, and the section dropped. One mutant survives as equivalent under the in-memory adapter: saving the interaction as first read inside the section, which shares its params object with the fresh read. The paths that answer differently (device decisions, Deferred Mission Approval, template proposals, expansion deferrals) withhold mission_commitments_supported. The independent fixture returns an equal outcome to every repeat, after expiry too, and its first refusal to a contrary decision. Round 11: the recovery reads the interaction's cookie signed; an interaction or resume cookie naming the uid an `approval_event_id` exposes, unsigned or under a signature the AS did not make for it, recovers nothing of the first response, and the genuine signed cookies still recover it. A scheduled sweep erases a recorded response past its expiry with no later request, approval or restart (control-plane deployment table). #2095 (D1452, owner ruling with a base-freeze exception): re-quoted to the base's softened recovery: the outcome is returned where the authorization server can return it; the first decision stays final."
   },
   {
    "id": "commitments.approval-event.allocate-self",
