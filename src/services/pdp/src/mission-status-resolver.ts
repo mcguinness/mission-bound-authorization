@@ -247,7 +247,14 @@ export const RECORD_READ_SCOPE = "mission:read";
  * issuer's validated metadata; a resolver holds exactly one.
  */
 export type StatusTransport =
-  | { kind: "signed-get"; recordEndpoint: string; tokenEndpoint: string }
+  | {
+      kind: "signed-get";
+      /** The record endpoint the issuer advertises: the resource every endpoint token is requested for. */
+      recordEndpoint: string;
+      tokenEndpoint: string;
+      /** Where reads go when relocated ({@link relocatedReadEndpoint}); absent, they go to `recordEndpoint`. */
+      readEndpoint?: string;
+    }
   | { kind: "status-post"; statusEndpoint: string };
 
 const isUrl = (v: unknown): v is string => typeof v === "string" && URL.canParse(v);
@@ -299,10 +306,12 @@ export function selectStatusTransport(metadata: Record<string, unknown>, algs: r
 /**
  * The selected transport with its read endpoint relocated (a test's proxy or
  * double), its kind and every other member kept: a relocation never changes
- * which transport reads.
+ * which transport reads. A signed GET keeps its advertised `recordEndpoint`,
+ * so its endpoint token is still requested for the record endpoint the
+ * issuer names; only the reads go to `endpoint`.
  */
 export function relocatedReadEndpoint(transport: StatusTransport, endpoint: string): StatusTransport {
-  return transport.kind === "signed-get" ? { ...transport, recordEndpoint: endpoint } : { ...transport, statusEndpoint: endpoint };
+  return transport.kind === "signed-get" ? { ...transport, readEndpoint: endpoint } : { ...transport, statusEndpoint: endpoint };
 }
 
 /** One Mission issuer's Mission Status read, as a consumer configures it ({@link missionStatusIssuer}). */
@@ -628,9 +637,14 @@ export class MissionStatusResolver {
       if (!URL.canParse(transport.recordEndpoint) || !URL.canParse(transport.tokenEndpoint)) {
         throw new Error("MissionStatusResolver: recordEndpoint and tokenEndpoint must be URLs");
       }
-      const record = new URL(transport.recordEndpoint);
-      if (record.search !== "" || record.hash !== "") {
-        throw new Error("MissionStatusResolver: recordEndpoint must carry no query or fragment");
+      for (const [name, value] of [
+        ["recordEndpoint", transport.recordEndpoint],
+        ["readEndpoint", transport.readEndpoint],
+      ] as const) {
+        if (value === undefined) continue;
+        if (!URL.canParse(value)) throw new Error(`MissionStatusResolver: ${name} must be a URL`);
+        const at = new URL(value);
+        if (at.search !== "" || at.hash !== "") throw new Error(`MissionStatusResolver: ${name} must carry no query or fragment`);
       }
       if (!MISSION_AUDIENCE_SYNTAX.test(opts.audience)) {
         throw new Error("MissionStatusResolver: audience cannot travel as Mission-Audience");
@@ -819,7 +833,7 @@ export class MissionStatusResolver {
     nonce: string,
     signal: AbortSignal,
   ): Promise<string | UnresolvedMission> {
-    const url = missionRecordUrl(transport.recordEndpoint, missionId);
+    const url = missionRecordUrl(transport.readEndpoint ?? transport.recordEndpoint, missionId);
     if (url === undefined) return fail("not_found", "identifier is not one record path segment");
     try {
       for (let attempt = 0; ; attempt += 1) {

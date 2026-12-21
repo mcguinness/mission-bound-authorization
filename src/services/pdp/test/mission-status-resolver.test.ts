@@ -25,6 +25,7 @@ import {
   privateKeyJwtClient,
   type ResolveOptions,
   SIGNED_STATUS_MEDIA_TYPE,
+  relocatedReadEndpoint,
   selectStatusTransport,
   type StatusTransport,
 } from "../src/mission-status-resolver.js";
@@ -1181,10 +1182,21 @@ describe("MissionStatusResolver over the signed GET (@spec status#mission-status
     }
   });
 
+  it("keeps a relocated read's endpoint token requested for the record endpoint the issuer advertises: only the read goes to the relocated endpoint", async () => {
+    const advertised: StatusTransport = { kind: "signed-get", recordEndpoint: `${base}${RECORD_PATH}`, tokenEndpoint: `${base}${TOKEN_PATH}` };
+    const r = resolver({ transport: relocatedReadEndpoint(advertised, `${base}/relay${RECORD_PATH}`) });
+    expect(await r.resolve(ref)).toMatchObject({ ok: true, source: "fetched", view: { id: MISSION } });
+    expect(tokenRequests.map((grant) => grant.get("resource"))).toEqual([`${base}${RECORD_PATH}`]);
+    expect(requests.map((read) => read.path)).toEqual([`/relay${RECORD_PATH}/${MISSION}`]);
+  });
+
   it("refuses a configuration whose record endpoint carries a query or fragment, or whose audience cannot travel as Mission-Audience", () => {
+    const advertised: StatusTransport = { kind: "signed-get", recordEndpoint: `${base}${RECORD_PATH}`, tokenEndpoint: `${base}${TOKEN_PATH}` };
     for (const extra of [
       { readEndpoint: `${base}${RECORD_PATH}?x=1` },
       { readEndpoint: `${base}${RECORD_PATH}#f` },
+      { transport: relocatedReadEndpoint(advertised, `${base}/relay${RECORD_PATH}?x=1`) },
+      { transport: relocatedReadEndpoint(advertised, `${base}/relay${RECORD_PATH}#f`) },
       { audience: "https://a.example/api,https://b.example/api" },
       { audience: "" },
     ]) {
