@@ -915,10 +915,21 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
         "authorization_details_types_metadata_endpoint",
         "mission_max_stale_seconds",
       ]) {
+        expect(meta[member], member).toBeDefined();
         expect(rfc8414[member], member).toEqual(meta[member]);
       }
-      expect(Object.hasOwn(rfc8414, "mission_lifecycle_endpoint")).toBe(false);
-      expect(Object.hasOwn(rfc8414, "mission_bound_authorization_supported")).toBe(false);
+      for (const member of [
+        "mission_bound_authorization_supported",
+        "mission_lifecycle_endpoint",
+        "mission_status_signing_alg_values_supported",
+        "mission_status_endpoint",
+        "mission_supported",
+        "mission_intent_supported",
+        "mission_derivation_supported",
+        "mission_binding_profile_supported",
+      ]) {
+        expect(rfc8414, member).not.toHaveProperty(member);
+      }
     },
 
     // @spec mission-base#management, mission-base#lifecycle (W2 slice 6,
