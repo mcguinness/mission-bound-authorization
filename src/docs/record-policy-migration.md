@@ -29,7 +29,7 @@ Scheduled `on_expiry=revoke` is unchanged in every composition.
 
 `composeStack({ withAuthServer: true })` without the `as-native` target:
 `pnpm exhibit`, `pnpm demo:serve`, `pnpm agent` and the stack tests. The
-`as-native` target keeps its configuration until its own slice (D332).
+`as-native` target follows in its own section.
 
 The policy: `ap-agent` reads its own Missions with `mission:read`; one record
 operator, `demo-record-operator`, ends Missions whose client is `ap-agent`.
@@ -90,10 +90,35 @@ record-policy cases, and the PDP's reads and revocations throughout) and
 
 | Area | Before | After |
 |---|---|---|
-| Grants and registrations | Client credentials off at the server. The PDP's registration lists no grant type; it reads by its `mission_status` grant. | Client credentials on, for the record endpoint only. The PDP's registration lists `client_credentials` and its record grant is `mission:read` for its audience: asked for `mission:end` too, it is granted `mission:read` alone, with no refresh token; any other resource is refused `invalid_target`. The Lifecycle console, whose registration lists no `client_credentials`, is refused the grant; `ap-agent` takes its token; the operator's credential obtains none. Its `mission_status` grant and `provenance` privilege are unchanged and still decide which Missions it reads and what it is disclosed. The AS process refuses to start with a PDP client lacking the record grant or `client_credentials`, or an operator secret under 32 characters. |
+| Grants and registrations | Client credentials off at the server. The PDP's registration lists no grant type; it reads by its `mission_status` grant. | Client credentials on, for the record endpoint only. The PDP's registration lists `client_credentials` and its record grant is `mission:read` for its audience: asked for `mission:end` too, it is granted `mission:read` alone, with no refresh token; any other resource is refused `invalid_target`. A Status client whose registration lists no `client_credentials` is refused the grant; `ap-agent` takes its token; the operator's credential obtains none. Its `mission_status` grant and `provenance` privilege are unchanged and still decide which Missions it reads and what it is disclosed. The AS process refuses to start with a PDP client lacking the record grant or `client_credentials`, or an operator secret under 32 characters. |
 | Mission requests | `mission_expires_in` optional beside `authorization_details`; a lifetime needs a Mission Intent. | Required beside `authorization_details` (`invalid_request` without it). The approval flow sends it with an Intent. The Mission Intent requirement is unchanged. |
-| Discovery | `mission_bound_authorization_supported`; `mission_status_endpoint` with its authentication methods and algorithms; the Lifecycle endpoint. | `mission_record_endpoint`, `mission_status_supported` and `mission_status_signing_alg_values_supported`, from which the resolver selects the signed `GET`. No Lifecycle endpoint: revocation, its only Lifecycle operation, is the record `DELETE`. `mission_bound_authorization_supported` and `mission_status_endpoint` withdrawn. No Mission request member before or after (legacy mode). |
+| Discovery | `mission_bound_authorization_supported`; `mission_status_endpoint` with its authentication methods and algorithms; the Lifecycle endpoint. | `mission_record_endpoint`, `mission_status_supported` and `mission_status_signing_alg_values_supported`, from which the resolver selects the signed `GET`. No Lifecycle endpoint: revocation, its only Lifecycle operation, is the record `DELETE`. The RFC 7009 `revocation_endpoint`, which the policy serves though `token-revocation` is off. `mission_bound_authorization_supported` and `mission_status_endpoint` withdrawn. No Mission request member before or after (legacy mode). |
 | Record and Status access | The Status `POST` for each registered Status client, `authority_hash` for its `provenance` privilege. | The PDP reads another client's Mission only as the signed representation, with its endpoint token, `authority_hash` by its `provenance` privilege. An audience outside its record grant, the JSON record and an unknown Mission get 404; its `DELETE` gets 403 `insufficient_scope`. `ap-agent` reads its own Missions as JSON. |
-| Revocation authorization | The Lifecycle `revoke` by the Lifecycle console. | The record `DELETE` by `as-native-separated-record-operator` (HTTP Basic, `AS_NATIVE_SEPARATED_RECORD_OPERATOR_SECRET`, at least 32 characters) for `ap-agent`'s Missions. The operator's credential reads nothing (401). The console's registration stays until slice 6. |
+| Revocation authorization | The Lifecycle `revoke` by the Lifecycle console. | The record `DELETE` by `as-native-separated-record-operator` (HTTP Basic, `AS_NATIVE_SEPARATED_RECORD_OPERATOR_SECRET`, at least 32 characters) for `ap-agent`'s Missions. The operator's credential reads nothing (401). No Lifecycle console is registered (slice 6). |
 | Legacy routes | Served. | The Status `POST` answers 404, to the PDP's own request included; a `revoke` sent to the Lifecycle route answers 404. The development Status `GET` answers 404 to `svc:console`, which holds its read; the development Lifecycle `revoke` answers 400 `invalid_request`, and the Mission stays active. |
 | Consumers | The PDP's resolver read the Status `POST`; the tests revoked through the Lifecycle endpoint. | The resolver reads by the signed `GET` only; the composition refuses an AS advertising no signed Mission Status, a legacy `mission_status_endpoint` included, before it opens a listener. A relocated read keeps its endpoint token requested for the advertised record endpoint, and each relayed case asserts that its read reached the AS. |
+
+## AS-native target (W2 slice 6)
+
+`composeStack({ target: "as-native" })`, which `pnpm as-native` launches
+(`demo/src/as-native.ts`). Revoke was the target's only Lifecycle operation,
+so `lifecycle-revoke` leaves its capability set (D332, as slice 6 amends it)
+and no Lifecycle console is registered. The PDP reads the kernel in process,
+so no resolver changes.
+
+The policy: `ap-agent` reads its own Missions with `mission:read`; one record
+operator, `as-native-record-operator`, ends Missions whose client is
+`ap-agent`. No grant carries `mission:end`.
+Witness: `demo/test/as-native-stack.test.ts` (the record-policy cases, the
+capability and disabled-surface cases, the revocation cases and the launcher
+cases).
+
+| Area | Before | After |
+|---|---|---|
+| Grants and registrations | Client credentials off at the server. | Client credentials on, for the record endpoint only: `ap-agent`'s registration already lists it and takes a 300-second bearer token, `mission:read` alone though it asks for `mission:end` too, with no refresh token; any other resource is refused `invalid_target`; the operator's credential obtains none. No registration changes. |
+| Mission requests | `mission_expires_in` optional beside `authorization_details`. | Required beside `authorization_details` (`invalid_request` without it). The demo client always sends it. |
+| Discovery | `mission_bound_authorization_supported`, the Lifecycle endpoint with its authentication methods and algorithms, and `mission_status_signing_alg_values_supported`, in the OpenID configuration only. | `mission_record_endpoint`, client credentials in `grant_types_supported`, and the RFC 7009 `revocation_endpoint`, which the policy serves though `token-revocation` is off. The Lifecycle members, `mission_status_signing_alg_values_supported` and `mission_bound_authorization_supported` withdrawn. RFC 8414 metadata carries the same surface as the OpenID configuration. No `mission_status_supported` (no `status` capability) and no Mission request member before or after (legacy mode). |
+| Record access | None over HTTP; the PDP reads in process. | `ap-agent` reads its own Missions as JSON with its endpoint token. The operator's credential reads nothing (401). The PDP reads in process, unchanged. |
+| Revocation authorization | The Lifecycle `revoke` by the Lifecycle console, and on the development route by a service-token principal. | The record `DELETE` by `as-native-record-operator` (HTTP Basic) for `ap-agent`'s Missions. `pnpm as-native` requires its secret, `MISSION_RECORD_OPERATOR_SECRET`, at least 32 characters, and prints the operator's identifier, never the secret. `ap-agent`'s endpoint token lacks `mission:end` (403 `insufficient_scope`). At the RFC 7009 endpoint, `ap-agent`'s structured access token is refused `unsupported_token_type` and the Mission stays active; revoking its refresh token ends the Mission. |
+| Legacy routes | The Lifecycle endpoint served `revoke` only; the development Status `GET` was not served (`status` off). | The Lifecycle endpoint answers 404 and is not advertised; the development Lifecycle `revoke` answers 400 `invalid_request` (not supported) and the Mission stays active; `suspend`, `resume`, `complete`, `contain` and `discharge` stay refused as not enabled. |
+| Consumers | The stack tests revoked through the Lifecycle console. | The stack tests revoke with the operator's `DELETE`; the PDP's next decision refuses `mission_inactive`, unchanged. The separated configuration (slice 5) registers no Lifecycle console either. |
