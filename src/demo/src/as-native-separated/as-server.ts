@@ -5,9 +5,20 @@
  * target's (D332) with Mission Status enabled beside its capability set, so a
  * PDP outside this process reads Mission state over the signed Status
  * response. It alone holds the Missions. Its Status clients are given as
- * public registrations, each holding the `mission_status` grant only; the PDP
+ * public registrations, each holding the `mission_status` grant; the PDP
  * registers `provenance`, so each response commits the `authority_hash` the
- * PDP's committed-set proof reads (D335). Its Transaction Authorization
+ * PDP's committed-set proof reads (D335).
+ *
+ * It adopts the record policy whole (W2 slice 5, D1441 B, D1447): Missions
+ * are read and ended at `mission_record_endpoint`, and the Status POST, the
+ * development status GET and Lifecycle `revoke` are retired. Its record
+ * grants are `mission:read` only: `ap-agent` for its own Missions, and each
+ * Status client registered with a `record` grant, for the audiences that
+ * grant lists (the PDP's signed reads). A record operator, HTTP Basic,
+ * owns `ap-agent`'s Missions and ends them with the bodyless `DELETE`; it
+ * reads nothing. No grant carries `mission:end`. The Lifecycle console's
+ * registration stays until the D332 capability set loses `lifecycle-revoke`
+ * (slice 6); under the record policy it authorizes no operation. Its Transaction Authorization
  * Server is the payments one (`paymentsTransactionAuthorization`), resolving
  * the resource's challenge keys at the URL the configuration names, and its
  * Approver logs in through an upstream OpenID Provider (D496), a party of its
@@ -46,12 +57,21 @@ export const AS_NATIVE_SEPARATED_CAPABILITIES: ReadonlySet<ProviderCapability> =
 
 export type ApproverLoginConfig = NonNullable<Parameters<typeof buildAuthorizationServer>[0]["approverLogin"]>;
 
+/** The separated configuration's record operator identifier (HTTP Basic, D1441 D). */
+export const SEPARATED_RECORD_OPERATOR_ID = "as-native-separated-record-operator";
+
 export interface SeparatedAsOptions {
   config: AsNativeSeparatedConfig;
   /** The Mission Status endpoint's clients (public halves), the PDP's among them. */
   statusClients: readonly StatusClientRegistration[];
   /** The Lifecycle console's registration (public half), holding `mission_lifecycle`. */
   lifecycleClient: LifecycleClientRegistration;
+  /**
+   * @spec mission-base#management (W2 slice 5, D1441 C and D): the record
+   * operator's HTTP Basic secret, at least 32 characters, for the `DELETE`
+   * that revokes. The operator owns `ap-agent`'s Missions.
+   */
+  recordOperatorSecret: string;
   /** The upstream OpenID Provider the Approver logs in through. */
   approverLogin: ApproverLoginConfig;
   /** The statement the AS reads; defaults to the published one, declaring this configuration's source. */
@@ -104,7 +124,10 @@ export async function buildSeparatedAs(opts: SeparatedAsOptions): Promise<Separa
     jwks: c.jwks,
     grants: [MISSION_STATUS_SCOPE],
     ...(c.disclose !== undefined ? { disclose: c.disclose } : {}),
+    // D1441 B: the grant types the registration itself lists, never added.
+    ...(c.grant_types !== undefined ? { grant_types: c.grant_types } : {}),
   }));
+  if (opts.recordOperatorSecret.length < 32) throw new Error("the record operator's secret must be at least 32 characters");
   const built = await buildAuthorizationServer({
     issuer,
     allowHeadlessAdjudication: true,
@@ -112,6 +135,19 @@ export async function buildSeparatedAs(opts: SeparatedAsOptions): Promise<Separa
     approverLogin: opts.approverLogin,
     lifecycleClients: [opts.lifecycleClient, ...statusClients],
     capabilities: AS_NATIVE_SEPARATED_CAPABILITIES,
+    // @spec mission-base#management (W2 slice 5, D1441 B, D1447): the record
+    // policy, adopted whole. `mission:read` only: `ap-agent` for its own
+    // Missions, and each Status client for the audiences its record grant
+    // lists. The operator ends `ap-agent`'s Missions and reads nothing.
+    missionRecords: {
+      clients: [
+        { id: "ap-agent", scopes: ["mission:read"] },
+        ...opts.statusClients.flatMap((c) =>
+          c.record ? [{ id: c.client_id, scopes: ["mission:read" as const], audiences: [...c.record.audiences] }] : [],
+        ),
+      ],
+      operators: [{ id: SEPARATED_RECORD_OPERATOR_ID, secret: opts.recordOperatorSecret, owners: ["ap-agent"] }],
+    },
     enforcementScopeStatement: opts.statement ?? separatedStatement(RUNTIME_POSTURE),
     devOrdinaryIssuance: false,
     transactionAuthorization,

@@ -10,8 +10,13 @@
  *
  * - State: the PDP reads each referenced Mission over the AS's signed Mission
  *   Status (`MissionStatusResolver`), configured from what the AS publishes
- *   (its metadata, `mission_status_endpoint`, `mission_max_stale_seconds` and
- *   Status keys), as the client `pdp_client_id` (private-key JWT). Every
+ *   (its metadata: `mission_status_supported`, `mission_record_endpoint`,
+ *   `token_endpoint`, `mission_max_stale_seconds`, and its Status keys). It
+ *   reads by the signed GET at the record endpoint only (W2 slice 5, D1447):
+ *   an AS whose metadata selects any other transport is refused at
+ *   composition, and no failed read falls back. It is the client
+ *   `pdp_client_id`, with an endpoint token (`mission:read`) it obtains by
+ *   the client credentials grant, authenticating by private-key JWT. Every
  *   decision reads within its action class's staleness window and every
  *   commit-phase decision reads fresh (`ownReadDecide`); the signed `iat` is
  *   the observation point and the read's reliance bound caps the permit.
@@ -72,8 +77,8 @@ export interface SeparatedAsNativeOptions {
   statement?: RuntimePosture;
   /** The resolver's clock. */
   resolverNow?: () => Date;
-  /** Relocate the read endpoint the AS's metadata selects, the transport kept (a test points it at a proxy). */
-  statusEndpoint?: string;
+  /** Relocate the advertised record endpoint, the signed GET kept (a test points it at a proxy or a double). */
+  recordEndpoint?: string;
 }
 
 /** The separated configuration's resource side: everything it assembles, and no kernel. */
@@ -107,6 +112,9 @@ export async function composeSeparatedAsNative(opts: SeparatedAsNativeOptions): 
     ...(now ? { now: () => now().getTime() } : {}),
   });
   const metadata = statusIssuer.metadata as { issuer: string; mission_max_stale_seconds: number };
+  if (statusIssuer.transport.kind !== "signed-get") {
+    throw new Error(`the AS at ${issuer} advertises no signed Mission Status: the separated configuration's PDP reads by the signed GET only`);
+  }
   const pdpKey = opts.pdpKey;
   if (typeof pdpKey.kid !== "string" || pdpKey.d === undefined) throw new Error("the PDP's key is not a private JWK with a kid");
   const client = privateKeyJwtClient({
@@ -119,7 +127,7 @@ export async function composeSeparatedAsNative(opts: SeparatedAsNativeOptions): 
   });
   const resolver = new MissionStatusResolver({
     issuer: metadata.issuer,
-    transport: opts.statusEndpoint === undefined ? statusIssuer.transport : relocatedReadEndpoint(statusIssuer.transport, opts.statusEndpoint),
+    transport: opts.recordEndpoint === undefined ? statusIssuer.transport : relocatedReadEndpoint(statusIssuer.transport, opts.recordEndpoint),
     audience: CANONICAL_RESOURCE,
     keys: statusIssuer.keys,
     client,

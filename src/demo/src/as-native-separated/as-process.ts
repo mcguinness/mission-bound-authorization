@@ -21,6 +21,8 @@ export interface SeparatedAsProcessOptions {
   configPath: string;
   statusClients: readonly StatusClientRegistration[];
   lifecycleClient: LifecycleClientRegistration;
+  /** The record operator's HTTP Basic secret (`AS_NATIVE_SEPARATED_RECORD_OPERATOR_SECRET`, W2 slice 5). */
+  recordOperatorSecret: string;
   approverLogin: ApproverLoginConfig;
   /** The signing keys: a key ring with its binding record (with `kernelStore`, Missions survive a restart), or ephemeral keys. */
   keyRing?: { ring: string; bindings: string };
@@ -59,6 +61,7 @@ export async function startSeparatedAsProcess(opts: SeparatedAsProcessOptions): 
     "MISSION_COOKIE_KEYS",
     "AS_NATIVE_SEPARATED_EXIT_WITH_PARENT",
     "AS_NATIVE_SEPARATED_CLOCK_OFFSET_MS",
+    "AS_NATIVE_SEPARATED_RECORD_OPERATOR_SECRET",
   ]) {
     delete env[name];
   }
@@ -66,6 +69,7 @@ export async function startSeparatedAsProcess(opts: SeparatedAsProcessOptions): 
     AS_NATIVE_SEPARATED_CONFIG: opts.configPath,
     AS_NATIVE_SEPARATED_STATUS_CLIENTS: JSON.stringify(opts.statusClients),
     AS_NATIVE_SEPARATED_LIFECYCLE_CLIENT: JSON.stringify(opts.lifecycleClient),
+    AS_NATIVE_SEPARATED_RECORD_OPERATOR_SECRET: opts.recordOperatorSecret,
     AS_NATIVE_SEPARATED_APPROVER_LOGIN: JSON.stringify(opts.approverLogin),
     ...(opts.keyRing
       ? { MISSION_KEY_RING: opts.keyRing.ring, MISSION_KEY_BINDINGS: opts.keyRing.bindings }
