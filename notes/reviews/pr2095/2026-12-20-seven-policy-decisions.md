@@ -14,6 +14,11 @@ optional", since main already required revocation by identifier; item
 1 corrects the resource server's cost; items 4, 5 and 6 correct their
 origin or loss.
 
+Ruled by Karl on 2026-12-20 (D1452): items 1, 3, 4 and 7 approved as
+recommended; item 2 rejected, so `GET` and `DELETE` both stay mandatory;
+items 5 and 6 approved with safeguards. See "Rulings" at the end. The
+recommendation for item 2 below is withdrawn.
+
 The test, from that review: can an independent OAuth specification
 adopt Mission solely to obtain bounded authority, lifetime and
 termination guarantees, without also adopting implementation choices
@@ -289,3 +294,43 @@ Endpoint and metadata; the `GET` rows conditional), item 5 (one
 sentence; two rows' strength), item 6 (Derivation and Intent; their
 `purpose` rows). Items 1, 3, 4 and 7 need no edit. #2095 stays draft;
 nothing merges to main.
+
+## Rulings (D1452)
+
+| # | Ruling | Effect on #2095 |
+|---|---|---|
+| 1 | Approved. The universal 300-second maximum stays; a profile may shorten it. | No edit. The number is now an owner ruling. |
+| 2 | Rejected. `GET` and `DELETE` both stay mandatory. | No edit; the alignment edit proposed above is dropped. |
+| 3 | Approved; the existing ruling is preserved. | No edit. |
+| 4 | Approved; independently renewable delegation requires its own Mission. | No edit. |
+| 5 | Approved with safeguards; the base-freeze exception is authorized. | Change (a): approval recovery semantics. |
+| 6 | Approved with safeguards. | Change (b): configured `purpose` mappings. |
+| 7 | Approved; the termination guarantee holds across issuers. | No edit. |
+
+**Why item 2 was wrong.** R8 of the bounded-work framework requires an
+authorized second party to determine whether the governing
+authorization remains active. The base's own requirements table maps R8
+to Mission Record Endpoint ("Read state by identifier before and after
+ending"), which depends on `GET`. An optional `GET` would let an
+implementation conform to the minimum core without meeting R8. This
+assessment checked item 2 against main and against Extension Points but
+not against the base's R-table. The minimum `GET` representation stays
+small; signed reporting, provenance, commitments and richer disclosure
+stay optional extensions.
+
+**Item 5 safeguards.** A repeated decision MUST NOT create another
+Mission or grant. The original decision remains final, a refusal
+included. The server SHOULD return the original outcome during the
+interaction's lifetime. Where recovery is unavailable, it refuses
+without reauthorizing, extending or restoring the original credential.
+Authentication and authorization checks stay mandatory before a
+recorded outcome is disclosed. The reference keeps the stronger
+behavior, and Commitments' corresponding wording is aligned.
+
+**Item 6 safeguards.** An explicitly configured, exact-match URI
+lookup. No inference from natural language. No authority from
+`purpose` alone. Every resulting candidate stays subject to policy, the
+Intent ceiling and approval. Changing `purpose` after approval cannot
+alter approved authority. Outside configured derivation, `purpose` can
+only restrict treatment. Intent, Derivation and the OAuth binding are
+updated, with security considerations.
