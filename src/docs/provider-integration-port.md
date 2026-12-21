@@ -1318,9 +1318,10 @@ only through the endpoint `composeStack({ target: "as-native" })` serves at
 the declared resource audience, and exclude the in-process mediated channel.
 The target's AS runs the issuance profile, with Introspection, Revocation
 propagation and Derivation Limits kept on (#2018), plus exactly
-`lifecycle-revoke` and `transaction-authorization`, arms no dev ordinary
-issuance, and refuses
-each of the other 14 optional capabilities with its standard error (D332;
+`transaction-authorization`, under the record policy (W2 slice 6), arms no
+dev ordinary issuance, and refuses
+each of 14 other optional capabilities with its standard error; the record
+policy serves RFC 7009 revocation though `token-revocation` is off (D332;
 the contract's §2 maps each to its witness). Ordinary-token minting is a
 test-only composition option that the launcher refuses.
 [FGA]
@@ -1794,8 +1795,9 @@ Runtime overlay:
     `pnpm as-native` enables and exposes: the AS, on its port, with the D332
     capability set (the issuance profile, with Introspection, Revocation
     propagation and Derivation Limits kept on (#2018), plus exactly
-    `lifecycle-revoke` and `transaction-authorization`, with `dev-token`
-    and dev ordinary issuance off); the resource's HTTP MCP endpoint at the declared audience; the
+    `transaction-authorization`, with `dev-token` and dev ordinary issuance
+    off), under the record policy, whose operator ends a Mission with the
+    `DELETE` at the Mission Record endpoint; the resource's HTTP MCP endpoint at the declared audience; the
     listener serving the resource's `txn_challenge_jwks_uri`; in remote PDP
     mode, the loopback PDP hop; and, in process, the PDP, its OpenFGA client
     and the approval service. It mounts no MAS join route. It also constructs
