@@ -16388,7 +16388,7 @@
      "surface": "derivation"
     }
    ],
-   "notes": "#2095 (D1452, owner ruling): Unconditional: it binds an AS whatever keys its mappings use. Witnessed where the reference derives, on the resource-keyed configured mapping: the derived set is unchanged whatever the Intent's goal and task_bounds say."
+   "notes": "#2095 (D1452, owner ruling): Unconditional: it binds an AS whatever keys its mappings use. Witnessed where the reference derives, on the resource-keyed configured mapping: the derived set is unchanged whatever the Intent's goal and task_bounds say. Mutant INFERGOAL (the configured-mapping lookup consults the Intent's goal, selecting nothing for a goal that mentions a wire) is killed by the goal variant's assertion that the derived page renders (400 access_denied where 200 is expected)."
   },
   {
    "id": "core.intent.purpose-key-candidates-only",
@@ -134146,7 +134146,7 @@
      "surface": "derivation"
     }
    ],
-   "notes": "On the Mission Record configuration the derived set is unchanged whatever the goal, task_bounds and purpose say; the kernel witness varies the purpose under the resource-keyed mapping. #2095 (D1452, owner ruling): re-quoted: a purpose stated in prose stays excluded, a Mission Intent's purpose URI can be an exact-match key, and no key is inferred from natural language. The goal and task_bounds variations witness the no-inference clause; the purpose variations witness the reference's non-use of purpose, which keys nothing."
+   "notes": "On the Mission Record configuration the derived set is unchanged whatever the goal, task_bounds and purpose say; the kernel witness varies the purpose under the resource-keyed mapping. #2095 (D1452, owner ruling): re-quoted: a purpose stated in prose stays excluded, a Mission Intent's purpose URI can be an exact-match key, and no key is inferred from natural language. The goal and task_bounds variations witness the no-inference clause; the purpose variations witness the reference's non-use of purpose, which keys nothing. Mutant INFERGOAL (the configured-mapping lookup consults the Intent's goal, selecting nothing for a goal that mentions a wire) is killed by the goal variant's assertion that the derived page renders (400 access_denied where 200 is expected)."
   },
   {
    "id": "derivation.mapping.lookup",
