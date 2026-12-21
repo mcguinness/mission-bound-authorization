@@ -229,11 +229,11 @@ capability set, its state source and its witnesses above are unchanged.
   Mission Record endpoint, and the TAS resolves the resource's challenge keys at the
   listener the configuration names.
 - **Source and placement.** The PDP owns the read. As the client
-  `pdp_client_id`, authenticated by private-key JWT, its registration listing
-  `client_credentials`, and holding a record grant (`mission:read` for its
-  audience) with the `provenance` disclosure, it reads each Mission's signed
-  Mission Status by the signed `GET` with an endpoint token (`ownReadDecide`,
-  `@mission/pdp`). The AS runs under a record policy (W2 slice 5,
+  `pdp_client_id`, authenticated by private-key JWT and holding
+  `mission_status` with the `provenance` disclosure, its registration also
+  listing `client_credentials` with a record grant (`mission:read` for its
+  audience), it reads each Mission's signed Mission Status by the signed
+  `GET` with an endpoint token (`ownReadDecide`, `@mission/pdp`). The AS runs under a record policy (W2 slice 5,
   `docs/record-policy-migration.md`): it serves no Status `POST`, advertises
   no Lifecycle endpoint, and one record operator ends Missions by `DELETE`
   (`AS_NATIVE_SEPARATED_RECORD_OPERATOR_SECRET`). The composition refuses an
@@ -674,7 +674,9 @@ the token endpoint, DPoP-bound) and requests over HTTP MCP with DPoP. One
 controlled clock is kept in both processes, and Resource policy is stubbed:
 these witnesses bear on the state source, and the co-located target's
 witnesses above carry Resource policy. Witnessed at `a244464c`; seven guards
-were disabled one at a time, each failing its witness.
+were disabled one at a time, each failing its witness. The PDP reads by the
+signed `GET` since W2 slice 5, and each relayed case asserts that its read
+reached the AS.
 
 | #1101 acceptance | Witness | Bound or gap |
 |---|---|---|
