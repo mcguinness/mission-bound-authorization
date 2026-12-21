@@ -122134,7 +122134,7 @@
      "level": "endpoint"
     }
    ],
-   "notes": "#2095 (D1452, owner ruling with a base-freeze exception): the finality clause, made explicit when recovery became a SHOULD: before, the MUST on returning the first outcome was what kept a refusal final. Fixture: a decline, then a repeated decline and a contrary approval, each receive the first refusal. Reference AS: a contrary approval after a decline is refused as an unknown interaction and writes no grant or code; an approval refused at the decision and repeated decides nothing again."
+   "notes": "#2095 (D1452, owner ruling with a base-freeze exception): the finality clause, made explicit when recovery became a SHOULD: before, the MUST on returning the first outcome was what kept a refusal final. Fixture: a decline, then a repeated decline and a contrary approval, each receive the first refusal. Reference AS: a contrary approval after a decline is refused as an unknown interaction and writes no grant or code; an approval refused at the decision and repeated decides nothing again. Mutant FINALFX (the fixture decides a contrary approval after a refusal again) is killed by the fixture's assertion that the contrary approval receives the first refusal (200 where 403 access_denied is expected); the reference's decision-comparison mutants are recorded on commitments.approval-event.idempotency."
   },
   {
    "id": "base.approval.recovery-unavailable-refusal",
@@ -122162,7 +122162,7 @@
      "surface": "authorization-endpoint"
     }
    ],
-   "notes": "#2095 (D1452, owner ruling with a base-freeze exception): the fallback when recovery is unavailable. Reference AS: after a restart with cookie-signing keys generated at each start the first outcome cannot be recovered; an exact repeat is refused 401 and the Approver signed in again is refused 400, each with no Location and without the first code in the body, the provider's memory holding no Grant and the kernel's Mission, reserved grant and associations unchanged. The fixture always recovers, so it has no witness."
+   "notes": "#2095 (D1452, owner ruling with a base-freeze exception): the fallback when recovery is unavailable. Reference AS: after a restart with cookie-signing keys generated at each start the first outcome cannot be recovered; an exact repeat is refused 401 and the Approver signed in again is refused 400, each with no Location and without the first code in the body, the provider's memory holding no Grant and the kernel's Mission, reserved grant and associations unchanged. The fixture always recovers, so it has no witness. Mutant NOCOOKIE (recovery without the interaction cookie's match, so a restarted server re-delivers the first Location) is killed by the assertion that the Approver signed in again is refused 400 with no Location (303 where 400 is expected)."
   },
   {
    "id": "base.decision.disclosed-description",
