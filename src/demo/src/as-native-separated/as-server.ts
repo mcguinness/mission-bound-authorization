@@ -16,9 +16,9 @@
  * Status client registered with a `record` grant, for the audiences that
  * grant lists (the PDP's signed reads). A record operator, HTTP Basic,
  * owns `ap-agent`'s Missions and ends them with the bodyless `DELETE`; it
- * reads nothing. No grant carries `mission:end`. The Lifecycle console's
- * registration stays until the D332 capability set loses `lifecycle-revoke`
- * (slice 6); under the record policy it authorizes no operation. Its Transaction Authorization
+ * reads nothing. No grant carries `mission:end`. No Lifecycle console is
+ * registered: the D332 capability set has no `lifecycle-revoke` (slice 6,
+ * D1441 F). Its Transaction Authorization
  * Server is the payments one (`paymentsTransactionAuthorization`), resolving
  * the resource's challenge keys at the URL the configuration names, and its
  * Approver logs in through an upstream OpenID Provider (D496), a party of its
@@ -64,8 +64,6 @@ export interface SeparatedAsOptions {
   config: AsNativeSeparatedConfig;
   /** The Mission Status endpoint's clients (public halves), the PDP's among them. */
   statusClients: readonly StatusClientRegistration[];
-  /** The Lifecycle console's registration (public half), holding `mission_lifecycle`. */
-  lifecycleClient: LifecycleClientRegistration;
   /**
    * @spec mission-base#management (W2 slice 5, D1441 C and D): the record
    * operator's HTTP Basic secret, at least 32 characters, for the `DELETE`
@@ -133,7 +131,7 @@ export async function buildSeparatedAs(opts: SeparatedAsOptions): Promise<Separa
     allowHeadlessAdjudication: true,
     approvalSessions: new ApprovalSessionStore(),
     approverLogin: opts.approverLogin,
-    lifecycleClients: [opts.lifecycleClient, ...statusClients],
+    lifecycleClients: statusClients,
     capabilities: AS_NATIVE_SEPARATED_CAPABILITIES,
     // @spec mission-base#management (W2 slice 5, D1441 B, D1447): the record
     // policy, adopted whole. `mission:read` only: `ap-agent` for its own

@@ -1,8 +1,10 @@
 /**
  * `pnpm as-native`: boot #253's first runtime target, the AS-native payments
  * composition (D284), as `launchAsNative` (`as-native.ts`) assembles it: the
- * AS with the issuance profile plus exactly `lifecycle-revoke` and
- * `transaction-authorization` and no dev ordinary-token route (D332), the
+ * AS with the issuance profile plus exactly `AS_NATIVE_CAPABILITIES` (stack.ts)
+ * and no dev ordinary-token route (D332), under the record policy, whose
+ * operator (`MISSION_RECORD_OPERATOR_SECRET`) ends a Mission with the
+ * `DELETE` at the Mission Record endpoint (W2 slice 6), the
  * `mcp-payments` PEP served over HTTP MCP at the declared resource audience
  * with DPoP verified on every request (D315), the reference PDP, OpenFGA and
  * the in-process approval service. No MAS join route is mounted. The declared

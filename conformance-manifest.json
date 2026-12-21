@@ -45908,7 +45908,7 @@
     },
     {
      "file": "src/demo/test/as-native-stack.test.ts",
-     "name": "the as-native target over HTTP MCP with DPoP against a live OpenFGA (D315) > refuses the next read mission_inactive once the Mission is revoked at the advertised lifecycle endpoint, with the PDP's deny Decision Evidence and no effect (#253)",
+     "name": "the as-native target over HTTP MCP with DPoP against a live OpenFGA (D315) > refuses the next read mission_inactive once the record operator revokes the Mission at the Mission Record endpoint, with the PDP's deny Decision Evidence and no effect (#253)",
      "level": "cross-component",
      "surface": "decision-request"
     }

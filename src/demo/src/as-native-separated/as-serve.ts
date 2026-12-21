@@ -18,9 +18,6 @@
  *   endpoint; the PDP's (`pdp_client_id`) among them, with a record grant.
  * - `AS_NATIVE_SEPARATED_RECORD_OPERATOR_SECRET`: the record operator's HTTP
  *   Basic secret (at least 32 characters), for the revoking `DELETE`.
- * - `AS_NATIVE_SEPARATED_LIFECYCLE_CLIENT`: the Lifecycle console's
- *   registration, `{ "client_id", "client_name", "jwks", "grants" }`, its
- *   public half only.
  * - `AS_NATIVE_SEPARATED_APPROVER_LOGIN`: the upstream OpenID Provider the
  *   Approver logs in through: `{ "issuer", "clientId", "clientSecret",
  *   "idTokenSigningAlgs", "identities", "acrValues"? }`.
@@ -46,7 +43,7 @@
  */
 
 import { createServer, type Server } from "node:http";
-import { kernelStoreFromEnv, type LifecycleClientRegistration, signingKeysFromEnv } from "@mission/authorization-server";
+import { kernelStoreFromEnv, signingKeysFromEnv } from "@mission/authorization-server";
 import { parseStatusClients } from "../mas-pilot/mas-as.js";
 import { type ApproverLoginConfig, buildSeparatedAs, type SeparatedAs } from "./as-server.js";
 import { loadAsNativeSeparatedConfig } from "./config.js";
@@ -86,7 +83,6 @@ const recordOperatorSecret = process.env.AS_NATIVE_SEPARATED_RECORD_OPERATOR_SEC
 if (recordOperatorSecret === undefined || recordOperatorSecret.length < 32) {
   fail("AS_NATIVE_SEPARATED_RECORD_OPERATOR_SECRET must be set, at least 32 characters");
 }
-const lifecycleClient = json<LifecycleClientRegistration>("AS_NATIVE_SEPARATED_LIFECYCLE_CLIENT");
 const approverLogin = json<ApproverLoginConfig>("AS_NATIVE_SEPARATED_APPROVER_LOGIN");
 
 // Test harness only: with an IPC channel, this process's clock is the real
@@ -134,7 +130,6 @@ try {
   as = await buildSeparatedAs({
     config,
     statusClients,
-    lifecycleClient,
     recordOperatorSecret,
     approverLogin,
     signingKeys: signingKeysFromEnv(process.env),

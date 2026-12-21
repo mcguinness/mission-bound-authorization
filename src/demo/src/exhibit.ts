@@ -2066,7 +2066,6 @@ async function main() {
   // answers 204 with no body; the signed read observes the Mission's state,
   // and is not a receipt for which request ended it.
   const operator = as.recordOperator;
-  if (!operator) throw new Error("expected the shared composition's record operator");
   const records = `${asUrl}/missions`;
   hop("Operator", "AS", "DELETE /missions/{id} (revoke successor)", "HTTP Basic");
   httpReq("DELETE", `${records}/${expansion.successor.id}`, { headers: { authorization: "Basic <record operator>" } });

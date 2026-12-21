@@ -74,10 +74,11 @@ describe("the shared demo composition under its record policy (@spec mission-bas
     if (!stack.authServer) throw new Error("the stack runs the AS");
     return stack.authServer;
   };
-  const operator = () => {
-    const op = authServer().recordOperator;
-    if (!op) throw new Error("the shared composition has a record operator");
-    return op;
+  const operator = () => authServer().recordOperator;
+  const lifecycleConsole = () => {
+    const creds = authServer().lifecycleConsole;
+    if (!creds) throw new Error("the shared composition registers the Lifecycle console");
+    return creds;
   };
   const intent = () =>
     JSON.stringify({ intent: { goal: "Read approved Acme invoices", target_resources: [CANONICAL_RESOURCE], expires_at: EXPIRES_AT } });
@@ -129,7 +130,7 @@ describe("the shared demo composition under its record policy (@spec mission-bas
     const elsewhere = await clientCredentials(await sign(), CANONICAL_RESOURCE);
     expect(elsewhere).toMatchObject({ status: 400, body: { error: "invalid_target" } });
 
-    const consoleCreds = authServer().lifecycleConsole;
+    const consoleCreds = lifecycleConsole();
     const unregistered = await clientCredentials(await lifecycleClientAssertion(ISSUER, consoleCreds), RECORDS);
     // The provider's registration check: the server enables the grant, the registration does not list it.
     expect(unregistered).toMatchObject({ status: 400, body: { error: "invalid_request", error_description: "requested grant type is not allowed for this client" } });
@@ -211,7 +212,7 @@ describe("the shared demo composition under its record policy (@spec mission-bas
     const devGet = await fetch(`${ISSUER}/missions/${encodeURIComponent(id)}/status?nonce=${freshMissionNonce()}`, { headers: { "x-service-token": DEV_SERVICE_TOKEN } });
     expect(devGet.status).toBe(404);
 
-    const consoleCreds = authServer().lifecycleConsole;
+    const consoleCreds = lifecycleConsole();
     const revoke = await requestLifecycle(ISSUER, consoleCreds, { mission_id: id, operation: "revoke", nonce: crypto.randomUUID() });
     expect(revoke.status).toBe(400);
     expect(JSON.parse(revoke.text)).toMatchObject({ error: "invalid_request" });

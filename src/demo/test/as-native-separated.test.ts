@@ -50,7 +50,6 @@ const { Fga, policyViewId, privateKeyJwtClient, RUNTIME_POSTURE, selectStatusTra
 const { decodeJwt, generateKeyPair, importJWK, SignJWT } = await import("jose");
 const { issueMissionToken } = await import("../src/approval-console.js");
 const { startApproverIdp } = await import("../src/approver-idp.js");
-const { lifecycleClientAssertion, newLifecycleConsole } = await import("../src/lifecycle-client.js");
 const { clientAssertionSigner } = await import("../src/oauth-client.js");
 const { deleteRecord, freshMissionNonce, operatorBasic, recordReadToken } = await import("../src/revocation-evidence.js");
 const { signedStatusAs } = await import("./mas-pilot-support.js");
@@ -93,6 +92,8 @@ const PLAIN_CLIENT = "payments-pdp-plain";
 /** A third Status client whose record grant covers another audience only: it is not authorized to read the payments audience. */
 const ELSEWHERE_CLIENT = "payments-pdp-elsewhere";
 const ELSEWHERE_AUDIENCE = "https://elsewhere.example/mcp";
+/** A fourth Status client whose registration lists no grant types and holds no record grant: it can obtain no endpoint token. */
+const UNLISTED_CLIENT = "payments-pdp-unlisted";
 /** The AS's Mission Record endpoint. */
 const RECORDS = `${AS_URL}/missions`;
 /** The record operator's HTTP Basic credential at the AS (D1441 D), supplied at its start. */
@@ -115,7 +116,7 @@ let idp: Awaited<ReturnType<typeof startApproverIdp>>;
 let pdpKey: ComposeOptions["pdpKey"];
 let plainKey: ComposeOptions["pdpKey"];
 let elsewhereKey: ComposeOptions["pdpKey"];
-let lifecycleConsole: Awaited<ReturnType<typeof newLifecycleConsole>>;
+let unlistedKey: ComposeOptions["pdpKey"];
 let agentClientJwk: Record<string, unknown>;
 
 const tempDir = (prefix: string): string => {
@@ -316,18 +317,19 @@ beforeAll(async () => {
   // authority_hash its committed-set proof reads (D335); the plain one does
   // not. Each reads by the signed GET (D1447): its registration lists
   // `client_credentials`, and its record grant is `mission:read` for the
-  // payments audience; the third client's grant covers another audience.
+  // payments audience; the third client's grant covers another audience. The
+  // fourth's registration lists no grant types and it holds no record grant.
   const pdp = await newStatusClientKey(CONFIG.pdp_client_id, { disclose: ["provenance"], recordRead: { audiences: [CANONICAL_RESOURCE] } });
   const plain = await newStatusClientKey(PLAIN_CLIENT, { recordRead: { audiences: [CANONICAL_RESOURCE] } });
   const elsewhere = await newStatusClientKey(ELSEWHERE_CLIENT, { disclose: ["provenance"], recordRead: { audiences: [ELSEWHERE_AUDIENCE] } });
+  const unlisted = await newStatusClientKey(UNLISTED_CLIENT);
   pdpKey = pdp.privateJwk;
   plainKey = plain.privateJwk;
   elsewhereKey = elsewhere.privateJwk;
-  lifecycleConsole = await newLifecycleConsole();
+  unlistedKey = unlisted.privateJwk;
   asOptions = {
     configPath,
-    statusClients: [pdp.registration, plain.registration, elsewhere.registration],
-    lifecycleClient: lifecycleConsole.registration,
+    statusClients: [pdp.registration, plain.registration, elsewhere.registration, unlisted.registration],
     recordOperatorSecret: RECORD_OPERATOR.secret,
     approverLogin: {
       issuer: idp.issuer,
@@ -586,17 +588,11 @@ describe("the separated AS-native configuration: a source that establishes nothi
     });
   });
 
-  it("a client whose registration lists no client_credentials (the Lifecycle console) obtains no endpoint token: state_unavailable before any decision", async () => {
-    await withComposition(
-      {
-        config: { ...CONFIG, pdp_client_id: lifecycleConsole.credentials.clientId },
-        pdpKey: lifecycleConsole.credentials.privateJwk as ComposeOptions["pdpKey"],
-      },
-      async (alt) => {
-        const issued = await issue([READ]);
-        expectRefusedBeforeDecision(alt, missionIdOf(issued), await callTool(issued, "get_invoice", { invoice_id: "inv-1" }));
-      },
-    );
+  it("a client whose registration lists no client_credentials obtains no endpoint token: state_unavailable before any decision", async () => {
+    await withComposition({ config: { ...CONFIG, pdp_client_id: UNLISTED_CLIENT }, pdpKey: unlistedKey }, async (alt) => {
+      const issued = await issue([READ]);
+      expectRefusedBeforeDecision(alt, missionIdOf(issued), await callTool(issued, "get_invoice", { invoice_id: "inv-1" }));
+    });
   });
 
   it("a key the AS never registered establishes no state: state_unavailable before any decision", async () => {
@@ -755,13 +751,13 @@ describe("the separated AS-native configuration's AS under its record policy (@s
       headers: { authorization: `Bearer ${token}`, accept, "mission-nonce": freshMissionNonce(), "mission-audience": audience },
     });
 
-  it("grants and registrations: the PDP's registration lists client_credentials, so it takes a bearer record endpoint token, mission:read only though it asks for mission:end too, and no refresh token; any other resource is refused invalid_target; the Lifecycle console, whose registration lists no client_credentials, is refused the grant; ap-agent takes its token; the operator's credential obtains none", async () => {
+  it("grants and registrations: the PDP's registration lists client_credentials, so it takes a bearer record endpoint token, mission:read only though it asks for mission:end too, and no refresh token; any other resource is refused invalid_target; a Status client whose registration lists no client_credentials is refused the grant; ap-agent takes its token; the operator's credential obtains none", async () => {
     const pdp = await statusClient(CONFIG.pdp_client_id, pdpKey);
     const granted = await clientCredentials(await pdp.assertion(), RECORDS, "mission:read mission:end");
     expect(granted).toMatchObject({ status: 200, body: { token_type: "Bearer", scope: "mission:read" } });
     expect(granted.body.refresh_token).toBeUndefined();
     expect(await clientCredentials(await pdp.assertion(), CANONICAL_RESOURCE)).toMatchObject({ status: 400, body: { error: "invalid_target" } });
-    expect(await clientCredentials(await lifecycleClientAssertion(AS_URL, lifecycleConsole.credentials), RECORDS)).toMatchObject({
+    expect(await clientCredentials(await (await statusClient(UNLISTED_CLIENT, unlistedKey)).assertion(), RECORDS)).toMatchObject({
       status: 400,
       body: { error: "invalid_request", error_description: "requested grant type is not allowed for this client" },
     });
@@ -858,10 +854,12 @@ describe("the separated AS-native configuration's AS under its record policy (@s
     expect(await own.json()).toMatchObject({ id: missionId, state: "active" });
   });
 
-  it("revocation: no Lifecycle endpoint is advertised and a revoke sent to its route answers 404; the operator's credential reads nothing; the operator's DELETE ends ap-agent's Mission, and the PDP's next signed read reports it terminated", async () => {
+  it("revocation: no Lifecycle endpoint is advertised, the RFC 7009 revocation endpoint is, and a revoke sent to the Lifecycle route answers 404; the operator's credential reads nothing; the operator's DELETE ends ap-agent's Mission, and the PDP's next signed read reports it terminated", async () => {
     const missionId = missionIdOf(await issue([READ]));
     const meta = (await (await fetch(`${AS_URL}/.well-known/oauth-authorization-server`)).json()) as Record<string, unknown>;
     expect(Object.hasOwn(meta, "mission_lifecycle_endpoint")).toBe(false);
+    // The record policy serves RFC 7009 revocation, though `token-revocation` is off (mission-base#lifecycle).
+    expect(meta.revocation_endpoint).toBe(`${AS_URL}/token/revocation`);
     const lifecycle = await fetch(`${AS_URL}/mission/lifecycle`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -870,7 +868,7 @@ describe("the separated AS-native configuration's AS under its record policy (@s
         operation: "revoke",
         nonce: crypto.randomUUID(),
         client_assertion_type: CLIENT_ASSERTION_TYPE,
-        client_assertion: await lifecycleClientAssertion(AS_URL, lifecycleConsole.credentials),
+        client_assertion: await (await statusClient(UNLISTED_CLIENT, unlistedKey)).assertion(),
       }),
     });
     expect(lifecycle.status).toBe(404);

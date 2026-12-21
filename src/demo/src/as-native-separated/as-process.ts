@@ -9,7 +9,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import type { LifecycleClientRegistration } from "@mission/authorization-server";
 import type { StatusClientRegistration } from "../mas-pilot/mas-as.js";
 import type { ApproverLoginConfig } from "./as-server.js";
 
@@ -20,7 +19,6 @@ export interface SeparatedAsProcessOptions {
   /** The configuration file the process reads. */
   configPath: string;
   statusClients: readonly StatusClientRegistration[];
-  lifecycleClient: LifecycleClientRegistration;
   /** The record operator's HTTP Basic secret (`AS_NATIVE_SEPARATED_RECORD_OPERATOR_SECRET`, W2 slice 5). */
   recordOperatorSecret: string;
   approverLogin: ApproverLoginConfig;
@@ -68,7 +66,6 @@ export async function startSeparatedAsProcess(opts: SeparatedAsProcessOptions): 
   Object.assign(env, {
     AS_NATIVE_SEPARATED_CONFIG: opts.configPath,
     AS_NATIVE_SEPARATED_STATUS_CLIENTS: JSON.stringify(opts.statusClients),
-    AS_NATIVE_SEPARATED_LIFECYCLE_CLIENT: JSON.stringify(opts.lifecycleClient),
     AS_NATIVE_SEPARATED_RECORD_OPERATOR_SECRET: opts.recordOperatorSecret,
     AS_NATIVE_SEPARATED_APPROVER_LOGIN: JSON.stringify(opts.approverLogin),
     ...(opts.keyRing

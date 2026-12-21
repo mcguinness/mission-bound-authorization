@@ -143,7 +143,12 @@ beforeAll(async () => {
   }
   fgaBootstrap = vi.spyOn(Fga, "bootstrap").mockResolvedValue(STUB_BOOTSTRAP as never);
   launched = await launchAsNative({
-    ...asNativeLaunchOptions({ MISSION_REQUEST_INTAKE: "1", MISSION_EPHEMERAL_KEYS: "1", MISSION_EPHEMERAL_EVIDENCE_KEYS: "1" }),
+    ...asNativeLaunchOptions({
+      MISSION_REQUEST_INTAKE: "1",
+      MISSION_EPHEMERAL_KEYS: "1",
+      MISSION_EPHEMERAL_EVIDENCE_KEYS: "1",
+      MISSION_RECORD_OPERATOR_SECRET: `intake-browser-record-operator-${"s".repeat(16)}`,
+    }),
     asPort: AS_PORT,
     claimsFile: join(mkdtempSync(join(tmpdir(), "intake-browser-claims-")), "claims.sqlite"),
     writeReservationsFile: join(mkdtempSync(join(tmpdir(), "intake-browser-reservations-")), "write-reservations.sqlite"),
@@ -251,6 +256,8 @@ async function push(intent: Json, entry?: Json): Promise<{ status: number; body:
       resource: CANONICAL_RESOURCE,
       code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
       code_challenge_method: "S256",
+      // The record policy requires a lifetime beside authorization_details (W2 slice 6).
+      mission_expires_in: "3600",
       mission_intent: JSON.stringify(entry ? { intent, evidence: [entry] } : { intent }),
       authorization_details: AUTHORIZATION_DETAILS,
       client_assertion: assertion,

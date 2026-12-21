@@ -28,10 +28,12 @@ import { type ComposeStackOptions, composeStack, type DemoStack } from "./stack.
  * request intake (`MISSION_REQUEST_INTAKE=1`, #939 slice 2b-2, D1221: the
  * intake and the AS's `mission-request-provenance` type together, whose
  * replay pairs the kernel's file keeps beside `MISSION_KERNEL_STORE`, D1119
- * Q5, #1963), and nothing else,
+ * Q5, #1963), the record operator's HTTP Basic secret
+ * (`MISSION_RECORD_OPERATOR_SECRET`, required, at least 32 characters, W2
+ * slice 6), and nothing else,
  * so never the test-only ordinary-token minting fixture. A value that is set
- * but unusable refuses startup with an error naming it, before anything
- * connects or listens.
+ * but unusable, or a missing operator secret, refuses startup with an error
+ * naming it, before anything connects or listens.
  */
 export function asNativeLaunchOptions(env: Readonly<Record<string, string | undefined>>): ComposeStackOptions {
   const openfgaUrl = env.OPENFGA_HTTP_URL ?? TOPOLOGY.openfga.url;
@@ -70,6 +72,12 @@ export function asNativeLaunchOptions(env: Readonly<Record<string, string | unde
   if (requestIntake !== undefined && requestIntake !== "" && requestIntake !== "1") {
     throw new Error(`MISSION_REQUEST_INTAKE must be 1 or unset, not ${requestIntake}`);
   }
+  // @spec mission-base#management (W2 slice 6, D1441 D): the record
+  // operator's secret, never generated and never printed by the launcher.
+  const recordOperatorSecret = env.MISSION_RECORD_OPERATOR_SECRET;
+  if (recordOperatorSecret === undefined || recordOperatorSecret.length < 32) {
+    throw new Error("MISSION_RECORD_OPERATOR_SECRET must be set, at least 32 characters");
+  }
   return {
     openfgaUrl,
     presharedKey: env.OPENFGA_PRESHARED_KEY ?? TOPOLOGY.openfga.presharedKey,
@@ -81,6 +89,7 @@ export function asNativeLaunchOptions(env: Readonly<Record<string, string | unde
     ...(evidenceKeys ? { evidenceKeys } : {}),
     ...(rasRedemptions ? { rasRedemptions } : {}),
     ...(requestIntake === "1" ? { requestIntake: true } : {}),
+    recordOperatorSecret,
     target: "as-native",
   };
 }
@@ -176,6 +185,8 @@ export async function launchAsNative(options: ComposeStackOptions): Promise<AsNa
       `  resource audience  ${resourceChannel.url}  (HTTP MCP, DPoP verified on every request)`,
       `  PDP mode           ${stack.pdpMode}`,
       `  MAS join route     ${stack.masGovernedChannel ? "mounted" : "not mounted"}`,
+      // @spec mission-base#management (W2 slice 6): the secret is never printed.
+      `  record operator    ${authServer.recordOperator.id}  (HTTP Basic; DELETE ${authServer.asUrl}/missions/{id} ends ap-agent's Missions)`,
       // @spec mission#approval-authentication (#1320, D496)
       `  approver login     ${authServer.approverProvider?.issuer ?? "none"}  (upstream OpenID Provider: password, then a one-time code for mfa)`,
       // @spec request-provenance#capture (#939 slice 2b-2, D1221)
