@@ -215,13 +215,18 @@ async function statusAsPdp(missionId: string): Promise<{ iat: number; mission: {
  * `answer` makes of it. Its URL is the record endpoint a composition
  * relocates its reads to; the endpoint token still comes from the AS.
  */
+/** What each record proxy saw, by its URL: the reads that arrived and the AS's status for each it forwarded. */
+const proxyLog = new Map<string, { arrived: number; upstream: number[] }>();
+
 async function recordProxy(opts: {
   request?: (read: { missionId: string; headers: Record<string, string> }) => { missionId: string; headers: Record<string, string> };
   answer?: (upstream: { status: number; body: string }) => { status: number; contentType: string; body: string };
   delayMs?: number;
 }): Promise<string> {
+  const log = { arrived: 0, upstream: [] as number[] };
   const proxy = createServer((req: IncomingMessage, res: ServerResponse) => {
     req.resume();
+    log.arrived += 1;
     setTimeout(async () => {
       try {
         const url = new URL(req.url ?? "/", "http://proxy");
@@ -234,6 +239,7 @@ async function recordProxy(opts: {
         const sent = opts.request ? opts.request(read) : read;
         const upstream = await fetch(`${RECORDS}/${encodeURIComponent(sent.missionId)}`, { headers: sent.headers });
         const got = { status: upstream.status, body: await upstream.text() };
+        log.upstream.push(got.status);
         const out = opts.answer
           ? opts.answer(got)
           : { status: got.status, contentType: upstream.headers.get("content-type") ?? "text/plain", body: got.body };
@@ -246,8 +252,13 @@ async function recordProxy(opts: {
   });
   servers.push(proxy);
   await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
-  return `http://127.0.0.1:${(proxy.address() as AddressInfo).port}/missions`;
+  const url = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}/missions`;
+  proxyLog.set(url, log);
+  return url;
 }
+
+/** The AS's statuses for the reads a record proxy forwarded: a case proves its read reached the AS. */
+const forwarded = (via: string): number[] => proxyLog.get(via)?.upstream ?? [];
 
 /** Revoke a Mission at the AS: the record operator's bodyless `DELETE` (D1441 C, D1447). */
 async function revoke(missionId: string): Promise<void> {
@@ -545,6 +556,7 @@ describe("the separated AS-native configuration: a source that establishes nothi
       const missionId = missionIdOf(issued);
       expectRefusedBeforeDecision(alt, missionId, await callTool(issued, "get_invoice", { invoice_id: "inv-1" }));
     });
+    expect(forwarded(via)).toContain(200);
   });
 
   it("a Mission the AS does not hold is unknown_mission before any decision", async () => {
@@ -553,6 +565,7 @@ describe("the separated AS-native configuration: a source that establishes nothi
       const issued = await issue([READ]);
       expectRefusedBeforeDecision(alt, missionIdOf(issued), await callTool(issued, "get_invoice", { invoice_id: "inv-1" }), "unknown_mission");
     });
+    expect(forwarded(via)).toContain(404);
   });
 
   it("an unauthenticated read (no endpoint token) establishes no state: state_unavailable before any decision", async () => {
@@ -563,6 +576,7 @@ describe("the separated AS-native configuration: a source that establishes nothi
       const issued = await issue([READ]);
       expectRefusedBeforeDecision(alt, missionIdOf(issued), await callTool(issued, "get_invoice", { invoice_id: "inv-1" }));
     });
+    expect(forwarded(via)).toContain(401);
   });
 
   it("a client the AS has not authorized to read this audience's Status (its record grant covers another audience) gets the not-found an unknown Mission gets: unknown_mission before any decision", async () => {
@@ -596,8 +610,10 @@ describe("the separated AS-native configuration: a source that establishes nothi
   it("a signed Status the AS never published a key for establishes no state: state_unavailable before any decision", async () => {
     // A double that answers for the AS, signing with a key the AS never published.
     const stranger = await generateKeyPair("ES256");
+    let reads = 0;
     // A signed GET: the Mission from its path segment, the nonce from its field.
     const double = createServer((req, res) => {
+      reads += 1;
       req.resume();
       req.on("end", async () => {
         const url = new URL(req.url ?? "/", "http://double");
@@ -632,6 +648,7 @@ describe("the separated AS-native configuration: a source that establishes nothi
       const issued = await issue([READ]);
       expectRefusedBeforeDecision(alt, missionIdOf(issued), await callTool(issued, "get_invoice", { invoice_id: "inv-1" }));
     });
+    expect(reads).toBeGreaterThan(0);
   });
 
   it("an issuer answering unavailable or rate_limited establishes no state: state_unavailable before any decision", async () => {
@@ -644,6 +661,7 @@ describe("the separated AS-native configuration: a source that establishes nothi
         const issued = await issue([READ]);
         expectRefusedBeforeDecision(alt, missionIdOf(issued), await callTool(issued, "get_invoice", { invoice_id: "inv-1" }));
       });
+      expect(forwarded(via)).toContain(200);
     }
   });
 
@@ -653,6 +671,7 @@ describe("the separated AS-native configuration: a source that establishes nothi
       const issued = await issue([READ]);
       expectRefusedBeforeDecision(alt, missionIdOf(issued), await callTool(issued, "get_invoice", { invoice_id: "inv-1" }));
     });
+    expect(forwarded(via)).toContain(200);
   });
 
   it("a source slower than its deadline establishes no state: state_unavailable before any decision, within the deadline", async () => {
@@ -664,6 +683,7 @@ describe("the separated AS-native configuration: a source that establishes nothi
       expect(performance.now() - started).toBeLessThan(1_500);
       expectRefusedBeforeDecision(alt, missionIdOf(issued), res);
     });
+    expect(proxyLog.get(via)?.arrived).toBeGreaterThan(0);
   });
 });
 

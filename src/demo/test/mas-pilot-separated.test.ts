@@ -405,7 +405,12 @@ d("the separated MAS pilot: a PDP the MAS has not enrolled, a slow source, an an
   });
 
   it("a source slower than the deadline establishes no state: the PEP refuses state_unavailable before any decision", async () => {
-    const proxy = createServer(forwardTo(`${MAS_URL}/missions`, 1500, "/missions"));
+    const forward = forwardTo(`${MAS_URL}/missions`, 1500, "/missions");
+    let arrived = 0;
+    const proxy = createServer((req, res) => {
+      arrived += 1;
+      forward(req, res);
+    });
     servers.push(proxy);
     await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
     const via = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`;
@@ -426,6 +431,7 @@ d("the separated MAS pilot: a PDP the MAS has not enrolled, a slow source, an an
       expect(res).toMatchObject({ ok: false, refusal_reason: "state_unavailable" });
       expect(decisions(slow, missionId)).toEqual([]);
       expect(refusals(slow, missionId).at(-1)?.content.denial_reason).toBe("state_unavailable");
+      expect(arrived).toBeGreaterThan(0);
     } finally {
       await slow.close();
     }
@@ -434,8 +440,10 @@ d("the separated MAS pilot: a PDP the MAS has not enrolled, a slow source, an an
   it("a Status answer that does not verify establishes no state: the PEP refuses state_unavailable before any decision", async () => {
     // A double that answers for the MAS, signing with a key the MAS never published.
     const stranger = await generateKeyPair("ES256");
+    let reads = 0;
     // A signed GET: the Mission from its path segment, the nonce from its field.
     const double = createServer((req, res) => {
+      reads += 1;
       const url = new URL(req.url ?? "/", "http://double");
       const nonce = req.headers["mission-nonce"];
       answer(
@@ -485,6 +493,7 @@ d("the separated MAS pilot: a PDP the MAS has not enrolled, a slow source, an an
       expect(res).toMatchObject({ ok: false, refusal_reason: "state_unavailable" });
       expect(decisions(forged, missionId)).toEqual([]);
       expect(refusals(forged, missionId).at(-1)?.content.denial_reason).toBe("state_unavailable");
+      expect(reads).toBeGreaterThan(0);
     } finally {
       await forged.close();
     }
