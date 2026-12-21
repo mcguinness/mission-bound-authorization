@@ -44,7 +44,7 @@ const controlledClock = await vi.hoisted(async () => {
 const { APPROVER_LOGIN_CALLBACK_PATH, bindSigningKeyRing, initSigningKeyRing, reconcileKernelRecovery } = await import(
   "@mission/authorization-server"
 );
-const { TOPOLOGY } = await import("@mission/demo-data");
+const { DEV_SERVICE_TOKEN, TOPOLOGY } = await import("@mission/demo-data");
 const { canonicalHtu, CANONICAL_RESOURCE, createHttpMediatedClient, dpopProofFor } = await import("@mission/mcp-payments");
 const { Fga, policyViewId, privateKeyJwtClient, RUNTIME_POSTURE, selectStatusTransport } = await import("@mission/pdp");
 const { decodeJwt, generateKeyPair, importJWK, SignJWT } = await import("jose");
@@ -883,7 +883,21 @@ describe("the separated AS-native configuration's AS under its record policy (@s
     expect(((await statusAsPdp(missionId)) as unknown as { mission: { state: string } }).mission.state).toBe("terminated");
   });
 
-  it("legacy routes: the Status POST answers 404, to the PDP's own request included", async () => {
+  it("startup: the AS process refuses a PDP client whose registration lacks the record grant or client_credentials, and a record operator secret under 32 characters, before it listens", async () => {
+    type StatusClient = (typeof asOptions.statusClients)[number];
+    const pdpWithout = (strip: (c: StatusClient) => StatusClient) =>
+      asOptions.statusClients.map((c) => (c.client_id === CONFIG.pdp_client_id ? strip(c) : c));
+    for (const statusClients of [pdpWithout(({ record: _record, ...c }) => c), pdpWithout(({ grant_types: _grants, ...c }) => c)]) {
+      await expect(startSeparatedAsProcess({ ...asOptions, statusClients })).rejects.toThrow(
+        `gives the PDP's client ${CONFIG.pdp_client_id} no record grant with client_credentials`,
+      );
+    }
+    await expect(startSeparatedAsProcess({ ...asOptions, recordOperatorSecret: "s".repeat(31) })).rejects.toThrow(
+      "AS_NATIVE_SEPARATED_RECORD_OPERATOR_SECRET must be set, at least 32 characters",
+    );
+  }, 90_000);
+
+  it("legacy routes: the Status POST answers 404, to the PDP's own request included; the development Status GET answers 404 for svc:console, which holds its read; the development Lifecycle revoke is refused invalid_request and the Mission stays active", async () => {
     const missionId = missionIdOf(await issue([READ]));
     const pdp = await statusClient(CONFIG.pdp_client_id, pdpKey);
     const res = await fetch(`${AS_URL}/mission/status`, {
@@ -899,6 +913,20 @@ describe("the separated AS-native configuration's AS under its record policy (@s
     });
     expect(res.status).toBe(404);
     await res.arrayBuffer();
+    // svc:console, the shipped development principal, holds the status read the development route required.
+    const devGet = await fetch(`${AS_URL}/missions/${encodeURIComponent(missionId)}/status?nonce=${freshMissionNonce()}`, {
+      headers: { "x-service-token": DEV_SERVICE_TOKEN },
+    });
+    expect(devGet.status).toBe(404);
+    await devGet.arrayBuffer();
+    const devRevoke = await fetch(`${AS_URL}/missions/${encodeURIComponent(missionId)}/lifecycle`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
+      body: JSON.stringify({ operation: "revoke", nonce: crypto.randomUUID() }),
+    });
+    expect(devRevoke.status).toBe(400);
+    expect(await devRevoke.json()).toMatchObject({ error: "invalid_request" });
+    expect(((await statusAsPdp(missionId)) as unknown as { mission: { state: string } }).mission.state).toBe("active");
   });
 
   it("consumers: the composition refuses an AS whose metadata selects any transport but the signed GET, a legacy mission_status_endpoint alone included, before it opens a listener", async () => {
