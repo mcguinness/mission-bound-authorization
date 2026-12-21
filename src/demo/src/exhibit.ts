@@ -103,7 +103,20 @@ function highlightJson(obj: unknown): string {
   );
 }
 
+/**
+ * The outcomes each step prints, by step number. The run fails when a step
+ * prints a different number, so a step that stops checking, or is skipped,
+ * fails the run as a deviation does.
+ */
+const EXPECTED_OUTCOMES: Readonly<Record<number, number>> = {
+  5: 1, 6: 1, 7: 2, 8: 1, 9: 3, 10: 2, 11: 5, 13: 1, 14: 3, 15: 1, 16: 4, 17: 2, 18: 2, 19: 2, 20: 1,
+};
+/** Every outcome printed, in order, with the step that printed it: the run's verdict reads this. */
+const outcomes: Array<{ step: number; ok: boolean; observed: string }> = [];
+let currentStep = -1;
+
 function step(n: number, title: string) {
+  currentStep = n;
   console.log(`\n${C.bold}${C.cyan}${"─".repeat(3)} [${n}] ${title} ${"─".repeat(Math.max(0, 60 - title.length))}${C.reset}`);
 }
 function block(label: string, obj: unknown) {
@@ -254,6 +267,7 @@ function goal(task: string, expect: string) {
 function outcome(o: { decision?: "PERMIT" | "DENY" | "REFUSE"; reason?: string; observed: string; ok: boolean }) {
   const dec = o.decision === undefined ? "" : `${C.bold}${o.decision}${C.reset}${o.reason ? ` ${o.reason}` : ""}  `;
   const exp = o.ok ? `${C.green}✓ as expected${C.reset}` : `${C.red}✗ deviation${C.reset}`;
+  outcomes.push({ step: currentStep, ok: o.ok, observed: o.observed });
   console.log(`  ${dec}${exp}`);
   console.log(`    ${C.dim}observed: ${o.observed}${C.reset}`);
 }
@@ -280,6 +294,30 @@ function pepRefusal(records: readonly Evidence[]): RefusalRecord | undefined {
 /** The kinds of record a call left, for an observed line. */
 function recordKinds(records: readonly Evidence[]): string {
   return records.length === 0 ? "no record" : records.map((r) => (r.kind === "refusal" ? `refusal ${r.content.denial_reason}` : r.kind)).join(", ");
+}
+
+/**
+ * The run's verdict: every outcome as expected, and each step printed the
+ * outcomes it is expected to print. Prints the verdict and returns whether
+ * the run passed; `pnpm exhibit` exits non-zero when it did not.
+ */
+function verdict(): boolean {
+  const problems: string[] = [];
+  for (const o of outcomes) if (!o.ok) problems.push(`step ${o.step} deviation: ${o.observed}`);
+  const printed = new Map<number, number>();
+  for (const o of outcomes) printed.set(o.step, (printed.get(o.step) ?? 0) + 1);
+  for (const n of new Set([...Object.keys(EXPECTED_OUTCOMES).map(Number), ...printed.keys()])) {
+    const want = EXPECTED_OUTCOMES[n] ?? 0;
+    const got = printed.get(n) ?? 0;
+    if (got !== want) problems.push(`step ${n} printed ${got} outcome(s), expected ${want}`);
+  }
+  if (problems.length === 0) {
+    console.log(`\n${C.green}${C.bold}Exhibit verdict: ${outcomes.length} of ${outcomes.length} outcomes as expected.${C.reset}`);
+    return true;
+  }
+  console.log(`\n${C.red}${C.bold}Exhibit verdict: FAILED, ${problems.length} problem(s).${C.reset}`);
+  for (const p of problems) console.log(`  ${C.red}✗${C.reset} ${p}`);
+  return false;
 }
 
 /** A short, readable mission id for the rail (ids are `msn_<base64url>`). */
@@ -1129,7 +1167,7 @@ async function runAamSection(stack: DemoStack, as: AuthServerExtras, asUrl: stri
 
   aamLegend();
   console.log(
-    `\n${C.green}${C.bold}AAM section complete.${C.reset} ${C.dim}Consent-once Template, low-consequence machine-speed dispatch, handoff and narrowing, per-action mediation, the human path for remittance, protected-event containment, fresh-task restore, and the Activity Log, all on the same live stack.${C.reset}`,
+    `\n${C.bold}AAM section complete.${C.reset} ${C.dim}Consent-once Template, low-consequence machine-speed dispatch, handoff and narrowing, per-action mediation, the human path for remittance, protected-event containment, fresh-task restore, and the Activity Log, all on the same live stack.${C.reset}`,
   );
 }
 
@@ -1141,6 +1179,8 @@ async function main() {
     resourcePolicyStore: resourcePolicyStoreFromEnv(),
     caCertPath: ca,
     withAuthServer: true,
+    // The AS port, as the AS launchers take it, so a run can sit beside another stack.
+    ...(process.env.AS_PORT ? { asPort: Number(process.env.AS_PORT) } : {}),
   });
   if (!stack.authServer) throw new Error("expected authServer extras (composeStack withAuthServer)");
   const as = stack.authServer;
@@ -2077,10 +2117,10 @@ async function main() {
   await runAamSection(stack, as, asUrl);
 
   console.log(
-    `\n${C.green}${C.bold}Exhibit complete.${C.reset} ${C.dim}Real issuance (access + id token), RS validation, tool calls, cross-domain ID-JAG, lifecycle, and evidence — plus the AAM Nightly Reconciliation walk — all on the same live stack.${C.reset}`,
+    `\n${C.bold}Exhibit complete.${C.reset} ${C.dim}Real issuance (access + id token), RS validation, tool calls, cross-domain ID-JAG, lifecycle, and evidence — plus the AAM Nightly Reconciliation walk — all on the same live stack.${C.reset}`,
   );
   as.closeAuthServer();
-  process.exit(0);
+  process.exit(verdict() ? 0 : 1);
 }
 
 main().catch((e) => {
