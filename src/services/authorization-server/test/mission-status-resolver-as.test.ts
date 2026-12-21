@@ -63,8 +63,9 @@ let pdp: LifecycleTestClient;
 /** A Status client holding the same grants, enrolled for nothing. */
 let reader: LifecycleTestClient;
 /**
- * A Status client with the same record grant whose Status grant covers only
- * another client's Missions, so no Mission approved here.
+ * A Status client holding the reader's grants and privilege, except that its
+ * Status grant covers only another client's Missions, so no Mission approved
+ * here.
  */
 let scoped: LifecycleTestClient;
 /** A client the server has never registered. */
@@ -116,7 +117,7 @@ beforeAll(async () => {
     lifecycleClientGrants: {
       [pdp.clientId]: { grants: [MISSION_STATUS_SCOPE], disclose: ["provenance"] },
       [reader.clientId]: { grants: [MISSION_STATUS_SCOPE], disclose: ["provenance"] },
-      [scoped.clientId]: { grants: [MISSION_STATUS_SCOPE], missions: { clients: ["resolver-as-another-agent"] } },
+      [scoped.clientId]: { grants: [MISSION_STATUS_SCOPE], disclose: ["provenance"], missions: { clients: ["resolver-as-another-agent"] } },
     },
     joinEnrollment: { [pdp.clientId]: { roles: ["pdp"], enforcementScopes: [CANONICAL_RESOURCE] } },
     // @spec mission-base#management (W2, D1441 B, D1447): the record policy,
