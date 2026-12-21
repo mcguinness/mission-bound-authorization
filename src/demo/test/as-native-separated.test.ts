@@ -918,8 +918,22 @@ describe("the separated AS-native configuration's AS under its record policy (@s
     servers.push(legacy);
     await new Promise<void>((resolve) => legacy.listen(0, "127.0.0.1", resolve));
     const port = (legacy.address() as AddressInfo).port;
-    await expect(compose({ config: { ...CONFIG, authorization_server: { host: "localhost", port } } })).rejects.toThrow(
-      /advertises no signed Mission Status: the separated configuration's PDP reads by the signed GET only/,
-    );
+    // The configuration's own listeners are freed first, so a composition that
+    // did not refuse would open them and be caught here, not collide.
+    await resource.close();
+    let opened: SeparatedAsNative | undefined;
+    try {
+      const outcome = await compose({ config: { ...CONFIG, authorization_server: { host: "localhost", port } } }).then(
+        (alt) => {
+          opened = alt;
+          return "opened";
+        },
+        (e: Error) => e.message,
+      );
+      expect(outcome).toMatch(/advertises no signed Mission Status: the separated configuration's PDP reads by the signed GET only/);
+    } finally {
+      await opened?.close();
+      resource = await compose();
+    }
   });
 });
