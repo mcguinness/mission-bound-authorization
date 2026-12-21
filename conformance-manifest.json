@@ -3314,7 +3314,7 @@
      "surface": "resource-operation"
     }
    ],
-   "notes": "#1535 (D649, finding 10). Resource-server twin of status.failures.decision-does-not-proceed. Tested (#1101, D1258) in the separated AS-native configuration, whose payments PEP reads Mission Status through the PDP's resolver once per enforcement (statusViewSource) and holds no verified active response for each cause the clause lists: an error response (unavailable and rate_limited from a stand-in; not_found from the AS for an unknown Mission), a failed check (another Mission's signed answer, a key the AS never published, a malformed body), a network failure (a source past its deadline; the AS stopped) and a lapsed reliance bound (the AS stopped past the signed window). Each refuses before any decision with the PEP's signed Refusal Record and nothing disclosed or executed."
+   "notes": "#1535 (D649, finding 10). Resource-server twin of status.failures.decision-does-not-proceed. Tested (#1101, D1258) in the separated AS-native configuration, whose payments PEP reads Mission Status through the PDP's resolver once per enforcement (statusViewSource) and holds no verified active response for each cause the clause lists: an error response (unavailable and rate_limited from a stand-in; not_found from the AS for an unknown Mission), a failed check (another Mission's signed answer, a key the AS never published, a malformed body), a network failure (a source past its deadline; the AS stopped) and a lapsed reliance bound (the AS stopped past the signed window). Each refuses before any decision with the PEP's signed Refusal Record and nothing disclosed or executed. The PDP reads by the signed GET at the Mission Record endpoint (W2 slice 5). A refusal of the endpoint token alone ends in the same state_unavailable, so each relayed case also asserts that its read reached the AS or the stand-in."
   },
   {
    "id": "status.failures.decision-does-not-proceed-as",
@@ -27766,7 +27766,7 @@
      "surface": "verification"
     }
    ],
-   "notes": "#1407. Proved by a defect that drops the resolver's sub comparison."
+   "notes": "#1407. Proved by a defect that drops the resolver's sub comparison. mission-status-resolver-as reads by the signed GET under a record policy (W2 slice 5): the relay presents its own endpoint token."
   },
   {
    "id": "status.auth.client-assertion-issuer-aud",
@@ -41064,12 +41064,12 @@
     },
     {
      "file": "src/demo/test/as-native-separated.test.ts",
-     "name": "the separated AS-native configuration: revocation and suspension at the AS (#1101) > observes a revocation at the Lifecycle endpoint within the signed bound: relied on until its fresh_until, then mission_inactive",
+     "name": "the separated AS-native configuration: revocation and suspension at the AS (#1101) > observes a revocation by the record DELETE within the signed bound: relied on until its fresh_until, then mission_inactive",
      "level": "cross-component",
      "surface": "decision-request"
     }
    ],
-   "notes": "Tested for the harness's own status-lease freshness path, and (#1101, D1258) for a PDP-embedded active source: the separated AS-native configuration's PDP reads signed Mission Status, every commit phase of the irreversible wire reads it now, so a Mission revoked after its prepare refuses the commit with nothing executed, and with the source down the commit denies stale_state though the PEP holds a read inside its bounds; a revocation is observed within the signed 60 s window. Introspection is not selected there."
+   "notes": "Tested for the harness's own status-lease freshness path, and (#1101, D1258) for a PDP-embedded active source: the separated AS-native configuration's PDP reads signed Mission Status, every commit phase of the irreversible wire reads it now, so a Mission revoked after its prepare refuses the commit with nothing executed, and with the source down the commit denies stale_state though the PEP holds a read inside its bounds; a revocation, the record operator's DELETE (W2 slice 5), is observed within the signed 60 s window. The PDP reads by the signed GET at the Mission Record endpoint. Introspection is not selected there."
   },
   {
    "id": "runtime.state-freshness.credential-lifetime-source-every-path",
