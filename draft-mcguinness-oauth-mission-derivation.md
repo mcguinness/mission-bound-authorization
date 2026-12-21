@@ -173,17 +173,19 @@ keyed on inputs it has verified or authenticated:
 - the requested `scope` and `resource` values;
 - the client's registration;
 - the structured members of a recorded task description another
-  specification defines, such as the `target_resources` of a Mission
-  Intent ({{I-D.draft-mcguinness-oauth-mission-intent}}), never its free text, nor a member that
-  specification limits to refusals or stricter treatment, such as a
-  Mission Intent's `purpose`; or
+  specification defines, where it permits them as keys, such as the
+  `target_resources` and `purpose` of a Mission Intent
+  ({{I-D.draft-mcguinness-oauth-mission-intent}}), never its free
+  text, nor a member that specification limits to refusals or
+  stricter treatment; or
 - the members of a verified task description that another
   specification defines, such as an Intent Token, after the
   authorization server verifies it as that specification requires and
   trusts its issuer for that input.
 
 A mapping MUST NOT select authority from an instruction, goal,
-free-text task bounds or stated purpose. Where an external credential
+free-text task bounds or a purpose stated in prose, and MUST NOT infer
+a key from natural language. Where an external credential
 is used, its specification defines issuer trust, provenance, holder
 proof, revocation, expiry, any cumulative checks and how a client
 detects an ignored input. A verified signature alone cannot replace
@@ -247,8 +249,11 @@ checks on. A deployment reviews its mappings as it reviews any grant
 of authority.
 
 **Inputs are not authority.** A task description, a signature over
-one, or a requested `scope` value selects entries only through a
-mapping the authorization server trusts. A verified Intent Token from
+one, a requested `scope` value or a Mission Intent's `purpose` selects
+entries only through a mapping the authorization server trusts. A key
+is a value the request carries, compared as the specification that
+defines it requires; a key inferred from prose would let the client's
+words, or text injected into them, choose authority. A verified Intent Token from
 an issuer the authorization server does not trust for that input
 selects nothing.
 

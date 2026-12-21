@@ -239,8 +239,13 @@ The Mission Intent has these members:
   the task. It is not an enforced bound.
 
 `purpose`:
-: OPTIONAL. A URI naming the task's purpose. It can contribute only to
-  a refusal or stricter treatment, and never supplies, widens, or
+: OPTIONAL. A URI naming the task's purpose. A derivation mapping the
+  authorization server is configured to trust can use it as a key,
+  compared exactly with the configured keys and never inferred from
+  the prose members. The entries such a key yields are candidates,
+  bounded by the ceiling ({{ceiling}}), narrowed under policy and
+  approved like any other. Otherwise it can contribute only to a
+  refusal or stricter treatment, and never supplies, widens, or
   relaxes authority.
 
 `expires_at`:
@@ -358,8 +363,9 @@ authority does not conform. In addition, the authorization server:
 The Intent's prose bounds authority only through disclosure: the
 resource owner can decline authority the words do not support, and the
 authorization server can narrow it under policy. The authorization
-server does not interpret the prose, and `purpose` can contribute only
-to a refusal or stricter treatment ({{envelope}}).
+server does not interpret the prose, and `purpose` acts only as an
+exact-match mapping key or toward a refusal or stricter treatment
+({{envelope}}).
 
 # The Recorded Intent {#record}
 
@@ -474,6 +480,13 @@ not check that the authority serves the goal; nothing can. A client
 can describe one task and request authority for another. The approval
 presentation counters this by making the authority the object of
 approval and attributing the goal to the client ({{approval}}).
+
+**`purpose` is a client choice.** A `purpose` key selects among
+entries a deployment configured, as a `scope` value does, and the
+approval fixes what it yields. Exact comparison keeps a confusable URI
+from matching a key it does not equal, and inference from the prose
+would let the client's words choose authority, so a mapping never
+infers a key.
 
 **Downgrade.** An authorization server that ignores `mission_intent`
 creates a Mission whose record lacks the Intent. The confirmation

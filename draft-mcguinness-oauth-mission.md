@@ -753,7 +753,7 @@ informative; the member definitions after it are authoritative.
 | `goal_lang` | no | Checks the language tag and uses it when rendering |
 | `target_resources` | yes | Bounds the resources a derived entry can name; can key a configured mapping |
 | `task_bounds` | no | Records it and renders it to the Approver as inert text; never interprets it |
-| `purpose` | no | Records it for disclosure and audit. Can only lead to refusal or stricter treatment |
+| `purpose` | no | Records it; can key a configured mapping by exact match; otherwise can only lead to refusal or stricter treatment |
 | `expires_at` | yes | Caps the Mission's effective expiry; refuses a malformed or past value |
 {: title="Mission Intent members at a glance"}
 
@@ -807,11 +807,19 @@ The Mission Intent members are:
   recorded for disclosure and audit. Its semantics are deployment- or
   registry-defined and opaque to this document.
 
-  - A configured mapping MUST NOT use `purpose` as a key.
-  - In every decision, `purpose` MAY contribute only to a refusal or
-    to stricter treatment: its value, its absence, or a substituted
-    value MUST NOT supply, widen, relax, or refresh authority, or
-    replace a check that applies independently of it.
+  - A configured mapping MAY use `purpose` as a lookup key
+    ({{derivation-modes}}). The AS MUST compare the value with the
+    keys the deployment configured by simple string comparison, and
+    MUST NOT infer a key from natural language, `goal` and
+    `task_bounds` included. A match yields candidate entries only:
+    `purpose` alone grants no authority, the candidates stay subject
+    to the Intent ceiling, policy and the approval decision, and the
+    approval fixes the entries they yield, so a later `purpose` value
+    cannot change them.
+  - In every other decision, `purpose` MAY contribute only to a
+    refusal or to stricter treatment: its value, its absence, or a
+    substituted value MUST NOT supply, widen, relax, or refresh
+    authority, or replace a check that applies independently of it.
   - After approval, the `purpose` consulted is the approved Mission's,
     or a validated projection of it.
 
@@ -1292,7 +1300,8 @@ entries depend on whether an authority proposal was submitted:
   subset of a proposed entry ({{proposal-derivation}}).
 - **Configured-mapping mode**: no authority proposal was submitted,
   and a deployment-configured mapping, keyed on the Intent's
-  `target_resources` or on the requested `scope` values
+  `purpose` (by exact match, {{mission-intent}}) or `target_resources`,
+  or on the requested `scope` values
   for a `scope`-only target ({{scope-projection}}), yields the
   candidate entries. The AS silently drops mapped candidates outside
   the Intent ceiling before narrowing the rest under policy. If none
@@ -5335,6 +5344,15 @@ configured mapping, are mechanical rather than free-form inference.
 Where recorded, `policy_version` makes each Authority Set derivation
 auditable by naming the policy it ran under.
 
+A client chooses its `purpose`, as it chooses its `scope` values, so
+a `purpose` key selects among the entries a deployment configured for
+it and reaches nothing else. Exact comparison keeps a crafted or
+confusable URI from selecting a key it does not equal, and no
+inference from prose keeps injected or misleading text from choosing
+a key. A deployment reviews a `purpose`-keyed mapping as it reviews
+any grant of authority: an over-broad entry behind a widely used
+`purpose` is over-broad for every Mission that names it.
+
 ## Agent-Specific Threats {#sec-agent}
 
 ### Prompt Injection and Data Exfiltration {#prompt-injection}
@@ -5342,8 +5360,11 @@ auditable by naming the policy it ran under.
 This document assumes that an agent reading attacker-influenceable
 content can be prompt-injected. Authority is fixed at the approval
 event, so injected text cannot expand an approved Mission. The
-`purpose` member can only cause refusal or stricter treatment.
-The Approver sees `goal` and `task_bounds` as disclosure. Neither
+`purpose` member supplies candidate authority only as an exact-match
+key of a configured mapping, whose result the Approver reads and
+approves, and otherwise can only refuse or tighten. No key is inferred
+from text an agent writes. The Approver sees `goal` and `task_bounds`
+as disclosure. Neither
 can supply authority
 ({{mission-intent}}, {{authorization-derivation}}).
 
@@ -6535,7 +6556,8 @@ resolve before interoperating.
 - Ending: a Mission-gate refusal of a validated authorization code
   consumes the code and terminates the Mission; revoking the refresh
   lineage ends the Mission (#2094).
-- Submission: `purpose` is no mapping key; a governed client's
+- Submission: `purpose` keys a configured mapping only by exact
+  match, never inferred from natural language; a governed client's
   `authorization_details` without `mission_expires_in` is refused;
   Intent's ceiling bounds proposed and derived entries; the first
   delivery returns `mission_intent_hash` and `mission_subject` (#2094).
