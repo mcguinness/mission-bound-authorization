@@ -1,20 +1,33 @@
 /**
  * @spec authority-server#mission-join rule 2, authority-server#join-disclosure,
- * status#mission-status-caching (#818)
+ * status#mission-status-caching (#818), status#mission-status-request,
+ * mission-base#management (W2 slice 5, D1441, D1447)
  *
  * The PDP's remote Mission Status resolver (`@mission/pdp`) against the
  * reference authorization server serving Mission Status over HTTP, with no
- * handle on its kernel: the endpoint, the keys and `mission_max_stale_seconds`
- * come from the server's published metadata, the Mission's Subject and client
- * from its Join Disclosure, and state changes from its Lifecycle surface. The
- * PDP is a private-key-JWT client of the advertised Mission Status endpoint
- * (#1407). The test holds the kernel only to approve Missions, as an operator
- * console would.
+ * handle on its kernel. The server adopts the record policy whole, so it
+ * advertises signed Mission Status at `mission_record_endpoint` and refuses
+ * the Status POST. The transport (the signed GET), the keys and
+ * `mission_max_stale_seconds` come from the server's published metadata, the
+ * Mission's Subject and client from its Join Disclosure, and state changes
+ * from the record operator's bodyless `DELETE`.
+ *
+ * The signed GET reads `/missions/{id}` accepting only the signed media type,
+ * with a fresh `Mission-Nonce` and the PDP's enforcement scope as
+ * `Mission-Audience`, under a `mission:read` endpoint token the PDP obtains
+ * by the client credentials grant at the advertised token endpoint,
+ * authenticated by private-key JWT (#1407). Each Status client's own
+ * registration lists `client_credentials`, and the record policy grants it
+ * `mission:read` for `CANONICAL_RESOURCE`. Its Mission and disclosure
+ * authorization stay its Status client's: the `mission_status` grant, the
+ * `provenance` privilege and, for the PDP alone, Join Disclosure enrollment.
+ * The test holds the kernel only to approve Missions, as an operator console
+ * would.
  */
 
-import { createServer, type Server } from "node:http";
+import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { CANONICAL_RESOURCE, DEV_SERVICE_TOKEN, TOPOLOGY } from "@mission/demo-data";
+import { CANONICAL_RESOURCE, TOPOLOGY } from "@mission/demo-data";
 import {
   declaredStatusKeys,
   deriveJoinDelegation,
@@ -22,7 +35,8 @@ import {
   MissionStatusResolver,
   type MissionStatusResolverOptions,
   privateKeyJwtClient,
-  relocatedReadEndpoint,
+  RECORD_READ_SCOPE,
+  SIGNED_STATUS_MEDIA_TYPE,
   selectStatusTransport,
   type StatusClientCredential,
   type StatusTransport,
@@ -35,20 +49,32 @@ import {
   type MissionRecord,
   validateMissionIntent,
 } from "../src/index.js";
-import { type LifecycleTestClient, newLifecycleClient } from "./lifecycle-endpoint.helper.js";
+import { CLIENT_ASSERTION_TYPE, type LifecycleTestClient, newLifecycleClient } from "./lifecycle-endpoint.helper.js";
 import { LATER_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const PORT = 14827;
 const ISSUER = `http://localhost:${PORT}`;
+/** The advertised record endpoint, also the endpoint token's resource. */
+const RECORDS = `${ISSUER}/missions`;
+/** An audience no record grant here lists. */
+const OTHER_AUDIENCE = "https://other.example/api";
 /** The joining PDP: a Status client enrolled for the payments scope. */
 let pdp: LifecycleTestClient;
-/** A Status client holding the same grant, enrolled for nothing. */
+/** A Status client holding the same grants, enrolled for nothing. */
 let reader: LifecycleTestClient;
+/**
+ * A Status client with the same record grant whose Status grant covers only
+ * another client's Missions, so no Mission approved here.
+ */
+let scoped: LifecycleTestClient;
 /** A client the server has never registered. */
 let stranger: LifecycleTestClient;
-let statusEndpoint: string;
 /** The transport the resolver selects from what the server publishes (D1447). */
 let transport: StatusTransport;
+let metadata: Record<string, unknown>;
+
+/** The record operator's HTTP Basic credentials, owning `ap-agent`'s Missions (D1441 D). */
+const RECORD_OPERATOR = { id: "resolver-as-record-operator", secret: `record-operator-${crypto.randomUUID()}` };
 
 const credential = (client: LifecycleTestClient): StatusClientCredential =>
   privateKeyJwtClient({ clientId: client.clientId, issuer: ISSUER, privateKey: client.privateKey, kid: client.kid, now: clock });
@@ -74,32 +100,39 @@ const stop = (): Promise<void> => {
 beforeAll(async () => {
   pdp = await newLifecycleClient("resolver-as-pdp");
   reader = await newLifecycleClient("resolver-as-reader");
+  scoped = await newLifecycleClient("resolver-as-scoped");
   stranger = await newLifecycleClient("resolver-as-stranger");
+  // Each Status client's own registration lists the client credentials
+  // grant, for its endpoint token; the record policy never adds it (D1441 B).
+  for (const client of [pdp, reader, scoped]) client.metadata = { ...client.metadata, grant_types: ["client_credentials"] };
   as = await buildAuthorizationServer({
     issuer: ISSUER,
     allowHeadlessAdjudication: true,
     now: clock,
-    testClients: [pdp.metadata, reader.metadata],
+    testClients: [pdp.metadata, reader.metadata, scoped.metadata],
     // A PDP's policy view commits `authority_hash`, so both PDP credentials
     // hold the configured `provenance` disclosure privilege (#1682, D795);
     // only `pdp` is enrolled for Join Disclosure.
     lifecycleClientGrants: {
       [pdp.clientId]: { grants: [MISSION_STATUS_SCOPE], disclose: ["provenance"] },
       [reader.clientId]: { grants: [MISSION_STATUS_SCOPE], disclose: ["provenance"] },
+      [scoped.clientId]: { grants: [MISSION_STATUS_SCOPE], missions: { clients: ["resolver-as-another-agent"] } },
     },
     joinEnrollment: { [pdp.clientId]: { roles: ["pdp"], enforcementScopes: [CANONICAL_RESOURCE] } },
+    // @spec mission-base#management (W2, D1441 B, D1447): the record policy,
+    // adopted whole. Each Status client reads Missions at the record endpoint
+    // under `mission:read` for the payments scope; the operator ends
+    // `ap-agent`'s Missions and reads nothing.
+    missionRecords: {
+      clients: [pdp, reader, scoped].map((c) => ({ id: c.clientId, scopes: [RECORD_READ_SCOPE], audiences: [CANONICAL_RESOURCE] })),
+      operators: [{ ...RECORD_OPERATOR, owners: ["ap-agent"] }],
+    },
   });
   await listen();
   // What the PDP is configured from is what the server publishes.
-  const metadata = (await (await fetch(`${ISSUER}/.well-known/openid-configuration`)).json()) as Record<string, unknown> & {
-    jwks_uri: string;
-    mission_max_stale_seconds: number;
-    mission_status_endpoint: string;
-  };
-  published = (await (await fetch(metadata.jwks_uri)).json()) as { keys: Record<string, unknown>[] };
-  maxStaleSeconds = metadata.mission_max_stale_seconds;
-  statusEndpoint = metadata.mission_status_endpoint;
-  // This server keeps no record policy, so it advertises the Status POST alone.
+  metadata = (await (await fetch(`${ISSUER}/.well-known/openid-configuration`)).json()) as Record<string, unknown>;
+  published = (await (await fetch(String(metadata.jwks_uri))).json()) as { keys: Record<string, unknown>[] };
+  maxStaleSeconds = metadata.mission_max_stale_seconds as number;
   transport = selectStatusTransport(metadata, ["ES256"]);
 });
 
@@ -111,11 +144,24 @@ beforeEach(() => {
   offsetMs = 0;
 });
 
-/** The resolver as the PDP configures it; `via` relocates its read to a relay in front of the server. */
+/**
+ * A `fetch` that sends the record endpoint's requests to the relay at `via`
+ * (an origin), the path and every request field unchanged. The endpoint
+ * token is still requested, at the advertised token endpoint, for the
+ * advertised record endpoint: the relay stands in front of the read only.
+ */
+const relayedThrough =
+  (via: string): typeof fetch =>
+  (input, init) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    return fetch(url.startsWith(`${RECORDS}/`) ? `${via}${url.slice(ISSUER.length)}` : input, init);
+  };
+
+/** The resolver as the PDP configures it; `via` places a relay in front of the server's record endpoint. */
 function resolver(extra: Partial<MissionStatusResolverOptions> = {}, via?: string): MissionStatusResolver {
   return new MissionStatusResolver({
     issuer: ISSUER,
-    transport: via === undefined ? transport : relocatedReadEndpoint(transport, via),
+    transport,
     audience: CANONICAL_RESOURCE,
     keys: declaredStatusKeys(published as never, [TOPOLOGY.keys.asStatus.kid]),
     client: credential(pdp),
@@ -123,8 +169,37 @@ function resolver(extra: Partial<MissionStatusResolverOptions> = {}, via?: strin
     timeoutMs: 2000,
     maxResponseBytes: 64 * 1024,
     now: clock,
+    ...(via === undefined ? {} : { fetch: relayedThrough(via) }),
     ...extra,
   });
+}
+
+/** The signed GET's request fields a relay forwards: the path travels as the request target. */
+function signedGetFields(req: IncomingMessage): Record<string, string> {
+  const fields: Record<string, string> = {};
+  for (const name of ["authorization", "accept", "mission-nonce", "mission-audience"]) {
+    const value = req.headers[name];
+    if (typeof value === "string") fields[name] = value;
+  }
+  return fields;
+}
+
+/** An endpoint token for `client`: `mission:read` for the record endpoint, by the client credentials grant. */
+async function recordToken(client: LifecycleTestClient): Promise<string> {
+  const res = await fetch(String(metadata.token_endpoint), {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "client_credentials",
+      resource: RECORDS,
+      scope: RECORD_READ_SCOPE,
+      client_assertion_type: CLIENT_ASSERTION_TYPE,
+      client_assertion: await credential(client).assertion(),
+    }).toString(),
+  });
+  const body = (await res.json()) as { access_token?: string };
+  expect(res.status, JSON.stringify(body)).toBe(200);
+  return String(body.access_token);
 }
 
 function approve(label: string): MissionRecord {
@@ -148,14 +223,14 @@ function approve(label: string): MissionRecord {
   });
 }
 
-/** Revoke over the server's Lifecycle surface, as an operator's tool would. */
+/** Revoke with the record operator's bodyless `DELETE` at the record endpoint, as an operator's tool would. */
 async function revoke(missionId: string): Promise<void> {
-  const res = await fetch(`${ISSUER}/missions/${missionId}/lifecycle`, {
-    method: "POST",
-    headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
-    body: JSON.stringify({ operation: "revoke", nonce: crypto.randomUUID() }),
+  const basic = Buffer.from([RECORD_OPERATOR.id, RECORD_OPERATOR.secret].map(encodeURIComponent).join(":")).toString("base64");
+  const res = await fetch(`${RECORDS}/${encodeURIComponent(missionId)}`, {
+    method: "DELETE",
+    headers: { authorization: `Basic ${basic}` },
   });
-  expect(res.status).toBe(200);
+  expect(res.status).toBe(204);
   await res.arrayBuffer();
 }
 
@@ -166,8 +241,8 @@ const resolved = (r: MissionStatusResolution) => {
 
 describe("the remote resolver against the reference authorization server (@spec authority-server#mission-join rule 2)", () => {
   it("resolves an approved Mission from its signed Status, with the Join Disclosure an enrolled PDP reads", async () => {
-    // Selected from the published metadata: the Status POST, the only surface this server advertises.
-    expect(transport).toEqual({ kind: "status-post", statusEndpoint });
+    // Selected from the published metadata: the signed GET, the only surface this server advertises.
+    expect(transport).toEqual({ kind: "signed-get", recordEndpoint: RECORDS, tokenEndpoint: `${ISSUER}/token` });
     const record = approve("positive");
     const { view, observedAtMs, freshUntilMs, source } = resolved(await resolver().resolve({ id: record.id, issuer: ISSUER }));
     expect(source).toBe("fetched");
@@ -196,6 +271,28 @@ describe("the remote resolver against the reference authorization server (@spec 
     expect(freshUntilMs).toBeLessThanOrEqual(observedAtMs + maxStaleSeconds * 1000);
   });
 
+  it("advertises no Status POST under the record policy and refuses it, for a client that holds the Status grant", async () => {
+    expect(metadata.mission_status_supported).toBe(true);
+    expect(metadata.mission_record_endpoint).toBe(RECORDS);
+    expect(metadata.mission_status_endpoint).toBeUndefined();
+    const record = approve("no-post");
+    // The PDP's own authenticated Status POST, as the retired transport sent it.
+    const res = await fetch(`${ISSUER}/mission/status`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", accept: SIGNED_STATUS_MEDIA_TYPE },
+      body: new URLSearchParams({
+        mission_id: record.id,
+        audience: CANONICAL_RESOURCE,
+        nonce: crypto.randomUUID(),
+        client_assertion_type: CLIENT_ASSERTION_TYPE,
+        client_assertion: await credential(pdp).assertion(),
+      }).toString(),
+    });
+    expect(res.status).toBe(404);
+    expect(res.headers.get("content-type") ?? "").not.toContain(SIGNED_STATUS_MEDIA_TYPE);
+    await res.arrayBuffer();
+  });
+
   it("reads no subject and no client_id with the credential of a PDP the server has not enrolled", async () => {
     const record = approve("not-enrolled");
     const { view } = resolved(await resolver({ client: credential(reader) }).resolve({ id: record.id, issuer: ISSUER }));
@@ -209,24 +306,37 @@ describe("the remote resolver against the reference authorization server (@spec 
     expect(await resolver({ client: credential(stranger) }).resolve({ id: record.id, issuer: ISSUER })).toMatchObject({
       ok: false,
       reason: "unauthorized",
-      detail: "invalid_client",
+      detail: "token invalid_client",
     });
+  });
+
+  it("reads nothing, as for an unknown Mission, for an audience its record grant does not list or a Mission its Status grant does not cover", async () => {
+    const record = approve("outside");
+    // The PDP's endpoint token is valid; the record grant lists the payments scope only.
+    expect(await resolver({ audience: OTHER_AUDIENCE }).resolve({ id: record.id, issuer: ISSUER })).toEqual({
+      ok: false,
+      reason: "not_found",
+      detail: "status 404",
+    });
+    // The audience is listed; the Status read policy covers another client's Missions only.
+    expect(await resolver({ client: credential(scoped) }).resolve({ id: record.id, issuer: ISSUER })).toEqual({
+      ok: false,
+      reason: "not_found",
+      detail: "status 404",
+    });
+    // The same PDP, for its own scope, reads that Mission.
+    expect(resolved(await resolver().resolve({ id: record.id, issuer: ISSUER })).view.state).toBe("active");
   });
 
   it("refuses an answer the server signed for another client, as a relay that swaps in its own credential obtains (consumer check 6)", async () => {
     const record = approve("relay");
-    // A relay in front of the server that presents its own client's
-    // assertion in place of the PDP's: the server answers the relay's client.
+    // A relay in front of the server that presents its own client's endpoint
+    // token in place of the PDP's: the server answers the relay's client.
     const relay: Server = createServer((req, res) => {
-      const chunks: Buffer[] = [];
-      req.on("data", (c: Buffer) => chunks.push(c));
+      req.resume();
       req.on("end", async () => {
-        const form = new URLSearchParams(Buffer.concat(chunks).toString("utf8"));
-        form.set("client_assertion", await credential(reader).assertion());
-        const upstream = await fetch(statusEndpoint, {
-          method: "POST",
-          headers: { "content-type": "application/x-www-form-urlencoded" },
-          body: form.toString(),
+        const upstream = await fetch(`${ISSUER}${req.url}`, {
+          headers: { ...signedGetFields(req), authorization: `Bearer ${await recordToken(reader)}` },
         });
         res.writeHead(upstream.status, { "content-type": upstream.headers.get("content-type") ?? "text/plain" });
         res.end(Buffer.from(await upstream.arrayBuffer()));
@@ -234,7 +344,7 @@ describe("the remote resolver against the reference authorization server (@spec 
     });
     await new Promise<void>((resolve) => relay.listen(0, "127.0.0.1", resolve));
     try {
-      const via = `http://127.0.0.1:${(relay.address() as AddressInfo).port}/mission/status`;
+      const via = `http://127.0.0.1:${(relay.address() as AddressInfo).port}`;
       expect(await resolver({}, via).resolve({ id: record.id, issuer: ISSUER })).toMatchObject({
         ok: false,
         reason: "unverifiable",
@@ -295,18 +405,14 @@ describe("the remote resolver against the reference authorization server (@spec 
 
   it("gives up at its deadline on a source that answers too slowly", async () => {
     const record = approve("slow");
-    // A forwarding proxy in front of the server that holds each request.
+    // A forwarding proxy in front of the server's record endpoint that holds
+    // each signed GET, then forwards its path and request fields.
     const proxy: Server = createServer((req, res) => {
-      const chunks: Buffer[] = [];
-      req.on("data", (c: Buffer) => chunks.push(c));
+      req.resume();
       req.on("end", () => {
         setTimeout(async () => {
           try {
-            const upstream = await fetch(`${ISSUER}${req.url}`, {
-              method: "POST",
-              headers: { "content-type": String(req.headers["content-type"]) },
-              body: Buffer.concat(chunks),
-            });
+            const upstream = await fetch(`${ISSUER}${req.url}`, { headers: signedGetFields(req) });
             res.writeHead(upstream.status, { "content-type": upstream.headers.get("content-type") ?? "text/plain" });
             res.end(Buffer.from(await upstream.arrayBuffer()));
           } catch {
@@ -318,12 +424,12 @@ describe("the remote resolver against the reference authorization server (@spec 
     await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
     const via = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`;
     try {
-      const r = resolver({ timeoutMs: 300 }, `${via}/mission/status`);
+      const r = resolver({ timeoutMs: 300 }, via);
       const started = Date.now();
       expect(await r.resolve({ id: record.id, issuer: ISSUER })).toMatchObject({ ok: false, reason: "unavailable", detail: "timeout" });
       expect(Date.now() - started).toBeLessThan(1200);
       // The same proxy, given the time, delivers an answer that verifies.
-      const patient = resolver({ timeoutMs: 5000 }, `${via}/mission/status`);
+      const patient = resolver({ timeoutMs: 5000 }, via);
       expect(resolved(await patient.resolve({ id: record.id, issuer: ISSUER })).view.state).toBe("active");
     } finally {
       proxy.closeAllConnections();
