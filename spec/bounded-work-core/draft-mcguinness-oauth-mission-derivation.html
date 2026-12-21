@@ -1339,10 +1339,11 @@ keyed on inputs it has verified or authenticated:<a href="#section-3-1" class="p
 </li>
         <li class="normal" id="section-3-2.3">
           <p id="section-3-2.3.1">the structured members of a recorded task description another
-specification defines, such as the <code>target_resources</code> of a Mission
-Intent (<span>[<a href="#I-D.draft-mcguinness-oauth-mission-intent" class="cite xref">I-D.draft-mcguinness-oauth-mission-intent</a>]</span>), never its free text, nor a member that
-specification limits to refusals or stricter treatment, such as a
-Mission Intent's <code>purpose</code>; or<a href="#section-3-2.3.1" class="pilcrow">¶</a></p>
+specification defines, where it permits them as keys, such as the
+<code>target_resources</code> and <code>purpose</code> of a Mission Intent
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission-intent" class="cite xref">I-D.draft-mcguinness-oauth-mission-intent</a>]</span>), never its free
+text, nor a member that specification limits to refusals or
+stricter treatment; or<a href="#section-3-2.3.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="section-3-2.4">
           <p id="section-3-2.4.1">the members of a verified task description that another
@@ -1352,7 +1353,8 @@ trusts its issuer for that input.<a href="#section-3-2.4.1" class="pilcrow">¶</
 </li>
       </ul>
 <p id="section-3-3">A mapping <span class="bcp14">MUST NOT</span> select authority from an instruction, goal,
-free-text task bounds or stated purpose. Where an external credential
+free-text task bounds or a purpose stated in prose, and <span class="bcp14">MUST NOT</span> infer
+a key from natural language. Where an external credential
 is used, its specification defines issuer trust, provenance, holder
 proof, revocation, expiry, any cumulative checks and how a client
 detects an ignored input. A verified signature alone cannot replace
@@ -1438,8 +1440,11 @@ candidates, which the presentation and the approval are the only
 checks on. A deployment reviews its mappings as it reviews any grant
 of authority.<a href="#section-7-1" class="pilcrow">¶</a></p>
 <p id="section-7-2"><strong>Inputs are not authority.</strong> A task description, a signature over
-one, or a requested <code>scope</code> value selects entries only through a
-mapping the authorization server trusts. A verified Intent Token from
+one, a requested <code>scope</code> value or a Mission Intent's <code>purpose</code> selects
+entries only through a mapping the authorization server trusts. A key
+is a value the request carries, compared as the specification that
+defines it requires; a key inferred from prose would let the client's
+words, or text injected into them, choose authority. A verified Intent Token from
 an issuer the authorization server does not trust for that input
 selects nothing.<a href="#section-7-2" class="pilcrow">¶</a></p>
 <p id="section-7-3"><strong>Proposals are ceilings, not grants.</strong> Recording a proposal does not
