@@ -27,7 +27,7 @@ import {
   TOPOLOGY,
 } from "@mission/demo-data";
 import { SAAS_RESOURCE } from "@mission/mcp-saas";
-import type { TokenFacts } from "@mission/mcp-payments";
+import type { Evidence, RefusalRecord, TokenFacts } from "@mission/mcp-payments";
 import type { Decision, EvaluationRequest } from "@mission/pdp";
 import { calculateJwkThumbprint, createRemoteJWKSet, decodeJwt, exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
 import {
@@ -248,12 +248,38 @@ function goal(task: string, expect: string) {
  * `observed` is a one-line summary built from REAL returned values; `ok` is a
  * REAL computed predicate, never a literal. `decision` is omitted only for a
  * pure read-model assertion (the Activity Log join) that has no PERMIT/DENY.
+ * `REFUSE` is a refusal the PEP made before any decision request (a Refusal
+ * Record, no Decision Evidence), never a PDP decision.
  */
-function outcome(o: { decision?: "PERMIT" | "DENY"; reason?: string; observed: string; ok: boolean }) {
+function outcome(o: { decision?: "PERMIT" | "DENY" | "REFUSE"; reason?: string; observed: string; ok: boolean }) {
   const dec = o.decision === undefined ? "" : `${C.bold}${o.decision}${C.reset}${o.reason ? ` ${o.reason}` : ""}  `;
   const exp = o.ok ? `${C.green}✓ as expected${C.reset}` : `${C.red}✗ deviation${C.reset}`;
   console.log(`  ${dec}${exp}`);
   console.log(`    ${C.dim}observed: ${o.observed}${C.reset}`);
+}
+
+/**
+ * The records one call added to the evidence store, and nothing earlier. A
+ * step reads them to tell a refusal the PEP made before any decision request
+ * from a PDP denial, since the two can share a caller-visible reason
+ * (@spec authzen#failure-condition-coverage).
+ */
+async function withRecords<T>(stack: DemoStack, call: () => Promise<T>): Promise<{ result: T; records: readonly Evidence[] }> {
+  const before = stack.evidence.all().length;
+  const result = await call();
+  return { result, records: stack.evidence.all().slice(before) };
+}
+
+/** The call's one Refusal Record when the PEP refused it before any decision request: no Decision Evidence, one PEP refusal. */
+function pepRefusal(records: readonly Evidence[]): RefusalRecord | undefined {
+  if (records.some((r) => r.kind === "decision")) return undefined;
+  const refusals = records.filter((r): r is RefusalRecord => r.kind === "refusal");
+  return refusals.length === 1 && refusals[0]?.content.emitter.role === "pep" ? refusals[0] : undefined;
+}
+
+/** The kinds of record a call left, for an observed line. */
+function recordKinds(records: readonly Evidence[]): string {
+  return records.length === 0 ? "no record" : records.map((r) => (r.kind === "refusal" ? `refusal ${r.content.denial_reason}` : r.kind)).join(", ");
 }
 
 /** A short, readable mission id for the rail (ids are `msn_<base64url>`). */
@@ -801,7 +827,7 @@ async function runAamSection(stack: DemoStack, as: AuthServerExtras, asUrl: stri
   step(16, "Per-action mediation: AAM Mediation Layer → the payments PEP + the harness EgressGate");
   goal(
     "The reconciler reads an invoice, then requests inference egress to a declared destination and to an exfil host.",
-    "the read is permitted; remittance is out_of_authority on THIS mission; the declared egress destination is permitted; the exfil destination is refused.",
+    "the read is permitted; remittance is refused at the PEP before any decision request (no entry of this mission's token names it); the declared egress destination is permitted; the exfil destination is refused.",
   );
   // Validate the REAL dispatched token at the RS (exhibit idiom): the RS-side
   // DPoP proof re-presents the dispatcher key, so proof jkt == token cnf.jkt.
@@ -820,15 +846,19 @@ async function runAamSection(stack: DemoStack, as: AuthServerExtras, asUrl: stri
   });
 
   // A SECOND, independent line of defense behind the Dispatch-time refusal:
-  // this Mission never held remittance.send (step 14), so the PDP denies it
-  // out_of_authority even if the reconciler tried it.
+  // no entry of the dispatched token names remittance.send (step 14), so the
+  // PEP refuses it before any decision request even if the reconciler tried
+  // it (@spec authzen#failure-condition-coverage, D312).
   hop("Reconciler", "Payments RS", `tools/call ${gloss("tool", "send_remittance_email")} (never in this mission's authority)`, "in-process MCP · O-33");
-  const noAuthorityCall = await stack.server.callTransactionTool("send_remittance_email", { invoice_id: "inv-1", idempotency_key: idem() }, facts);
+  const { result: noAuthorityCall, records: noAuthorityRecords } = await withRecords(stack, () =>
+    stack.server.callTransactionTool("send_remittance_email", { invoice_id: "inv-1", idempotency_key: idem() }, facts),
+  );
+  const noAuthorityRefusal = pepRefusal(noAuthorityRecords);
   outcome({
-    decision: "DENY",
-    reason: gloss("reason", noAuthorityCall.denial_reason ?? noAuthorityCall.refusal_reason ?? ""),
-    observed: `${gloss("tool", "send_remittance_email")}(inv-1) denied ${noAuthorityCall.denial_reason ?? noAuthorityCall.refusal_reason ?? ""}: the human path (step 17) is required`,
-    ok: !noAuthorityCall.ok && noAuthorityCall.denial_reason === "out_of_authority",
+    decision: noAuthorityCall.ok ? "PERMIT" : noAuthorityRefusal ? "REFUSE" : "DENY",
+    reason: noAuthorityRefusal ? noAuthorityRefusal.content.denial_reason : gloss("reason", noAuthorityCall.denial_reason ?? noAuthorityCall.refusal_reason ?? ""),
+    observed: `${gloss("tool", "send_remittance_email")}(inv-1) ${noAuthorityCall.ok ? "permitted" : "not executed"}; records: ${recordKinds(noAuthorityRecords)}; the human path (step 17) is required`,
+    ok: !noAuthorityCall.ok && noAuthorityRefusal?.content.denial_reason === "credential_authority_insufficient",
   });
 
   // The harness egress gate: an in-process reference realization bound to the
@@ -1105,6 +1135,11 @@ async function main() {
   stack.onEnforce((e) => {
     captured = { envelope: e.envelope, decision: e.decision, ...(e.effective ? { effective: e.effective } : {}) };
   });
+  // Cleared before each call whose decision a step prints, so a call the PDP
+  // never saw prints nothing rather than the previous call's decision.
+  const freshCapture = () => {
+    captured = undefined;
+  };
 
   console.log(`${C.bold}Mission-Bound Authorization — protocol exhibit${C.reset}`);
   console.log(`${C.dim}Real OAuth issuance against a live AS at ${asUrl}. Every artifact below is the real value on the wire.${C.reset}`);
@@ -1309,6 +1344,7 @@ async function main() {
     goal(g.task, g.expect);
     hop("Agent", "Payments RS", `tools/call ${gloss("tool", tool)}`, "in-process MCP · O-33");
     block(`MCP tools/call — ${tool}`, { tool, arguments: args, authorization: "DPoP <real mission-bound access token>" });
+    freshCapture(); // only this call's decision is printed below
     const res =
       kind === "read" ? await stack.server.callReadTool(tool, args, facts) : await stack.server.callTransactionTool(tool, args, facts);
     hop("Payments RS (PEP)", "PDP", "evaluate", "in-process · D28");
@@ -1531,6 +1567,7 @@ async function main() {
   // key all come from THAT verified token, proof of possession is proven
   // against the key the challenge committed to, and `ath` names this exact
   // credential. The in-process channel cannot carry this class at all.
+  freshCapture(); // only this call's decision is printed below
   const granted = await callWithTransactionCredential(
     stack.server,
     txnToken,
@@ -1724,37 +1761,47 @@ async function main() {
     stack,
     "V",
     "Authority boundaries",
-    "The token is valid and its bounds still bind: a wire over the cap and a wire to an unlisted vendor are both denied by design.",
+    "The token is valid and its bounds still bind: a wire over the cap and a wire to an unlisted vendor are both refused by design.",
   );
 
   // ---- 10. Denials --------------------------------------------------------
+  // @spec authzen#failure-condition-coverage, resource-access#rs-enforcement
+  // (D312, D324): the access token's own entry names the wire but caps it at
+  // 500 and lists only acme, so the PEP establishes, before any decision
+  // request, that the credential does not cover either wire. That is a
+  // Refusal Record `credential_authority_insufficient`, not a PDP denial: the
+  // PDP is never asked. Had it been, an entry naming the action whose
+  // parameters violate its constraints would be `parameter_violation`, never
+  // `out_of_authority`.
   step(10, "Denials: valid token, but out of bounds / authority");
   goal(
     "The agent pushes past the mission's bounds: a wire over the cap, then a wire to an unlisted vendor.",
-    "both are denied by design (over the 500 cap; vendor not in the mission's allowlist).",
+    "both are refused at the PEP before any decision request (the token's own entry caps the wire at 500 and lists only acme): one Refusal Record credential_authority_insufficient each, and no Decision Evidence.",
   );
-  hop("Agent", "Payments RS", "tools/call execute_wire_transfer (inv-2, over-cap)", "in-process MCP · O-33");
-  const over = await stack.server.callTransactionTool("execute_wire_transfer", { invoice_id: "inv-2", idempotency_key: idem() }, facts);
-  hop("Payments RS (PEP)", "PDP", "evaluate", "in-process · D28");
-  hop("PDP", "OpenFGA", "check", "HTTP https://localhost:8080");
-  if (captured) block("PDP decision (over-cap $900)", captured.decision);
-  outcome({
-    decision: "DENY",
-    reason: gloss("reason", over.denial_reason ?? over.refusal_reason ?? ""),
-    observed: `${gloss("tool", "execute_wire_transfer")}(inv-2, $900) denied ${over.denial_reason ?? over.refusal_reason ?? ""} (over the 500 cap)`,
-    ok: !over.ok && over.denial_reason === "parameter_violation",
-  });
-  hop("Agent", "Payments RS", "tools/call execute_wire_transfer (inv-3, globex)", "in-process MCP · O-33");
-  const globex = await stack.server.callTransactionTool("execute_wire_transfer", { invoice_id: "inv-3", idempotency_key: idem() }, facts);
-  hop("Payments RS (PEP)", "PDP", "evaluate", "in-process · D28");
-  hop("PDP", "OpenFGA", "check", "HTTP https://localhost:8080");
-  if (captured) block("PDP decision (globex vendor)", captured.decision);
-  outcome({
-    decision: "DENY",
-    reason: gloss("reason", globex.denial_reason ?? globex.refusal_reason ?? ""),
-    observed: `${gloss("tool", "execute_wire_transfer")}(inv-3, globex) denied ${globex.denial_reason ?? globex.refusal_reason ?? ""} (vendor not in the mission's allowlist)`,
-    ok: !globex.ok && globex.denial_reason === "out_of_authority",
-  });
+  const refusedWire = async (invoice: string, why: string) => {
+    hop("Agent", "Payments RS", `tools/call execute_wire_transfer (${invoice}, ${why})`, "in-process MCP · O-33");
+    const { result, records } = await withRecords(stack, () =>
+      stack.server.callTransactionTool("execute_wire_transfer", { invoice_id: invoice, idempotency_key: idem() }, facts),
+    );
+    const refusal = pepRefusal(records);
+    if (refusal) {
+      note("the PEP refused before building a decision request; the PDP was not asked");
+      block(`Refusal Record (${invoice})`, {
+        denial_reason: refusal.content.denial_reason,
+        emitter: refusal.content.emitter,
+        action: refusal.content.action,
+        resource: refusal.content.resource,
+      });
+    }
+    outcome({
+      decision: result.ok ? "PERMIT" : refusal ? "REFUSE" : "DENY",
+      reason: refusal ? refusal.content.denial_reason : gloss("reason", result.denial_reason ?? result.refusal_reason ?? ""),
+      observed: `${gloss("tool", "execute_wire_transfer")}(${invoice}, ${why}) ${result.ok ? "permitted" : "not executed"}; records: ${recordKinds(records)}`,
+      ok: !result.ok && refusal?.content.denial_reason === "credential_authority_insufficient",
+    });
+  };
+  await refusedWire("inv-2", "$900, over the 500 cap");
+  await refusedWire("inv-3", "globex, not in the entry's vendors");
 
   act(
     stack,
@@ -1795,6 +1842,7 @@ async function main() {
   httpRes(suspendRes.status, suspendRes.body);
   rail(stack);
   hop("Agent", "Payments RS", "tools/call get_invoice (while suspended)", "in-process MCP · O-33");
+  freshCapture(); // only this call's decision is printed below
   const whileSuspended = await stack.server.callReadTool("get_invoice", { invoice_id: "inv-1" }, facts);
   if (captured) block("PDP decision (suspended)", captured.decision);
   outcome({
@@ -1814,6 +1862,7 @@ async function main() {
   httpRes(resumeRes.status, resumeRes.body);
   rail(stack);
   hop("Agent", "Payments RS", "tools/call get_invoice (after resume)", "in-process MCP · O-33");
+  freshCapture(); // only this call's decision is printed below
   const afterResume = await stack.server.callReadTool("get_invoice", { invoice_id: "inv-1" }, facts);
   if (captured) block("PDP decision (resumed)", captured.decision);
   outcome({
@@ -1855,6 +1904,7 @@ async function main() {
   httpRes(containRes.status, await containRes.json());
   rail(stack);
   hop("Agent", "Payments RS", "tools/call send_remittance_email (contained capability)", "in-process MCP · O-33");
+  freshCapture(); // only this call's decision is printed below
   const containedCall = await stack.server.callTransactionTool("send_remittance_email", { invoice_id: "inv-1", idempotency_key: idem() }, facts);
   if (captured) block("PDP decision (contained capability)", captured.decision);
   outcome({
@@ -1942,6 +1992,7 @@ async function main() {
   note(`predecessor ${missionId} state → ${superseded ? lifecycleText(superseded) : "unknown"}`);
   rail(stack);
   hop("Agent", "Payments RS", "tools/call get_invoice (original token, predecessor superseded)", "in-process MCP · O-33");
+  freshCapture(); // only this call's decision is printed below
   const afterSupersede = await stack.server.callReadTool("get_invoice", { invoice_id: "inv-1" }, facts);
   if (captured) block("PDP decision (predecessor superseded)", captured.decision);
   outcome({
