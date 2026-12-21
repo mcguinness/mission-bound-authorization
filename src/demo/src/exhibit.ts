@@ -1039,7 +1039,7 @@ async function runAamSection(stack: DemoStack, as: AuthServerExtras, asUrl: stri
   step(20, "Agent Activity Log: AAM Agent Activity Log → ConsoleBff.activityLog() (the joined task-run graph, over BOTH missions)");
   goal(
     "Olivia reads the joined task-run graph for the dispatched mission and for the human-approved mission.",
-    "the dispatched run shows the read decision + the egress refusal; the human run shows ingestion, containment evidence, and the authority_contained decision.",
+    "the dispatched run shows the read permit joined to its execution, the PEP's remittance refusal and the egress refusal; the human run shows ingestion, containment evidence, and the authority_contained decision after both.",
   );
   hop("Operator (Olivia)", "Console BFF", "activityLog(dispatched mission), activityLog(human-approved mission)", "in-process · read-model join");
   const session = stack.bff.sessions.create("olivia", ["operator"]);
@@ -1047,7 +1047,15 @@ async function runAamSection(stack: DemoStack, as: AuthServerExtras, asUrl: stri
   const dispatchedRun = stack.bff.activityLog(session, dispatchedMissionId);
   block("dispatched (machine-speed) run: lineage", { mission_id: dispatchedRun.mission_id, template: dispatchedRun.lineage.template });
   const dispatchedRead = dispatchedRun.entries.find(
-    (e) => e.kind === "decision" && e.decision === true && e.action === "payments:invoice.read",
+    (e) => e.kind === "decision" && e.decision === true && e.action === "payments:invoice.read" && e.role === "pdp",
+  );
+  // The read executed under that permit: its Execution Evidence carries the
+  // permit's evaluation id as its join key.
+  const dispatchedReadExecution = dispatchedRun.entries.find(
+    (e) => e.kind === "execution" && e.outcome === "completed" && dispatchedRead?.decision_id !== undefined && e.decision_id === dispatchedRead.decision_id,
+  );
+  const dispatchedRemittance = dispatchedRun.entries.find(
+    (e) => e.kind === "refusal" && e.action === "payments:remittance.send" && e.role === "pep" && e.denial_reason === "credential_authority_insufficient",
   );
   const dispatchedEgress = dispatchedRun.entries.find((e) => e.kind === "egress" && e.outcome === "refused");
 
@@ -1092,23 +1100,31 @@ async function runAamSection(stack: DemoStack, as: AuthServerExtras, asUrl: stri
         Date.parse(e.at) >= ingestionAt &&
         Date.parse(e.at) >= containmentAt,
     );
-  const joinedOk =
-    !!dispatchedRead &&
-    !!dispatchedEgress &&
-    dispatchedRun.lineage.template !== undefined &&
-    humanRun.lineage.template === undefined &&
-    !!ingestion &&
-    !!containment &&
-    !!contained &&
-    ingestion.event_id === AAM_TAINT_EVENT_ID &&
-    containment.event_id === AAM_TAINT_EVENT_ID &&
-    followsBoth &&
-    dispatchedEgress?.scope_statement_digest === scopeDigest(scopeStatement);
+  // Each claim of the joined graph, checked on its own so a failing run names
+  // the claim that failed rather than only the conjunction.
+  const joinChecks: ReadonlyArray<readonly [string, boolean]> = [
+    ["dispatched read permitted by the PDP", !!dispatchedRead],
+    ["that permit's read executed (Execution Evidence joined by its evaluation id)", !!dispatchedReadExecution],
+    ["dispatched remittance refused at the PEP (credential_authority_insufficient)", !!dispatchedRemittance],
+    ["dispatched egress refusal names the exfil destination", dispatchedEgress?.denial_reason === "egress_destination_unlisted:https://exfil.example.com"],
+    ["dispatched egress refusal joins the published scope statement", dispatchedEgress?.scope_statement_digest === scopeDigest(scopeStatement)],
+    ["dispatched run carries the template lineage", dispatchedRun.lineage.template !== undefined],
+    ["human run carries no template lineage", humanRun.lineage.template === undefined],
+    ["every entry belongs to its own run's Mission", [dispatchedRun, humanRun].every((run) => run.entries.every((e) => e.mission_id === run.mission_id))],
+    ["ingestion and Containment Evidence share the protected event", ingestion?.event_id === AAM_TAINT_EVENT_ID && containment?.event_id === AAM_TAINT_EVENT_ID],
+    ["an authority_contained decision follows both (by timestamp)", !!contained && followsBoth],
+  ];
+  const failedJoin = joinChecks.filter(([, held]) => !held).map(([claim]) => claim);
   outcome({
     observed:
-      `dispatched run: read decision + egress refusal (template lineage present); human run: ingestion and Containment ` +
-      `Evidence share event_id ${AAM_TAINT_EVENT_ID}, and an authority_contained decision follows both (by timestamp, no template lineage).`,
-    ok: joinedOk,
+      `dispatched run ${dispatchedRun.mission_id}: read permit ${dispatchedRead?.decision_id ?? "absent"} ` +
+      `${dispatchedReadExecution ? `executed ${dispatchedReadExecution.outcome}` : "with no joined execution"}, ` +
+      `remittance ${dispatchedRemittance ? `refused ${dispatchedRemittance.denial_reason}` : "not refused at the PEP"}, ` +
+      `egress ${dispatchedEgress ? `refused ${dispatchedEgress.denial_reason}` : "not refused"}; ` +
+      `human run ${humanRun.mission_id}: ingestion ${ingestion?.event_id ?? "absent"}, containment ${containment?.event_id ?? "absent"} ` +
+      `v${containment?.containment_version ?? "?"}, authority_contained ${followsBoth ? "follows both" : "does not follow both"}` +
+      (failedJoin.length > 0 ? `; failed: ${failedJoin.join("; ")}` : ""),
+    ok: failedJoin.length === 0,
   });
 
   aamLegend();
