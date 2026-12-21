@@ -9,8 +9,8 @@ remains the normative text; consult its own front matter for
 authorship, status, and boilerplate.
 
 Edition: agent
-Generated: 2026-12-20T16:20:25Z
-Source repository commit: 04ac0a0717f86532c2454b2f9bc15aeab9059972
+Generated: 2026-12-21T06:16:05Z
+Source repository commit: 846bf5eddbebfcbc99705950454f7ff0814b4081
 Member count: 9
 
 Reading order:
@@ -30,8 +30,8 @@ Reading order:
 
 Network Working Group                                      K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Informational                          20 December 2026
-Expires: 23 June 2027
+Intended status: Informational                          21 December 2026
+Expires: 24 June 2027
 
 
             An Architecture for Mission-Bound Authorization
@@ -84,7 +84,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 23 June 2027.
+   This Internet-Draft will expire on 24 June 2027.
 
 Copyright Notice
 
@@ -6905,8 +6905,8 @@ Author's Address
 
 Network Working Group                                      K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        20 December 2026
-Expires: 23 June 2027
+Intended status: Standards Track                        21 December 2026
+Expires: 24 June 2027
 
 
                      Mission Substrate Requirements
@@ -6964,7 +6964,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 23 June 2027.
+   This Internet-Draft will expire on 24 June 2027.
 
 Copyright Notice
 
@@ -8516,8 +8516,8 @@ Author's Address
 
 Web Authorization Protocol                                 K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        20 December 2026
-Expires: 23 June 2027
+Intended status: Standards Track                        21 December 2026
+Expires: 24 June 2027
 
 
                Mission-Bound Authorization for OAuth 2.0
@@ -8561,7 +8561,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 23 June 2027.
+   This Internet-Draft will expire on 24 June 2027.
 
 Copyright Notice
 
@@ -16085,8 +16085,8 @@ Author's Address
 
 Web Authorization Protocol                                 K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        20 December 2026
-Expires: 23 June 2027
+Intended status: Standards Track                        21 December 2026
+Expires: 24 June 2027
 
 
                Mission Status and Lifecycle for OAuth 2.0
@@ -16138,7 +16138,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 23 June 2027.
+   This Internet-Draft will expire on 24 June 2027.
 
 Copyright Notice
 
@@ -18624,8 +18624,8 @@ Author's Address
 
 Network Working Group                                      K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        20 December 2026
-Expires: 23 June 2027
+Intended status: Standards Track                        21 December 2026
+Expires: 24 June 2027
 
 
                    Mission-Bound Runtime Enforcement
@@ -18684,7 +18684,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 23 June 2027.
+   This Internet-Draft will expire on 24 June 2027.
 
 Copyright Notice
 
@@ -24301,8 +24301,8 @@ Author's Address
 
 Network Working Group                                      K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        20 December 2026
-Expires: 23 June 2027
+Intended status: Standards Track                        21 December 2026
+Expires: 24 June 2027
 
 
                         Mission Runtime Evidence
@@ -24352,7 +24352,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 23 June 2027.
+   This Internet-Draft will expire on 24 June 2027.
 
 Copyright Notice
 
@@ -27510,8 +27510,8 @@ Author's Address
 
 Network Working Group                                      K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        20 December 2026
-Expires: 23 June 2027
+Intended status: Standards Track                        21 December 2026
+Expires: 24 June 2027
 
 
            Mission-Bound Runtime Enforcement: AuthZEN Profile
@@ -27561,7 +27561,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 23 June 2027.
+   This Internet-Draft will expire on 24 June 2027.
 
 Copyright Notice
 
@@ -31699,8 +31699,8 @@ Author's Address
 
 Network Working Group                                      K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        20 December 2026
-Expires: 23 June 2027
+Intended status: Standards Track                        21 December 2026
+Expires: 24 June 2027
 
 
                      Mission-Aware Agent Harnesses
@@ -31752,7 +31752,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 23 June 2027.
+   This Internet-Draft will expire on 24 June 2027.
 
 Copyright Notice
 
@@ -34165,8 +34165,8 @@ Author's Address
 
 Web Authorization Protocol                                 K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        20 December 2026
-Expires: 23 June 2027
+Intended status: Standards Track                        21 December 2026
+Expires: 24 June 2027
 
 
                  Mission Consent Evidence for OAuth 2.0
@@ -34221,7 +34221,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 23 June 2027.
+   This Internet-Draft will expire on 24 June 2027.
 
 Copyright Notice
 
