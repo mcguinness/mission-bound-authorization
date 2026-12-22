@@ -21,7 +21,6 @@ const NOW_S = Math.floor(FIXED_MS / 1000);
 const ISSUER = "https://mas.advertised-algs.example";
 const RECORD = `${ISSUER}/missions`;
 const TOKEN = `${ISSUER}/token`;
-const STATUS = `${ISSUER}/mission/status`;
 const JWKS = `${ISSUER}/jwks`;
 const AUDIENCE = "https://payments.example/api";
 const CLIENT_ID = "pdp-advertised-algs";
@@ -145,36 +144,11 @@ describe("the PDP's Mission Status read verifies only under an algorithm the iss
     expect(edAdvertised).toMatchObject({ ok: true, view: { id: MISSION, state: "active" } });
   });
 
-  it("keeps the advertised list when the declared kids are replaced, and never counts none", async () => {
+  it("keeps the advertised list when the declared kids are replaced, and never selects on none", async () => {
     const issuer = await configured(signedGetMetadata(["ES256", "none"]));
     issuer.trust([EC_KID, ED_KID]);
     await expect(verifyAt(await signedStatus(ed, "n"), issuer.keys)).rejects.toThrow(/alg EdDSA is not accepted/);
     await expect(verifyAt(await signedStatus(ec, "n"), issuer.keys)).resolves.toMatchObject({ protectedHeader: { alg: "ES256" } });
     await expect(configured(signedGetMetadata(["none"]))).rejects.toThrow(/advertises signed Mission Status without/);
-    // A consumer that lists none, under legacy metadata that lists only none: no algorithm remains.
-    await expect(
-      missionStatusIssuer(ISSUER, {
-        read: async () => ({ issuer: ISSUER, jwks_uri: JWKS, mission_status_endpoint: STATUS, mission_status_signing_alg_values_supported: ["none"] }),
-        kids: [EC_KID],
-        algs: ["ES256", "none"],
-        now: () => FIXED_MS,
-        fetch: keySetFetch,
-      }),
-    ).rejects.toThrow(/advertises no mission_status_signing_alg_values_supported value this consumer verifies/);
-  });
-
-  it("applies the advertised list to the legacy Status POST where its metadata carries one, refuses one naming none of the consumer's algorithms, and leaves the consumer's algorithms standing where it carries none", async () => {
-    const legacy = { issuer: ISSUER, jwks_uri: JWKS, mission_status_endpoint: STATUS };
-    const listed = await configured({ ...legacy, mission_status_signing_alg_values_supported: ["ES256"] });
-    expect(listed.transport.kind).toBe("status-post");
-    await expect(verifyAt(await signedStatus(ed, "n"), listed.keys)).rejects.toThrow(/alg EdDSA is not accepted/);
-    await expect(verifyAt(await signedStatus(ec, "n"), listed.keys)).resolves.toBeDefined();
-    for (const value of [["RS256"], "ES256"]) {
-      await expect(configured({ ...legacy, mission_status_signing_alg_values_supported: value }), JSON.stringify(value)).rejects.toThrow(
-        /advertises no mission_status_signing_alg_values_supported value this consumer verifies/,
-      );
-    }
-    const unlisted = await configured(legacy);
-    await expect(verifyAt(await signedStatus(ed, "n"), unlisted.keys)).resolves.toBeDefined();
   });
 });

@@ -301,13 +301,10 @@ export function relocatedReadEndpoint(transport: StatusTransport, endpoint: stri
  * @spec status#mission-status-response consumer check 2 (D1460): the
  * algorithms a consumer verifies this issuer's Status responses under: those
  * of `algs` the issuer lists in `mission_status_signing_alg_values_supported`,
- * never `none`. A list that is present and not an array lists none. Where
- * the metadata selects the legacy Status POST and carries no list, `algs`
- * stands, until that route is removed.
+ * never `none`. A list that is present and not an array lists none.
  */
-function advertisedStatusAlgs(metadata: Record<string, unknown>, transport: StatusTransport, algs: readonly string[]): readonly string[] {
+function advertisedStatusAlgs(metadata: Record<string, unknown>, algs: readonly string[]): readonly string[] {
   const listed = metadata.mission_status_signing_alg_values_supported;
-  if (listed === undefined && transport.kind === "status-post") return algs;
   if (!Array.isArray(listed)) return [];
   return algs.filter((a) => a !== "none" && listed.includes(a));
 }
@@ -377,7 +374,7 @@ export async function missionStatusIssuer(
   if (historicalUri !== undefined && (typeof historicalUri !== "string" || !URL.canParse(historicalUri))) {
     throw new Error(`the issuer at ${at} advertises a mission_historical_jwks_uri that is not a URL`);
   }
-  const verifying = advertisedStatusAlgs(metadata, transport, opts.algs);
+  const verifying = advertisedStatusAlgs(metadata, opts.algs);
   if (verifying.length === 0) {
     throw new Error(`the issuer at ${at} advertises no mission_status_signing_alg_values_supported value this consumer verifies`);
   }
