@@ -1,6 +1,6 @@
 /**
- * @spec status#mission-status (#1724 D5): a consumer resolves the Mission
- * Status endpoint from the expected issuer its own configuration names,
+ * @spec status#mission-status (#1724 D5): a consumer resolves the signed
+ * Mission Status read from the expected issuer its own configuration names,
  * retrieves that issuer's metadata validated as RFC 8414 Section 3.3 requires,
  * and verifies responses with keys from that issuer's `jwks_uri`
  * (`missionStatusIssuer`, the separated MAS pilot's configuration step).
@@ -20,13 +20,18 @@ async function statusKey() {
   };
 }
 
-/** Metadata for `issuer`, with its advertised Status endpoint and key set location. */
+/** Metadata for `issuer`, declaring signed Mission Status with its record and token endpoints, and its key set location. */
 const metadataOf = (issuer: string, extra: Record<string, unknown> = {}) => ({
   issuer,
-  mission_status_endpoint: `${issuer}/mission/status`,
+  mission_status_supported: true,
+  mission_record_endpoint: `${issuer}/missions`,
+  token_endpoint: `${issuer}/token`,
+  mission_status_signing_alg_values_supported: ["ES256"],
   jwks_uri: "https://keys.as.test/status-jwks",
   ...extra,
 });
+/** The transport that metadata selects at the expected issuer. */
+const SIGNED_GET = { kind: "signed-get", recordEndpoint: `${ISSUER}/missions`, tokenEndpoint: `${ISSUER}/token` };
 
 describe("a consumer configures the Mission Status operation from the issuer it expects (@spec status#mission-status, #1724 D5)", () => {
   it("retrieves the expected issuer's metadata, at that identifier unless the configuration places it elsewhere, and takes the endpoint it advertises", async () => {
@@ -36,9 +41,9 @@ describe("a consumer configures the Mission Status operation from the issuer it 
       return metadataOf(ISSUER);
     };
     const direct = await missionStatusIssuer(ISSUER, { read, kids: [STATUS_KID], algs: ["ES256"] });
-    expect(direct.transport).toEqual({ kind: "status-post", statusEndpoint: `${ISSUER}/mission/status` });
+    expect(direct.transport).toEqual(SIGNED_GET);
     const placed = await missionStatusIssuer(ISSUER, { read, location: "http://127.0.0.1:9/", kids: [STATUS_KID], algs: ["ES256"] });
-    expect(placed.transport).toEqual({ kind: "status-post", statusEndpoint: `${ISSUER}/mission/status` });
+    expect(placed.transport).toEqual(SIGNED_GET);
     expect(reads).toEqual([`${ISSUER}/.well-known/openid-configuration`, "http://127.0.0.1:9/.well-known/openid-configuration"]);
   });
 
@@ -51,8 +56,11 @@ describe("a consumer configures the Mission Status operation from the issuer it 
       /not the expected issuer/,
     );
     await expect(
-      missionStatusIssuer(ISSUER, { ...config, read: async () => metadataOf(ISSUER, { mission_status_endpoint: undefined }) }),
-    ).rejects.toThrow(/advertises no mission_status_endpoint/);
+      missionStatusIssuer(ISSUER, { ...config, read: async () => metadataOf(ISSUER, { mission_record_endpoint: undefined }) }),
+    ).rejects.toThrow(/advertises signed Mission Status without mission_record_endpoint/);
+    await expect(
+      missionStatusIssuer(ISSUER, { ...config, read: async () => metadataOf(ISSUER, { mission_status_supported: undefined }) }),
+    ).rejects.toThrow(/advertises no signed Mission Status/);
     await expect(missionStatusIssuer(ISSUER, { ...config, read: async () => metadataOf(ISSUER, { jwks_uri: undefined }) })).rejects.toThrow(
       /advertises no jwks_uri/,
     );
@@ -93,26 +101,28 @@ describe("a consumer selects its one Mission Status transport from the issuer's 
     mission_status_signing_alg_values_supported: ["ES256"],
   };
   const signedGet = { kind: "signed-get", recordEndpoint: RECORD, tokenEndpoint: TOKEN };
-  const statusPost = { kind: "status-post", statusEndpoint: STATUS };
 
-  it("selects the signed GET where Status support is declared with its members, the Status POST where only its endpoint is advertised, and the signed GET where both are", () => {
+  it("selects the signed GET where Status support is declared with its members, whatever else is advertised, and refuses metadata advertising only the retired mission_status_endpoint", () => {
     expect(selectStatusTransport({ issuer: ISSUER, ...signed }, ["ES256"])).toEqual(signedGet);
-    expect(selectStatusTransport({ issuer: ISSUER, mission_status_endpoint: STATUS }, ["ES256"])).toEqual(statusPost);
     expect(selectStatusTransport({ issuer: ISSUER, ...signed, mission_status_endpoint: STATUS }, ["ES256"])).toEqual(signedGet);
-    // An explicit false declares no signed Status: the legacy endpoint is read.
-    expect(selectStatusTransport({ issuer: ISSUER, mission_status_supported: false, mission_status_endpoint: STATUS }, ["ES256"])).toEqual(statusPost);
+    for (const legacy of [
+      { issuer: ISSUER, mission_status_endpoint: STATUS },
+      { issuer: ISSUER, mission_status_supported: false, mission_status_endpoint: STATUS },
+    ]) {
+      expect(() => selectStatusTransport(legacy, ["ES256"]), JSON.stringify(legacy)).toThrow(/^advertises no signed Mission Status$/);
+    }
   });
 
   it("never selects the signed GET on mission_record_endpoint alone: Status support is its own declaration", () => {
-    expect(() => selectStatusTransport({ issuer: ISSUER, mission_record_endpoint: RECORD, token_endpoint: TOKEN }, ["ES256"])).toThrow(
-      /advertises no mission_status_endpoint and no signed Mission Status/,
-    );
-    expect(
-      selectStatusTransport({ issuer: ISSUER, mission_record_endpoint: RECORD, token_endpoint: TOKEN, mission_status_endpoint: STATUS }, ["ES256"]),
-    ).toEqual(statusPost);
+    for (const metadata of [
+      { issuer: ISSUER, mission_record_endpoint: RECORD, token_endpoint: TOKEN },
+      { issuer: ISSUER, mission_record_endpoint: RECORD, token_endpoint: TOKEN, mission_status_endpoint: STATUS },
+    ]) {
+      expect(() => selectStatusTransport(metadata, ["ES256"]), JSON.stringify(metadata)).toThrow(/^advertises no signed Mission Status$/);
+    }
   });
 
-  it("refuses signed Status declared with a required member missing, though the legacy endpoint is also advertised: no downgrade to the Status POST", () => {
+  it("refuses signed Status declared with a required member missing, though the retired mission_status_endpoint is also advertised", () => {
     for (const [missing, edit] of [
       ["mission_record_endpoint", { mission_record_endpoint: undefined }],
       ["mission_record_endpoint", { mission_record_endpoint: "not a url" }],
@@ -129,13 +139,13 @@ describe("a consumer selects its one Mission Status transport from the issuer's 
     }
   });
 
-  it("refuses a mission_status_supported that is not a boolean, and metadata that advertises neither transport", () => {
+  it("refuses a mission_status_supported that is not a boolean, and metadata that declares no signed Mission Status", () => {
     for (const value of ["true", 1, null]) {
       expect(() => selectStatusTransport({ issuer: ISSUER, ...signed, mission_status_supported: value, mission_status_endpoint: STATUS }, ["ES256"]), String(value)).toThrow(
         /mission_status_supported that is not a boolean/,
       );
     }
-    expect(() => selectStatusTransport({ issuer: ISSUER }, ["ES256"])).toThrow(/advertises no mission_status_endpoint and no signed Mission Status/);
+    expect(() => selectStatusTransport({ issuer: ISSUER }, ["ES256"])).toThrow(/^advertises no signed Mission Status$/);
   });
 
   it("names the issuer location when its validated metadata selects no transport", async () => {

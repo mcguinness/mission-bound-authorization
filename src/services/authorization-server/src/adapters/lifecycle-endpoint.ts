@@ -18,27 +18,6 @@ import { DPOP_PROOF_REPLAY_WINDOW_S, type DpopProofReplay } from "./dpop-replay.
 export const LIFECYCLE_ENDPOINT_PATH = "/mission/lifecycle";
 
 /**
- * @spec status#mission-status, status#as-metadata (#1407): the advertised
- * Mission Status endpoint's path, published as `mission_status_endpoint`. Its
- * request is this endpoint's form transport ({@link readLifecycleForm}) and
- * its caller the same private-key-JWT client
- * ({@link authenticateLifecycleClient}), under the same client-assertion
- * algorithms ({@link LIFECYCLE_CLIENT_ASSERTION_ALGS}).
- */
-export const STATUS_ENDPOINT_PATH = "/mission/status";
-
-/**
- * @spec status#as-metadata, status#mission-status-authentication (#1407): the
- * client authentication methods the Mission Status endpoint accepts
- * (`mission_status_endpoint_auth_methods_supported`), values of the OAuth
- * Token Endpoint Authentication Methods registry: `private_key_jwt` only, as
- * at the Lifecycle endpoint. Never a method that authenticates with a shared
- * client secret, nor `none`; the sender-constrained access-token path is not
- * a client authentication method and is not listed here.
- */
-export const STATUS_ENDPOINT_AUTH_METHODS: readonly string[] = ["private_key_jwt"];
-
-/**
  * @spec status#as-metadata, status#mission-status-authentication: the client
  * authentication methods this endpoint accepts
  * (`mission_lifecycle_endpoint_auth_methods_supported`), registry values with
@@ -323,8 +302,7 @@ export type MembersResult<T> = { ok: true; value: T } | { ok: false; description
  *
  * - `expected_version` is the common stale-version guard. Each operation that
  *   adopts it compares it inside the transaction of its own mutation:
- *   `revoke`, `suspend`, `resume` and `complete`, and this deployment's
- *   `contain`. `discharge` does not adopt it: its companion defines the
+ *   `suspend`, `resume` and `complete`, and this deployment's `contain`. `discharge` does not adopt it: its companion defines the
  *   operation's members completely and gives it no stale-version guard
  *   (discharge#discharge-operation, "No `expected_version`"), so a
  *   `discharge` carrying one is refused here, before any target, forwarded

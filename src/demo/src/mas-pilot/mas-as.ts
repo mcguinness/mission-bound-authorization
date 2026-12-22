@@ -25,8 +25,7 @@
  *   reads nothing.
  *
  * The MAS adopts the record policy whole (D1441 B, D1447): Missions are
- * read and ended at `mission_record_endpoint`, the Status POST, the
- * development status GET and Lifecycle `revoke` are retired, and a PAR names
+ * read and ended at `mission_record_endpoint`, and a PAR names
  * `mission_expires_in` and an Intent. Its record grants are `mission:read`
  * for `ap-agent` (its own Missions, the console's evidence read after a
  * revocation) and for each Status client registered with a `record` grant

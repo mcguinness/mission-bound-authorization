@@ -17,8 +17,9 @@
  *    authorization cannot arm or replace a revoke schedule (#1535); the
  *    deployment's direct-resume authorization is the resume schedule's bar,
  *    under either deployment choice, and the record DELETE's authorization
- *    for that Mission is the revoke schedule's, since the composition serves
- *    no direct Lifecycle revoke (D1460);
+ *    for that Mission is the revoke schedule's, since `revoke` is no
+ *    Lifecycle operation (D1460), so a composition without the record policy
+ *    arms no revoke schedule (W2 slice 7);
  *  - observation is the Mission's own client's signed Mission Status read
  *    at the Mission Record endpoint, and a manual revocation is the record
  *    policy's operator DELETE (W2, D1441);
@@ -427,7 +428,7 @@ describe("suspension schedule authorization at commit (@spec status#lifecycle-au
 
   it("refuses a caller holding suspend but not revoke authorization a revoke schedule, armed on an active Mission or replacing another party's schedule, as an unknown Mission, leaving state, version, schedule and committing party unchanged, while it may still schedule a resume (#1535)", async () => {
     const revokeSchedule = { operation: "suspend", suspend_until: at(60), on_expiry: "revoke" };
-    // W2 (D1441): this composition serves no direct Lifecycle revoke, whoever
+    // W2 (D1441): no composition serves a direct Lifecycle revoke, whoever
     // asks (a revocation is the record DELETE); the revoke schedule's bar is
     // that DELETE's authorization for the Mission (D1460).
     const direct = approve();
@@ -548,6 +549,24 @@ describe("suspension schedule authorization at commit (@spec status#lifecycle-au
     const replaced = await op(owner, { mission_id: scheduled.id, ...revokeSchedule() });
     expect(replaced.status, replaced.text).toBe(200);
     expect(as.kernel.get(scheduled.id)?.schedule).toMatchObject({ on_expiry: "revoke", committing_party: OWNER });
+  });
+
+  it("arms no revoke schedule without the record policy, whose DELETE is the one revocation: the composition refuses its lifecycle operator a revoke schedule as an unknown Mission, leaving state, version, schedule and events unchanged, and arms that operator's resume schedule (D1460, W2 slice 7)", async () => {
+    const shape = (a: LifecycleAnswer) => ({ ...a.json, nonce: undefined });
+    const revokeSchedule = { operation: "suspend", suspend_until: at(60), on_expiry: "revoke" };
+    const unknown = await op(plainOperator, { mission_id: UNKNOWN, ...revokeSchedule }, PLAIN_ISSUER);
+    expect(unknown.status, unknown.text).toBe(404);
+    const p = approveOn(plain.kernel, PLAIN_ISSUER, at(30 * 86400));
+    const before = plain.kernel.get(p.id);
+    const eventsBefore = events(plain.kernel, p.id).length;
+    const refused = await op(plainOperator, { mission_id: p.id, ...revokeSchedule }, PLAIN_ISSUER);
+    expect(refused.status, refused.text).toBe(404);
+    expect(shape(refused)).toEqual(shape(unknown));
+    expect(plain.kernel.get(p.id)).toEqual(before);
+    expect(events(plain.kernel, p.id)).toHaveLength(eventsBefore);
+    const resume = await op(plainOperator, { mission_id: p.id, operation: "suspend", suspend_until: at(60), on_expiry: "resume" }, PLAIN_ISSUER);
+    expect(resume.status, resume.text).toBe(200);
+    expect(plain.kernel.get(p.id)?.schedule).toMatchObject({ on_expiry: "resume", committing_party: plainOperator.clientId });
   });
 
   it("holds scheduling to the deployment's direct-resume authorization: where resume needs mission_resume, a suspend-only caller can neither resume nor schedule a resume; where mission_lifecycle authorizes resume, it authorizes the schedule", async () => {
@@ -1168,12 +1187,12 @@ describe("suspension scheduler deployment (@spec status#mission-lifecycle-endpoi
   it("runs no scheduler where schedules are not adopted or suspend is not served", async () => {
     const off = await buildAuthorizationServer({ issuer: "http://localhost:14839" });
     expect(off.suspensionScheduler).toBeUndefined();
-    const revokeOnly = await buildAuthorizationServer({
+    const noSuspend = await buildAuthorizationServer({
       issuer: "http://localhost:14839",
       suspensionSchedules: { timers: new ControlledClock(new Date()) },
-      capabilities: new Set(["oidc", "lifecycle-revoke"]),
+      capabilities: new Set(["oidc", "containment"]),
     });
-    expect(revokeOnly.suspensionScheduler).toBeUndefined();
+    expect(noSuspend.suspensionScheduler).toBeUndefined();
     expect(as.suspensionScheduler).toBeDefined();
   });
 });

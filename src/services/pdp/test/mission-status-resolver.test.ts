@@ -6,11 +6,10 @@
  * server double: every answer the double can give that must not establish
  * Mission state is a typed failure, and nothing is cached from it. The double
  * signs with its own keys and publishes them beside a key it uses for
- * something else, the way an issuer's `jwks_uri` does. It serves both
- * transports a resolver can hold (W2 slice 4, D1447): the legacy form POST at
- * one endpoint (#1407), and the signed GET at the record endpoint with the
- * token endpoint that issues its endpoint token. Every test of the shared
- * verification, failure and caching rules runs over each transport.
+ * something else, the way an issuer's `jwks_uri` does. It serves the signed
+ * GET at the record endpoint, with the token endpoint that issues its
+ * endpoint token (W2 slice 4, D1447). The shared verification, failure and
+ * caching rules run under `describe.each` over that one transport.
  */
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -34,9 +33,10 @@ import { LATER_EXPIRES_AT } from "./relative-expiry.helper.js";
 const ISSUER = "https://mas.pilot.example";
 const AUDIENCE = "https://payments.example/api";
 const MISSION = "msn_resolver_double_0001";
-/** The PDP's client identifier at the Status endpoint, and the `sub` a response to it carries. */
+/** The PDP's client identifier at the token endpoint, and the `sub` a response to it carries. */
 const CLIENT_ID = "pdp-status-client";
 const CLIENT_KID = "pdp-status-client-key";
+/** The retired Status endpoint's path, which an issuer's metadata may still name. */
 const ENDPOINT_PATH = "/mission/status";
 const RECORD_PATH = "/missions";
 const TOKEN_PATH = "/token";
@@ -44,19 +44,16 @@ const STATUS_KID = "mas-status";
 const TOKEN_KID = "mas-token";
 
 /**
- * `form`: the request's members: the form body of a Status POST, or, for a
- * signed GET, `mission_id` from its path segment and `nonce` and `audience`
- * from its `Mission-Nonce` and `Mission-Audience` fields.
+ * `form`: the request's members: for a signed GET, `mission_id` from its path
+ * segment and `nonce` and `audience` from its `Mission-Nonce` and
+ * `Mission-Audience` fields; for any other request, its form body.
  */
 type Handler = (req: IncomingMessage, res: ServerResponse, form: URLSearchParams) => void | Promise<void>;
-
-/** The transport the tests in scope run over (`describe.each` below). */
-let transport: StatusTransport["kind"] = "status-post";
 
 let server: Server;
 let base: string;
 let handler: Handler;
-/** Every read request the double receives: Status POSTs and signed GETs, never a token request. */
+/** Every read request the double receives, never a token request. */
 const requests: Array<{
   method: string;
   path: string;
@@ -228,15 +225,13 @@ function respond(
   };
 }
 
-/** The transport in scope, its read endpoint at the double unless `readEndpoint` relocates it. */
+/** The signed GET, its read endpoint at the double unless `readEndpoint` relocates it. */
 function transportOf(readEndpoint?: string): StatusTransport {
-  return transport === "status-post"
-    ? { kind: "status-post", statusEndpoint: readEndpoint ?? `${base}${ENDPOINT_PATH}` }
-    : { kind: "signed-get", recordEndpoint: readEndpoint ?? `${base}${RECORD_PATH}`, tokenEndpoint: `${base}${TOKEN_PATH}` };
+  return { kind: "signed-get", recordEndpoint: readEndpoint ?? `${base}${RECORD_PATH}`, tokenEndpoint: `${base}${TOKEN_PATH}` };
 }
 
-/** The path a read of `id` reaches under the transport in scope. */
-const readPath = (id = MISSION) => (transport === "status-post" ? ENDPOINT_PATH : `${RECORD_PATH}/${encodeURIComponent(id)}`);
+/** The path a read of `id` reaches. */
+const readPath = (id = MISSION) => `${RECORD_PATH}/${encodeURIComponent(id)}`;
 
 function resolver(extra: Partial<MissionStatusResolverOptions> & { readEndpoint?: string } = {}): MissionStatusResolver {
   const { readEndpoint, ...options } = extra;
@@ -275,31 +270,12 @@ async function expectRefusedUncached(
   expect(requests.length).toBe(before + 2);
 }
 
-const TRANSPORTS = ["status-post", "signed-get"] as const;
+/** The one transport a resolver holds; `describe.each` keeps the cited `over the %s transport` names. */
+const TRANSPORTS = ["signed-get"] as const;
 
-describe.each(TRANSPORTS)("over the %s transport", (kind) => {
-  beforeAll(() => {
-    transport = kind;
-  });
-  /** A test of the Status POST's own request shape: the signed GET's has its own below. */
-  const itPost = kind === "status-post" ? it : it.skip;
-
-  describe("MissionStatusResolver authenticates without a shared client secret (@spec status#mission-status-authentication)", () => {
-    itPost("presents private_key_jwt alone: an asymmetrically signed client assertion, with no Authorization header, no client_secret and no bare client_id", async () => {
-      expect((await resolver().resolve(ref)).ok).toBe(true);
-      const [request] = requests;
-      expect(request?.authorization).toBeUndefined();
-      expect(request?.form.has("client_secret")).toBe(false);
-      expect(request?.form.has("client_id")).toBe(false);
-      expect(request?.form.get("client_assertion_type")).toBe("urn:ietf:params:oauth:client-assertion-type:jwt-bearer");
-      const alg = decodeProtectedHeader(request?.form.get("client_assertion") ?? "").alg;
-      expect(["HS256", "HS384", "HS512", "none"]).not.toContain(alg);
-      expect(alg).toBe("ES256");
-    });
-  });
-
+describe.each(TRANSPORTS)("over the %s transport", () => {
   describe("MissionStatusResolver: a verified answer (@spec authority-server#mission-join rule 2)", () => {
-    itPost("reads the Mission at the issuer's Status endpoint as the profile's form POST, authenticated by private-key JWT, audience-scoped and nonce-bound, and builds the view", async () => {
+    it("builds the view from a verified answer: the Mission's members, its Join Disclosure, and each entry's recorded delegation through the shared join adapter", async () => {
       const r = resolver();
       const resolved = await r.resolve(ref);
       expect(resolved.ok).toBe(true);
@@ -325,26 +301,6 @@ describe.each(TRANSPORTS)("over the %s transport", (kind) => {
           join_delegation: { max_depth: 1, allowed_delegates: ["helper-agent"] },
         }),
       ]);
-      const [request] = requests;
-      expect(request).toMatchObject({ method: "POST", path: ENDPOINT_PATH, search: "", contentType: "application/x-www-form-urlencoded" });
-      expect(request?.form.get("mission_id")).toBe(MISSION);
-      expect(request?.form.get("audience")).toBe(AUDIENCE);
-      expect(request?.form.get("nonce")).toMatch(/^[0-9a-f-]{36}$/);
-      expect(request?.form.get("client_assertion_type")).toBe("urn:ietf:params:oauth:client-assertion-type:jwt-bearer");
-      // @spec status#mission-status-authentication: the assertion names the
-      // client, is audienced to the issuer identifier alone, and is typed.
-      const assertion = request?.form.get("client_assertion") ?? "";
-      expect(decodeProtectedHeader(assertion).typ).toBe("client-authentication+jwt");
-      const { payload: claims } = await jwtVerify(assertion, createLocalJWKSet({ keys: [clientPublic as never] }), {
-        issuer: CLIENT_ID,
-        subject: CLIENT_ID,
-        audience: ISSUER,
-        requiredClaims: ["exp", "jti"],
-      });
-      expect(claims.aud).toBe(ISSUER);
-      // A fresh assertion per read.
-      await r.resolve(ref, { fresh: true });
-      expect(requests[1]?.form.get("client_assertion")).not.toBe(assertion);
     });
 
     it("reads a response with no Join Disclosure as a view with neither subject nor client_id", async () => {
@@ -365,14 +321,6 @@ describe.each(TRANSPORTS)("over the %s transport", (kind) => {
       expect(requests.length).toBe(0);
     });
 
-    itPost("never lets a reference's identifier steer the request to another path at the issuer: it travels as the form's mission_id", async () => {
-      // The answer for that identifier is refused like any other Mission's.
-      expect(await resolver().resolve({ id: "../admin/keys", issuer: ISSUER })).toMatchObject({ ok: false, reason: "unverifiable" });
-      expect(requests.map((q) => [q.path, q.search, q.form.get("mission_id")])).toEqual([[ENDPOINT_PATH, "", "../admin/keys"]]);
-      // An empty identifier names no Mission and is never requested.
-      expect(await resolver().resolve({ id: "", issuer: ISSUER })).toMatchObject({ ok: false, reason: "not_found" });
-      expect(requests.length).toBe(1);
-    });
   });
 
   describe("MissionStatusResolver: a response that does not verify establishes nothing (@spec status#mission-status-response)", () => {
@@ -570,18 +518,12 @@ describe.each(TRANSPORTS)("over the %s transport", (kind) => {
         };
         await expectRefusedUncached(resolver(), reason, `status ${code}`);
       }
-      // @spec status#mission-status-auth-failures: at the Status POST a refused
-      // client authentication is 400 invalid_client; any other 400 is no
-      // answer. The signed GET authenticates no client: every 400 is no answer.
-      for (const [error, reason, detail] of transport === "status-post"
-        ? ([
-            ["invalid_client", "unauthorized", "invalid_client"],
-            ["invalid_request", "unavailable", "status 400 invalid_request"],
-          ] as const)
-        : ([
-            ["invalid_client", "unavailable", "status 400"],
-            ["invalid_request", "unavailable", "status 400"],
-          ] as const)) {
+      // The signed GET authenticates no client at the record endpoint: every
+      // 400 is no answer.
+      for (const [error, reason, detail] of [
+        ["invalid_client", "unavailable", "status 400"],
+        ["invalid_request", "unavailable", "status 400"],
+      ] as const) {
         handler = (_req, res) => {
           res.writeHead(400, { "content-type": "application/json" });
           res.end(JSON.stringify({ error, error_description: "refused" }));
@@ -709,7 +651,7 @@ describe.each(TRANSPORTS)("over the %s transport", (kind) => {
     });
 
     it("reports a source that does not answer at all as unavailable", async () => {
-      const r = resolver({ readEndpoint: `http://127.0.0.1:1${transport === "status-post" ? ENDPOINT_PATH : RECORD_PATH}` });
+      const r = resolver({ readEndpoint: `http://127.0.0.1:1${RECORD_PATH}` });
       expect(await r.resolve(ref)).toMatchObject({ ok: false, reason: "unavailable", detail: "transport" });
     });
   });
@@ -957,10 +899,6 @@ describe.each(TRANSPORTS)("over the %s transport", (kind) => {
 });
 
 describe("MissionStatusResolver over the signed GET (@spec status#mission-status-request, mission-base#management, W2 slice 4, D1447)", () => {
-  beforeAll(() => {
-    transport = "signed-get";
-  });
-
   it("reads the Mission at the issuer's record endpoint as the signed GET, with a mission:read endpoint token from the client credentials grant, audience-scoped and nonce-bound", async () => {
     const r = resolver();
     expect(await r.resolve(ref)).toMatchObject({ ok: true, source: "fetched", view: { id: MISSION, state: "active", version: 3 } });
@@ -1137,8 +1075,8 @@ describe("MissionStatusResolver over the signed GET (@spec status#mission-status
     expect(requests[0]?.accept).toBe(SIGNED_STATUS_MEDIA_TYPE);
   });
 
-  it("never falls back to the Status POST once the issuer's metadata selects the signed GET: an endpoint refusal, a timeout, an answer that does not verify, an error and an unreachable source each end the read", async () => {
-    // The issuer advertises both surfaces; the Status POST would answer and verify.
+  it("never sends a POST, though the issuer's metadata also names the retired mission_status_endpoint: an endpoint refusal, a timeout, an answer that does not verify, an error and an unreachable source each end the read", async () => {
+    // A POST would be answered, and the answer would verify.
     const selected = selectStatusTransport(
       {
         issuer: ISSUER,

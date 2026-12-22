@@ -4,15 +4,15 @@
  * authorizes for audit or correlation use, here a client the deployment
  * binds the `provenance` disclosure privilege to. The `mission_status` and
  * `mission_lifecycle` grants confer none, and neither does Join Disclosure
- * enrollment. The rule covers Status reads and lifecycle confirmations, and
- * a retransmitted confirmation replays the bytes first sent.
+ * enrollment. The rule covers the signed Status read at the Mission Record
+ * endpoint, here by clients other than the Mission's, and lifecycle
+ * confirmations. A retransmitted confirmation replays the bytes first sent.
  */
 
 import type { Server } from "node:http";
 import { CANONICAL_RESOURCE } from "@mission/demo-data";
 import { decodeJwt } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { STATUS_ENDPOINT_PATH } from "../src/adapters/lifecycle-endpoint.js";
 import {
   type BuiltAs,
   buildAuthorizationServer,
@@ -64,18 +64,27 @@ function approve(): MissionRecord {
 
 const nonce = (): string => `nonce-ahd-${crypto.randomUUID()}`;
 
-/** A Status read naming the canonical audience, by `client`. */
+/** A signed Status read at the Mission Record endpoint naming the canonical audience, by `client`. */
 async function read(client: LifecycleTestClient, missionId: string): Promise<LifecycleAnswer> {
-  const res = await fetch(`${ISSUER}${STATUS_ENDPOINT_PATH}`, {
+  const issued = await fetch(`${ISSUER}/token`, {
     method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
-      mission_id: missionId,
-      audience: CANONICAL_RESOURCE,
-      nonce: nonce(),
+      grant_type: "client_credentials",
+      resource: `${ISSUER}/missions`,
+      scope: "mission:read",
       client_assertion_type: CLIENT_ASSERTION_TYPE,
-      client_assertion: await lifecycleClientAssertion(ISSUER, client),
-    }).toString(),
+      client_assertion: await lifecycleClientAssertion(ISSUER, client, { typ: null }),
+    }),
+  });
+  const token = (await issued.json()) as Record<string, unknown>;
+  expect(issued.status, JSON.stringify(token)).toBe(200);
+  const res = await fetch(`${ISSUER}/missions/${encodeURIComponent(missionId)}`, {
+    headers: {
+      authorization: `Bearer ${String(token.access_token)}`,
+      accept: "application/mission-status-response+jwt",
+      "mission-nonce": crypto.randomUUID().replaceAll("-", ""),
+      "mission-audience": CANONICAL_RESOURCE,
+    },
   });
   return readAnswer(res);
 }
@@ -91,9 +100,15 @@ beforeAll(async () => {
   operator = await newLifecycleClient("ahd-operator");
   auditor = await newLifecycleClient("ahd-auditor");
   enrolledPdp = await newLifecycleClient("ahd-enrolled-pdp");
+  const readers = [reader, operator, auditor, enrolledPdp];
+  for (const client of readers) client.metadata = { ...client.metadata, grant_types: ["client_credentials"] };
   as = await buildAuthorizationServer({
     issuer: ISSUER,
-    testClients: [reader.metadata, operator.metadata, auditor.metadata, enrolledPdp.metadata],
+    testClients: readers.map((client) => client.metadata),
+    missionRecords: {
+      clients: readers.map((client) => ({ id: client.clientId, scopes: ["mission:read" as const], audiences: [CANONICAL_RESOURCE] })),
+      operators: [{ id: "ahd-record-operator", secret: crypto.randomUUID(), owners: [MISSION_CLIENT] }],
+    },
     lifecycleClientGrants: {
       [reader.clientId]: [MISSION_STATUS_SCOPE],
       [operator.clientId]: [MISSION_STATUS_SCOPE, MISSION_LIFECYCLE_SCOPE],

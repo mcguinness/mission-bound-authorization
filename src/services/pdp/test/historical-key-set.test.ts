@@ -250,7 +250,10 @@ describe("the historical key set through the configured issuer (@spec status#his
   const metadata = (extra: Record<string, unknown> = {}) => ({
     issuer: ISSUER,
     jwks_uri: JWKS,
-    mission_status_endpoint: `${ISSUER}/status`,
+    mission_status_supported: true,
+    mission_record_endpoint: `${ISSUER}/missions`,
+    token_endpoint: `${ISSUER}/token`,
+    mission_status_signing_alg_values_supported: ["ES256"],
     ...extra,
   });
 

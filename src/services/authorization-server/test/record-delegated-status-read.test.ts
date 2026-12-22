@@ -13,14 +13,12 @@
  * JSON read, a `DELETE`, and a read the policy does not authorize each get
  * the 404 an unknown identifier gets.
  *
- * A side-by-side comparison runs the retiring Status endpoint (`POST`) on a
- * second server with the same readers and the same Mission history, both on
- * one fixed kernel clock. Both responses are verified against their own
- * issuer's keys, and their payloads must be equal once the issuer, the
- * Mission identifier, the request nonce and `authority_hash` (a digest over
- * issuer-specific members) are normalized. The one intended difference is
- * the audience: the record policy authorizes it, so an audience outside the
- * reader's grant is 404 here where the Status endpoint served it.
+ * Each signed response is pinned whole on one fixed kernel clock: the
+ * envelope, the Mission's members, the audience projection and each
+ * disclosure, for each reader, audience and state. These are the payloads the
+ * Status endpoint (`POST`) answered for the same readers and Mission history
+ * until W2 slice 7 removed it, now stated directly. An audience outside the
+ * reader's record grant is 404.
  */
 const controlledClock = await vi.hoisted(async () => {
   const { CONTROLLED_CLOCK_MS, installControlledClock } = await import("./controlled-clock.helper.js");
@@ -32,7 +30,6 @@ import type { AddressInfo } from "node:net";
 import { DERIVATION_POLICY } from "@mission/demo-data";
 import { createLocalJWKSet, type CryptoKey, importJWK, type JWTPayload, jwtVerify, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { STATUS_ENDPOINT_PATH } from "../src/adapters/lifecycle-endpoint.js";
 import { type BuiltAs, buildAuthorizationServer, MISSION_LIFECYCLE_SCOPE, MISSION_STATUS_SCOPE } from "../src/index.js";
 import type { MissionRecord } from "../src/kernel/types.js";
 import { TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
@@ -63,8 +60,8 @@ const readers: Record<string, Reader> = {};
 
 /**
  * The Mission's own client's Status grant and disclosure privileges, and the
- * join enrollment, shared by both servers and read at each request: empty
- * except while one test gives the owner a grant and privileges.
+ * join enrollment, read at each request: empty except while one test gives
+ * the owner a grant and privileges.
  */
 const OWNER_STATUS = { grants: [] as string[], disclose: [] as string[] };
 const ENROLLMENT: Record<string, { roles: ("pdp" | "pep")[]; enforcementScopes: string[] }> = {};
@@ -76,11 +73,8 @@ interface Composition {
   jwks: ReturnType<typeof createLocalJWKSet>;
 }
 
-let legacy: Composition;
 let record: Composition;
 let agentKey: CryptoKey;
-/** The Mission's own client, authenticating at the legacy server's Status endpoint. */
-let legacyOwner: LifecycleTestClient;
 
 async function listen(): Promise<{ server: Server; issuer: string }> {
   const server = createServer();
@@ -129,11 +123,6 @@ beforeAll(async () => {
     now: () => new Date(FIXED_MS),
   };
 
-  const a = await listen();
-  const legacyAs = await buildAuthorizationServer({ ...shared, issuer: a.issuer });
-  a.server.on("request", legacyAs.provider.callback());
-  legacy = { as: legacyAs, server: a.server, issuer: a.issuer, jwks: await keysOf(a.issuer) };
-
   const b = await listen();
   const recordAs = await buildAuthorizationServer({
     ...shared,
@@ -146,44 +135,31 @@ beforeAll(async () => {
   b.server.on("request", recordAs.provider.callback());
   record = { as: recordAs, server: b.server, issuer: b.issuer, jwks: await keysOf(b.issuer) };
   agentKey = (await importJWK(recordAs.agentClientJwk as never, "ES256")) as CryptoKey;
-  legacyOwner = {
-    clientId: CLIENT,
-    kid: "ap-agent-auth",
-    alg: "ES256",
-    privateKey: (await importJWK(legacyAs.agentClientJwk as never, "ES256")) as CryptoKey,
-    metadata: {},
-  } as LifecycleTestClient;
 });
 
 afterAll(() => {
-  for (const c of [legacy, record]) {
-    c?.server.closeAllConnections();
-    c?.server.close();
-  }
+  record?.server.closeAllConnections();
+  record?.server.close();
   controlledClock.restore();
 });
 
-/** One Mission in a composition, from inputs both compositions share. */
-function approve(c: Composition, n: number, client: string): MissionRecord {
-  return c.as.kernel.approve({
-    intent: { goal: "Reconcile Q3 invoices", target_resources: [RESOURCE], expires_at: new Date(FIXED_MS + 3_600_000).toISOString().replace(/\.\d{3}Z$/, "Z") },
-    subject: { iss: c.issuer, sub: "alice" },
-    approver: { iss: c.issuer, sub: "bob" },
-    clientId: client,
-    approvalEventId: `apev_delegated_${n}`,
-  });
-}
+/** The Mission's `expires_at`, an hour after the fixed clock. */
+const EXPIRES_AT = "2026-11-02T13:00:00Z";
 
 let count = 0;
-/** The same Mission, by the same history, in both compositions, moved to `state`. */
-function pair(state: "active" | "suspended" | "terminated", client = CLIENT): { legacy: MissionRecord; record: MissionRecord } {
+/** One Mission of `client`, moved to `state` on the fixed clock. */
+function pair(state: "active" | "suspended" | "terminated", client = CLIENT): { record: MissionRecord } {
   count += 1;
-  const out = { legacy: approve(legacy, count, client), record: approve(record, count, client) };
-  for (const [c, m] of [[legacy, out.legacy], [record, out.record]] as const) {
-    if (state === "suspended") c.as.kernel.transition(m.id, "suspend");
-    if (state === "terminated") c.as.kernel.transition(m.id, "revoke");
-  }
-  return { legacy: legacy.as.kernel.get(out.legacy.id) as MissionRecord, record: record.as.kernel.get(out.record.id) as MissionRecord };
+  const m = record.as.kernel.approve({
+    intent: { goal: "Reconcile Q3 invoices", target_resources: [RESOURCE], expires_at: EXPIRES_AT },
+    subject: { iss: record.issuer, sub: "alice" },
+    approver: { iss: record.issuer, sub: "bob" },
+    clientId: client,
+    approvalEventId: `apev_delegated_${count}`,
+  });
+  if (state === "suspended") record.as.kernel.transition(m.id, "suspend");
+  if (state === "terminated") record.as.kernel.transition(m.id, "revoke");
+  return { record: record.as.kernel.get(m.id) as MissionRecord };
 }
 
 const nonce = (): string => crypto.randomUUID().replaceAll("-", "");
@@ -244,24 +220,7 @@ async function jsonGet(authorization: string, id: string, accept: string | null 
   return answer(await fetch(`${record.issuer}/missions/${encodeURIComponent(id)}`, { headers: { authorization, ...(accept === null ? {} : { accept }) } }));
 }
 
-/** A read at the retiring Status endpoint. */
-async function statusPost(client: LifecycleTestClient, id: string, n: string, audience?: string): Promise<Answer> {
-  return answer(
-    await fetch(`${legacy.issuer}${STATUS_ENDPOINT_PATH}`, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        mission_id: id,
-        nonce: n,
-        ...(audience !== undefined ? { audience } : {}),
-        client_assertion_type: CLIENT_ASSERTION_TYPE,
-        client_assertion: await lifecycleClientAssertion(legacy.issuer, client),
-      }).toString(),
-    }),
-  );
-}
-
-/** Verify a signed response against its own issuer's keys, bound to the caller and the request nonce. */
+/** Verify a signed response against the issuer's keys, bound to the caller and the request nonce. */
 async function verified(c: Composition, res: Answer, caller: string, n: string, audience?: string): Promise<JWTPayload> {
   expect(res.status, res.text).toBe(200);
   expect(res.contentType).toBe(SIGNED);
@@ -278,11 +237,48 @@ async function verified(c: Composition, res: Answer, caller: string, n: string, 
   return payload;
 }
 
-/** The payload with the composition-specific values replaced, and the request nonce removed. */
-function normalized(payload: JWTPayload, c: Composition, m: MissionRecord): Json {
-  const { nonce: _nonce, ...rest } = payload;
-  const text = JSON.stringify(rest).replaceAll(c.issuer, "ISSUER").replaceAll(m.id, "MISSION").replaceAll(m.authority_hash, "AUTHORITY_HASH");
-  return JSON.parse(text) as Json;
+/**
+ * What one signed read carries, stated directly: the payload the Status
+ * endpoint answered for the same reader, audience and Mission until W2 slice
+ * 7. The envelope binds the issuer, the reader as `sub`, the audience (the
+ * reader's `client_id` when none is named), the request nonce and the fixed
+ * clock's lifetime of 60 seconds. The Mission's members are its recorded
+ * ones; `authority_hash` only where the reader holds the provenance
+ * privilege, and `subject` and `client_id` only where it is enrolled as a PDP
+ * for that audience. With an audience the projection follows: the Mission's
+ * recorded entries for RESOURCE, both of them, and none for another
+ * audience; without one the response is state-only and carries no
+ * `authorization_details`.
+ */
+function expectedPayload(
+  m: MissionRecord,
+  reader: string,
+  n: string,
+  audience: string | undefined,
+  disclosed: { provenance?: boolean; join?: boolean } = {},
+): Json {
+  const iat = FIXED_MS / 1000;
+  const version = m.state === "active" ? 1 : 2;
+  return {
+    iss: record.issuer,
+    sub: reader,
+    aud: audience ?? reader,
+    nonce: n,
+    iat,
+    exp: iat + 60,
+    mission: {
+      id: m.id,
+      issuer: record.issuer,
+      state: m.state,
+      version,
+      expires_at: EXPIRES_AT,
+      fresh_until: new Date(FIXED_MS + 60_000).toISOString(),
+      ...(m.state === "terminated" ? { termination: { reason: "revoked", terminated_at: new Date(FIXED_MS).toISOString(), version: 2 } } : {}),
+      ...(disclosed.provenance ? { authority_hash: m.authority_hash } : {}),
+      ...(disclosed.join ? { subject: { iss: record.issuer, sub: "alice" }, client_id: m.client_id } : {}),
+    },
+    ...(audience === undefined ? {} : { authorization_details: audience === RESOURCE ? m.authority_set : [] }),
+  };
 }
 
 /** The 404 an unknown identifier gets for the same request shape, with the nonce removed from both. */
@@ -297,63 +293,65 @@ function expectUniform404(res: Answer, unknown: Answer, label: string): void {
 }
 
 describe("a signed Status read by a client that is not the Mission's client, at the Mission Record endpoint (@spec mission-base#management, status#mission-status-authentication, W2 slice 1, D1441 A)", () => {
-  it("matches the Status endpoint's signed response for each reader, audience and state, verified against each issuer's keys", async () => {
-    const cases: Array<[string, string | undefined]> = [
-      ["reader", RESOURCE],
-      ["reader", undefined],
-      ["scoped", RESOURCE],
-      ["auditor", RESOURCE],
-      ["pdp", RESOURCE],
-      ["pdp", OTHER],
-      ["pdp", undefined],
-      ["ender", RESOURCE],
+  it("pins the signed response for each reader, audience and state, verified against the issuer's keys: the envelope, the Mission's members, the audience projection and each disclosure", async () => {
+    // Which reader receives which disclosure for which audience: the auditor
+    // holds the provenance privilege; the PDP is enrolled for RESOURCE alone.
+    const cases: Array<[string, string | undefined, { provenance?: boolean; join?: boolean }]> = [
+      ["reader", RESOURCE, {}],
+      ["reader", undefined, {}],
+      ["scoped", RESOURCE, {}],
+      ["auditor", RESOURCE, { provenance: true }],
+      ["pdp", RESOURCE, { join: true }],
+      ["pdp", OTHER, {}],
+      ["pdp", undefined, {}],
+      ["ender", RESOURCE, {}],
     ];
-    let compared = 0;
+    let pinned = 0;
     for (const state of ["active", "suspended", "terminated"] as const) {
-      const m = pair(state);
-      for (const [key, audience] of cases) {
+      const m = pair(state).record;
+      // The Mission's two recorded entries both name RESOURCE.
+      expect(m.authority_set.map((e) => e.resource)).toEqual([RESOURCE, RESOURCE]);
+      for (const [key, audience, disclosed] of cases) {
         const r = readers[key] as Reader;
         const id = r.client.clientId;
-        const n1 = nonce();
-        const n2 = nonce();
-        const before = record.as.kernel.get(m.record.id);
-        const viaPost = normalized(await verified(legacy, await statusPost(r.client, m.legacy.id, n1, audience), id, n1, audience), legacy, m.legacy);
-        const viaGet = normalized(await verified(record, await signedGet(await token(r.client), m.record.id, n2, audience), id, n2, audience), record, m.record);
+        const n = nonce();
+        const before = record.as.kernel.get(m.id);
         const label = `${state} ${key} ${audience ?? "(no audience)"}`;
-        expect(viaGet, label).toEqual(viaPost);
-        expect((viaGet.mission as Json).state, label).toBe(state);
+        const payload = await verified(record, await signedGet(await token(r.client), m.id, n, audience), id, n, audience);
+        expect(payload, label).toEqual(expectedPayload(m, id, n, audience, disclosed));
         // The read changed nothing.
-        expect(record.as.kernel.get(m.record.id), label).toEqual(before);
-        compared += 1;
+        expect(record.as.kernel.get(m.id), label).toEqual(before);
+        pinned += 1;
       }
     }
-    expect(compared).toBe(24);
+    expect(pinned).toBe(24);
   });
 
-  it("gives the Mission's own client the disclosure its privileges give, as the Status endpoint does: authority_hash to a provenance holder, subject and client_id where it is enrolled as a PDP for the audience", async () => {
+  it("gives the Mission's own client the disclosure its privileges give: authority_hash to a provenance holder, subject and client_id where it is enrolled as a PDP for the audience", async () => {
     const owner = await token("owner");
-    const compare = async (audience: string | undefined, label: string) => {
-      const m = pair("active");
-      const n1 = nonce();
-      const n2 = nonce();
-      const viaPost = normalized(await verified(legacy, await statusPost(legacyOwner, m.legacy.id, n1, audience), CLIENT, n1, audience), legacy, m.legacy);
-      const viaGet = normalized(await verified(record, await signedGet(owner, m.record.id, n2, audience), CLIENT, n2, audience), record, m.record);
-      expect(viaGet, label).toEqual(viaPost);
-      return viaGet.mission as Json;
+    // Each case pins only what the owner's configured grants give it: the
+    // Status read grant, then the provenance privilege and the PDP
+    // enrollment for RESOURCE, beside the record grant listing RESOURCE.
+    const pin = async (audience: string | undefined, disclosed: { provenance?: boolean; join?: boolean }, label: string) => {
+      const m = pair("active").record;
+      const n = nonce();
+      const payload = await verified(record, await signedGet(owner, m.id, n, audience), CLIENT, n, audience);
+      expect(payload, label).toEqual(expectedPayload(m, CLIENT, n, audience, disclosed));
+      return { mission: payload.mission as Json, m };
     };
     OWNER_STATUS.grants.push(MISSION_STATUS_SCOPE);
     try {
       // The read grant alone discloses nothing more.
-      let mission = await compare(RESOURCE, "grant only");
+      let { mission } = await pin(RESOURCE, {}, "grant only");
       for (const member of ["authority_hash", "subject", "client_id"]) expect(Object.hasOwn(mission, member), member).toBe(false);
       OWNER_STATUS.disclose.push("provenance");
       ENROLLMENT[CLIENT] = { roles: ["pdp"], enforcementScopes: [RESOURCE] };
-      mission = await compare(RESOURCE, "provenance, enrolled for the audience");
-      expect(mission.authority_hash).toBe("AUTHORITY_HASH");
-      expect(mission.subject).toEqual({ iss: "ISSUER", sub: "alice" });
-      expect(mission.client_id).toBe(CLIENT);
-      mission = await compare(undefined, "provenance, no audience");
-      expect(mission.authority_hash).toBe("AUTHORITY_HASH");
+      const enrolled = await pin(RESOURCE, { provenance: true, join: true }, "provenance, enrolled for the audience");
+      expect(enrolled.mission.authority_hash).toBe(enrolled.m.authority_hash);
+      expect(enrolled.mission.subject).toEqual({ iss: record.issuer, sub: "alice" });
+      expect(enrolled.mission.client_id).toBe(CLIENT);
+      ({ mission } = await pin(undefined, { provenance: true }, "provenance, no audience"));
+      expect(typeof mission.authority_hash).toBe("string");
       expect(Object.hasOwn(mission, "subject")).toBe(false);
     } finally {
       OWNER_STATUS.grants.length = 0;
@@ -406,11 +404,9 @@ describe("a signed Status read by a client that is not the Mission's client, at 
     expectUniform404(await signedGet(owner, foreign.record.id, nonce(), RESOURCE), await unknown(owner), "another client's Mission, owner token without a Status grant");
   });
 
-  it("authorizes the audience by the record policy: an audience outside the reader's grant is 404 here, where the Status endpoint served it", async () => {
+  it("authorizes the audience by the record policy: an audience outside the reader's grant is 404", async () => {
     const m = pair("active");
     const r = readers.reader as Reader;
-    const n = nonce();
-    await verified(legacy, await statusPost(r.client, m.legacy.id, n, UNLISTED), r.client.clientId, n, UNLISTED);
     const auth = await token(r.client);
     expectUniform404(await signedGet(auth, m.record.id, nonce(), UNLISTED), await signedGet(auth, `mission-${crypto.randomUUID()}`, nonce(), UNLISTED), "unlisted audience");
     // The enrolled PDP's record grant lists OTHER, outside its enrollment: served, without Join Disclosure (above).

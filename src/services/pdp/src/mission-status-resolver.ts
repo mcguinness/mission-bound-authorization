@@ -19,8 +19,8 @@
  * - The envelope `sub` is this PDP's own client identifier (consumer check
  *   6): a response signed for another caller is refused (#1407).
  * - One transport, selected once from the issuer's validated metadata
- *   ({@link selectStatusTransport}, W2 slice 4, D1447) and never changed by a
- *   failed read: no read falls back from the signed GET to the Status POST.
+ *   ({@link selectStatusTransport}, W2 slice 4, D1447): the signed GET. An
+ *   issuer that does not advertise signed Mission Status is refused.
  * - The signed GET (status#mission-status-request). A GET of the Mission's
  *   record at the advertised `mission_record_endpoint`, the identifier one
  *   percent-encoded path segment (a dot segment is refused, and the built URL
@@ -32,13 +32,6 @@
  *   `token_endpoint`, authenticated by private-key JWT (RFC 7523,
  *   {@link privateKeyJwtClient}), and holds until its `expires_in`. A token
  *   the endpoint refuses (401) is replaced once within the same read.
- * - The legacy Status POST, while an issuer advertises only
- *   `mission_status_endpoint` (removed with that route, D1441). An HTTPS POST
- *   with an `application/x-www-form-urlencoded` body carrying `mission_id`,
- *   `audience` (this PDP's enforcement scope) and a fresh `nonce`, the PDP
- *   authenticated by private-key JWT as a client holding the `mission_status`
- *   grant: a fresh client assertion per read, `aud` the issuer identifier.
- *   The Mission identifier travels in the body, never in the URL.
  * - Bounded. One deadline covers signing, obtaining a token, connecting, the
  *   headers and the body; each body is read through a byte cap, and a
  *   redirect is never followed, so neither a client assertion nor a token
@@ -154,11 +147,7 @@ export interface MissionStatusResolverOptions {
   audience: string;
   /** The issuer's published status-response keys, restricted to the declared ones ({@link declaredStatusKeys}). */
   keys: JWTVerifyGetKey;
-  /**
-   * This PDP's client authentication: at the token endpoint for its endpoint
-   * token (signed GET), or at the Status endpoint as a client holding the
-   * `mission_status` grant (Status POST).
-   */
+  /** This PDP's client authentication at the token endpoint, for its endpoint token. */
   client: StatusClientCredential;
   /** The issuer's advertised `mission_max_stale_seconds`. */
   maxStaleSeconds: number;
@@ -246,16 +235,14 @@ export const RECORD_READ_SCOPE = "mission:read";
  * consumer reads one issuer's Mission state. Selected once, from that
  * issuer's validated metadata; a resolver holds exactly one.
  */
-export type StatusTransport =
-  | {
-      kind: "signed-get";
-      /** The record endpoint the issuer advertises: the resource every endpoint token is requested for. */
-      recordEndpoint: string;
-      tokenEndpoint: string;
-      /** Where reads go when relocated ({@link relocatedReadEndpoint}); absent, they go to `recordEndpoint`. */
-      readEndpoint?: string;
-    }
-  | { kind: "status-post"; statusEndpoint: string };
+export type StatusTransport = {
+  kind: "signed-get";
+  /** The record endpoint the issuer advertises: the resource every endpoint token is requested for. */
+  recordEndpoint: string;
+  tokenEndpoint: string;
+  /** Where reads go when relocated ({@link relocatedReadEndpoint}); absent, they go to `recordEndpoint`. */
+  readEndpoint?: string;
+};
 
 const isUrl = (v: unknown): v is string => typeof v === "string" && URL.canParse(v);
 
@@ -266,10 +253,8 @@ const isUrl = (v: unknown): v is string => typeof v === "string" && URL.canParse
  * | Metadata | Transport |
  * |---|---|
  * | `mission_status_supported: true` and its required members | signed GET |
- * | `mission_status_endpoint` alone | Status POST, until that route is removed |
- * | both | signed GET |
- * | `mission_status_supported: true` with a required member missing | refused, whatever else is advertised |
- * | neither | refused |
+ * | `mission_status_supported: true` with a required member missing | refused |
+ * | anything else | refused |
  *
  * The signed GET's required members: `mission_record_endpoint` and
  * `token_endpoint`, each a URL, and a `mission_status_signing_alg_values_supported`
@@ -299,19 +284,17 @@ export function selectStatusTransport(metadata: Record<string, unknown>, algs: r
       tokenEndpoint: metadata.token_endpoint as string,
     };
   }
-  if (isUrl(metadata.mission_status_endpoint)) return { kind: "status-post", statusEndpoint: metadata.mission_status_endpoint };
-  throw new Error("advertises no mission_status_endpoint and no signed Mission Status");
+  throw new Error("advertises no signed Mission Status");
 }
 
 /**
  * The selected transport with its read endpoint relocated (a test's proxy or
- * double), its kind and every other member kept: a relocation never changes
- * which transport reads. A signed GET keeps its advertised `recordEndpoint`,
- * so its endpoint token is still requested for the record endpoint the
- * issuer names; only the reads go to `endpoint`.
+ * double), every other member kept. It keeps its advertised
+ * `recordEndpoint`, so its endpoint token is still requested for the record
+ * endpoint the issuer names; only the reads go to `endpoint`.
  */
 export function relocatedReadEndpoint(transport: StatusTransport, endpoint: string): StatusTransport {
-  return transport.kind === "signed-get" ? { ...transport, readEndpoint: endpoint } : { ...transport, statusEndpoint: endpoint };
+  return { ...transport, readEndpoint: endpoint };
 }
 
 /** One Mission issuer's Mission Status read, as a consumer configures it ({@link missionStatusIssuer}). */
@@ -649,8 +632,6 @@ export class MissionStatusResolver {
       if (!MISSION_AUDIENCE_SYNTAX.test(opts.audience)) {
         throw new Error("MissionStatusResolver: audience cannot travel as Mission-Audience");
       }
-    } else if (transport?.kind === "status-post") {
-      if (!URL.canParse(transport.statusEndpoint)) throw new Error("MissionStatusResolver: statusEndpoint must be a URL");
     } else {
       throw new Error("MissionStatusResolver: a transport is required");
     }
@@ -740,18 +721,11 @@ export class MissionStatusResolver {
     return undefined;
   }
 
-  /**
-   * One authenticated, bounded read over this resolver's one transport,
-   * verified the same way whichever carried it.
-   */
+  /** One authenticated, bounded read over this resolver's transport, then verified. */
   private async read(missionId: string): Promise<CachedMission | UnresolvedMission> {
     const nonce = randomUUID();
     const signal = AbortSignal.timeout(this.opts.timeoutMs);
-    const transport = this.opts.transport;
-    const jws =
-      transport.kind === "signed-get"
-        ? await this.fetchSigned(transport, missionId, nonce, signal)
-        : await this.fetchPosted(transport, missionId, nonce, signal);
+    const jws = await this.fetchSigned(this.opts.transport, missionId, nonce, signal);
     if (typeof jws !== "string") return jws;
     return this.verified(jws, missionId, nonce);
   }
@@ -771,7 +745,7 @@ export class MissionStatusResolver {
    * `unavailable`. Held for reuse only where `expires_in` bounds it.
    */
   private async obtainToken(
-    transport: Extract<StatusTransport, { kind: "signed-get" }>,
+    transport: StatusTransport,
     signal: AbortSignal,
   ): Promise<string | UnresolvedMission> {
     const assertion = await untilAborted(this.opts.client.assertion(), signal);
@@ -828,7 +802,7 @@ export class MissionStatusResolver {
    * transport.
    */
   private async fetchSigned(
-    transport: Extract<StatusTransport, { kind: "signed-get" }>,
+    transport: StatusTransport,
     missionId: string,
     nonce: string,
     signal: AbortSignal,
@@ -870,63 +844,7 @@ export class MissionStatusResolver {
     }
   }
 
-  /** The legacy Status POST, for an issuer that advertises only `mission_status_endpoint`. */
-  private async fetchPosted(
-    transport: Extract<StatusTransport, { kind: "status-post" }>,
-    missionId: string,
-    nonce: string,
-    signal: AbortSignal,
-  ): Promise<string | UnresolvedMission> {
-    let jws: string | undefined;
-    try {
-      // @spec status#mission-status-request: the form body; the identifier a
-      // PEP carried is a member value, so it cannot steer the request to
-      // another path at the issuer.
-      const body = new URLSearchParams({
-        mission_id: missionId,
-        audience: this.opts.audience,
-        nonce,
-        client_assertion_type: CLIENT_ASSERTION_TYPE,
-        // The one deadline covers signing too (#1492 review): a signer that
-        // stalls past it fails the read `timeout`, and a signature that
-        // arrives late is dropped, so it can never start a request.
-        client_assertion: await untilAborted(this.opts.client.assertion(), signal),
-      });
-      const res = await this.http(transport.statusEndpoint, {
-        method: "POST",
-        headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/mission-status-response+jwt" },
-        body: body.toString(),
-        redirect: "manual",
-        signal,
-      });
-      if (res.status === 400) {
-        // @spec status#mission-status-auth-failures: a refused client
-        // authentication is a 400 `invalid_client`; any other 400 is no answer.
-        const text = await readCapped(res, 4096);
-        let error: unknown;
-        try {
-          error = text === undefined ? undefined : (JSON.parse(text) as { error?: unknown }).error;
-        } catch {
-          error = undefined;
-        }
-        if (error === "invalid_client") return fail("unauthorized", "invalid_client");
-        return fail("unavailable", `status 400 ${String(error)}`);
-      }
-      if (res.status !== 200) {
-        await res.body?.cancel();
-        if (res.status === 401 || res.status === 403) return fail("unauthorized", `status ${res.status}`);
-        if (res.status === 404) return fail("not_found", "status 404");
-        return fail("unavailable", `status ${res.status}`);
-      }
-      jws = await readCapped(res, this.opts.maxResponseBytes);
-    } catch {
-      return fail("unavailable", signal.aborted ? "timeout" : "transport");
-    }
-    if (jws === undefined) return fail("unavailable", "oversized");
-    return jws;
-  }
-
-  /** A response, from either transport, verified for this request and built into a held observation. */
+  /** A response verified for this request and built into a held observation. */
   private async verified(jws: string, missionId: string, nonce: string): Promise<CachedMission | UnresolvedMission> {
     const now = this.now();
     // @spec status#mission-status-response consumer checks 1 and 3 to 10

@@ -58,7 +58,7 @@ const OTHER_TENANT = { id: "other-tenant-console", secret: crypto.randomUUID() }
 const UNKNOWN = "msn_unknown_0000000000000000000000";
 
 /** No Mission Lifecycle route and no Mission Status route: the record endpoint is the only management surface. */
-const OFF: readonly ProviderCapability[] = ["lifecycle-revoke", "lifecycle-extended", "status", "status-list", "discharge", "containment"];
+const OFF: readonly ProviderCapability[] = ["lifecycle-extended", "status", "status-list", "discharge", "containment"];
 const CAPABILITIES = new Set(ALL_PROVIDER_CAPABILITIES.filter((c) => !OFF.includes(c)));
 
 type Keys = { privateKey: CryptoKey; publicKey: CryptoKey };

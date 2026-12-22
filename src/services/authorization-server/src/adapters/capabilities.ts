@@ -50,11 +50,9 @@ export type ProviderCapability =
   | "containment"
   /** The lifecycle `discharge` operation. */
   | "discharge"
-  /** The lifecycle `revoke` operation. */
-  | "lifecycle-revoke"
   /** The lifecycle `suspend`, `resume` and `complete` operations. */
   | "lifecycle-extended"
-  /** The signed Mission Status operation: the advertised `POST /mission/status` and the development `GET /missions/{id}/status`. */
+  /** The signed Mission Status operation: the signed read at the Mission Record endpoint, where the record policy serves it. */
   | "status"
   /** The Mission Status List fetch (`GET /statuslist/{id}`). */
   | "status-list"
@@ -133,7 +131,6 @@ export const ALL_PROVIDER_CAPABILITIES: readonly ProviderCapability[] = [
   "templates",
   "containment",
   "discharge",
-  "lifecycle-revoke",
   "lifecycle-extended",
   "status",
   "status-list",

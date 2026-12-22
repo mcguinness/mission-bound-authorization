@@ -475,13 +475,13 @@ describe("the MAS pilot launcher refuses to start, before anything connects (#81
       };
       advertised = { issuer: url, jwks_uri: `${url}/jwks`, mission_max_stale_seconds: 300 };
       await expect(composeSeparatedMasPilot({ ...options, mas: { url, pdpKey: privateJwk } })).rejects.toThrow(
-        /advertises no mission_status_endpoint/,
+        /advertises no signed Mission Status$/,
       );
-      // A MAS advertising only the legacy Status POST is refused too: the
-      // pilot's PDP reads by the signed GET only (D1447).
+      // A MAS advertising only the retired Status endpoint is refused the
+      // same way: the pilot's PDP reads by the signed GET only (D1447).
       advertised = { ...advertised, mission_status_endpoint: `${url}/mission/status` };
       await expect(composeSeparatedMasPilot({ ...options, mas: { url, pdpKey: privateJwk } })).rejects.toThrow(
-        /advertises no signed Mission Status: the pilot's PDP reads by the signed GET only/,
+        /advertises no signed Mission Status$/,
       );
       advertised = {
         ...advertised,

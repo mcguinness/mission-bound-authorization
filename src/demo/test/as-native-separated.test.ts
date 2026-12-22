@@ -956,7 +956,7 @@ describe("the separated AS-native configuration's AS under its record policy (@s
         },
         (e: Error) => e.message,
       );
-      expect(outcome).toMatch(/advertises no signed Mission Status: the separated configuration's PDP reads by the signed GET only/);
+      expect(outcome).toMatch(/^the issuer at http:\/\/localhost:\d+ advertises no signed Mission Status$/);
     } finally {
       await opened?.close();
       resource = await compose();

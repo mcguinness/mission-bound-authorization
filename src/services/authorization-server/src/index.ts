@@ -1011,9 +1011,9 @@ function publicJwkOf(jwk: JWK): Record<string, unknown> {
 
 /**
  * @spec status#lifecycle-authorization, status#mission-status-authentication:
- * a dedicated client of the Mission Lifecycle endpoint, or of the Mission
- * Status endpoint, which authenticates its clients the same way: a client
- * holding `mission_status` reads Mission Status there (#1407)
+ * a dedicated client of the Mission Lifecycle endpoint, authenticated by
+ * private-key JWT; a client holding `mission_status` may also read another
+ * client's Mission Status at the Mission Record endpoint (W2, D1441 A)
  * ({@link buildAuthorizationServer}'s `lifecycleClients`).
  */
 export interface LifecycleClientRegistration {
@@ -1624,8 +1624,8 @@ export async function buildAuthorizationServer(opts: {
   /**
    * @spec authority-server#join-disclosure (#818; #1591, D708): the PEPs and
    * PDPs enrolled for each enforcement scope, keyed by the authenticated
-   * caller's identifier (a Mission Status endpoint client's `client_id`, or a
-   * service principal at the development route; #1407), each with its roles
+   * caller's identifier (the `client_id` of a client reading at the Mission
+   * Record endpoint or requesting a Join Assertion), each with its roles
    * (PEP, PDP, or both) and the Status `audience` values it is enrolled for.
    * Join Disclosure and a Join Assertion's `audience` take the PDP role;
    * join-assertion visibility takes either. Deployment configuration the MAS
@@ -2300,7 +2300,7 @@ export async function buildAuthorizationServer(opts: {
   }
   // @spec status#mission-lifecycle-endpoint ("Operations"), control-plane#fanout:
   // a scheduled revocation also destroys the Mission's OAuth grant, as the
-  // Lifecycle endpoint's own `revoke` does, so refresh fails structurally. The
+  // record endpoint's `DELETE` does, so refresh fails structurally. The
   // effect follows the COMMITTED terminal event that names the schedule it
   // applied, so it is owed whichever path committed the transition (a read, a
   // request, or the timer), and it is a durable delivery: a failed attempt

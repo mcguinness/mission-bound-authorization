@@ -522,10 +522,13 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
         "discharge",
       );
     },
-    // W2 slice 6: the record policy retires `revoke` on the development
-    // route before any capability is consulted, and no Lifecycle endpoint is
-    // served or advertised, nor the signing algorithms its responses used.
-    "lifecycle-revoke": async (meta) => {
+    // With no Lifecycle operation enabled, no Lifecycle endpoint is served or
+    // advertised, nor the signing algorithms its responses use. `revoke` is
+    // no Lifecycle operation (W2 slice 7): the record `DELETE` revokes.
+    "lifecycle-extended": async (meta) => {
+      for (const operation of ["suspend", "resume", "complete"]) {
+        expectOperationDisabled(await lifecycleOn(missionId, { operation }), operation);
+      }
       const dev = await lifecycleOn(missionId, { operation: "revoke" });
       expect(dev.status, JSON.stringify(dev.body)).toBe(400);
       expect(dev.body.error).toBe("invalid_request");
@@ -545,16 +548,11 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
         "mission_status_signing_alg_values_supported",
       );
     },
-    "lifecycle-extended": async () => {
-      for (const operation of ["suspend", "resume", "complete"]) {
-        expectOperationDisabled(await lifecycleOn(missionId, { operation }), operation);
-      }
-    },
     status: async (meta) => {
       expectUnservedRoute(
         await send(`/missions/${missionId}/status`, { headers: { "x-service-token": DEV_SERVICE_TOKEN } }),
       );
-      expectAbsent(meta, "mission_status_endpoint");
+      expectAbsent(meta, "mission_status_endpoint", "mission_status_supported");
     },
     "status-list": async () => {
       const r = await send(`/statuslist/${STATUS_LIST_ID}`);
@@ -858,8 +856,8 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
     },
 
     async capabilitySet(): Promise<void> {
-      // D332 as W2 slice 6 amends it: the floor's set without
-      // `lifecycle-revoke`, plus transaction authorization, and nothing else.
+      // D332 as W2 slices 6 and 7 amend it: the floor's set plus transaction
+      // authorization, and nothing else.
       // The floor keeps Introspection, Revocation propagation and Derivation
       // Limits on, as before each became a capability (#2018).
       expect([...AS_NATIVE_CAPABILITIES].sort()).toEqual([
@@ -869,7 +867,7 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
         "transaction-authorization",
       ]);
       expect(AS_NATIVE_CAPABILITIES).toEqual(
-        new Set<ProviderCapability>([...[...ISSUANCE_ONLY_CAPABILITIES].filter((c) => c !== "lifecycle-revoke"), "transaction-authorization"]),
+        new Set<ProviderCapability>([...ISSUANCE_ONLY_CAPABILITIES, "transaction-authorization"]),
       );
       expect(authServer().capabilities).toEqual(AS_NATIVE_CAPABILITIES);
       const meta = (await (await fetch(`${asUrl}/.well-known/openid-configuration`)).json()) as Record<string, unknown>;
@@ -889,7 +887,7 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
         "delegated_refresh_token_profile_supported",
         "userinfo_endpoint",
         "end_session_endpoint",
-        // Withdrawn by the record policy, or by `lifecycle-revoke` going off.
+        // Withdrawn by the record policy, or served by no enabled Lifecycle operation.
         "mission_bound_authorization_supported",
         "mission_lifecycle_endpoint",
         "mission_status_signing_alg_values_supported",
@@ -1047,8 +1045,8 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
       expect(suspendBody.error).toBe("invalid_request");
       expect(suspendBody.error_description).toBe("operation suspend is not enabled on this deployment");
       expect(stack.kernel.get(spareId)?.state).toBe("active");
-      // `lifecycle-revoke` is off (W2 slice 6): the record operator revokes with
-      // the bodyless DELETE at the Mission Record endpoint, by HTTP Basic.
+      // Revocation is the record endpoint's (W2 slices 6 and 7): the record
+      // operator revokes with the bodyless DELETE, by HTTP Basic.
       expect(authServer().recordOperator.id).toBe(OPERATOR_ID);
       const ended = await operatorDelete(spareId);
       expect(ended.status).toBe(204);
@@ -1534,7 +1532,7 @@ describe("the as-native target over HTTP MCP with DPoP, OpenFGA client stubbed (
   it("record policy, access and revocation: ap-agent reads its own Mission as JSON with its endpoint token, which cannot end it (403 insufficient_scope); the operator's credential reads nothing; at the RFC 7009 endpoint ap-agent's access token is refused unsupported_token_type and the Mission stays active, and revoking its refresh token ends the Mission (W2 slice 6)", async () => {
     await stubbed.recordAccess();
   });
-  it("refuses every optional AS capability outside the D332 set with its standard error, token revocation aside, which the record policy serves: one probe for each of the 14, and no Mission touched", async () => {
+  it("refuses every optional AS capability outside the D332 set with its standard error, token revocation aside, which the record policy serves: one probe for each of the 13, and no Mission touched", async () => {
     await stubbed.everyDisabledCapability();
   });
   it("serves no dev ordinary-token route: the AS arms no dev ordinary issuance, and the route answers 501 temporarily_unavailable and mints nothing", async () => {
@@ -2816,7 +2814,7 @@ dLive("the as-native target over HTTP MCP with DPoP against a live OpenFGA (D315
   it("refuses a disabled optional surface with its standard error (token exchange, lifecycle suspend), and the record operator's DELETE revokes", async () => {
     await live.disabledSurfaces();
   });
-  it("refuses every optional AS capability outside the D332 set with its standard error, token revocation aside, which the record policy serves: one probe for each of the 14, and no Mission touched", async () => {
+  it("refuses every optional AS capability outside the D332 set with its standard error, token revocation aside, which the record policy serves: one probe for each of the 13, and no Mission touched", async () => {
     await live.everyDisabledCapability();
   });
   it("serves no dev ordinary-token route: the AS arms no dev ordinary issuance, and the route answers 501 temporarily_unavailable and mints nothing", async () => {

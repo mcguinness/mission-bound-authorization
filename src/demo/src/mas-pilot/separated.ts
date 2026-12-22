@@ -132,9 +132,6 @@ export async function composeSeparatedMasPilot(opts: SeparatedMasPilotOptions): 
     mission_status_signing_alg_values_supported?: unknown;
   };
   const { keys: statusKeys, trust: trustStatusKids } = statusIssuer;
-  if (statusIssuer.transport.kind !== "signed-get") {
-    throw new Error(`the MAS at ${base} advertises no signed Mission Status: the pilot's PDP reads by the signed GET only`);
-  }
   const pdpKey = opts.mas.pdpKey;
   if (typeof pdpKey.kid !== "string" || pdpKey.d === undefined) throw new Error("the PDP's key is not a private JWK with a kid");
   const client = privateKeyJwtClient({

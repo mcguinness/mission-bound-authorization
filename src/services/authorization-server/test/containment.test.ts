@@ -932,7 +932,7 @@ describe("lifecycle endpoint operation: contain (end-to-end)", () => {
     });
 
     // Terminal state: contain conflicts (mirrors the other operations' 409).
-    expect((await lifecycle(record.id, { operation: "revoke" })).status).toBe(200);
+    expect((await lifecycle(record.id, { operation: "complete" })).status).toBe(200);
     const conflict = await lifecycle(record.id, {
       ...containBody,
       event: ev("evt-e2e-2"),

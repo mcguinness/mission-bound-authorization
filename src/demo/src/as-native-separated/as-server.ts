@@ -10,15 +10,14 @@
  * PDP's committed-set proof reads (D335).
  *
  * It adopts the record policy whole (W2 slice 5, D1441 B, D1447): Missions
- * are read and ended at `mission_record_endpoint`, and the Status POST, the
- * development status GET and Lifecycle `revoke` are retired. Its record
+ * are read and ended at `mission_record_endpoint`. Its record
  * grants are `mission:read` only: `ap-agent` for its own Missions, and each
  * Status client registered with a `record` grant, for the audiences that
  * grant lists (the PDP's signed reads). A record operator, HTTP Basic,
  * owns `ap-agent`'s Missions and ends them with the bodyless `DELETE`; it
  * reads nothing. No grant carries `mission:end`. No Lifecycle console is
- * registered: the D332 capability set has no `lifecycle-revoke` (slice 6,
- * D1441 F). Its Transaction Authorization
+ * registered: the D332 capability set enables no Lifecycle operation (slice
+ * 6, D1441 F). Its Transaction Authorization
  * Server is the payments one (`paymentsTransactionAuthorization`), resolving
  * the resource's challenge keys at the URL the configuration names, and its
  * Approver logs in through an upstream OpenID Provider (D496), a party of its

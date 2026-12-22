@@ -5,7 +5,7 @@
  * closed-top-level validation refuses a submitted `requested_derivation_limit`
  * as an unknown member" (derivation-limits#introduction; the OAuth binding's
  * Closed top levels rule, mission#submission-via-par). Each wire assembly
- * here is the minimal configuration (`lifecycle-revoke` only) with or
+ * here is the minimal configuration (no optional capability) with or
  * without the switch. The disabled configuration's wire witness is also
  * demo/test/minimal-baseline-config.test.ts.
  *
@@ -35,7 +35,7 @@ import { approve, decideApproval, par, READ, startAs, type SwitchedAs } from "./
 
 afterAll(() => controlledClock.restore());
 
-const MINIMAL: ProviderCapability[] = ["lifecycle-revoke"];
+const MINIMAL: ProviderCapability[] = [];
 
 describe("the Derivation Limits capability switch at intake and approval (#2018; @spec mission#submission-via-par, derivation-limits#introduction)", () => {
   it("on, a requested_derivation_limit is accepted, the approval page renders the limit, and the Mission establishes it", async () => {

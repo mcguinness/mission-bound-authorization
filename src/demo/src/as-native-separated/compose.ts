@@ -101,9 +101,9 @@ export async function composeSeparatedAsNative(opts: SeparatedAsNativeOptions): 
   const statement = opts.statement ?? separatedStatement(RUNTIME_POSTURE);
   const now = opts.resolverNow;
   // @spec status#mission-status (#1724 D5), #831 C2: the issuer's metadata,
-  // read at its URL and refused unless it names that issuer; the Status
-  // endpoint it advertises; and its Status keys held through its jwks_uri,
-  // the trusted Status kids only.
+  // read at its URL and refused unless it names that issuer and declares
+  // signed Mission Status; the record endpoint it advertises; and its Status
+  // keys held through its jwks_uri, the trusted Status kids only.
   const statusIssuer = await missionStatusIssuer(issuer, {
     read: async (url: string) => (await fetch(url)).json(),
     location: issuer,
@@ -112,9 +112,6 @@ export async function composeSeparatedAsNative(opts: SeparatedAsNativeOptions): 
     ...(now ? { now: () => now().getTime() } : {}),
   });
   const metadata = statusIssuer.metadata as { issuer: string; mission_max_stale_seconds: number };
-  if (statusIssuer.transport.kind !== "signed-get") {
-    throw new Error(`the AS at ${issuer} advertises no signed Mission Status: the separated configuration's PDP reads by the signed GET only`);
-  }
   const pdpKey = opts.pdpKey;
   if (typeof pdpKey.kid !== "string" || pdpKey.d === undefined) throw new Error("the PDP's key is not a private JWK with a kid");
   const client = privateKeyJwtClient({

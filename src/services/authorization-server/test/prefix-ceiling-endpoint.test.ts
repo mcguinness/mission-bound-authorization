@@ -343,12 +343,10 @@ describe("a finer entry pairs with the resource that serves it through the share
   });
 
   it("the audience-scoped Mission Status response lists the finer entry for the payments audience and nothing for another audience", async () => {
+    // The signed response the kernel builds for an audience-scoped read.
     const scoped = async (audience: string) => {
-      const res = await fetch(`${ISSUER}/missions/${issued.missionId}/status?audience=${encodeURIComponent(audience)}`, {
-        headers: { "x-service-token": DEV_SERVICE_TOKEN },
-      });
-      expect(res.status).toBe(200);
-      return claims(await res.text()).authorization_details as AuthorityEntry[];
+      const jws = await as.kernel.signedStatus(issued.missionId, { audience, requester: "rs-payments", caller: "rs-payments" });
+      return claims(jws).authorization_details as AuthorityEntry[];
     };
     expect(resourcesOf(await scoped(RESOURCE))).toEqual([{ resource: INV1 }]);
     expect(await scoped(DERIVATION_POLICY.ceiling[2]?.resource as string)).toEqual([]);

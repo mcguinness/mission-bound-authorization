@@ -697,7 +697,7 @@ describe("the record operator and the separate lifecycle console", () => {
     }
   });
 
-  it("without the record endpoint, the Mission's own client holds no lifecycle grant: its revoke is answered as for an unknown Mission, and the console's revoke ends it (@spec status#lifecycle-authorization)", async () => {
+  it("without the record endpoint, the Mission's own client holds no lifecycle grant: its suspend is answered as for an unknown Mission, the console's suspend takes effect, and revoke is not a Lifecycle operation for either (@spec status#lifecycle-authorization)", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Math.floor(Date.now() / 1000) * 1000);
     const consoleClient = await newLifecycleConsole();
@@ -708,25 +708,37 @@ describe("the record operator and the separate lifecycle console", () => {
         subject: { iss: service.issuer, sub: "alice" }, approver: { iss: service.issuer, sub: "bob" },
         clientId: "ap-agent", approvalEventId: randomUUID(),
       });
-      const asOwnClient = async (missionId: string) => {
+      const asOwnClient = async (missionId: string, operation = "suspend") => {
         const res = await fetch(`${service.issuer}/mission/lifecycle`, {
           method: "POST",
           body: new URLSearchParams({
-            mission_id: missionId, operation: "revoke", nonce: randomUUID(), client_assertion_type: ASSERTION_TYPE,
+            mission_id: missionId, operation, nonce: randomUUID(), client_assertion_type: ASSERTION_TYPE,
             client_assertion: await agentAssertion(service.issuer, service.as),
           }),
         });
-        return { status: res.status, error: (await readJson(res)).error };
+        const body = await readJson(res);
+        return { status: res.status, error: body.error, ...(operation === "revoke" ? { description: body.error_description } : {}) };
       };
       const own = await asOwnClient(m.id);
       expect(own).toEqual({ status: 404, error: "not_found" });
       expect(own).toEqual(await asOwnClient("mission-that-does-not-exist"));
       expect(service.as.kernel.get(m.id)?.state).toBe("active");
-      const revoked = await requestLifecycle(service.issuer, consoleClient.credentials, {
+      const suspended = await requestLifecycle(service.issuer, consoleClient.credentials, {
+        mission_id: m.id, operation: "suspend", nonce: randomUUID(),
+      });
+      expect(suspended.status, suspended.text).toBe(200);
+      expect(service.as.kernel.get(m.id)?.state).toBe("suspended");
+      // The record policy's DELETE is the one revocation surface; this
+      // deployment adopts none, so neither client revokes here.
+      const unsupported = { status: 400, error: "invalid_request", description: "operation revoke is not supported" };
+      expect(await asOwnClient(m.id, "revoke")).toEqual(unsupported);
+      const consoleRevoke = await requestLifecycle(service.issuer, consoleClient.credentials, {
         mission_id: m.id, operation: "revoke", nonce: randomUUID(),
       });
-      expect(revoked.status, revoked.text).toBe(200);
-      expect(service.as.kernel.get(m.id)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+      expect(consoleRevoke.status, consoleRevoke.text).toBe(400);
+      expect(JSON.parse(consoleRevoke.text)).toMatchObject({ error: "invalid_request", error_description: "operation revoke is not supported" });
+      expect(service.as.kernel.get(m.id)).toMatchObject({ state: "suspended", version: 2 });
+      expect(service.as.kernel.get(m.id)?.termination).toBeUndefined();
     } finally {
       await service.close();
       vi.useRealTimers();

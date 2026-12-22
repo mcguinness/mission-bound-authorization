@@ -176,7 +176,8 @@ export function recordEndAuthorized(policy: RecordPolicy, kernel: MissionKernel,
  * its configured privileges give; for any other client, the base's Delegated
  * case, the same disclosure only where the policy authorizes that client for
  * that Mission, and undefined otherwise. Supplied by the provider from the
- * rules its Status endpoint applies, so the two cannot disagree.
+ * rules every Mission Status Response it builds applies, so they cannot
+ * disagree.
  */
 export type StatusReadPolicy = (
   client: string, missionId: string, audience: string | undefined, owner: boolean,

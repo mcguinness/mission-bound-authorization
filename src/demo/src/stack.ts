@@ -102,10 +102,10 @@ export const RAS_ISS = TOPOLOGY.issuers.ras;
  * target enables beyond the always-on issuance profile: Introspection,
  * Revocation propagation and Derivation Limits, on as they were before each
  * became a capability (#2018), plus `transaction-authorization`, where the
- * remittance action-bound approval redeems its challenge. It no longer
- * enables `lifecycle-revoke`: the target adopts the record policy, and its
- * record operator ends a Mission with the `DELETE` at the Mission Record
- * endpoint. Every other optional capability is off, and so are the dev
+ * remittance action-bound approval redeems its challenge. The target adopts
+ * the record policy, and its record operator ends a Mission with the
+ * `DELETE` at the Mission Record endpoint. Every other optional capability
+ * is off, and so are the dev
  * ordinary-token route (`dev-token`) and dev ordinary issuance.
  * `src/docs/initial-runtime-deployment.md` §2 and §9 state the set.
  */

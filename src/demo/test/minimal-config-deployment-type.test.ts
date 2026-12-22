@@ -5,7 +5,7 @@
  * for which the AS declares no transformation capability in any carrier
  * (`@spec mission#other-types`, mission#transformation-capabilities).
  *
- * The capability set is the minimal one, `lifecycle-revoke` alone, and the
+ * The capability set is the minimal one, empty, and the
  * Approver logs in for real at the reference upstream provider. The added
  * configuration is the type itself (its metadata entry and documented
  * definition, `additionalAuthorizationDetailsTypes`), the agent's client
@@ -72,7 +72,7 @@ import { CONTROLLED_CLOCK_MS } from "./controlled-clock.helper.js";
 type Json = Record<string, unknown>;
 
 /** The minimal configuration's capability set, as in `minimal-baseline-config.test.ts`. */
-const MINIMAL_CAPABILITIES: ReadonlySet<ProviderCapability> = new Set<ProviderCapability>(["lifecycle-revoke"]);
+const MINIMAL_CAPABILITIES: ReadonlySet<ProviderCapability> = new Set<ProviderCapability>();
 
 /** The deployment-defined type: an identifier this deployment chose, no relation to `mission_resource_access`. */
 const TYPE = "urn:example:mission-reference:vendor-records";

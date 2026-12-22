@@ -8,7 +8,7 @@
  * centrally and to mint a signed, sender-bound assertion of it for one
  * consuming PDP.
  *
- * - Caller authentication. Private-key JWT, the Mission Status endpoint's
+ * - Caller authentication. Private-key JWT, the Mission Lifecycle endpoint's
  *   authenticator (`authenticateLifecycleClient`, #1407), with the
  *   assertion's `aud` the MAS issuer identifier as its sole value, as
  *   §join-assertion requires.
@@ -243,7 +243,7 @@ export interface JoinAssertionServiceDeps {
   deployment: JoinAssertionDeployment;
   /** A client's enrollment (`joinEnrollment`), if it is enrolled. */
   enrollment: (clientId: string) => JoinEnrollment | undefined;
-  /** The Mission Status endpoint's client authentication, its assertion `aud` the MAS issuer identifier as its sole value. */
+  /** The Mission Lifecycle endpoint's client authentication, its assertion `aud` the MAS issuer identifier as its sole value. */
   authenticate: (params: Record<string, string>, authorization: string) => Promise<{ ok: true; clientId: string } | { ok: false; description: string; retryAfterS?: number }>;
 }
 

@@ -854,6 +854,21 @@ describe("Mission Lifecycle endpoint retries (@spec status#idempotency, control-
     expect(divergent.json).toMatchObject({ error: "invalid_request", nonce: n });
   });
 
+  it("a fresh complete of a completed Mission succeeds with no new transition: the current state, the version unchanged and no lifecycle event", async () => {
+    const m = approve();
+    const first = await op({ mission_id: m.id, operation: "complete", nonce: nonce() });
+    expect(first.status, first.text).toBe(200);
+    const events = () =>
+      (as.kernel.db.prepare("SELECT COUNT(*) AS n FROM lifecycle_events WHERE mission_id = ?").get(m.id) as { n: number }).n;
+    const version = as.kernel.get(m.id)?.version;
+    const before = events();
+    const again = await op({ mission_id: m.id, operation: "complete", nonce: nonce() });
+    expect(again.status, again.text).toBe(200);
+    expect((await verifySigned(again.text)).mission).toMatchObject({ state: "terminated", termination: { reason: "completed" }, version });
+    expect(as.kernel.get(m.id)?.version).toBe(version);
+    expect(events()).toBe(before);
+  });
+
   it("recovers a committed response whose bytes were lost at its original observation: the same iat, exp and fresh_until", async () => {
     const m = approve();
     const n = nonce();

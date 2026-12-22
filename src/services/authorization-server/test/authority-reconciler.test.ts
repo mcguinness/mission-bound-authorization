@@ -60,7 +60,6 @@ import {
 } from "../src/index.js";
 import { capabilityPresentationFor } from "./capability-presentation.helper.js";
 import { openScenarioClaims, pepDecisionInputs } from "./pep-decision-inputs.helper.js";
-import { STATUS_ENDPOINT_PATH } from "../src/adapters/lifecycle-endpoint.js";
 import {
   CLIENT_ASSERTION_TYPE,
   decodeStatusResponse,
@@ -118,15 +117,20 @@ let as: BuiltAs;
 let server: Server;
 /** Holds `mission_lifecycle`. */
 let consoleClient: LifecycleTestClient;
-/** Holds `mission_status` only. */
+/** Holds `mission_status` only, and `mission:read` at the Mission Record endpoint. */
 let readerClient: LifecycleTestClient;
 
 beforeAll(async () => {
   consoleClient = await newLifecycleClient("dependency-console");
   readerClient = await newLifecycleClient("dependency-status-reader");
+  readerClient.metadata = { ...readerClient.metadata, grant_types: ["client_credentials"] };
   as = await buildAuthorizationServer({
     issuer: ISSUER,
     testClients: [consoleClient.metadata, readerClient.metadata],
+    missionRecords: {
+      clients: [{ id: readerClient.clientId, scopes: ["mission:read"] }],
+      operators: [{ id: "dependency-operator", secret: crypto.randomUUID(), owners: ["ap-agent"] }],
+    },
     lifecycleClientGrants: {
       [consoleClient.clientId]: [MISSION_LIFECYCLE_SCOPE],
       [readerClient.clientId]: [MISSION_STATUS_SCOPE],
@@ -660,18 +664,30 @@ const LIFECYCLE_ONLY = (() => {
 /** A decision under the shared assembly's reconciler, by a PDP holding the dependency as lifecycle-only. */
 const lifecycleOnlyDecide = (id: string, action = READ) => decide(id, action, { ...enforcement(), declaration: LIFECYCLE_ONLY });
 const resume = (id: string) => lifecycleRequest(ISSUER, consoleClient, { mission_id: id, operation: "resume", nonce: `nonce-rec-${crypto.randomUUID()}` });
-/** An authenticated read of the advertised Mission Status endpoint by a client holding mission_status: the reported Mission. */
+/**
+ * An authenticated signed read at the Mission Record endpoint by a client
+ * holding mission_status and `mission:read`: the reported Mission.
+ */
 async function statusOf(id: string): Promise<Record<string, unknown>> {
+  const issued = await fetch(`${ISSUER}/token`, {
+    method: "POST",
+    body: new URLSearchParams({
+      grant_type: "client_credentials",
+      resource: `${ISSUER}/missions`,
+      scope: "mission:read",
+      client_assertion_type: CLIENT_ASSERTION_TYPE,
+      client_assertion: await lifecycleClientAssertion(ISSUER, readerClient, { typ: null }),
+    }),
+  });
+  const token = (await issued.json()) as Record<string, unknown>;
+  expect(issued.status, JSON.stringify(token)).toBe(200);
   const read = await readAnswer(
-    await fetch(`${ISSUER}${STATUS_ENDPOINT_PATH}`, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        mission_id: id,
-        nonce: `nonce-rec-status-${crypto.randomUUID()}`,
-        client_assertion_type: CLIENT_ASSERTION_TYPE,
-        client_assertion: await lifecycleClientAssertion(ISSUER, readerClient),
-      }).toString(),
+    await fetch(`${ISSUER}/missions/${encodeURIComponent(id)}`, {
+      headers: {
+        authorization: `Bearer ${String(token.access_token)}`,
+        accept: "application/mission-status-response+jwt",
+        "mission-nonce": crypto.randomUUID().replaceAll("-", ""),
+      },
     }),
   );
   expect(read.status, read.text).toBe(200);

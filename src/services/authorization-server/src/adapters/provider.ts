@@ -987,8 +987,6 @@ import {
   LIFECYCLE_ENDPOINT_PATH,
   parseTransitionMembers,
   readLifecycleForm,
-  STATUS_ENDPOINT_AUTH_METHODS,
-  STATUS_ENDPOINT_PATH,
   wellFormedNonce,
 } from "./lifecycle-endpoint.js";
 import { DISPATCH_HANDOFF_TYP, handleDispatchHandoffRedemption } from "./dispatch-handoff.js";
@@ -1275,9 +1273,9 @@ export interface AdapterOptions {
    * @spec authority-server#join-disclosure (#818): the PDPs enrolled for each
    * enforcement scope, the deployment configuration the MAS holds, keyed by
    * the authenticated caller's identifier (the Status response's `sub`): a
-   * client's `client_id` at the Mission Status endpoint (#1407), or a service
-   * principal's `principal_id` at the development route, each naming the
-   * enforcement scopes (the Status request's `audience`) it is enrolled for. A Status
+   * client's `client_id` at the Mission Record endpoint's signed read, each
+   * naming the enforcement scopes (the read's `Mission-Audience`) it is
+   * enrolled for. A Status
    * response to an enrolled principal for one of its scopes discloses the
    * Mission's `subject` and `client_id`; every other response omits both.
    * Absent (the default), no caller is enrolled. Each enrollee holds the
@@ -1293,11 +1291,11 @@ export interface AdapterOptions {
   /**
    * @spec status#lifecycle-authorization: the deployment-defined grants bound
    * to a client that authenticates to the Mission Lifecycle endpoint by
-   * private-key JWT, keyed by `client_id`: `mission_lifecycle` for `revoke`,
+   * private-key JWT, keyed by `client_id`: `mission_lifecycle` for
    * `suspend`, `resume` and `complete`, `mission_discharge` for `discharge`,
    * and `mission_status` deciding a forwarded discharge's response and
-   * authorizing a read at the Mission Status endpoint, which authenticates
-   * its clients the same way (#1407). Absent (the
+   * authorizing another client's signed read at the Mission Record endpoint
+   * (W2, D1441 A). Absent (the
    * default), no client holds any, and every authenticated client is refused
    * as an unknown Mission. A client's entry may instead carry its grants with
    * the deployment's policy for them ({@link LifecycleClientPolicy}): the
@@ -5287,9 +5285,12 @@ function disclosedFor(resources: ReadonlySet<string>, entry: AuthorityEntry, typ
   return false;
 }
 
-/** The capability that enables each lifecycle-endpoint operation. */
+/**
+ * The capability that enables each lifecycle-endpoint operation. `revoke` is
+ * none of them: the Mission Record endpoint's `DELETE` is the revocation
+ * surface (mission-base#management, W2 slice 7, D1441).
+ */
 const LIFECYCLE_OPERATION_CAPABILITY: Readonly<Record<string, ProviderCapability>> = {
-  revoke: "lifecycle-revoke",
   suspend: "lifecycle-extended",
   resume: "lifecycle-extended",
   complete: "lifecycle-extended",
@@ -5308,8 +5309,8 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
    * it; a reading is refused when it declares none.
    */
   const exposureUnit = meteringUnitOf(opts.enforcementScopeStatement);
-  // @spec status#security-considerations (#1686): one window per client across
-  // both Mission Status routes.
+  // @spec status#security-considerations (#1686): one window per client for
+  // the signed Mission Status read.
   const statusLimiter = new MissionStatusRateLimiter(
     opts.missionStatusRateLimit ?? DEFAULT_MISSION_STATUS_RATE_LIMIT,
     () => kernel.nowDate().getTime(),
@@ -5612,9 +5613,9 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
   /**
    * @spec status#mission-status-authentication — the Mission Status operation's
    * authorization check, in ONE place: the deployment serves the operation and
-   * the authenticated caller carries the `mission_status` grant. The Status
-   * route and the forwarded-discharge response choice both call this, so they
-   * can never disagree about who may inspect a Mission.
+   * the authenticated caller carries the `mission_status` grant. The record
+   * endpoint's signed read and the forwarded-discharge response choice both
+   * call this, so they can never disagree about who may inspect a Mission.
    */
   const mayReadStatus = (principal: ServiceTokenPrincipal): boolean =>
     enabled("status") && principal.scopes.includes(MISSION_STATUS_SCOPE);
@@ -5640,8 +5641,8 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
    * @spec status#mission-status-response (#1682, D795): whether the
    * authenticated caller holds the deployment's audit-or-correlation
    * disclosure privilege, `provenance`, in ONE place for every Mission Status
-   * Response this AS builds: both Status routes, the lifecycle confirmation
-   * and the discharge envelope. Read from the client's configured disclosure
+   * Response this AS builds: the signed read at the Mission Record endpoint,
+   * the lifecycle confirmation and the discharge envelope. Read from the client's configured disclosure
    * privileges only: the `mission_status` and `mission_lifecycle` grants and
    * join enrollment confer none. An own property lookup, so no inherited name
    * resolves a client.
@@ -5711,10 +5712,10 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
    * @spec status#lifecycle-authorization (#1535): the authorization this
    * deployment requires for one `mission_lifecycle` operation on one Mission,
    * in ONE place: a direct operation and a `suspend` whose `on_expiry`
-   * schedules it both call it, so scheduling a `resume` or a `revoke` never
-   * needs less than performing it does. Under the record policy, which serves
-   * no direct Lifecycle `revoke`, a `revoke` schedule is held instead to the
-   * record `DELETE`'s authorization (D1460). `mission_lifecycle`; for `resume`,
+   * schedules it both call it, so scheduling a `resume` never needs less than
+   * performing it does. A `revoke` schedule is held instead to the record
+   * `DELETE`'s authorization (D1460), since `revoke` is not a Lifecycle
+   * operation. `mission_lifecycle`; for `resume`,
    * where the deployment sets `distinctResumeGrant`, `mission_resume` too;
    * and, where the deployment binds a policy to the acting party, the
    * operation among its `operations` and the Mission within its `missions`.
@@ -5736,7 +5737,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
    * is served, and advertised, exactly where the deployment enables one of its
    * operations (adapters/capabilities.ts).
    */
-  const lifecycleServed = Object.values(LIFECYCLE_OPERATION_CAPABILITY).some((cap) => enabled(cap) && !(opts.missionRecords && cap === "lifecycle-revoke"));
+  const lifecycleServed = Object.values(LIFECYCLE_OPERATION_CAPABILITY).some((cap) => enabled(cap));
 
   return async (ctx: KoaCtx, next: () => Promise<void>) => {
     if (opts.missionRecords && ctx.method === "GET" && ctx.path === "/.well-known/oauth-protected-resource/missions") {
@@ -6404,8 +6405,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         // (W2, D1441 A): a signed read under the Status read policy, from
         // the client's configured grants read now, never from the token's
         // scope values. A non-owner needs the read grant, then the Missions
-        // it covers; every reader gets the disclosure its privileges give,
-        // as at the Status endpoint.
+        // it covers; every reader gets the disclosure its privileges give.
         (client, missionId, audience, owner) => {
           const principal: ServiceTokenPrincipal = {
             principal_id: client,
@@ -6418,171 +6418,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           };
         });
     }
-    const statusMatch = ctx.path.match(/^\/missions\/([^/]+)\/status$/);
-    if (!opts.missionRecords && statusMatch && ctx.method === "GET" && enabled("status")) {
-      const principal = authenticateService(ctx);
-      if (!principal) return;
-      const statusNonce = str(ctx.query.nonce);
-      if (statusRateLimited(principal.principal_id, statusNonce)) return;
-      const statusAudience = str(ctx.query.audience);
-      try {
-        // A caller without the read grant gets the same not-found body as an
-        // unknown reference (@spec status#mission-status-anti-oracle).
-        if (!mayReadStatus(principal)) throw new Error("status read not authorized");
-        if (!readCovers(principal, statusMatch[1] as string)) throw new Error("mission not within the read authorization");
-        const jws = await kernel.signedStatus(statusMatch[1] as string, {
-          ...optional("audience", statusAudience),
-          ...optional("nonce", statusNonce),
-          requester: principal.principal_id,
-          // @spec status#mission-status-response check 6 (#1407): `sub` is the caller.
-          caller: principal.principal_id,
-          // @spec authority-server#join-disclosure (#818): set only for an
-          // enrolled PDP's own enforcement scope; every other request leaves
-          // the option out, so its response is unchanged.
-          ...(joinDisclosureFor(principal, statusAudience) ? { joinDisclosure: true } : {}),
-          ...(discloseProvenance(principal) ? { discloseProvenance: true } : {}),
-        });
-        ctx.status = 200;
-        ctx.set("content-type", MISSION_STATUS_RESPONSE_MEDIA_TYPE);
-        ctx.set("cache-control", "no-store");
-        ctx.body = jws;
-      } catch (e) {
-        ctx.set("cache-control", "no-store");
-        if (e instanceof MissionStateUnavailableError) {
-          // @spec status#mission-status-errors (#1659, D771): a due schedule
-          // whose transition could not be persisted is `unavailable`, never a
-          // signed pre-deadline state.
-          ctx.status = 503;
-          ctx.body = {
-            error: "unavailable",
-            error_description: "Mission state is temporarily unavailable.",
-            ...(statusNonce ? { nonce: statusNonce } : {}),
-          };
-          return;
-        }
-        // @spec status#mission-status-errors, status#mission-status-anti-oracle
-        // — one not-found shape for the unknown and the invisible reference,
-        // echoing the request's `nonce` when it carried one.
-        ctx.status = 404;
-        ctx.body = {
-          error: "not_found",
-          error_description: "Mission reference is not found or not visible.",
-          ...(statusNonce ? { nonce: statusNonce } : {}),
-        };
-      }
-      return;
-    }
 
-    // --- Mission Status endpoint (@spec status#mission-status-request,
-    // status#mission-status-authentication) (#1407) ---
-    // The advertised `mission_status_endpoint`: a form body carrying
-    // `mission_id`, `audience` and `nonce`, the caller authenticated by
-    // private-key JWT as at the Lifecycle endpoint and authorized by the
-    // `mission_status` grant the deployment binds to that client. The
-    // `GET /missions/{id}/status` route above is a development convenience
-    // over the service-token stand-in, not advertised.
-    if (!opts.missionRecords && ctx.path === STATUS_ENDPOINT_PATH && ctx.method === "POST" && enabled("status")) {
-      const refuse = (status: number, error: string, description: string, nonce: string | undefined) => {
-        ctx.status = status;
-        ctx.set("cache-control", "no-store");
-        ctx.body = { error, error_description: description, ...(nonce ? { nonce } : {}) };
-      };
-      // @spec status#mission-status-processing step 1 (#1535 Item C, D704):
-      // a body that cannot be parsed is refused invalid_request whatever
-      // credential it carries; no nonce can be read from it.
-      const form = await readLifecycleForm(ctx.req, ctx.get("content-type") ?? "");
-      if (!form.ok) {
-        refuse(400, "invalid_request", form.description, undefined);
-        return;
-      }
-      const echo = wellFormedNonce(form.params.nonce);
-      // @spec status#mission-status-auth-failures: a failed private-key-JWT
-      // authentication, a repeated authentication parameter included (D708),
-      // or no credential (this endpoint accepts no access-token scheme), is
-      // HTTP 400 `invalid_client` with no challenge, decided before any
-      // Mission is read.
-      const auth = await authenticateLifecycleForm(
-        {
-          issuer: opts.issuer,
-          clients: opts.clients,
-          replay: opts.dpopProofReplay as DpopProofReplay,
-          now: () => kernel.nowDate(),
-        },
-        form,
-        ctx.get("authorization") ?? "",
-      );
-      if (!auth.ok) {
-        if (auth.retryAfterS !== undefined) {
-          ctx.set("Retry-After", String(auth.retryAfterS));
-          refuse(503, "unavailable", auth.description, echo);
-        } else {
-          refuse(400, "invalid_client", auth.description, echo);
-        }
-        return;
-      }
-      // @spec status#mission-status-processing step 2 (#1535 Item C, D708): any
-      // other repeated parameter makes the request malformed.
-      const repeatedParameter = form.repeated[0];
-      if (repeatedParameter !== undefined) {
-        refuse(400, "invalid_request", `${repeatedParameter} MUST NOT appear more than once`, echo);
-        return;
-      }
-      // @spec status#mission-status-request, status#mission-status-errors: the
-      // members: `nonce` REQUIRED and well formed (a malformed one is refused
-      // and never echoed), `mission_id` REQUIRED, `audience` non-empty when sent.
-      if (echo === undefined) {
-        refuse(400, "invalid_request", "nonce is required: a string of 1 to 255 Unicode code points", undefined);
-        return;
-      }
-      const missionId = form.params.mission_id;
-      if (!missionId) {
-        refuse(400, "invalid_request", "mission_id is required", echo);
-        return;
-      }
-      const audience = form.params.audience;
-      if (audience === "") {
-        refuse(400, "invalid_request", "audience, when sent, names an audience", echo);
-        return;
-      }
-      // @spec status#security-considerations, status#mission-status-processing
-      // (#1686): the per-consumer limit falls between request syntax (step 2)
-      // and authorization (step 3), so the processing order's refusals are
-      // unchanged and no Mission has been read.
-      if (statusRateLimited(auth.clientId, echo)) return;
-      const principal: ServiceTokenPrincipal = {
-        principal_id: auth.clientId,
-        scopes: [...lifecycleGrantList(lifecycleClientGrants[auth.clientId])],
-      };
-      try {
-        // A client without the read grant gets the same not-found body as an
-        // unknown reference (@spec status#mission-status-anti-oracle).
-        if (!mayReadStatus(principal)) throw new Error("status read not authorized");
-        if (!readCovers(principal, missionId)) throw new Error("mission not within the read authorization");
-        const jws = await kernel.signedStatus(missionId, {
-          ...optional("audience", audience),
-          nonce: echo,
-          requester: principal.principal_id,
-          // @spec status#mission-status-response check 6: `sub` is the client.
-          caller: principal.principal_id,
-          ...(joinDisclosureFor(principal, audience) ? { joinDisclosure: true } : {}),
-          ...(discloseProvenance(principal) ? { discloseProvenance: true } : {}),
-        });
-        ctx.status = 200;
-        ctx.set("content-type", MISSION_STATUS_RESPONSE_MEDIA_TYPE);
-        ctx.set("cache-control", "no-store");
-        ctx.body = jws;
-      } catch (e) {
-        // @spec status#mission-status-errors (#1659, D771): a due schedule whose
-        // transition could not be persisted is `unavailable`, never a signed
-        // pre-deadline state; every other failure is the one not-found shape.
-        if (e instanceof MissionStateUnavailableError) {
-          refuse(503, "unavailable", "Mission state is temporarily unavailable.", echo);
-        } else {
-          refuse(404, "not_found", "Mission reference is not found or not visible.", echo);
-        }
-      }
-      return;
-    }
 
     // --- Mission Join Assertion endpoint (@spec authority-server#join-assertion) (#1454) ---
     // A JSON body; the caller authenticated as at Mission Status, its
@@ -6875,7 +6711,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       const operationCapability = Object.hasOwn(LIFECYCLE_OPERATION_CAPABILITY, operation)
         ? LIFECYCLE_OPERATION_CAPABILITY[operation]
         : undefined;
-      if (operationCapability === undefined || (opts.missionRecords && operation === "revoke")) {
+      if (operationCapability === undefined) {
         refuseInvalidRequest(`operation ${operation} is not supported`);
         return;
       }
@@ -6976,16 +6812,17 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         // @spec status#lifecycle-authorization (#1535, D1460), status#mission-status-errors:
         // every other operation is authorized for its acting party, the
         // operation and the Mission it names, together with any transition a
-        // `suspend` schedules: a `suspend` whose `on_expiry` is `resume` or
-        // `revoke` needs the authorization a direct operation of that kind
-        // needs, whether it arms a schedule, sends the recorded one again, or
-        // replaces one on a Mission another party suspended. Under the record
-        // policy the direct revocation is the record `DELETE`, so a `revoke`
-        // schedule needs the caller's client-wide ending authorization for
-        // that Mission ({@link recordEndAuthorized}) beside its `suspend`
-        // authorization, and only a caller authenticated as that client
-        // holds it: a service token's principal identifier names no
-        // registered client. Both are decided before any change. The Mission is
+        // `suspend` schedules: a `suspend` whose `on_expiry` is `resume` needs
+        // the authorization a direct `resume` needs, whether it arms a
+        // schedule, sends the recorded one again, or replaces one on a Mission
+        // another party suspended. The direct revocation is the record
+        // `DELETE`, so a `revoke` schedule needs the caller's client-wide
+        // ending authorization for that Mission ({@link recordEndAuthorized})
+        // beside its `suspend` authorization, and only a caller authenticated
+        // as that client holds it: a service token's principal identifier
+        // names no registered client. A deployment without the record policy
+        // has no such authorization, so it arms no `revoke` schedule. Both are
+        // decided before any change. The Mission is
         // read once, without the expiry clock, since authorization reads only
         // its immutable identity, and an unknown Mission and every refusal
         // take this one path and body, never a 403. A failed read is
@@ -6997,8 +6834,10 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
             record !== undefined &&
             mayPerform(principal, operation, record) &&
             (schedule === undefined ||
-              (opts.missionRecords !== undefined && schedule.onExpiry === "revoke"
-                ? clientAuthenticated && recordEndAuthorized(opts.missionRecords, kernel, principal.principal_id, missionId)
+              (schedule.onExpiry === "revoke"
+                ? opts.missionRecords !== undefined &&
+                  clientAuthenticated &&
+                  recordEndAuthorized(opts.missionRecords, kernel, principal.principal_id, missionId)
                 : mayPerform(principal, schedule.onExpiry, record)));
         } catch {
           sendUnavailable();
@@ -8541,10 +8380,10 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         ];
       }
       // @spec status#as-metadata, discharge#discharge-receipt — the response-signing
-      // algorithms of the Mission Status Response shape, wherever it (or the
-      // Discharge Receipt, signed the same way) can be served: the Status
-      // operation, and the Lifecycle endpoint, whose operations answer with
-      // either even where the Status route itself is disabled.
+      // algorithms of the Mission Status Response shape, wherever the Status
+      // capability is enabled or the Lifecycle endpoint is served, whose
+      // operations answer with it (or the Discharge Receipt, signed the same
+      // way) even where the Status capability is disabled.
       if (enabled("status") || lifecycleServed) {
         meta.mission_status_signing_alg_values_supported = [STATUS_SIGNING_ALG];
       }
@@ -8556,9 +8395,6 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // @spec status#as-metadata, status#mission-lifecycle-endpoint: the
       // Lifecycle endpoint, the methods it accepts and, for private_key_jwt,
       // the client-assertion algorithms, wherever it is served.
-      // @spec status#as-metadata, status#mission-status (#1407): the Mission
-      // Status endpoint, the methods it accepts and, for private_key_jwt, the
-      // client-assertion algorithms, wherever the Status operation is served.
       // @spec authority-server#discovery (#1454): `mission_join_assertion_endpoint`,
       // "Present when the MAS mints Mission Join Assertions".
       if (opts.joinAssertionService) meta.mission_join_assertion_endpoint = `${opts.issuer}${JOIN_ASSERTION_ENDPOINT_PATH}`;
@@ -8646,10 +8482,6 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           meta.mission_binding_profile_supported = true;
         }
         if (enabled("status")) meta.mission_status_supported = true;
-      } else if (enabled("status")) {
-        meta.mission_status_endpoint = `${opts.issuer}${STATUS_ENDPOINT_PATH}`;
-        meta.mission_status_endpoint_auth_methods_supported = [...STATUS_ENDPOINT_AUTH_METHODS];
-        meta.mission_status_endpoint_auth_signing_alg_values_supported = [...LIFECYCLE_CLIENT_ASSERTION_ALGS];
       }
       if (lifecycleServed) {
         meta.mission_lifecycle_endpoint = `${opts.issuer}${LIFECYCLE_ENDPOINT_PATH}`;
