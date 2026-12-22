@@ -11,7 +11,8 @@
  * refuse it `invalid_request` before any Mission is looked up, alike for a
  * known and an unknown Mission, which stays as it was. On a deployment
  * serving `lifecycle-extended` alone, every operation outside it, and an
- * unrecognized or absent one, is refused the same way. The Lifecycle endpoint
+ * unrecognized or absent one, is refused the same way, as is each base
+ * operation on a deployment serving containment alone. The Lifecycle endpoint
  * is served and advertised exactly where a Lifecycle operation is enabled.
  *
  * The file runs on a controlled clock (D1091).
@@ -201,6 +202,32 @@ describe("a deployment serving lifecycle-extended alone: operations outside the 
       const after = h.as.kernel.get(m.id);
       expect(after?.state).toBe("active");
       expect(after?.version).toBe(before?.version);
+    } finally {
+      await h.close();
+    }
+  });
+});
+
+describe("a deployment serving containment alone: the base operations outside it (@spec status#mission-lifecycle-endpoint, status#conformance, #1182)", () => {
+  it("refuses suspend, resume and complete invalid_request before looking up the Mission, alike for a known and an unknown Mission, leaving it unchanged", async () => {
+    const lifecycleConsole = await newLifecycleClient("containment-only-console");
+    const h = await startAs(["containment"], {
+      testClients: [lifecycleConsole.metadata],
+      lifecycleClientGrants: { [lifecycleConsole.clientId]: [MISSION_LIFECYCLE_SCOPE] },
+    });
+    try {
+      const m = mission(h);
+      const before = h.as.kernel.get(m.id);
+      for (const operation of ["suspend", "resume", "complete"]) {
+        const nonce = `nonce-${operation}`;
+        const known = await lifecycleRequest(h.issuer, lifecycleConsole, { mission_id: m.id, operation, nonce });
+        const unknown = await lifecycleRequest(h.issuer, lifecycleConsole, { mission_id: UNKNOWN, operation, nonce });
+        expect(known.status, `${operation}: ${known.text}`).toBe(400);
+        expect(known.json?.error, operation).toBe("invalid_request");
+        expect(unknown.status, operation).toBe(known.status);
+        expect(unknown.json, operation).toEqual(known.json);
+      }
+      expect(h.as.kernel.get(m.id)).toEqual(before);
     } finally {
       await h.close();
     }

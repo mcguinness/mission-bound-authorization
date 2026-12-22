@@ -2415,7 +2415,7 @@ export async function buildAuthorizationServer(opts: {
   // One single-use `jti` cache for every client-assertion surface.
   const dpopProofReplay = opts.dpopProofReplay ?? newDpopProofReplay();
   // @spec authority-server#join-assertion (#1454): the MAS's Join Assertion
-  // endpoint, its callers authenticated as at Mission Status, with the
+  // endpoint, its callers authenticated as at the Lifecycle endpoint, with the
   // assertion's `aud` the MAS issuer identifier as its sole value (D685, D690).
   const joinAssertionService = opts.joinAssertions
     ? new JoinAssertionService({

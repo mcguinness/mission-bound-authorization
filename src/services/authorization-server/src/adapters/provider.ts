@@ -6421,7 +6421,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
 
 
     // --- Mission Join Assertion endpoint (@spec authority-server#join-assertion) (#1454) ---
-    // A JSON body; the caller authenticated as at Mission Status, its
+    // A JSON body; the caller authenticated as at the Lifecycle endpoint, its
     // assertion's `aud` this endpoint. The error body is the MAS's
     // (authority-server#submission-errors): no `nonce`.
     if (ctx.path === JOIN_ASSERTION_ENDPOINT_PATH && ctx.method === "POST" && opts.joinAssertionService) {

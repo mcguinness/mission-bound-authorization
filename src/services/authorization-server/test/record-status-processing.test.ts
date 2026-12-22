@@ -16,6 +16,8 @@
  *
  * Before step 3 every refusal is the same for a known and an unknown Mission,
  * and no Mission is read. The per-consumer limit falls between steps 2 and 3.
+ * Every refusal body carries `error` and `error_description`, and echoes the
+ * request's `Mission-Nonce` exactly when it is well formed.
  *
  * Only a credential that cannot be read as one (a repeated or combined
  * `Authorization` field) is refused before step 1; record-conditional-
@@ -300,6 +302,45 @@ describe("the signed Status read at the Mission Record endpoint, in the Status d
       const { payload } = await jwtVerify(listed.text, keys, { issuer: main.issuer, audience: RESOURCE, typ: "mission-status-response+jwt", currentDate: new Date(FIXED_MS) });
       expect(payload.sub, caller).toBe(caller);
       expect(payload.nonce, caller).toBe(n);
+    }
+  });
+});
+
+describe("the signed Status read's error bodies (@spec status#mission-status-errors, W2 slice 7, D1441)", () => {
+  it("carries error and error_description on each refusal, and echoes the Mission-Nonce exactly when the request carried a well-formed one", async () => {
+    const known = mission(main);
+    const read = await token(main, reader);
+    const end = await token(main, "owner", "mission:end");
+    const signed = (extra: Record<string, string>) => ({ accept: SIGNED, ...extra });
+    const describedAs = (a: Answer, label: string, status: number, error: string): Json => {
+      expect(a.status, `${label} ${a.text}`).toBe(status);
+      const body = JSON.parse(a.text) as Json;
+      expect(body.error, label).toBe(error);
+      expect(typeof body.error_description, label).toBe("string");
+      expect((body.error_description as string).length, label).toBeGreaterThan(0);
+      return body;
+    };
+    const wellFormed: Array<[string, number, string, (n: string) => Promise<Answer>]> = [
+      ["no credential", 401, "unauthorized", (n) => raw(url(main, known.id), signed({ "mission-nonce": n }))],
+      ["an invalid token", 401, "unauthorized", (n) => raw(url(main, known.id), signed({ authorization: "Bearer not-a-token", "mission-nonce": n }))],
+      ["a token without mission:read", 403, "insufficient_scope", (n) => raw(url(main, known.id), signed({ authorization: end, "mission-nonce": n }))],
+      ["a malformed audience", 400, "invalid_request", (n) => raw(url(main, known.id), signed({ authorization: read, "mission-nonce": n, "mission-audience": "a b" }))],
+      ["an unlisted audience", 404, "not_found", (n) => raw(url(main, known.id), signed({ authorization: read, "mission-nonce": n, "mission-audience": "https://unlisted.example/api" }))],
+      ["an unknown Mission", 404, "not_found", (n) => raw(url(main, `mission-${crypto.randomUUID()}`), signed({ authorization: read, "mission-nonce": n }))],
+    ];
+    for (const [label, status, error, send] of wellFormed) {
+      const n = nonce();
+      expect(describedAs(await send(n), label, status, error).nonce, label).toBe(n);
+    }
+    // A malformed nonce is refused or outranked, and never echoed.
+    const bad = "short";
+    const malformed: Array<[string, number, string, Record<string, string>]> = [
+      ["no credential, malformed nonce", 401, "unauthorized", signed({ "mission-nonce": bad })],
+      ["a token without mission:read, malformed nonce", 403, "insufficient_scope", signed({ authorization: end, "mission-nonce": bad })],
+      ["a read token, malformed nonce", 400, "invalid_request", signed({ authorization: read, "mission-nonce": bad })],
+    ];
+    for (const [label, status, error, headers] of malformed) {
+      expect(describedAs(await raw(url(main, known.id), headers), label, status, error), label).not.toHaveProperty("nonce");
     }
   });
 });
