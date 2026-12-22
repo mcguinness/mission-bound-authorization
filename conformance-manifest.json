@@ -26020,6 +26020,42 @@
    "notes": "Forwarding authorizes against the replacement's pin for the fired condition. The test first shows the replacement inherited the old child's pin (mapping version 1) despite a live policy edit to version 2 before the carryover; it then simulates a re-resolved replacement mapping by writing a different pin directly through the pin store (the spec forbids re-resolution, so no AS path produces it): a source admitted only by the old child's pin gets the identical not_found body and nothing latches, while the principal the replacement's pin admits is forwarded."
   },
   {
+   "id": "status.discharge.forwarded-response-by-status-read",
+   "spec": "draft-mcguinness-oauth-mission-discharge.md",
+   "anchor": "discharge-carryover",
+   "text": "Where the caller is authorized for the Mission Status operation on the replacement ({{I-D.draft-mcguinness-oauth-mission-status}}, Section \"Mission Status Operation\"), the response is the replacement's signed Mission Status Response envelope, whose `discharge_result` carries `forwarded_from` ({{discharge-result}}).",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "status.discharge"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "a forwarded discharge answers with the replacement's signed Mission Status Response, carrying forwarded_from, only to a caller authorized for the Mission Status operation on the replacement, and with a Discharge Receipt to any other caller",
+    "local": "Authorized for the replacement means the mission_status grant and that grant's missions coverage of the replacement (mayReadStatus and readCovers in adapters/provider.ts, D1460). The reference's coverage selects by Subject and client, which a replacement shares with the Mission it replaces."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/discharge-carryover.test.ts",
+     "name": "a forwarded discharge answers under the caller's Status read of the replacement (@spec discharge#discharge-carryover, status#mission-status-authentication, D1460) > answers the replacement's Status envelope only where the caller's Status read covers the replacement, and a Discharge Receipt where the caller holds the read grant but its coverage names another Subject",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/discharge-carryover.test.ts",
+     "name": "the Discharge Receipt (@spec discharge#discharge-receipt, #898 fix 3) > answers a caller without Status read rights with a signed receipt bound to its aud and nonce, and replays it",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "D1460 item 1. A caller holding the read grant whose coverage names another Subject receives the Receipt, and the envelope once its coverage names the replacement's Subject; a caller without the read grant receives the Receipt. Mutant: deciding on the read grant alone fails the coverage test. Checking coverage of the targeted Mission in place of the replacement survives as equivalent, since the selectors cannot tell them apart."
+  },
+  {
    "id": "status.discharge.forward-replay",
    "spec": "draft-mcguinness-oauth-mission-discharge.md",
    "anchor": "discharge-carryover",
@@ -27676,7 +27712,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "a Mission Status Response, a Status read or a lifecycle confirmation, carries mission.authority_hash only for a caller the AS authorizes for audit or correlation use: a caller holding only the Status-read grant, the Status-read and lifecycle grants, or Join Disclosure enrollment receives none, an authorized caller receives the Mission's committed anchor, and a retransmitted confirmation replays the bytes first sent",
-    "local": "discloseProvenance (adapters/provider.ts) reads the client's configured disclose list for provenance; observeInCallerTx (kernel.ts) includes the member only when that option is set; the signed GET at the Mission Record endpoint (through the Status read policy), the lifecycle confirmation and the discharge envelope pass it"
+    "local": "discloseProvenance (adapters/provider.ts) reads the client's configured disclose list for provenance; observeInCallerTx (kernel.ts) includes the member only when that option is set; the signed GET at the Mission Record endpoint (through the Status read policy), the lifecycle confirmation and the discharge envelope pass it; at the signed GET the privilege applies only where the caller's Status read covers the Mission, its owner included (D1460 R-F1)"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -27728,9 +27764,21 @@
      "name": "a signed Status read by a client that is not the Mission's client, at the Mission Record endpoint (@spec mission-base#management, status#mission-status-authentication, W2 slice 1, D1441 A) > gives the Mission's own client the disclosure its privileges give: authority_hash to a provenance holder, subject and client_id where it is enrolled as a PDP for the audience",
      "level": "endpoint",
      "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-delegated-status-read.test.ts",
+     "name": "ownership bypasses no disclosure restriction at the signed read (@spec status#mission-status-authentication, mission-base#management, D1460 R-F1) > scenario A: the Mission's own client whose Status read covers only carol's Missions reads alice's Mission's signed state with no disclosure, and gets the unknown-identifier 404 for an audience's projection, though it holds provenance and a PDP enrollment; covering alice's Missions serves both",
+     "level": "endpoint",
+     "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-delegated-status-read.test.ts",
+     "name": "ownership bypasses no disclosure restriction at the signed read (@spec status#mission-status-authentication, mission-base#management, D1460 R-F1) > scenario B: the Mission's own client holding the provenance privilege and a PDP enrollment but no Status read grant reads its Mission's signed state without authority_hash or the join members, and gets the unknown-identifier 404 for an audience's projection; the read grant serves both",
+     "level": "endpoint",
+     "surface": "verification"
     }
    ],
-   "notes": "#1682 (D795): the reference disclosed authority_hash on every Mission Status Response; it now honors a per-client provenance disclosure privilege and nothing else. Mutations: always disclosing fails the three omission tests and the discharge envelope's; never disclosing fails both carry tests; deriving it from the Status-read grant fails the omission tests; deriving it from the lifecycle grant fails the two tests whose caller holds that grant without the privilege; adding Join Disclosure enrollment fails only the enrolled-PDP test; dropping it at the lifecycle confirmation fails the lifecycle carry test. The discharge envelope is witnessed for the omission only. W2 slice 1 (D1441 A, D1443): at the signed GET the provenance holder receives the recorded anchor, a non-owner or an owner, and no other reader does; compared with the Status POST. W2 slice 7 (D1441): the Status POST is deleted. The three Status-read witnesses read by the signed GET under a record policy, their titles unchanged, and the owner case pins each disclosure only where the owner holds its grant, in place of the comparison with the POST. Mutant: authority_hash disclosed to every reader was killed by assertions in both files."
+   "notes": "#1682 (D795): the reference disclosed authority_hash on every Mission Status Response; it now honors a per-client provenance disclosure privilege and nothing else. Mutations: always disclosing fails the three omission tests and the discharge envelope's; never disclosing fails both carry tests; deriving it from the Status-read grant fails the omission tests; deriving it from the lifecycle grant fails the two tests whose caller holds that grant without the privilege; adding Join Disclosure enrollment fails only the enrolled-PDP test; dropping it at the lifecycle confirmation fails the lifecycle carry test. The discharge envelope is witnessed for the omission only. W2 slice 1 (D1441 A): at the signed GET the provenance holder receives the recorded anchor and no other reader does. D1460 R-F1: for the Mission's own client too, the privilege discloses only under the Status read grant covering the Mission; an owner holding the privilege without the grant (scenario B), or with a grant whose coverage excludes the Mission (scenario A), receives none. W2 slice 7 (D1441): the Status POST is deleted. The three Status-read witnesses read by the signed GET under a record policy, their titles unchanged, and the owner case pins each disclosure only where the owner holds its grant, in place of the comparison with the POST. Mutant: authority_hash disclosed to every reader was killed by assertions in both files."
   },
   {
    "id": "status.response.served-audience-aud",
@@ -28063,10 +28111,11 @@
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "the AS authorizes each Mission and each requested audience projection separately for the caller, and answers an unknown Mission identifier and an unauthorized Mission or projection with the same HTTP 404 response"
+    "normative": "the AS authorizes each Mission and each requested audience projection separately for the caller, and answers an unknown Mission identifier and an unauthorized Mission or projection with the same HTTP 404 response",
+    "local": "The record endpoint decides the Mission by the record grant, ownership and the Status read policy (the mission_status grant, then its missions coverage), then the requested audience's projection by the record grant's audiences and the Status read policy, for the Mission's own client as for any other (serveRecord in adapters/mission-record.ts, the policy in adapters/provider.ts). Each refusal is the unknown identifier's 404."
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
@@ -28079,9 +28128,33 @@
      "name": "authorizes the Mission Record endpoint by endpoint token scope, per Mission, and refuses mixed credentials",
      "level": "endpoint",
      "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-delegated-status-read.test.ts",
+     "name": "a signed Status read by a client that is not the Mission's client, at the Mission Record endpoint (@spec mission-base#management, status#mission-status-authentication, W2 slice 1, D1441 A) > returns the unknown-identifier 404 where the Status read policy does not authorize the client for the Mission, and serves the same client where it does",
+     "level": "endpoint",
+     "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-delegated-status-read.test.ts",
+     "name": "ownership bypasses no disclosure restriction at the signed read (@spec status#mission-status-authentication, mission-base#management, D1460 R-F1) > scenario A: the Mission's own client whose Status read covers only carol's Missions reads alice's Mission's signed state with no disclosure, and gets the unknown-identifier 404 for an audience's projection, though it holds provenance and a PDP enrollment; covering alice's Missions serves both",
+     "level": "endpoint",
+     "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-delegated-status-read.test.ts",
+     "name": "ownership bypasses no disclosure restriction at the signed read (@spec status#mission-status-authentication, mission-base#management, D1460 R-F1) > scenario B: the Mission's own client holding the provenance privilege and a PDP enrollment but no Status read grant reads its Mission's signed state without authority_hash or the join members, and gets the unknown-identifier 404 for an audience's projection; the read grant serves both",
+     "level": "endpoint",
+     "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-delegated-status-read.test.ts",
+     "name": "ownership bypasses no disclosure restriction at the signed read (@spec status#mission-status-authentication, mission-base#management, D1460 R-F1) > authorizes no projection for the Mission's own client where its Status read cannot be evaluated: an audience's projection gets the unknown-identifier 404",
+     "level": "endpoint",
+     "surface": "verification"
     }
    ],
-   "notes": "#2095 fix round. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS, which serves no signed GET on a Mission Record endpoint."
+   "notes": "#2095 fix round; W2; D1460 R-F1. Witnessed at the reference AS: a reader outside its coverage, a reader without the Status read grant, and the Mission's own client for another client's Mission each get the unknown identifier's 404; the owner's projection is refused the same 404 where its Status read does not cover the Mission (scenario A), where it holds no Status read grant (scenario B), and where its Status read cannot be evaluated, while its signed state is served. Mutants: restoring the owner's exemption whole, or from the grant alone or the coverage alone, dropping the projection gate in serveRecord, and authorizing a projection when the policy throws were each killed."
   },
   {
    "id": "status.auth.token-audience-rejected",
