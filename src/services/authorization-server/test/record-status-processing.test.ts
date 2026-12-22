@@ -56,6 +56,12 @@ interface Composition {
 let reader: LifecycleTestClient;
 /** A second reader, for the per-consumer limit. */
 let other: LifecycleTestClient;
+/** Holds `mission:read` for RESOURCE and no Status read grant: it reads only its own Missions, and it owns none. */
+let unauthorized: LifecycleTestClient;
+/** Holds `mission:read` for RESOURCE and the Status read grant, covering only Missions whose Subject is carol. */
+let covered: LifecycleTestClient;
+/** An operator owning another client's Missions only. */
+const ELSEWHERE = { id: "elsewhere", secret: crypto.randomUUID(), owners: ["another-client"] };
 let main: Composition;
 let limited: Composition;
 
@@ -70,8 +76,12 @@ async function compose(missionStatusRateLimit: { requests: number; windowSeconds
     issuer,
     allowHeadlessAdjudication: true,
     serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
-    testClients: [reader.metadata, other.metadata],
-    lifecycleClientGrants: { [reader.clientId]: [MISSION_STATUS_SCOPE], [other.clientId]: [MISSION_STATUS_SCOPE] },
+    testClients: [reader.metadata, other.metadata, unauthorized.metadata, covered.metadata],
+    lifecycleClientGrants: {
+      [reader.clientId]: [MISSION_STATUS_SCOPE],
+      [other.clientId]: [MISSION_STATUS_SCOPE],
+      [covered.clientId]: { grants: [MISSION_STATUS_SCOPE], missions: { subjects: [{ iss: issuer, sub: "carol" }] } },
+    },
     missionStatusRateLimit,
     now: () => new Date(FIXED_MS),
     missionRecords: {
@@ -79,8 +89,10 @@ async function compose(missionStatusRateLimit: { requests: number; windowSeconds
         { id: CLIENT, scopes: ["mission:read", "mission:end"], audiences: [RESOURCE], exclusiveControl: true },
         { id: reader.clientId, scopes: ["mission:read"], audiences: [RESOURCE] },
         { id: other.clientId, scopes: ["mission:read"], audiences: [RESOURCE] },
+        { id: unauthorized.clientId, scopes: ["mission:read"], audiences: [RESOURCE] },
+        { id: covered.clientId, scopes: ["mission:read"], audiences: [RESOURCE] },
       ],
-      operators: [{ id: "stop", secret: crypto.randomUUID(), owners: [CLIENT] }],
+      operators: [{ id: "stop", secret: crypto.randomUUID(), owners: [CLIENT] }, ELSEWHERE],
     },
   });
   server.on("request", as.provider.callback());
@@ -88,11 +100,13 @@ async function compose(missionStatusRateLimit: { requests: number; windowSeconds
 }
 
 beforeAll(async () => {
-  for (const name of ["reader", "other"]) {
+  for (const name of ["reader", "other", "unauthorized", "covered"]) {
     const client = await newLifecycleClient(`processing-${name}`);
     client.metadata = { ...client.metadata, grant_types: ["client_credentials"] };
     if (name === "reader") reader = client;
-    else other = client;
+    else if (name === "other") other = client;
+    else if (name === "unauthorized") unauthorized = client;
+    else covered = client;
   }
   main = await compose({ requests: 100_000, windowSeconds: 60 });
   limited = await compose({ requests: LIMIT, windowSeconds: 60 });
@@ -219,6 +233,53 @@ describe("the signed Status read at the Mission Record endpoint, in the Status d
     const ok = await raw(url(main, known.id), signed({ authorization: read, "mission-nonce": nonce(), "mission-audience": RESOURCE }));
     expect(ok.status, ok.text).toBe(200);
     expect(ok.headers["content-type"]).toBe(SIGNED);
+  });
+
+  it("answers a caller not authorized for a Mission the unknown-identifier response even where reading that Mission fails: a reader without the Status read and one whose coverage needs the record, signed, and an operator that does not own it, by DELETE; the Mission's own client gets 503 (@spec status#mission-status-anti-oracle, mission-base#management, D1458 review)", async () => {
+    const known = mission(main);
+    const unknown = `mission-${crypto.randomUUID()}`;
+    const read = await token(main, unauthorized);
+    const coveredRead = await token(main, covered);
+    const ownRead = await token(main, "owner");
+    const basic = `Basic ${Buffer.from(`${ELSEWHERE.id}:${ELSEWHERE.secret}`).toString("base64")}`;
+    const del = (id: string) =>
+      new Promise<Answer>((resolve, reject) => {
+        const req = request(url(main, id), { method: "DELETE", headers: { authorization: basic } }, (res) => {
+          let text = "";
+          res.setEncoding("utf8");
+          res.on("data", (chunk) => {
+            text += chunk;
+          });
+          res.on("end", () => resolve({ status: res.statusCode as number, text, headers: res.headers }));
+        });
+        req.on("error", reject);
+        req.end();
+      });
+    const callers: Array<[string, (id: string) => Promise<Answer>]> = [
+      ["reader without the Status read", (id) => raw(url(main, id), { authorization: read, accept: SIGNED, "mission-nonce": nonce(), "mission-audience": RESOURCE })],
+      ["reader whose coverage needs the record", (id) => raw(url(main, id), { authorization: coveredRead, accept: SIGNED, "mission-nonce": nonce(), "mission-audience": RESOURCE })],
+      ["operator for another client", del],
+    ];
+    // Reading this Mission's row fails, as a corrupt row would; an unknown identifier reads nothing.
+    const get = main.as.kernel.get.bind(main.as.kernel);
+    const fault = vi.spyOn(main.as.kernel, "get").mockImplementation((id: string) => {
+      if (id === known.id) throw new Error("storage fault reading this Mission");
+      return get(id);
+    });
+    try {
+      for (const [label, send] of callers) {
+        const a = await send(known.id);
+        const b = await send(unknown);
+        expect(b.status, `${label} ${b.text}`).toBe(404);
+        expect(observable(a), label).toEqual(observable(b));
+      }
+      // Authorized for the Mission, its own client learns the read failed.
+      const own = await raw(url(main, known.id), { authorization: ownRead, accept: SIGNED, "mission-nonce": nonce(), "mission-audience": RESOURCE });
+      expect(own.status, own.text).toBe(503);
+    } finally {
+      fault.mockRestore();
+    }
+    expect(main.as.kernel.get(known.id)?.state).toBe("active");
   });
 
   it("honors a requested audience only where the record grant lists it for the caller, never by equality with its client_id, and signs aud as that audience", async () => {

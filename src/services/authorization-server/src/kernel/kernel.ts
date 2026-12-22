@@ -3698,6 +3698,19 @@ export class MissionKernel {
     return rows.map(rowToRecord);
   }
 
+  /**
+   * @spec status#mission-status-anti-oracle, mission-base#management (D1458
+   * review): the client a Mission was issued to, by its column alone, so an
+   * endpoint can decide who may act on a Mission before it reads the record.
+   * A row that cannot be parsed as a record still answers here, so a
+   * caller not authorized for that Mission gets the response an unknown one
+   * gets.
+   */
+  clientIdOf(id: string): string | undefined {
+    const row = this.db.prepare("SELECT client_id FROM missions WHERE id = ?").get(id) as { client_id: string } | undefined;
+    return row?.client_id;
+  }
+
   get(id: string): MissionRecord | undefined {
     const row = this.db.prepare("SELECT * FROM missions WHERE id = ?").get(id) as
       | Record<string, unknown>

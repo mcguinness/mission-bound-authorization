@@ -243,16 +243,27 @@ export async function serveRecord(
   if (signed && validNonce && client && rateLimited(client, nonce)) return;
   if (!op && (!grant || (typeof audience === "string" && !grant.audiences?.includes(audience)))) return fail(404, "not_found");
   try {
-    const record = kernel.observedRecord(id);
-    if (!record) return fail(404, "not_found");
-    const owner = op ? op.owners.includes(record.client_id) : grant?.id === record.client_id;
+    // @spec status#mission-status-anti-oracle, mission-base#management (D1458
+    // review): authorization is decided on the Mission's client alone, before
+    // the record, its lineage or an ancestor is read, so a failure reading
+    // them reaches only a caller authorized for the Mission; any other gets
+    // the 404 an unknown identifier gets.
+    const clientId = kernel.clientIdOf(id);
+    if (clientId === undefined) return fail(404, "not_found");
+    const owner = op ? op.owners.includes(clientId) : grant?.id === clientId;
     // @spec mission-base#management, status#mission-status-authentication
     // (W2, D1441 A): another client's Mission is read only as the signed
     // representation, only under the deployment's Status read policy for
     // that client and that Mission, and never ended. The JSON record, a
     // DELETE, and a read the policy does not authorize each get the 404 an
     // unknown identifier gets. The audience was authorized above.
-    const disclosure = read && signed && grant ? statusRead(grant.id, id, typeof audience === "string" ? audience : undefined, owner) : undefined;
+    // A read policy that cannot be evaluated authorizes nothing.
+    let disclosure: ReturnType<typeof statusRead>;
+    try {
+      disclosure = read && signed && grant ? statusRead(grant.id, id, typeof audience === "string" ? audience : undefined, owner) : undefined;
+    } catch {
+      disclosure = undefined;
+    }
     if (!owner && !disclosure) return fail(404, "not_found");
     // @spec mission-base#management, mission-base#lifecycle (#2095, D1411,
     // D1413): a client token is issued for no resource owner, so its DELETE
@@ -273,6 +284,10 @@ export async function serveRecord(
         return fail(404, "not_found");
       }
     }
+    // The caller is authorized for this Mission: the record, its lineage and
+    // any ancestor are read now, and a failure is 503.
+    const record = kernel.observedRecord(id);
+    if (!record) return fail(404, "not_found");
     if (record.issuer !== issuer || !["active", "suspended", "terminated"].includes(record.state)) return fail(503, "unavailable");
     // @spec status#conditional-revocation (W2, D1422 3b, D1426): the selected
     // representation is the JSON body the record policy's read authorization
