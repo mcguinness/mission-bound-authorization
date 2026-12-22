@@ -2963,7 +2963,23 @@ describe(
         issuer: "http://localhost:14489",
         capabilities: new Set(ALL_PROVIDER_CAPABILITIES.filter((c) => c !== "token-revocation")),
       }),
-    ).rejects.toThrow(/token-revocation/);
+    ).rejects.toThrow(/^the expansion capability's deferred completion needs the RFC 7009 revocation endpoint, served by token-revocation/);
+  });
+
+  it("assembles a deferred expansion under the Mission Record policy with token-revocation off, which serves the revocation endpoint its cancellation needs (@spec mission-base#lifecycle, D1460)", async () => {
+    const built = buildAuthorizationServer({
+      issuer: "http://localhost:14306",
+      capabilities: new Set(ALL_PROVIDER_CAPABILITIES.filter((c) => c !== "token-revocation")),
+      missionRecords: {
+        clients: [{ id: "ap-agent", scopes: ["mission:read"] }],
+        operators: [{ id: "expansion-assembly-operator", secret: crypto.randomUUID(), owners: ["ap-agent"] }],
+      },
+    });
+    await expect(built).resolves.toBeDefined();
+    const assembled = await built;
+    expect(assembled.capabilities?.has("token-revocation")).toBe(false);
+    expect(assembled.servedCapabilities.has("token-revocation")).toBe(true);
+    expect(assembled.expansionDeferrals).toBeDefined();
   });
 
   it("advertises the deferred token response and the deferral-code revocation token type", async () => {

@@ -1201,12 +1201,35 @@ describe("Deferred Mission Approval capability (@spec deferred-approval#deferred
   }, 15_000);
 
   it("refuses to assemble without token revocation, the deferred substrate's cancellation", async () => {
+    // Expansion off: its deferred completion has its own refusal.
     await expect(
       buildAuthorizationServer({
         issuer: "http://localhost:14187",
-        capabilities: new Set([...ALL_PROVIDER_CAPABILITIES.filter((c) => c !== "token-revocation"), "deferred-approval"]),
+        capabilities: new Set([
+          ...ALL_PROVIDER_CAPABILITIES.filter((c) => c !== "token-revocation" && c !== "expansion"),
+          "deferred-approval",
+        ]),
       }),
-    ).rejects.toThrow(/token-revocation/);
+    ).rejects.toThrow(/^the deferred-approval capability needs the RFC 7009 revocation endpoint, served by token-revocation/);
+  }, 15_000);
+
+  it("assembles under the Mission Record policy with token-revocation off, which serves the revocation endpoint its cancellation needs (@spec mission-base#lifecycle, D1460)", async () => {
+    const built = buildAuthorizationServer({
+      issuer: "http://localhost:14305",
+      capabilities: new Set([
+        ...ALL_PROVIDER_CAPABILITIES.filter((c) => c !== "token-revocation" && c !== "expansion"),
+        "deferred-approval",
+      ]),
+      missionRecords: {
+        clients: [{ id: "ap-agent", scopes: ["mission:read"] }],
+        operators: [{ id: "deferred-approval-assembly-operator", secret: crypto.randomUUID(), owners: ["ap-agent"] }],
+      },
+    });
+    await expect(built).resolves.toBeDefined();
+    const assembled = await built;
+    expect(assembled.capabilities?.has("token-revocation")).toBe(false);
+    expect(assembled.servedCapabilities.has("token-revocation")).toBe(true);
+    expect(assembled.missionApprovalDeferrals).toBeDefined();
   }, 15_000);
 });
 
