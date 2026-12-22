@@ -778,6 +778,47 @@ describe("Child Mission Carryover (@spec child-delegation#carryover)", () => {
     expect(redeem(run)).toEqual({ error: "access_denied" });
     expect(kernel.get(manifest.successor.mission_id)).toBeUndefined();
   });
+
+  it("cancels the plan's reservations when the deferral's own client cancels it, pending or approved, and never completes it; another client's cancellation changes nothing (@spec expansion#creation-reservation, D1460)", () => {
+    const states = (run: Run): string[] =>
+      (
+        run.store.db
+          .prepare(
+            "SELECT state FROM carryover_reservations WHERE plan_id = (SELECT carryover_plan_id FROM expansion_deferrals WHERE deferral_code = ?)",
+          )
+          .all(run.code) as Array<{ state: string }>
+      ).map((r) => r.state);
+    const approvedPred = approvePredecessor();
+    addChild(approvedPred.id, "child-a");
+    const approved = openApproved(approvedPred.id);
+    const manifest = manifestOf(approved);
+    expect(states(approved).length).toBeGreaterThan(0);
+    expect(approved.store.cancel(approved.code, "another-agent")).toBe(false);
+    expect(states(approved).every((s) => s === "held")).toBe(true);
+    expect(approved.store.cancel(approved.code, "parent-agent")).toBe(true);
+    expect(states(approved).every((s) => s === "cancelled")).toBe(true);
+    expect(redeem(approved)).toEqual({ error: "access_denied" });
+    expect(kernel.get(manifest.successor.mission_id)).toBeUndefined();
+
+    const pendingPred = approvePredecessor();
+    addChild(pendingPred.id, "child-b");
+    const store = new ExpansionDeferralStore(kernel, () => clock, config());
+    const opened = store.open({
+      predecessorId: pendingPred.id,
+      intent: widerIntent(),
+      proposedAuthority: widerProposal(),
+      clientId: "parent-agent",
+      jkt: "jkt-test",
+      creationRequestId: `crid-${seq++}`,
+    });
+    const pending: Run = { store, code: opened.deferral_code, approvalEventId: "" };
+    const held = states(pending);
+    expect(held.length).toBeGreaterThan(0);
+    expect(held.every((s) => s === "held")).toBe(true);
+    expect(store.cancel(pending.code, "parent-agent")).toBe(true);
+    expect(states(pending)).toEqual(held.map(() => "cancelled"));
+    expect(redeem(pending)).toEqual({ error: "access_denied" });
+  });
 });
 
 describe("Child Mission Carryover exclusion modes (@spec child-delegation#carryover-cas)", () => {
