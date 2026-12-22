@@ -876,6 +876,15 @@ const UNMAPPED_SOURCE_TOKEN = "dev-unmapped-source-token";
 /** A caller the mapping admits, holding `mission_discharge` through a grant list a test withdraws and restores. */
 const WITHDRAWABLE_DISCHARGE_TOKEN = "dev-withdrawable-discharge-token";
 const withdrawableDischargeScopes: string[] = [MISSION_DISCHARGE_SCOPE];
+/**
+ * Callers the mapping admits, each holding `mission_discharge` and the
+ * `provenance` disclosure privilege: with the Status read grant covering every
+ * Mission, without the read grant, and with a read grant whose coverage names
+ * another client's Missions only (D1463).
+ */
+const AUDIT_DISCHARGE_TOKEN = "dev-audit-discharge-token";
+const AUDIT_UNREAD_DISCHARGE_TOKEN = "dev-audit-unread-discharge-token";
+const AUDIT_UNCOVERED_DISCHARGE_TOKEN = "dev-audit-uncovered-discharge-token";
 const ENDPOINT_AUTHORITY: DischargeAuthorityPolicy = {
   policies: {
     [CLOSE_POLICY]: {
@@ -885,7 +894,13 @@ const ENDPOINT_AUTHORITY: DischargeAuthorityPolicy = {
       // svc:console is the shipped dev token's principal; svc:lifecycle-only is
       // deliberately NOT admitted here either, so its refusal is attributable to
       // the missing SCOPE as well as to the mapping.
-      principals: ["svc:console", "svc:withdrawable-discharger"],
+      principals: [
+        "svc:console",
+        "svc:withdrawable-discharger",
+        "svc:audit-discharger",
+        "svc:audit-unread-discharger",
+        "svc:audit-uncovered-discharger",
+      ],
     },
   },
 };
@@ -991,6 +1006,12 @@ describe("the discharge operation on the lifecycle endpoint", () => {
           principal_id: "svc:withdrawable-discharger",
           scopes: withdrawableDischargeScopes,
         },
+        [AUDIT_DISCHARGE_TOKEN]: { principal_id: "svc:audit-discharger", scopes: [MISSION_DISCHARGE_SCOPE, MISSION_STATUS_SCOPE] },
+        [AUDIT_UNREAD_DISCHARGE_TOKEN]: { principal_id: "svc:audit-unread-discharger", scopes: [MISSION_DISCHARGE_SCOPE] },
+        [AUDIT_UNCOVERED_DISCHARGE_TOKEN]: {
+          principal_id: "svc:audit-uncovered-discharger",
+          scopes: [MISSION_DISCHARGE_SCOPE, MISSION_STATUS_SCOPE],
+        },
       },
       // W2 (D1441): ap-agent reads its Missions by the signed GET at the
       // Mission Record endpoint, in place of the development Status route.
@@ -1000,7 +1021,16 @@ describe("the discharge operation on the lifecycle endpoint", () => {
       },
       // The owner reads its Missions' audience projection, which needs the
       // Status read grant beside its record grant (D1460 R-F1).
-      lifecycleClientGrants: { "ap-agent": [MISSION_STATUS_SCOPE] },
+      lifecycleClientGrants: {
+        "ap-agent": [MISSION_STATUS_SCOPE],
+        "svc:audit-discharger": { grants: [MISSION_STATUS_SCOPE], disclose: ["provenance"] },
+        "svc:audit-unread-discharger": { grants: [MISSION_DISCHARGE_SCOPE], disclose: ["provenance"] },
+        "svc:audit-uncovered-discharger": {
+          grants: [MISSION_STATUS_SCOPE],
+          disclose: ["provenance"],
+          missions: { clients: ["another-client"] },
+        },
+      },
     });
     server = as.provider.listen(PORT);
   });
@@ -1068,6 +1098,26 @@ describe("the discharge operation on the lifecycle endpoint", () => {
     const details = (decodeJwt(statusText) as Record<string, unknown>).authorization_details as AuthorityEntry[];
     expect(details).toHaveLength(1);
     expect(details[0]?.actions).toEqual(["payments:invoice.read"]);
+  });
+
+  it("discloses authority_hash on a discharge envelope only to a caller whose Status read grant covers that Mission and who holds the provenance privilege: this deployment's disclosure policy, applied beside the discharge's own authorization, which admits all three callers (@spec status#mission-status-response, discharge#discharge-operation, D1463)", async () => {
+    const cases = [
+      [AUDIT_DISCHARGE_TOKEN, true],
+      [AUDIT_UNREAD_DISCHARGE_TOKEN, false],
+      [AUDIT_UNCOVERED_DISCHARGE_TOKEN, false],
+    ] as const;
+    for (const [token, disclosed] of cases) {
+      const record = approveOnAs();
+      const res = await lifecycle(record.id, dischargeBody(record), token);
+      const text = await res.text();
+      expect(res.status, `${token} ${text}`).toBe(200);
+      const payload = decodeJwt(text) as Record<string, unknown>;
+      expect((payload.discharge_result as { outcome?: unknown }).outcome, token).toBe("discharged");
+      const mission = payload.mission as Record<string, unknown>;
+      expect(mission.id, token).toBe(record.id);
+      if (disclosed) expect(mission.authority_hash, token).toBe(record.authority_hash);
+      else expect(Object.hasOwn(mission, "authority_hash"), token).toBe(false);
+    }
   });
 
   it("signs the entry commitment it selected with the Mission's issuer and identifier: the discharge_result verifies under the published Mission Status key beside mission.id and mission.issuer, and the same signature never verifies for another Mission sharing the commitment (@spec commitments#entry-commitment, #2095)", async () => {

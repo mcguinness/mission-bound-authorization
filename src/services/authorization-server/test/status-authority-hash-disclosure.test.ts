@@ -7,6 +7,9 @@
  * enrollment. The rule covers the signed Status read at the Mission Record
  * endpoint, here by clients other than the Mission's, and lifecycle
  * confirmations. A retransmitted confirmation replays the bytes first sent.
+ * This reference deployment's disclosure policy requires the Status read
+ * grant beside the privilege on every such response (D1463), a restriction
+ * the Status draft permits.
  */
 
 import type { Server } from "node:http";
@@ -46,6 +49,8 @@ let operator: LifecycleTestClient;
 let auditor: LifecycleTestClient;
 /** Holds `mission_status`, enrolled as a PDP for Join Disclosure, and no disclosure privilege. */
 let enrolledPdp: LifecycleTestClient;
+/** Holds `mission_lifecycle` and the `provenance` disclosure privilege, and no `mission_status`. */
+let unreadAuditor: LifecycleTestClient;
 let approvals = 0;
 
 function approve(): MissionRecord {
@@ -100,11 +105,12 @@ beforeAll(async () => {
   operator = await newLifecycleClient("ahd-operator");
   auditor = await newLifecycleClient("ahd-auditor");
   enrolledPdp = await newLifecycleClient("ahd-enrolled-pdp");
+  unreadAuditor = await newLifecycleClient("ahd-unread-auditor");
   const readers = [reader, operator, auditor, enrolledPdp];
   for (const client of readers) client.metadata = { ...client.metadata, grant_types: ["client_credentials"] };
   as = await buildAuthorizationServer({
     issuer: ISSUER,
-    testClients: readers.map((client) => client.metadata),
+    testClients: [...readers.map((client) => client.metadata), unreadAuditor.metadata],
     missionRecords: {
       clients: readers.map((client) => ({ id: client.clientId, scopes: ["mission:read" as const], audiences: [CANONICAL_RESOURCE] })),
       operators: [{ id: "ahd-record-operator", secret: crypto.randomUUID(), owners: [MISSION_CLIENT] }],
@@ -114,6 +120,7 @@ beforeAll(async () => {
       [operator.clientId]: [MISSION_STATUS_SCOPE, MISSION_LIFECYCLE_SCOPE],
       [auditor.clientId]: { grants: [MISSION_STATUS_SCOPE, MISSION_LIFECYCLE_SCOPE], disclose: ["provenance"] },
       [enrolledPdp.clientId]: [MISSION_STATUS_SCOPE],
+      [unreadAuditor.clientId]: { grants: [MISSION_LIFECYCLE_SCOPE], disclose: ["provenance"] },
     },
     joinEnrollment: { [enrolledPdp.clientId]: { roles: ["pdp"], enforcementScopes: [CANONICAL_RESOURCE] } },
   });
@@ -171,6 +178,16 @@ describe("authority_hash disclosure on Mission Status Responses (@spec status#mi
     const replay = await lifecycleRequest(ISSUER, auditor, members);
     expect(replay.status).toBe(200);
     expect(replay.text).toBe(first.text);
+  });
+
+  it("omits authority_hash from a lifecycle confirmation to a client holding the privilege without the Status read grant: this deployment's disclosure policy requires both, and the operation itself is authorized as before (D1463)", async () => {
+    const m = approve();
+    const members = { mission_id: m.id, operation: "suspend", nonce: nonce() };
+    const first = await lifecycleRequest(ISSUER, unreadAuditor, members);
+    const mission = missionOf(first);
+    expect(mission.state).toBe("suspended");
+    expect(as.kernel.get(m.id)?.state).toBe("suspended");
+    expect(Object.hasOwn(mission, "authority_hash")).toBe(false);
   });
 
   it("refuses a configuration that names an unknown disclosure privilege", async () => {

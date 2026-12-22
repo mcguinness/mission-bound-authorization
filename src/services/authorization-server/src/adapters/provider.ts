@@ -5666,6 +5666,18 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
     lifecycleDisclosures(lifecycleClientGrants[principal.principal_id]).includes("provenance");
 
   /**
+   * @spec status#mission-status-response, mission-base#disclosure (W2, D1460
+   * R-F1, D1463): this reference deployment's disclosure policy for the
+   * members the provenance privilege discloses, `authority_hash` among them,
+   * on a Lifecycle confirmation and a discharge envelope as on the signed
+   * read: the caller's Status read grant, its coverage of the Mission the
+   * response describes, and the privilege. Each operation's own
+   * authorization is decided before and apart from it.
+   */
+  const provenanceDisclosed = (principal: ServiceTokenPrincipal, missionId: string): boolean =>
+    mayReadStatus(principal) && readCovers(principal, missionId) && discloseProvenance(principal);
+
+  /**
    * @spec authority-server#join-disclosure (#818; #1591, D708): whether the
    * authenticated caller is enrolled in the PDP role for the requested
    * enforcement scope, read from the deployment's enrollment configuration
@@ -6428,7 +6440,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           return {
             projectAudience: true as const,
             ...(joinDisclosureFor(principal, audience) ? { joinDisclosure: true as const } : {}),
-            ...(discloseProvenance(principal) ? { discloseProvenance: true as const } : {}),
+            ...(provenanceDisclosed(principal, missionId) ? { discloseProvenance: true as const } : {}),
           };
         });
     }
@@ -6938,7 +6950,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           nonce,
           mayReadStatus,
           readCovers,
-          discloseProvenance: discloseProvenance(principal),
+          provenanceDisclosed: (id) => provenanceDisclosed(principal, id),
           // @spec control-plane#serialization — the discharge latch, the nonce
           // claim and the OBSERVATION (or receipt) the response reports commit
           // together; only the signature happens after.
@@ -7053,7 +7065,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
             requester: principal.principal_id,
             actingParty: principal.principal_id,
             nonce,
-            ...(discloseProvenance(principal) ? { discloseProvenance: true } : {}),
+            ...(provenanceDisclosed(principal, missionId) ? { discloseProvenance: true } : {}),
           });
           lifecycleResponses.claimInCallerTx(nonceKey, {
             requestDigest: digest,
@@ -10811,11 +10823,13 @@ async function handleDischarge(input: {
   /** Whether the principal's Status read covers that Mission. */
   readCovers: (principal: ServiceTokenPrincipal, missionId: string) => boolean;
   /**
-   * @spec status#mission-status-response (#1682, D795): the caller holds the
-   * configured `provenance` disclosure privilege, so a Status envelope it
-   * receives carries `authority_hash`.
+   * @spec status#mission-status-response (#1682, D795, D1463): whether a
+   * Status envelope describing that Mission carries `authority_hash` and the
+   * other members the `provenance` privilege discloses: the deployment's
+   * disclosure policy, the Status read grant and its coverage beside the
+   * privilege.
    */
-  discloseProvenance: boolean;
+  provenanceDisclosed: (missionId: string) => boolean;
   /**
    * @spec control-plane#serialization — invoked INSIDE the latch transaction
    * with the material the response will be signed from (a Status observation
@@ -10903,7 +10917,7 @@ async function handleDischarge(input: {
         requester: principal.principal_id,
         nonce,
         dischargeResult: result,
-        ...(input.discloseProvenance ? { discloseProvenance: true } : {}),
+        ...(input.provenanceDisclosed(described.id) ? { discloseProvenance: true } : {}),
       });
       input.claimResponse?.(
         {
