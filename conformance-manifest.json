@@ -2863,6 +2863,12 @@
     },
     {
      "file": "src/services/pdp/test/mission-status-advertised-algs.test.ts",
+     "name": "the PDP's Mission Status read verifies only under an algorithm the issuer advertises (@spec status#mission-status-response consumer check 2, D1460) > refuses an unsecured response, alg none under a declared Status kid, where the issuer lists none beside ES256, whether or not the consumer names none; the same claims signed ES256 verify",
+     "level": "unit",
+     "surface": "verification"
+    },
+    {
+     "file": "src/services/pdp/test/mission-status-advertised-algs.test.ts",
      "name": "the PDP's Mission Status read verifies only under an algorithm the issuer advertises (@spec status#mission-status-response consumer check 2, D1460) > keeps the advertised list when the declared kids are replaced, and never selects on none",
      "level": "unit",
      "surface": "verification"
@@ -2880,7 +2886,7 @@
      "surface": "verification"
     }
    ],
-   "notes": "D1460 item 2. Proven by disabling each path: the issuer verifying under the consumer's own algorithms in place of the advertised ones fails both PDP tests and the console and exhibit EdDSA tests; the evidence helper building its keys outside missionStatusIssuer fails the console and exhibit EdDSA tests. Dropping the explicit none filter in advertisedStatusAlgs is equivalent and survives: no consumer verifies under none, and an issuer advertising only none configures no reader (the second PDP test)."
+   "notes": "D1460 item 2. Proven by disabling each path: the issuer verifying under the consumer's own algorithms in place of the advertised ones fails both PDP tests and the console and exhibit EdDSA tests; the evidence helper building its keys outside missionStatusIssuer fails the console and exhibit EdDSA tests. An unsecured response under a declared kid is refused where the issuer lists none, whether or not the consumer names it, and an issuer advertising only none configures no reader. Dropping the explicit none filter in advertisedStatusAlgs survives as equivalent: the JWS library verifies no unsecured JWS. Mutants re-run at the slice 7 head."
   },
   {
    "id": "status.response.consumer-authorized-signer",
