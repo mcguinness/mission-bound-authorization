@@ -78,6 +78,8 @@ const UNKNOWN = "msn_unknown_0000000000000000000000";
 const OWNER = "ap-agent";
 /** The record policy's operator for ap-agent's Missions: a revocation is its DELETE. */
 const STOP = { id: "sched-stop", secret: crypto.randomUUID() };
+/** A development-route service token whose principal identifier is the owner's client identifier. */
+const OWNER_NAMED_TOKEN = `svc-token-${crypto.randomUUID()}`;
 
 /**
  * The kernel's clock and the scheduler's timers in one: `advance` moves time
@@ -312,6 +314,7 @@ beforeAll(async () => {
       ),
     },
     distinctResumeGrant: true,
+    serviceTokenPrincipals: { [OWNER_NAMED_TOKEN]: { principal_id: OWNER, scopes: [MISSION_LIFECYCLE_SCOPE] } },
     suspensionSchedules: { timers: clock },
     now: clock.now,
     // W2 (D1441): the owner observes by the signed GET, and an operator revokes by DELETE.
@@ -504,6 +507,26 @@ describe("suspension schedule authorization at commit (@spec status#lifecycle-au
     expect(as.kernel.get(own.id)?.schedule).toMatchObject({ on_expiry: "revoke", committing_party: OWNER });
     // The recorded pair sent again is a suspend carrying on_expiry, authorized the same way.
     await refusedUnchanged(suspender, own.id, "the recorded pair sent again");
+    // A service token whose principal identifier names the owner is not the
+    // owner authenticated as a client: on the development route it is refused.
+    const viaToken = approve();
+    const tokenBefore = as.kernel.get(viaToken.id);
+    const tokenRes = await fetch(`${ISSUER}/missions/${viaToken.id}/lifecycle`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-service-token": OWNER_NAMED_TOKEN },
+      body: JSON.stringify({ nonce: nonce(), ...revokeSchedule() }),
+    });
+    const tokenBody = (await tokenRes.json()) as Record<string, unknown>;
+    expect(tokenRes.status, JSON.stringify(tokenBody)).toBe(404);
+    expect(tokenBody.error).toBe("not_found");
+    expect(as.kernel.get(viaToken.id)).toEqual(tokenBefore);
+    // The same token suspends without a schedule: its suspend authorization stands.
+    const plainSuspend = await fetch(`${ISSUER}/missions/${viaToken.id}/lifecycle`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-service-token": OWNER_NAMED_TOKEN },
+      body: JSON.stringify({ nonce: nonce(), operation: "suspend" }),
+    });
+    expect(plainSuspend.status, await plainSuspend.text()).toBe(200);
     // Replacement of another party's resume schedule on the owner's Mission.
     const scheduled = approve();
     const resumeSchedule = { operation: "suspend", suspend_until: at(600), on_expiry: "resume" };

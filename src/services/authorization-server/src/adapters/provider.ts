@@ -6643,6 +6643,8 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           missionId: string | undefined;
           body: Record<string, unknown>;
           digest: string;
+          /** Authenticated as the registered client `principal_id` names (private-key JWT), not by a service token. */
+          clientAuthenticated: boolean;
         }
       | undefined;
     // The advertised `mission_lifecycle_endpoint`: a form body carrying
@@ -6708,6 +6710,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         missionId: form.params.mission_id ? form.params.mission_id : undefined,
         body: form.params,
         digest: requestMembersDigest(form.params),
+        clientAuthenticated: true,
       };
     }
     // DEV ONLY, and not advertised: the path-parameter route, a development
@@ -6733,12 +6736,12 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         };
         return;
       }
-      lifecycleCall = { principal, missionId: pathMissionId, body, digest };
+      lifecycleCall = { principal, missionId: pathMissionId, body, digest, clientAuthenticated: false };
     }
 
     // --- Lifecycle operations (@spec status#legal-transitions) ---
     if (lifecycleCall) {
-      const { principal, body, digest } = lifecycleCall;
+      const { principal, body, digest, clientAuthenticated } = lifecycleCall;
       const nonce = wellFormedNonce(body.nonce);
       /**
        * Deliver a JSON body WITHOUT retaining it: a refusal no nonce key can
@@ -6980,7 +6983,9 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         // policy the direct revocation is the record `DELETE`, so a `revoke`
         // schedule needs the caller's client-wide ending authorization for
         // that Mission ({@link recordEndAuthorized}) beside its `suspend`
-        // authorization. Both are decided before any change. The Mission is
+        // authorization, and only a caller authenticated as that client
+        // holds it: a service token's principal identifier names no
+        // registered client. Both are decided before any change. The Mission is
         // read once, without the expiry clock, since authorization reads only
         // its immutable identity, and an unknown Mission and every refusal
         // take this one path and body, never a 403. A failed read is
@@ -6993,7 +6998,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
             mayPerform(principal, operation, record) &&
             (schedule === undefined ||
               (opts.missionRecords !== undefined && schedule.onExpiry === "revoke"
-                ? recordEndAuthorized(opts.missionRecords, kernel, principal.principal_id, missionId)
+                ? clientAuthenticated && recordEndAuthorized(opts.missionRecords, kernel, principal.principal_id, missionId)
                 : mayPerform(principal, schedule.onExpiry, record)));
         } catch {
           sendUnavailable();
