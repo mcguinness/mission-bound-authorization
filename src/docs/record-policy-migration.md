@@ -109,6 +109,11 @@ so no resolver changes.
 The policy: `ap-agent` reads its own Missions with `mission:read`; one record
 operator, `as-native-record-operator`, ends Missions whose client is
 `ap-agent`. No grant carries `mission:end`.
+
+**Breaking launcher change.** `pnpm as-native` refuses to start, before
+anything connects, without `MISSION_RECORD_OPERATOR_SECRET` (at least 32
+characters), and generates no default. A launch configuration that predates
+this slice must set it; the refusal stays (D1458).
 Witness: `demo/test/as-native-stack.test.ts` (the record-policy cases, the
 capability and disabled-surface cases, the revocation cases and the launcher
 cases).
