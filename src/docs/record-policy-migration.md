@@ -23,7 +23,28 @@ ended the Mission.
 | 412 | any | conditional revocation refused; obtain fresh state |
 | response lost | verified, terminated | ending established, initiating request unconfirmed |
 
-Scheduled `on_expiry=revoke` is unchanged in every composition.
+A scheduled `on_expiry=revoke` is held to the record `DELETE`'s authorization
+for that Mission beside the `suspend` that arms it (D1460).
+
+## Without a record policy (W2 slice 7)
+
+The reference AS serves no Mission Status endpoint (`POST /mission/status`),
+no development Status `GET` (`/missions/{id}/status`) and no Lifecycle
+`revoke`, whatever its configuration (D1441). Both Status routes answer 404,
+and discovery advertises no `mission_status_endpoint` or its authentication
+members. `revoke` is refused 400 `invalid_request` ("operation revoke is not
+supported") on the Lifecycle form and development routes, before any Mission
+is read. A composition without a record policy therefore has no signed Mission
+Status read over HTTP and arms no `on_expiry=revoke` schedule. Its Missions
+end by expiry, by `complete` where `lifecycle-extended` is enabled, or by the
+RFC 7009 revocation of the Mission's refresh token where that endpoint is
+served. A consumer's resolver refuses an issuer that declares no signed
+Mission Status, one advertising only `mission_status_endpoint` included.
+Witnesses: `services/authorization-server/test/retired-routes.test.ts` and
+`services/pdp/test/mission-status-issuer.test.ts`.
+
+The per-composition matrices below record each composition's adoption of the
+policy. Their "Before" column is the state each slice started from.
 
 ## Shared demo composition (W2 slice 3)
 

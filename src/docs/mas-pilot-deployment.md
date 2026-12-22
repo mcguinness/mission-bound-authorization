@@ -619,16 +619,14 @@ holding the PEP role alone reads neither; #1591, D708) (`buildAuthorizationServe
 `joinDisclosureFor` in
 `services/authorization-server/src/adapters/provider.ts`, `joinDisclosure` in
 `MissionKernel.observeInCallerTx`). Enrollment is keyed by the authenticated
-caller: a client's `client_id` at the advertised Mission Status endpoint
-(#1407) or at the Mission Record endpoint's signed `GET` (D1441 A, D1447),
-or a service principal at the development `GET` route. Every
-response's envelope `sub` is that caller, so no other caller reads the
-Mission's client in `mission` or in `sub`. Audience-scoped entries carry
-their recorded `delegation` for every caller, as before:
-`Join Disclosure on Mission Status (@spec authority-server#join-disclosure) > discloses subject, client_id and each entry's recorded delegation to a PDP enrolled for the requested enforcement scope`,
-`Join Disclosure on Mission Status (@spec authority-server#join-disclosure) > includes neither member for any other caller: a principal enrolled for nothing, the enrolled PDP for another scope or for no scope, an inherited-name principal`,
-`Join Disclosure on Mission Status (@spec authority-server#join-disclosure) > serves a caller not enrolled the observation the kernel signs for that caller without Join Disclosure, byte for byte`,
-`Mission Status endpoint request and response (@spec status#mission-status-request, status#mission-status-response, #1407) > binds sub to each caller: two clients read their own identifiers, and the Mission's client reaches only the client enrolled for Join Disclosure`.
+caller: a client's `client_id` at the Mission Record endpoint's signed `GET`
+(D1441 A, D1447). Every response's envelope `sub` is that caller, so no other
+caller reads the Mission's client in `mission` or in `sub`. Audience-scoped
+entries carry their recorded `delegation` for every caller, as before:
+`Join Disclosure on the signed Status read at the Mission Record endpoint (@spec authority-server#join-disclosure, W2 slice 2, D1441 A) > discloses subject, client_id and each entry's recorded delegation to a PDP enrolled for the requested enforcement scope, and nothing else beside the envelope sub`,
+`Join Disclosure on the signed Status read at the Mission Record endpoint (@spec authority-server#join-disclosure, W2 slice 2, D1441 A) > includes neither member for any other reader: one enrolled for nothing, the enrolled PDP for another scope or for no scope, an inherited-name client`,
+`Join Disclosure on the signed Status read at the Mission Record endpoint (@spec authority-server#join-disclosure, W2 slice 2, D1441 A) > serves a reader not enrolled the observation the kernel signs for that reader without Join Disclosure, byte for byte`,
+`a signed Status read by a client that is not the Mission's client, at the Mission Record endpoint (@spec mission-base#management, status#mission-status-authentication, W2 slice 1, D1441 A) > pins the signed response for each reader, audience and state, verified against the issuer's keys: the envelope, the Mission's members, the audience projection and each disclosure`.
 
 **`authority_hash` on Mission Status** (Status §mission-status-response; #1682,
 D795). The reference authorization server includes `mission.authority_hash`
@@ -654,10 +652,10 @@ store.
 | Property | How |
 |---|---|
 | One verifier | `verifyMissionStatusResponse` (`services/pdp/src/state-observation.ts`), the function `verifyStateAssertion` also runs: the Status `typ`, a declared key, `iss`, `aud` equal to the enforcement scope, `exp` and `iat` both required (a response without either does not verify, on this path and the PEP-carried assertion's), not expired, the requested Mission under that issuer, a signed `fresh_until`. |
-| Its own checks | The envelope `sub` is its own client identifier (consumer check 6); the request's `nonce` echoed; `iat` not in the future; `state` one of `active`, `suspended`, `terminated`; `version`, `authority_hash`, `subject`, `client_id` and each entry (with its `delegation`) well formed. A reference naming another issuer is never read. Over the `POST` the identifier travels as the form's `mission_id`; over the signed `GET` it is one percent-encoded path segment under the record endpoint, and an empty, `.` or `..` identifier, or one that would leave the endpoint's path, is never sent. |
+| Its own checks | The envelope `sub` is its own client identifier (consumer check 6); the request's `nonce` echoed; `iat` not in the future; `state` one of `active`, `suspended`, `terminated`; `version`, `authority_hash`, `subject`, `client_id` and each entry (with its `delegation`) well formed. A reference naming another issuer is never read. The identifier is one percent-encoded path segment under the record endpoint, and an empty, `.` or `..` identifier, or one that would leave the endpoint's path, is never sent. |
 | Keys | The issuer's published JWKS, restricted to the declared status `kid`s (`declaredStatusKeys`): a key published for another purpose verifies nothing. |
-| Transport | Selected once from the issuer's authenticated metadata (`selectStatusTransport`, D1447): `mission_status_supported: true` with `mission_record_endpoint`, `token_endpoint` and a signing algorithm the resolver accepts selects the signed `GET`, whatever else is advertised; `mission_status_supported: true` with any of those missing is refused; a legacy `mission_status_endpoint` alone selects the `POST`, until slice 7 removes it; neither is refused. Once the signed `GET` is selected, no failure (a refused token, a timeout, an invalid signature, an unreachable endpoint) ever sends a `POST`. |
-| Request and authentication | Signed `GET`: an endpoint token by the client credentials grant (`resource` the record endpoint, `scope` `mission:read`, private-key JWT), held until 30 seconds, at most half its lifetime, before its `expires_in` runs out, and replaced once on a 401; then `GET` with that bearer, `Accept: application/mission-status-response+jwt`, `Mission-Nonce` and `Mission-Audience`. The token endpoint's `invalid_client`, `unauthorized_client`, `invalid_grant`, `invalid_scope` or `invalid_target`, or a 403 at the read, is `unauthorized`. `POST`: the profile's form (`mission_id`, `audience`, `nonce`) to the advertised `mission_status_endpoint`, as a client holding `mission_status`, a fresh assertion per read (`privateKeyJwtClient`); a 400 `invalid_client` is `unauthorized` (#1407). |
+| Transport | The signed `GET`, selected once from the issuer's authenticated metadata (`selectStatusTransport`, D1447): `mission_status_supported: true` with `mission_record_endpoint`, `token_endpoint` and a signing algorithm the resolver accepts selects it, whatever else is advertised; `mission_status_supported: true` with any of those missing is refused; metadata declaring no signed Mission Status is refused, one advertising only a `mission_status_endpoint` included. No failure (a refused token, a timeout, an invalid signature, an unreachable endpoint) ever sends a `POST`. |
+| Request and authentication | Signed `GET`: an endpoint token by the client credentials grant (`resource` the record endpoint, `scope` `mission:read`, private-key JWT), held until 30 seconds, at most half its lifetime, before its `expires_in` runs out, and replaced once on a 401; then `GET` with that bearer, `Accept: application/mission-status-response+jwt`, `Mission-Nonce` and `Mission-Audience`. The token endpoint's `invalid_client`, `unauthorized_client`, `invalid_grant`, `invalid_scope` or `invalid_target`, or a 403 at the read, is `unauthorized`. |
 | Bounds | One deadline covers signing the assertion, the token request and the read: connecting, the headers and the body; each body is counted against a byte cap as it arrives; a redirect is never followed. |
 | Fail closed | A typed failure (`unavailable`, `unauthorized`, `not_found`, `unverifiable`, `stale`), never thrown and never cached. |
 | Reliance bounds | Every observation the resolver returns, read now (a `fresh: true` read included) or reused from the cache, is before its signed `fresh_until`, within `iat` plus the issuer's `mission_max_stale_seconds`, and within the caller's `maxAgeSeconds`, with no skew allowance on the old side. One function holds the three bounds for both paths (`boundPassed`); an observation read now that has passed one verified but is refused `stale`, and is not cached. |
@@ -665,7 +663,7 @@ store.
 | View | The audience-scoped effective set; each `delegation` mapped to `join_delegation` by `deriveJoinDelegation`; `subject` and `client_id` only where disclosed; no containment or discharge delta. |
 
 Witnesses: `services/pdp/test/mission-status-resolver.test.ts` (a Status
-server double, over each transport: every answer that must establish nothing, a response without
+server double, over the signed `GET`: every answer that must establish nothing, a response without
 `exp` or `iat`, an observation read now that is past a reliance bound, the
 cache bounds, the configuration; over the signed `GET`, the token's reuse
 and replacement, its refusal classes, the path segment, and no `POST` after
@@ -679,16 +677,14 @@ revocation seen at once on a fresh read and after the signed bound on a
 cached one, the server stopped and restarted, a source slower than the
 deadline).
 
-#1407 brought the Status read to the profile: the reference serves the form
-`POST` at the advertised `mission_status_endpoint` with private-key-JWT client
-authentication, signs every Status read's envelope `sub` as its authenticated
-caller, and the resolver uses that endpoint and refuses another caller's
-`sub`
-(`services/authorization-server/test/status-endpoint.test.ts`). W2 slice 4
+The reference signs every Status read's envelope `sub` as its authenticated
+caller (#1407), and the resolver refuses another caller's `sub`. W2 slice 4
 (D1447) moved the separated pilot's PDP to the signed `GET` at the Mission
-Record endpoint, under the same response verification and cache. A
-PEP-carried `assertion`'s `sub` is not checked by the PDP: checks 6 and 7 are
-the requester's, made by the PEP that obtained it.
+Record endpoint, under the same response verification and cache, and W2
+slice 7 removed the form `POST` at `mission_status_endpoint` from the
+reference and the resolver. A PEP-carried `assertion`'s `sub` is not checked
+by the PDP: checks 6 and 7 are the requester's, made by the PEP that
+obtained it.
 
 ## 11. The separated configuration
 

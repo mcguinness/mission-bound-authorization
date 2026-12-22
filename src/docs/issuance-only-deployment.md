@@ -760,7 +760,7 @@ launcher refuses every excluded path (#873)` unless the row says otherwise.
 | Containment: lifecycle `contain` | Off | 400 `invalid_request`; the Mission stays `active` at version 1 | `the lifecycle contain operation is refused invalid_request and the Mission stays active` |
 | Containment: protected-event ingestion | Off | 501 `temporarily_unavailable` | `protected-event ingestion answers 501 temporarily_unavailable` |
 | Entry discharge (lifecycle `discharge`) | Off | 400 `invalid_request` | `the lifecycle discharge operation is refused invalid_request` |
-| Mission Status (`/missions/{id}/status`) | Off | 404, not served | `the Mission Status operation is not served (404)` |
+| Mission Status (`status`) | Off | No signed Mission Status. The development route `/missions/{id}/status` is retired on every deployment and answers 404 | `the Mission Status operation is not served (404)` |
 | Mission Status List (`/statuslist/{id}`) | Off | 404 `not_found` | `the Mission Status List is not served (404 not_found)` |
 | Transaction authorization (`/transaction`) | Off | 501 `temporarily_unavailable` | `transaction authorization answers 501 temporarily_unavailable`. The launcher also passes no `transactionAuthorization`, so the capability gate is shown on an assembly that wires it: `capability gates the launcher's wiring shadows, and the default assembly (#873) > an assembly that wires transaction authorization and dev issuance but leaves both capabilities off answers 501 and advertises neither` |
 | Dev ordinary-token route | Off | 501 `temporarily_unavailable` | `the dev ordinary-token route answers 501 temporarily_unavailable`, and the same wired-assembly test |
