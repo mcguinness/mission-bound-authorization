@@ -159,13 +159,16 @@ const UNAUTHORIZED: [string, () => Signer][] = [
 ];
 
 describe("the MAS pilot operator console's revoke route reads evidence only under the declared Status key and an advertised algorithm (@spec status#mission-status-response consumer checks 2 and 3, status#conditional-revocation, D1460)", () => {
-  const routes = () =>
-    masConsoleRoutes({
-      issuer,
-      operator: { agentClientJwk, approvalToken: "unused", lifecycle: {} as never, recordOperator: OPERATOR },
-      built: {} as never,
-    } as Pick<PilotMas, "issuer" | "operator" | "built">);
-  const revoke = (id: string) => routes()("POST", `/missions/${id}/revoke`, {});
+  const routes = (evidenceAlgs?: readonly string[]) =>
+    masConsoleRoutes(
+      {
+        issuer,
+        operator: { agentClientJwk, approvalToken: "unused", lifecycle: {} as never, recordOperator: OPERATOR },
+        built: {} as never,
+      } as Pick<PilotMas, "issuer" | "operator" | "built">,
+      evidenceAlgs ? { evidenceAlgs } : {},
+    );
+  const revoke = (id: string, evidenceAlgs?: readonly string[]) => routes(evidenceAlgs)("POST", `/missions/${id}/revoke`, {});
   const unavailable = (id: string) => ({
     status: 200,
     body: {
@@ -211,10 +214,15 @@ describe("the MAS pilot operator console's revoke route reads evidence only unde
     expect(established?.body).toMatchObject({ evidence: "verified", ending: "established", interpretation: "ending established, initiating request unconfirmed" });
   });
 
-  it("reports unavailable a response signed EdDSA under the Status kid, published as an Ed25519 key, where the issuer advertises only ES256", async () => {
+  it("reports unavailable a response signed EdDSA under the Status kid, published as an Ed25519 key, where the issuer advertises only ES256, whether the console's reader verifies ES256 alone or EdDSA too; the same response is verified once the issuer advertises EdDSA", async () => {
     published = [edStatusPublic, otherPublic];
     signer = edStatusSigner;
     expect(await revoke("msn_console_alg")).toEqual(unavailable("msn_console_alg"));
+    expect(await revoke("msn_console_alg", ["ES256", "EdDSA"])).toEqual(unavailable("msn_console_alg"));
+    advertised = ["ES256", "EdDSA"];
+    const control = await revoke("msn_console_alg", ["ES256", "EdDSA"]);
+    expect(control?.status).toBe(200);
+    expect(control?.body).toMatchObject({ evidence: "verified", ending: "confirmed", interpretation: "ending confirmed with signed evidence", state: "terminated" });
   });
 
   it("still sends the DELETE and reports it confirmed where the issuer's metadata names another issuer: the evidence is unavailable", async () => {

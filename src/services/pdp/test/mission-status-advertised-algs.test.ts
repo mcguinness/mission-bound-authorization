@@ -151,6 +151,16 @@ describe("the PDP's Mission Status read verifies only under an algorithm the iss
     await expect(verifyAt(await signedStatus(ed, "n"), issuer.keys)).rejects.toThrow(/alg EdDSA is not accepted/);
     await expect(verifyAt(await signedStatus(ec, "n"), issuer.keys)).resolves.toMatchObject({ protectedHeader: { alg: "ES256" } });
     await expect(configured(signedGetMetadata(["none"]))).rejects.toThrow(/advertises signed Mission Status without/);
+    // A consumer that lists none, under legacy metadata that lists only none: no algorithm remains.
+    await expect(
+      missionStatusIssuer(ISSUER, {
+        read: async () => ({ issuer: ISSUER, jwks_uri: JWKS, mission_status_endpoint: STATUS, mission_status_signing_alg_values_supported: ["none"] }),
+        kids: [EC_KID],
+        algs: ["ES256", "none"],
+        now: () => FIXED_MS,
+        fetch: keySetFetch,
+      }),
+    ).rejects.toThrow(/advertises no mission_status_signing_alg_values_supported value this consumer verifies/);
   });
 
   it("applies the advertised list to the legacy Status POST where its metadata carries one, refuses one naming none of the consumer's algorithms, and leaves the consumer's algorithms standing where it carries none", async () => {

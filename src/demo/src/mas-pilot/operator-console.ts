@@ -81,11 +81,13 @@ const stringArray = (v: unknown): string[] | undefined =>
 /**
  * The MAS half: approve, revoke and contain, at the MAS over HTTP; read its
  * join evidence (#1560); and, where the MAS keeps actor records (#1561),
- * record a delegate edge in them.
+ * record a delegate edge in them. `evidenceAlgs`: the algorithms the revoke
+ * route's evidence reader verifies, of those the MAS advertises (D1460);
+ * absent, the topology's Status algorithm.
  */
 export function masConsoleRoutes(
   mas: Pick<PilotMas, "issuer" | "operator" | "built">,
-  opts: { actorRecords?: ActorRecords } = {},
+  opts: { actorRecords?: ActorRecords; evidenceAlgs?: readonly string[] } = {},
 ): ConsoleRoutes {
   const { issuer, operator } = mas;
   return async (method, path, body) => {
@@ -166,7 +168,7 @@ export function masConsoleRoutes(
         records,
         id: missionId,
         operator: operator.recordOperator,
-        evidence: await agentRevocationEvidence(issuer, records, operator.agentClientJwk),
+        evidence: await agentRevocationEvidence(issuer, records, operator.agentClientJwk, opts.evidenceAlgs ? { algs: opts.evidenceAlgs } : {}),
       });
       const observed = evidence.kind === "verified" ? (evidence.payload.mission as Json | undefined) : undefined;
       const summary = {
