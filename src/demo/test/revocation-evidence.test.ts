@@ -81,7 +81,7 @@ describe("the revocation helper against a stub record endpoint (@spec status#mis
       .setProtectedHeader({ alg: "ES256", kid: "k1", typ: opts.typ ?? "mission-status-response+jwt" })
       .setIssuer(opts.iss ?? ISSUER)
       .setAudience(opts.aud ?? READER)
-      .setIssuedAt()
+      .setIssuedAt(typeof claims.iat === "number" ? claims.iat : undefined)
       .setExpirationTime("5m")
       .sign(privateKey);
   /** Serve a signed read for `claims` (the request's nonce filled in unless overridden). */
@@ -136,6 +136,26 @@ describe("the revocation helper against a stub record endpoint (@spec status#mis
       );
     };
     expect((await read()).kind, "key").toBe("unavailable");
+  });
+
+  it("treats as unavailable, never verified, a read signed for another requesting client, naming another issuer inside the Mission, issued in the future, or whose state ceiling outlives the response (@spec status#mission-status-response consumer checks 4, 6, 9 and 10, D1458 review)", async () => {
+    const valid = (n: string) => ({
+      ...terminated(n),
+      sub: READER,
+      mission: { ...terminated(n).mission, expires_at: "2099-01-01T00:00:00Z", fresh_until: new Date(Date.now() + 60_000).toISOString() },
+    });
+    serveSigned(valid);
+    expect((await read()).kind, "valid").toBe("verified");
+    const cases: [string, () => void][] = [
+      ["sub", () => serveSigned((n) => ({ ...valid(n), sub: "someone-else" }))],
+      ["mission.issuer", () => serveSigned((n) => ({ ...valid(n), mission: { ...valid(n).mission, issuer: "https://other.example" } }))],
+      ["iat", () => serveSigned((n) => ({ ...valid(n), iat: Math.floor(Date.now() / 1000) + 3600 }))],
+      ["fresh_until", () => serveSigned((n) => ({ ...valid(n), mission: { ...valid(n).mission, fresh_until: "2099-01-01T00:00:00Z" } }))],
+    ];
+    for (const [name, arrange] of cases) {
+      arrange();
+      expect((await read()).kind, name).toBe("unavailable");
+    }
   });
 
   it("reports a 401, 403 or 404 read as unauthorized, and a 503 or an unreachable endpoint as unavailable", async () => {
