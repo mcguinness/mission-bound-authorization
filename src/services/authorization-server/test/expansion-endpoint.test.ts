@@ -80,7 +80,8 @@ import {
 import { actorClients } from "./actor-profiles.helper.js";
 
 const PORT = 14485;
-const ISSUER = `http://localhost:${PORT}`;
+/** Rebound while a describe runs on the record-policy assembly ({@link onRecordPolicyAssembly}). */
+let ISSUER = `http://localhost:${PORT}`;
 const REDIRECT_URI = "http://localhost:9999/cb";
 const RESOURCE = CANONICAL_RESOURCE;
 const FAR_EXP = "2027-01-01T00:00:00Z";
@@ -232,11 +233,13 @@ async function issuePredecessor(actions: string[]): Promise<{ missionId: string;
       code_challenge_method: "S256",
       login_hint: "alice",
       mission_intent: intentJson("Pay Acme invoices", actions),
+      ...recordPolicyLifetime,
       authorization_details: JSON.stringify(authority(actions)),
       client_assertion: await clientAssertion(),
       client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
     }).toString(),
   });
+  expect(par.status, await par.clone().text()).toBe(201);
   const { request_uri } = (await par.json()) as { request_uri: string };
 
   let res = await fetch(`${ISSUER}/auth?${new URLSearchParams({ client_id: "ap-agent", request_uri })}`, {
@@ -341,6 +344,56 @@ const containEvent = (id: string) => ({
 /** The injected AS token signing key: the possession cases re-sign a real token's claims (#1210). */
 let asSigningKey: CryptoKey;
 
+type AssemblyOptions = Parameters<typeof buildAuthorizationServer>[0];
+/** This file's assembly at `issuer`, with `over` replacing its members; set by the first `beforeAll`, which generates its keys. */
+let assemblyOptions: (issuer: string, over?: Partial<AssemblyOptions>) => AssemblyOptions;
+
+const RECORD_POLICY_PORT = 14304;
+/** The Mission lifetime a request carries on the record-policy assembly, which requires it; empty elsewhere. */
+let recordPolicyLifetime: Record<string, string> = {};
+
+/**
+ * @spec expansion#completion-modes, mission-base#lifecycle (D1460): run the
+ * enclosing describe on a second assembly, under the Mission Record policy
+ * with token-revocation off, so the only RFC 7009 endpoint is the one the
+ * policy serves; Deferred Approval stays off, so the only cancellation it
+ * reaches is Expansion's. Rebinds the module's assembly, issuer, client key
+ * and key set for the describe and restores them after.
+ */
+function onRecordPolicyAssembly(): void {
+  let saved: { as: BuiltAs; issuer: string; clientKey: CryptoKey; remoteJwks: ReturnType<typeof createRemoteJWKSet> } | undefined;
+  let listening: Server | undefined;
+  beforeAll(async () => {
+    saved = { as, issuer: ISSUER, clientKey, remoteJwks };
+    ISSUER = `http://localhost:${RECORD_POLICY_PORT}`;
+    recordPolicyLifetime = { mission_expires_in: "86400" };
+    as = await buildAuthorizationServer(
+      assemblyOptions(ISSUER, {
+        capabilities: new Set(ALL_PROVIDER_CAPABILITIES.filter((c) => c !== "token-revocation")),
+        missionRecords: {
+          clients: [{ id: "ap-agent", scopes: ["mission:read"] }],
+          operators: [{ id: "expansion-record-operator", secret: crypto.randomUUID(), owners: ["ap-agent"] }],
+        },
+      }),
+    );
+    listening = as.provider.listen(RECORD_POLICY_PORT);
+    clientKey = (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey;
+    remoteJwks = createRemoteJWKSet(new URL(`${ISSUER}/jwks`));
+    expect(as.capabilities?.has("token-revocation")).toBe(false);
+    expect(as.servedCapabilities.has("token-revocation")).toBe(true);
+  });
+  afterAll(() => {
+    listening?.close();
+    recordPolicyLifetime = {};
+    if (saved) {
+      as = saved.as;
+      ISSUER = saved.issuer;
+      clientKey = saved.clientKey;
+      remoteJwks = saved.remoteJwks;
+    }
+  });
+}
+
 /**
  * The controlled clock every component here reads, installed before any
  * import runs, so module-level timestamps (the approval fixture's login) are
@@ -362,12 +415,13 @@ beforeAll(async () => {
   };
   const asSigning = await asTokenSigningKeyPair();
   asSigningKey = asSigning.privateKey;
-  as = await buildAuthorizationServer({
-    issuer: ISSUER,
+  const testTokenSigningJwk = (await exportJWK(asSigning.privateKey)) as JWK;
+  assemblyOptions = (issuer, over = {}) => ({
+    issuer,
     allowHeadlessAdjudication: true,
     serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
     approvalSessions: FLOOR_SESSIONS,
-    testTokenSigningJwk: (await exportJWK(asSigning.privateKey)) as JWK,
+    testTokenSigningJwk,
     testClients: [
       {
         client_id: CARRY_ACTOR,
@@ -388,7 +442,9 @@ beforeAll(async () => {
     ],
     // The AS ASSERTS this actor's type, exactly as config does for the shipped one.
     actorProfiles: { [CARRY_ACTOR]: "ai_agent" },
+    ...over,
   });
+  as = await buildAuthorizationServer(assemblyOptions(ISSUER));
   asServer = as.provider.listen(PORT);
   clientKey = (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey;
   dpopKeys = await generateKeyPair("ES256", { extractable: true });
@@ -2545,7 +2601,13 @@ describe("an expansion approval meets the approval-authentication floor (@spec m
   });
 });
 
-describe("the deferred token response substrate for expansion (@spec expansion#completion-modes, #creation-revalidation, DTR -00, #1177)", () => {
+for (const recordPolicy of [false, true]) {
+describe(
+  recordPolicy
+    ? "the deferred token response substrate for expansion under the Mission Record policy with token-revocation off, whose revocation endpoint is the cancellation (@spec expansion#completion-modes, #creation-revalidation, mission-base#lifecycle, DTR -00, #1177, D1460)"
+    : "the deferred token response substrate for expansion (@spec expansion#completion-modes, #creation-revalidation, DTR -00, #1177)",
+  () => {
+  if (recordPolicy) onRecordPolicyAssembly();
   const WIDE = ["payments:invoice.read", "payments:remittance.send"];
   const DEFERRAL_CODE_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:deferral-code";
   type Body = {
@@ -2927,6 +2989,50 @@ describe("the deferred token response substrate for expansion (@spec expansion#c
     });
   }
 
+  it("releases nothing for a cancelled operation: a same-fingerprint retry returns the same deferral, whose poll answers access_denied, and a new operation on the predecessor opens its own deferral (@spec expansion#creation-reservation, D1460)", async () => {
+    const { pred, creationRequestId, code } = await openDeferral();
+    expect((await revokeDeferral(code)).status).toBe(200);
+    const missionCountBefore = as.kernel.allMissions().length;
+    const retried = await initiate(pred.accessToken, creationRequestId, "deferred");
+    expect(retried.error, JSON.stringify(retried)).toBe("authorization_pending");
+    expect(retried.deferral_code).toBe(code);
+    const polled = await read(await pollExpansion(code));
+    expect(polled.error, JSON.stringify(polled)).toBe("access_denied");
+    expect(polled.access_token).toBeUndefined();
+    const fresh = await initiate(pred.accessToken, crypto.randomUUID(), "deferred");
+    expect(fresh.error, JSON.stringify(fresh)).toBe("authorization_pending");
+    expect(fresh.deferral_code).not.toBe(code);
+    expect(as.kernel.allMissions().length).toBe(missionCountBefore);
+    expect(as.kernel.get(pred.missionId)?.state).toBe("active");
+  });
+
+  it("serializes a cancellation with the release: a revocation that lands while the released completion's token is minted changes nothing, and the poll delivers the successor (@spec expansion#completion-modes, deferred-approval#state-machine, D1460)", async () => {
+    const { pred, code } = await openDeferral();
+    approveDeferral(code);
+    // The completing poll activates the successor and releases it before
+    // the mint; the revocation completes inside that mint's AccessToken#save.
+    const save = as.provider.AccessToken.prototype.save as (...a: unknown[]) => Promise<unknown>;
+    let revoked: number | undefined;
+    const tokens = as.provider.AccessToken.prototype as unknown as { save: (...a: unknown[]) => Promise<unknown> };
+    const held = vi.spyOn(tokens, "save").mockImplementationOnce(async function (this: unknown, ...args: unknown[]) {
+      revoked = (await revokeDeferral(code)).status;
+      return save.apply(this, args);
+    });
+    let completed: Awaited<ReturnType<typeof read>>;
+    try {
+      completed = await read(await pollExpansion(code));
+    } finally {
+      held.mockRestore();
+    }
+    expect(revoked).toBe(200);
+    expect(completed.status, JSON.stringify(completed)).toBe(200);
+    expect(typeof completed.access_token).toBe("string");
+    expect(as.kernel.get(completed.mission_id as string)?.state).toBe("active");
+    expect(as.kernel.get(pred.missionId)?.termination?.reason).toBe("superseded");
+    const again = await read(await pollExpansion(code));
+    expect(again.error, JSON.stringify(again)).toBe("invalid_grant");
+  });
+
   it("leaves a deferral unchanged when another client revokes its code, and answers 200", async () => {
     const { code } = await openDeferral();
     const revoked = await revokeDeferral(code, await assertionFor(CARRY_ACTOR, `${CARRY_ACTOR}-auth`, carryActorKey));
@@ -2980,7 +3086,9 @@ describe("the deferred token response substrate for expansion (@spec expansion#c
       as.kernel.publishPendingCommits();
     }
   });
-});
+  },
+);
+}
 
 describe("the per-predecessor, per-client expansion rate limit (@spec expansion#policy-probing, #1177)", () => {
   it("refuses an authorized client's expansion requests for one predecessor beyond the bound with 429 temporarily_unavailable and Retry-After, whatever each would answer; another predecessor is unaffected", async () => {

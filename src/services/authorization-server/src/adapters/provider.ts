@@ -1897,21 +1897,29 @@ export function buildProvider(opts: AdapterOptions): Provider {
   // fails as invalid_client_metadata at its first lookup.
   const enabled = (c: ProviderCapability): boolean => capabilityEnabled(opts, c);
   // @spec deferred-approval#deferred-approval: Deferred Mission Approval needs
-  // its store, and the deferred substrate's cancellation, which is a
-  // revocation at the RFC 7009 endpoint.
+  // its store, and the deferred substrate's cancellation: a revocation at the
+  // RFC 7009 endpoint, served where token-revocation is configured or the
+  // Mission Record policy serves it (capabilityServed, D1460), and handled by
+  // the cancellation hook mounted beside the store (cancelOnRevocation).
   const missionApproval = enabled("deferred-approval") ? opts.missionApprovalDeferrals : undefined;
   if (enabled("deferred-approval") && !missionApproval) {
     throw new Error("the deferred-approval capability needs missionApprovalDeferrals");
   }
-  if (missionApproval && !enabled("token-revocation")) {
-    throw new Error("the deferred-approval capability needs token-revocation (the deferred substrate's cancellation)");
+  if (missionApproval && !capabilityServed(opts, "token-revocation")) {
+    throw new Error(
+      "the deferred-approval capability needs the RFC 7009 revocation endpoint, served by token-revocation or the Mission Record policy (the deferred substrate's cancellation)",
+    );
   }
   // @spec expansion#completion-modes (#1177): a deferred expansion is polled
   // on the deferred grant and cancelled at the revocation endpoint, which the
-  // substrate requires (DTR -00 Section 7.2), as for Deferred Mission Approval.
+  // substrate requires (DTR -00 Section 7.2), as for Deferred Mission Approval:
+  // served where token-revocation is configured or the Mission Record policy
+  // serves it (D1460), and handled by cancelExpansionDeferralOnRevocation.
   const expansionDeferrals = enabled("expansion") ? opts.expansionDeferrals : undefined;
-  if (expansionDeferrals && !enabled("token-revocation")) {
-    throw new Error("the expansion capability's deferred completion needs token-revocation (the deferred substrate's cancellation)");
+  if (expansionDeferrals && !capabilityServed(opts, "token-revocation")) {
+    throw new Error(
+      "the expansion capability's deferred completion needs the RFC 7009 revocation endpoint, served by token-revocation or the Mission Record policy (the deferred substrate's cancellation)",
+    );
   }
   // @spec mission#optional-capabilities (#2018): an introspecting consumer
   // needs the `/introspect` route, so a configured introspection principal

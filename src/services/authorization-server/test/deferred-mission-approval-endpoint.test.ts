@@ -57,7 +57,8 @@ const controlledClock = await vi.hoisted(async () => {
 });
 
 const PORT = 14185;
-const ISSUER = `http://localhost:${PORT}`;
+/** Rebound while a describe runs on the record-policy assembly ({@link onRecordPolicyAssembly}). */
+let ISSUER = `http://localhost:${PORT}`;
 const REDIRECT_URI = "http://localhost:9999/cb";
 const RESOURCE = DERIVATION_POLICY.ceiling[0].resource as string;
 const AGENT = "ledger-reconciler";
@@ -119,17 +120,23 @@ let server: Server;
 let agentKey: CryptoKey;
 let otherKey: CryptoKey;
 
+type AssemblyOptions = Parameters<typeof buildAuthorizationServer>[0];
+
+/** This file's assembly at `issuer`, with `over` replacing its members. */
+const assemblyOptions = (issuer: string, over: Partial<AssemblyOptions> = {}): AssemblyOptions => ({
+  issuer,
+  allowHeadlessAdjudication: true,
+  serviceTokenPrincipals: { ...TEST_APPROVAL_PRINCIPALS },
+  capabilities: new Set([...ALL_PROVIDER_CAPABILITIES, "deferred-approval"]),
+  governedPolicyApproval: governance,
+  activationPolicies: evaluators,
+  deferredApproval: { pendingLifetimeS: LIFETIME_S, maxPendingPerClient: 3, modelAdvisor: (r) => advise(r) },
+  now,
+  ...over,
+});
+
 beforeAll(async () => {
-  as = await buildAuthorizationServer({
-    issuer: ISSUER,
-    allowHeadlessAdjudication: true,
-    serviceTokenPrincipals: { ...TEST_APPROVAL_PRINCIPALS },
-    capabilities: new Set([...ALL_PROVIDER_CAPABILITIES, "deferred-approval"]),
-    governedPolicyApproval: governance,
-    activationPolicies: evaluators,
-    deferredApproval: { pendingLifetimeS: LIFETIME_S, maxPendingPerClient: 3, modelAdvisor: (r) => advise(r) },
-    now,
-  });
+  as = await buildAuthorizationServer(assemblyOptions(ISSUER));
   server = as.provider.listen(PORT);
   agentKey = (await importJWK(as.ledgerReconcilerClientJwk as never, "ES256")) as CryptoKey;
   otherKey = (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey;
@@ -278,6 +285,7 @@ async function frontChannel(
     code_challenge_method: "S256",
     state: "st-1185",
     mission_intent: submission(o.intent, o.evidence),
+    ...recordPolicyLifetime,
     ...(o.authorizationDetails === null
       ? {}
       : { authorization_details: JSON.stringify(o.authorizationDetails ?? [readEntry(["payments:invoice.read"])]) }),
@@ -395,6 +403,55 @@ async function resolve(deferralCode: string, keys: Keys, client: string = AGENT)
 }
 
 const missionCount = () => as.kernel.allMissions().length;
+
+const RECORD_POLICY_PORT = 14303;
+/** The Mission lifetime a request carries on the record-policy assembly, which requires it; empty elsewhere. */
+let recordPolicyLifetime: Record<string, string> = {};
+
+/**
+ * @spec deferred-approval#state-machine, mission-base#lifecycle (D1460): run
+ * the enclosing describe on a second assembly, under the Mission Record
+ * policy with token-revocation off and Expansion off, so the only RFC 7009
+ * endpoint is the one the policy serves and the only cancellation it reaches
+ * is Deferred Approval's. Rebinds the module's assembly, issuer and client
+ * keys for the describe and restores them after.
+ */
+function onRecordPolicyAssembly(): void {
+  let saved: { as: BuiltAs; issuer: string; agentKey: CryptoKey; otherKey: CryptoKey } | undefined;
+  let listening: Server | undefined;
+  beforeAll(async () => {
+    saved = { as, issuer: ISSUER, agentKey, otherKey };
+    ISSUER = `http://localhost:${RECORD_POLICY_PORT}`;
+    recordPolicyLifetime = { mission_expires_in: "86400" };
+    as = await buildAuthorizationServer(
+      assemblyOptions(ISSUER, {
+        capabilities: new Set([
+          ...ALL_PROVIDER_CAPABILITIES.filter((c) => c !== "token-revocation" && c !== "expansion"),
+          "deferred-approval",
+        ]),
+        missionRecords: {
+          clients: [{ id: "ap-agent", scopes: ["mission:read"] }],
+          operators: [{ id: "deferred-approval-record-operator", secret: crypto.randomUUID(), owners: ["ap-agent"] }],
+        },
+      }),
+    );
+    listening = as.provider.listen(RECORD_POLICY_PORT);
+    agentKey = (await importJWK(as.ledgerReconcilerClientJwk as never, "ES256")) as CryptoKey;
+    otherKey = (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey;
+    expect(as.capabilities?.has("token-revocation")).toBe(false);
+    expect(as.servedCapabilities.has("token-revocation")).toBe(true);
+  });
+  afterAll(() => {
+    listening?.close();
+    recordPolicyLifetime = {};
+    if (saved) {
+      as = saved.as;
+      ISSUER = saved.issuer;
+      agentKey = saved.agentKey;
+      otherKey = saved.otherKey;
+    }
+  });
+}
 
 const resolveKey = (kid: string) => (kid === as.kernel.statusSigner().kid ? as.kernel.statusVerificationKey() : undefined);
 
@@ -918,7 +975,21 @@ describe("deferred Mission approval front channel (@spec deferred-approval#front
   });
 });
 
-describe("deferred Mission approval state, lifetime, cancellation and queue (@spec deferred-approval#state-machine, deferred-approval#pending-staleness, deferred-approval#queue-pressure)", () => {
+for (const recordPolicy of [false, true]) {
+describe(
+  recordPolicy
+    ? "deferred Mission approval state, lifetime, cancellation and queue under the Mission Record policy with token-revocation off, whose revocation endpoint is the cancellation (@spec deferred-approval#state-machine, deferred-approval#pending-staleness, deferred-approval#queue-pressure, mission-base#lifecycle, D1460)"
+    : "deferred Mission approval state, lifetime, cancellation and queue (@spec deferred-approval#state-machine, deferred-approval#pending-staleness, deferred-approval#queue-pressure)",
+  () => {
+  if (recordPolicy) onRecordPolicyAssembly();
+
+  it("advertises the revocation endpoint and the deferral-code token type a client checks before relying on cancellation (DTR -00 Section 7.4, D1460)", async () => {
+    const meta = (await (await fetch(`${ISSUER}/.well-known/openid-configuration`)).json()) as Record<string, unknown>;
+    expect(meta.revocation_endpoint).toBe(`${ISSUER}/token/revocation`);
+    expect(meta.revocation_endpoint_token_type_values_supported).toContain("urn:ietf:params:oauth:token-type:deferral-code");
+    expect(meta.deferred_token_response_supported).toBe(true);
+  });
+
   it("binds every poll to the client and DPoP key the deferral was opened with, and paces it", async () => {
     useRoot(rootDoc());
     const keys = await newKeys();
@@ -973,6 +1044,43 @@ describe("deferred Mission approval state, lifetime, cancellation and queue (@sp
     const r = await poll(approved, keys);
     expect(r.body.error).toBe("access_denied");
     expect(r.body).not.toHaveProperty("access_token");
+    // The approval created its Mission and nothing was delivered for it: no
+    // grant is bound. Ending that unreachable Mission is T-F3's, assigned to
+    // W3 (D1460); until then it stays active.
+    if (done?.outcome !== "approved") throw new Error("not approved");
+    expect(missionCount()).toBe(before + 1);
+    expect(as.kernel.get(done.mission.id)).toMatchObject({ state: "active", grant_id: null });
+  });
+
+  it("serializes a cancellation with the resolving poll's release: a revocation that lands while the delivery is in flight leaves the claim unable to confirm, so no token is sent and every later poll answers access_denied (@spec deferred-approval#state-machine, D1460)", async () => {
+    useRoot(rootDoc());
+    const keys = await newKeys();
+    const before = missionCount();
+    const deferralCode = await openDeferral(keys);
+    // The resolving poll approves, creates the Mission and mints; the
+    // revocation completes inside that mint's AccessToken#save, after the
+    // delivery claim and before its confirmation.
+    const save = as.provider.AccessToken.prototype.save as (...a: unknown[]) => Promise<unknown>;
+    let revoked: number | undefined;
+    const tokens = as.provider.AccessToken.prototype as unknown as { save: (...a: unknown[]) => Promise<unknown> };
+    const held = vi.spyOn(tokens, "save").mockImplementationOnce(async function (this: unknown, ...args: unknown[]) {
+      revoked = (await revoke(deferralCode)).status;
+      return save.apply(this, args);
+    });
+    let res: Awaited<ReturnType<typeof poll>>;
+    try {
+      res = await poll(deferralCode, keys);
+    } finally {
+      held.mockRestore();
+    }
+    expect(revoked).toBe(200);
+    expect(res.status, JSON.stringify(res.body)).toBe(400);
+    expect(res.body.error).toBe("access_denied");
+    expect(res.body).not.toHaveProperty("access_token");
+    const again = await poll(deferralCode, keys);
+    expect(again.body.error).toBe("access_denied");
+    expect(again.body).not.toHaveProperty("access_token");
+    expect(missionCount()).toBe(before + 1);
   });
 
   it("bounds a client's pending approvals and refuses further submissions until the queue drains", async () => {
@@ -994,7 +1102,9 @@ describe("deferred Mission approval state, lifetime, cancellation and queue (@sp
     );
     expect(states).toEqual(["pending", "pending", "pending"]);
   });
-});
+  },
+);
+}
 
 describe("Deferred Mission Approval capability (@spec deferred-approval#deferred-approval, deferred-approval#policy-completion)", () => {
   /** A second assembly on its own port, torn down by the caller. */
