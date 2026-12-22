@@ -52,7 +52,15 @@ async function assembled(capabilities: ProviderCapability[], extra: Record<strin
   // Each divergent capability is reported served exactly where its surface is.
   expect(as.servedCapabilities.has("token-revocation")).toBe(typeof meta.revocation_endpoint === "string");
   expect(as.servedCapabilities.has("transaction-authorization")).toBe(typeof meta.transaction_authorization_endpoint === "string");
-  expect(as.servedCapabilities.has("dev-token")).toBe(as.devOrdinaryIssuance && configured.has("dev-token"));
+  // The dev ordinary-token route, called by an authenticated service: 501
+  // temporarily_unavailable exactly where it is not served.
+  const dev = await fetch(`http://localhost:${port}/dev/ordinary-token`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-service-token": Object.keys(TEST_APPROVAL_PRINCIPALS)[0] as string },
+    body: JSON.stringify({ sub: "alice", client_id: "ap-agent", scope: "payments.read", jkt: "A".repeat(43) }),
+  });
+  expect(dev.status).not.toBe(401);
+  expect(as.servedCapabilities.has("dev-token"), `dev route ${dev.status}`).toBe(dev.status !== 501);
   if (records) expect(as.servedCapabilities.has("status")).toBe(meta.mission_status_supported === true);
   return { as, meta };
 }
