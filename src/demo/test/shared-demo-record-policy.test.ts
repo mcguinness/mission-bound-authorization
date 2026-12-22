@@ -9,14 +9,15 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CANONICAL_RESOURCE, DEV_SERVICE_TOKEN } from "@mission/demo-data";
+import { CANONICAL_RESOURCE, DEV_SERVICE_TOKEN, TOPOLOGY } from "@mission/demo-data";
 import { Fga } from "@mission/pdp";
 import { createRemoteJWKSet, exportJWK, generateKeyPair } from "jose";
 import { afterAll, beforeAll, describe, expect, it, type MockInstance, vi } from "vitest";
 import { issueMissionToken } from "../src/approval-console.js";
+import { protectedConsoleOperations } from "../src/console-operations.js";
 import { lifecycleClientAssertion, requestLifecycle } from "../src/lifecycle-client.js";
 import { clientAssertionSigner, type DpopKeys, dpopProofFor, type IssuedMission } from "../src/oauth-client.js";
-import { freshMissionNonce, operatorBasic, recordReadToken, revokeWithEvidence } from "../src/revocation-evidence.js";
+import { freshMissionNonce, operatorBasic, recordReadToken, revokeWithEvidence, statusEvidenceKeys } from "../src/revocation-evidence.js";
 import { composeStack, type DemoStack } from "../src/stack.js";
 
 const PORT = 14973;
@@ -275,6 +276,43 @@ describe("the shared demo composition under its record policy (@spec mission-bas
       expect(refused.status, operation).toBeGreaterThanOrEqual(400);
       expect(refused.state, operation).toBeUndefined();
     }
+  });
+
+  it("the operator console surfaces no signed state from a Lifecycle response or revocation evidence signed by an issuer key it does not trust: each operation still takes effect at its protected surface and reports that surface's success, and only state the trusted Status key signs is shown (@spec status#mission-status-response, mission-base#management, D1460 C-F1, D1460 item 2)", async () => {
+    // The issuer's Status key signs every response here; the console under
+    // test trusts another key identifier, so each response is signed by a
+    // published issuer key outside its trusted set.
+    const status = TOPOLOGY.keys.asStatus;
+    const consoleTrusting = (kid: string) =>
+      protectedConsoleOperations({
+        issuer: ISSUER,
+        recordOperator: operator(),
+        lifecycleConsole: lifecycleConsole(),
+        evidence: async () => ({ token: readerToken, issuer: ISSUER, reader: "ap-agent", keys: statusEvidenceKeys(ISSUER, { kid, algs: [status.alg] }) }),
+        trustedKids: [kid],
+      });
+    const untrusted = consoleTrusting(`${status.kid}-not-trusted`);
+    const trusted = consoleTrusting(status.kid);
+
+    const id = missionOf(await issue());
+    const suspended = await untrusted.transition(id, "suspend");
+    expect(suspended).toEqual({
+      id, operation: "suspend", ok: true, status: 200,
+      detail: "suspend answered 200; its response did not verify as a current observation (signature or claims)",
+    });
+    expect(stack.kernel.get(id)?.state).toBe("suspended");
+    // The control: the same operation under the trusted key surfaces its state.
+    expect(await trusted.transition(id, "resume")).toMatchObject({ ok: true, status: 200, state: "active" });
+
+    const revoked = missionOf(await issue());
+    const ended = await untrusted.revoke(revoked);
+    expect(ended).toEqual({
+      id: revoked, operation: "revoke", ok: true, status: 204,
+      detail: "ending confirmed, signed evidence unavailable; read the Mission again",
+    });
+    expect(stack.kernel.get(revoked)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+    const control = missionOf(await issue());
+    expect(await trusted.revoke(control)).toMatchObject({ ok: true, status: 204, state: "terminated", reason: "revoked" });
   });
 
   it("revocation: the Mission's own client cannot end it and the operator's credential reads nothing; the operator's DELETE ends it, the separately authorized signed read confirms it terminated revoked (ending confirmed with signed evidence), and the refresh is then refused mission_error revoked", async () => {
