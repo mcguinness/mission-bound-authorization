@@ -109,7 +109,7 @@ function highlightJson(obj: unknown): string {
  * fails the run as a deviation does.
  */
 const EXPECTED_OUTCOMES: Readonly<Record<number, number>> = {
-  5: 1, 6: 1, 7: 2, 8: 1, 9: 3, 10: 2, 11: 5, 13: 1, 14: 3, 15: 1, 16: 4, 17: 2, 18: 2, 19: 2, 20: 1,
+  5: 1, 6: 1, 7: 2, 8: 1, 9: 3, 10: 2, 11: 6, 12: 1, 13: 1, 14: 3, 15: 1, 16: 4, 17: 2, 18: 2, 19: 2, 20: 1,
 };
 /** Every outcome printed, in order, with the step that printed it: the run's verdict reads this. */
 const outcomes: Array<{ step: number; ok: boolean; observed: string }> = [];
@@ -2084,7 +2084,13 @@ async function main() {
   });
   if (revocation.evidence.kind === "verified") httpRes(200, revocation.evidence.payload);
   else console.log(`  ${C.dim}evidence: ${revocation.evidence.kind}${"detail" in revocation.evidence ? ` (${revocation.evidence.detail})` : ""}${C.reset}`);
-  note(revocation.interpretation.message);
+  // The revocation counts only where the DELETE ended the successor and the
+  // separately authorized signed read shows it terminated revoked.
+  const evidence = revocation.evidence;
+  outcome({
+    observed: revocation.interpretation.message,
+    ok: del.kind === "ended" && evidence.kind === "verified" && evidence.state === "terminated" && evidence.reason === "revoked",
+  });
   rail(stack);
 
   // ---- 11. Evidence -------------------------------------------------------
@@ -2099,9 +2105,12 @@ async function main() {
     await stack.publishEvidence(missionId, t, ev as unknown as Record<string, unknown>);
   }
   const op = stack.bff.sessions.create("olivia", ["operator"]);
-  for (const row of await stack.bff.timeline(op, missionId)) {
+  const timeline = await stack.bff.timeline(op, missionId);
+  for (const row of timeline) {
     console.log(`  ${row.verified ? C.green + "✓ VERIFIED" : C.red + "✗ FAILED  "}${C.reset} ${row.evidence_type} ${C.dim}from ${row.producer}${C.reset}`);
   }
+  const verifiedRows = timeline.filter((row) => row.verified).length;
+  outcome({ observed: `${verifiedRows} of ${timeline.length} evidence rows verified`, ok: timeline.length > 0 && verifiedRows === timeline.length });
 
   // ---- 13-20. Agent Access Model (Nightly Reconciliation) -----------------
   // A second, self-contained chapter on the SAME live stack: Cloudflare's AAM

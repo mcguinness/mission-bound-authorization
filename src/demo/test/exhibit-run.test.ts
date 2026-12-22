@@ -70,7 +70,7 @@ live("pnpm exhibit as an automated check", () => {
     const { code, out } = await runExhibit();
     const tail = out.slice(-6000);
     expect(out.match(/.*✗ deviation.*/g) ?? [], tail).toEqual([]);
-    expect(out, tail).toContain("Exhibit verdict: 31 of 31 outcomes as expected.");
+    expect(out, tail).toContain("Exhibit verdict: 33 of 33 outcomes as expected.");
     expect(code, tail).toBe(0);
   }, 180_000);
 });
