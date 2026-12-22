@@ -28,7 +28,10 @@ for that Mission beside the `suspend` that arms it (D1460).
 
 A signed read at the record endpoint gives each caller what its configured
 grants authorize for that Mission. Ownership of the Mission authorizes its
-signed state and nothing more (D1460 R-F1). "Status read" below is the
+signed state and nothing more (D1460 R-F1). Requiring the Status read grant
+beside each disclosure privilege is this reference deployment's disclosure
+policy, a restriction the Status draft permits a deployment to impose
+(D1463). "Status read" below is the
 `mission_status` grant in `lifecycleClientGrants` together with that grant's
 `missions` coverage of the Mission, where one is configured.
 

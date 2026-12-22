@@ -2886,7 +2886,7 @@
      "surface": "verification"
     }
    ],
-   "notes": "D1460 item 2. Proven by disabling each path: the issuer verifying under the consumer's own algorithms in place of the advertised ones fails both PDP tests and the console and exhibit EdDSA tests; the evidence helper building its keys outside missionStatusIssuer fails the console and exhibit EdDSA tests. An unsecured response under a declared kid is refused where the issuer lists none, whether or not the consumer names it, and an issuer advertising only none configures no reader. Dropping the explicit none filter in advertisedStatusAlgs survives as equivalent: the JWS library verifies no unsecured JWS. Mutants re-run at the slice 7 head."
+   "notes": "D1460 item 2. Proven by disabling each path: the issuer verifying under the consumer's own algorithms in place of the advertised ones fails both PDP tests and the console and exhibit EdDSA tests; the evidence helper building its keys outside missionStatusIssuer fails the console and exhibit EdDSA tests. An unsecured response under a declared kid is refused where the issuer lists none, whether or not the consumer names it, and an issuer advertising only none configures no reader. Dropping the explicit none filter in advertisedStatusAlgs survives as equivalent: the JWS library verifies no unsecured JWS. Mutants re-run at the slice 7 head. D1463: the explicit check and its negative test are kept."
   },
   {
    "id": "status.response.consumer-authorized-signer",
@@ -26053,7 +26053,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "D1460 item 1. A caller holding the read grant whose coverage names another Subject receives the Receipt, and the envelope once its coverage names the replacement's Subject; a caller without the read grant receives the Receipt. Mutant: deciding on the read grant alone fails the coverage test. Checking coverage of the targeted Mission in place of the replacement survives as equivalent: a replacement's subject is the old child's and its client_id is the old child's client (kernel/carryover.ts), and the reference's coverage selects by those two only."
+   "notes": "D1460 item 1. A caller holding the read grant whose coverage names another Subject receives the Receipt, and the envelope once its coverage names the replacement's Subject; a caller without the read grant receives the Receipt. Mutant: deciding on the read grant alone fails the coverage test. Checking coverage of the targeted Mission in place of the replacement survives as equivalent: a replacement's subject is the old child's and its client_id is the old child's client (kernel/carryover.ts), and the reference's coverage selects by those two only. D1463: accepted as equivalent on condition; revisit if coverage gains Mission-identifier restrictions or carryover permits a different client or Subject."
   },
   {
    "id": "status.discharge.forward-replay",
