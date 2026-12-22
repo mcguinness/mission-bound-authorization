@@ -3024,6 +3024,54 @@
    "notes": "#1535 (D649, finding 2), consumer check 10. Proven by removing the comparison from the shared verifier: the resolver test (fresh_until = exp + 20 s) and the evaluate case \"a signed fresh_until later than its exp\" (exp 40 s, fresh_until 60 s) each fail."
   },
   {
+   "id": "status.response.consumer-path-stale-media-type",
+   "spec": "draft-mcguinness-oauth-mission-status.md",
+   "anchor": "mission-status-response",
+   "text": "A consumer MUST verify the exact `mission.id` from the request path and reject a stale response or an unexpected media type.",
+   "role": "verifier",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capability",
+    "capability": "status.mission-status"
+   },
+   "profiles": [],
+   "surface": "verification",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "a consumer refuses a response whose `mission.id` is not the Mission its request path named, a response past its signed freshness, and a response whose media type is not `application/mission-status-response+jwt`, each before relying on it",
+    "local": "the PDP's MissionStatusResolver (services/pdp) is the reference consumer of the signed GET: it refuses another Mission's response, a response read after its signed fresh_until, and a 200 of another Content-Type though its JWS verifies, caching none of them. The operator console's Lifecycle path shows no signed state from a response of another media type (demo/src/console-operations.ts)."
+   },
+   "level": "unit",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/pdp/test/mission-status-resolver.test.ts",
+     "name": "over the %s transport > MissionStatusResolver: a response that does not verify establishes nothing (@spec status#mission-status-response) > refuses a response naming another Mission",
+     "level": "unit",
+     "surface": "verification"
+    },
+    {
+     "file": "src/services/pdp/test/mission-status-resolver.test.ts",
+     "name": "over the %s transport > MissionStatusResolver: an observation read now is held to the same reliance bounds as a cached one (@spec status#mission-status-caching) > refuses stale a response read now whose signed fresh_until has passed, and caches nothing",
+     "level": "unit",
+     "surface": "verification"
+    },
+    {
+     "file": "src/services/pdp/test/mission-status-resolver.test.ts",
+     "name": "over the %s transport > MissionStatusResolver: a response that does not verify establishes nothing (@spec status#mission-status-response) > refuses a 200 whose Content-Type is not the signed Mission Status media type, though its JWS verifies, and caches nothing (@spec status#mission-status-response, D1463)",
+     "level": "unit",
+     "surface": "verification"
+    },
+    {
+     "file": "src/demo/test/shared-demo-record-policy.test.ts",
+     "name": "the shared demo composition under its record policy (@spec mission-base#management, status#conditional-revocation, W2 route retirement slice 3, D1441 B and C) > the operator console surfaces no signed state from a Lifecycle response of another media type, though its JWS verifies under the trusted key; the operation still takes effect and reports the endpoint's success (@spec status#mission-status-response, D1463)",
+     "level": "cross-component",
+     "surface": "verification"
+    }
+   ],
+   "notes": "D1463 step 5 (R5-C2): the stated duty had no row; the resolver and the console accepted any Content-Type on a 200. Mutants: the resolver's media-type check dropped, and the console's, each killed by its witness; the evidence helper's check made permissive, killed in revocation-evidence and the console test."
+  },
+  {
    "id": "status.caching.cache-key",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "mission-status-caching",
@@ -27670,6 +27718,36 @@
     }
    ],
    "notes": "#2095 fix round stated this consumer duty. W2 slice 4 (D1447): proved by a defect that reuses one nonce for every read of a resolver (the request-shape test fails on the second read's nonce)."
+  },
+  {
+   "id": "status.request.mission-nonce-entropy",
+   "spec": "draft-mcguinness-oauth-mission-status.md",
+   "anchor": "mission-status-request",
+   "text": "Generate at least 128 random bits and encode without padding.",
+   "role": "verifier",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "status.mission-status"
+   },
+   "profiles": [],
+   "surface": "verification",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "each `Mission-Nonce` a consumer sends encodes at least 128 random bits without padding",
+    "local": "the PDP's MissionStatusResolver draws 16 random bytes per read and sends them as 22 unpadded base64url characters"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/pdp/test/mission-status-resolver.test.ts",
+     "name": "MissionStatusResolver over the signed GET (@spec status#mission-status-request, mission-base#management, W2 slice 4, D1447) > draws each Mission-Nonce from 128 random bits, encoded as unpadded base64url, and never repeats one (@spec status#mission-status-request, D1463)",
+     "level": "endpoint",
+     "surface": "verification"
+    }
+   ],
+   "notes": "D1463 step 5 (R5-C3): the stated duty had no row; the resolver sent a random UUID (122 random bits). Mutant: the UUID restored, killed. The demo's evidence helper (freshMissionNonce) already drew 16 random bytes."
   },
   {
    "id": "status.request.rs-names-audience",
