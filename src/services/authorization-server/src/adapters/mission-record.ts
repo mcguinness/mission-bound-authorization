@@ -252,8 +252,12 @@ export async function serveRecord(
   } else {
     const bearer = /^Bearer ([A-Za-z0-9._~+/-]+=*)$/i.exec(auth)?.[1];
     const token = bearer ? await provider.ClientCredentials.find(bearer) : undefined;
+    // @spec mission-base#management, status#mission-status-authentication
+    // (D1463): an invalid token, or one for another resource, gets the base's
+    // 401 `invalid_token` on every representation, the signed read's
+    // included; the Status error body's `unauthorized` is the Lifecycle POST's.
     if (!token?.isValid || token.aud !== `${issuer}/missions` || token.jkt || token["x5t#S256"]) {
-      return fail(401, signed ? "unauthorized" : "invalid_token", 'Bearer error="invalid_token"');
+      return fail(401, "invalid_token", 'Bearer error="invalid_token"');
     }
     const scope = read ? "mission:read" : "mission:end";
     if (!token.scopes.has(scope)) return fail(403, "insufficient_scope", `Bearer error="insufficient_scope", scope="${scope}"`);

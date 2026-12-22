@@ -209,7 +209,7 @@ describe("the signed Status read at the Mission Record endpoint, in the Status d
     const steps: Array<[string, number, string | undefined, (id: string) => Promise<Answer>]> = [
       ["no credential, malformed nonce", 401, undefined, (id) => raw(url(main, id), signed({ "mission-nonce": bad }))],
       ["no credential, a query", 401, undefined, (id) => raw(url(main, id, "?mission_id=x"), signed({ "mission-nonce": nonce() }))],
-      ["an invalid token, malformed nonce", 401, "unauthorized", (id) => raw(url(main, id), signed({ authorization: "Bearer not-a-token", "mission-nonce": bad }))],
+      ["an invalid token, malformed nonce", 401, "invalid_token", (id) => raw(url(main, id), signed({ authorization: "Bearer not-a-token", "mission-nonce": bad }))],
       ["a token without mission:read, malformed nonce", 403, "insufficient_scope", (id) => raw(url(main, id), signed({ authorization: end, "mission-nonce": bad }))],
       ["a read token, malformed nonce", 400, "invalid_request", (id) => raw(url(main, id), signed({ authorization: read, "mission-nonce": bad }))],
       ["a read token, a malformed audience", 400, "invalid_request", (id) => raw(url(main, id), signed({ authorization: read, "mission-nonce": nonce(), "mission-audience": "a b" }))],
@@ -327,7 +327,7 @@ describe("the signed Status read's error bodies (@spec status#mission-status-err
     };
     const wellFormed: Array<[string, number, string, (n: string) => Promise<Answer>]> = [
       ["no credential", 401, "unauthorized", (n) => raw(url(main, known.id), signed({ "mission-nonce": n }))],
-      ["an invalid token", 401, "unauthorized", (n) => raw(url(main, known.id), signed({ authorization: "Bearer not-a-token", "mission-nonce": n }))],
+      ["an invalid token", 401, "invalid_token", (n) => raw(url(main, known.id), signed({ authorization: "Bearer not-a-token", "mission-nonce": n }))],
       ["a token without mission:read", 403, "insufficient_scope", (n) => raw(url(main, known.id), signed({ authorization: end, "mission-nonce": n }))],
       ["a malformed audience", 400, "invalid_request", (n) => raw(url(main, known.id), signed({ authorization: read, "mission-nonce": n, "mission-audience": "a b" }))],
       ["an unlisted audience", 404, "not_found", (n) => raw(url(main, known.id), signed({ authorization: read, "mission-nonce": n, "mission-audience": "https://unlisted.example/api" }))],
@@ -502,7 +502,7 @@ async function missionAccessToken(c: Composition): Promise<{ missionId: string; 
 describe("the Mission Record endpoint refuses a valid access token the AS issued for another resource (@spec status#mission-status-processing step 1, mission-base#management, D1460)", () => {
   /** The three requests the endpoint serves, each under `authorization`. */
   const requests: Array<[string, string, (id: string, authorization: string) => Promise<Answer>]> = [
-    ["signed GET", "unauthorized", (id, authorization) => raw(url(main, id), { authorization, accept: SIGNED, "mission-nonce": nonce(), "mission-audience": RESOURCE })],
+    ["signed GET", "invalid_token", (id, authorization) => raw(url(main, id), { authorization, accept: SIGNED, "mission-nonce": nonce(), "mission-audience": RESOURCE })],
     ["JSON GET", "invalid_token", (id, authorization) => raw(url(main, id), { authorization, accept: "application/json" })],
     ["DELETE", "invalid_token", (id, authorization) => raw(url(main, id), { authorization }, undefined, "DELETE")],
   ];

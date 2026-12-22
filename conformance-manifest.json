@@ -28207,7 +28207,7 @@
      "surface": "verification"
     }
    ],
-   "notes": "#2095 fix round; D1460 item 3. The reference AS serves the signed GET at the Mission Record endpoint. It refuses the Mission access token a client holds for its resource server at the token lookup, and a client-credentials token for another resource that carries mission:read at the audience check: 401 with the invalid_token challenge, alike for a known and an unknown Mission; the test also asserts the body's error, `unauthorized` on the signed GET and `invalid_token` on the JSON GET and the DELETE. The composition issues no such client-credentials token over the wire (invalid_target), so the test mints one through the AS's token model. Mutant: dropping the audience comparison in mission-record.ts fails the minted-token test."
+   "notes": "#2095 fix round; D1460 item 3. The reference AS serves the signed GET at the Mission Record endpoint. It refuses the Mission access token a client holds for its resource server at the token lookup, and a client-credentials token for another resource that carries mission:read at the audience check: 401 with the invalid_token challenge, alike for a known and an unknown Mission; the test also asserts the body's error, `invalid_token` on the signed GET, the JSON GET and the DELETE alike (D1463). The composition issues no such client-credentials token over the wire (invalid_target), so the test mints one through the AS's token model. Mutant: dropping the audience comparison in mission-record.ts fails the minted-token test."
   },
   {
    "id": "status.response.effective-set-entries",
@@ -28718,7 +28718,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "every Status and Lifecycle error body carries `error` and `error_description`, and echoes `nonce` exactly when the request carried a well-formed one",
-    "local": "witnessed on the Lifecycle endpoint for every error it emits (invalid_request, invalid_client, not_found, conflict, stale_version, unavailable), each with error_description and the request's well-formed nonce, and for a malformed nonce, which is not echoed; the signed GET's unauthorized, insufficient_scope, invalid_request and not_found bodies each carry error_description and echo a well-formed Mission-Nonce, never a malformed one"
+    "local": "witnessed on the Lifecycle endpoint for every error it emits (invalid_request, invalid_client, not_found, conflict, stale_version, unavailable), each with error_description and the request's well-formed nonce, and for a malformed nonce, which is not echoed; the signed GET's unauthorized (no credential), invalid_token, insufficient_scope, invalid_request and not_found bodies each carry error_description and echo a well-formed Mission-Nonce, never a malformed one"
    },
    "level": "endpoint",
    "coverage": "tested",
