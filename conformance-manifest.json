@@ -28344,7 +28344,7 @@
      "surface": "verification"
     }
    ],
-   "notes": "Status interface audit (#705); #1191 (D416). W2 slice 7 (D1441): the revoke-only witness is deleted with Lifecycle revoke; the discovery witness's deployments serve the signed GET alone, containment alone, and neither."
+   "notes": "Status interface audit (#705); #1191 (D416). W2 slice 7 (D1441): the revoke-only witness is deleted with Lifecycle revoke; the discovery witness's deployments serve discharge without the Status operation, the signed GET alone, the base Lifecycle operations alone, and none of them."
   },
   {
    "id": "status.metadata.status-supported",
