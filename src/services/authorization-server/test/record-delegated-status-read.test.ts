@@ -238,9 +238,9 @@ async function verified(c: Composition, res: Answer, caller: string, n: string, 
 }
 
 /**
- * What one signed read carries, stated directly: the payload the Status
- * endpoint answered for the same reader, audience and Mission until W2 slice
- * 7. The envelope binds the issuer, the reader as `sub`, the audience (the
+ * What one signed read carries, stated directly: the payload the retired
+ * Status endpoint answered for the same reader, audience and Mission (W2
+ * slice 7). The envelope binds the issuer, the reader as `sub`, the audience (the
  * reader's `client_id` when none is named), the request nonce and the fixed
  * clock's lifetime of 60 seconds. The Mission's members are its recorded
  * ones; `authority_hash` only where the reader holds the provenance

@@ -10705,10 +10705,6 @@ function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-function optional<T>(key: string, value: T | undefined): Record<string, T> {
-  return value === undefined ? {} : { [key]: value };
-}
-
 function str(v: string | string[] | undefined): string | undefined {
   return typeof v === "string" ? v : undefined;
 }
