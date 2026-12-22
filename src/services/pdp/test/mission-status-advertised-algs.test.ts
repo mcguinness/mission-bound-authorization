@@ -75,6 +75,13 @@ function signedStatus(signer: Signer, nonce: string): Promise<string> {
     .sign(signer.key);
 }
 
+/** The same claims as an unsecured JWS: header `alg` none under a declared Status kid, and no signature. */
+async function unsecuredStatus(_signer: Signer, nonce: string): Promise<string> {
+  const [, payload] = (await signedStatus(ec, nonce)).split(".");
+  const header = Buffer.from(JSON.stringify({ alg: "none", kid: EC_KID, typ: "mission-status-response+jwt" })).toString("base64url");
+  return `${header}.${payload}.`;
+}
+
 /** The stand-in issuer's signed-GET metadata, listing `algs`. */
 const signedGetMetadata = (algs: unknown) => ({
   issuer: ISSUER,
@@ -89,17 +96,21 @@ const signedGetMetadata = (algs: unknown) => ({
 const keySetFetch = async (url: string) =>
   new Response(JSON.stringify(url === JWKS ? published : { keys: [] }), { headers: { "cache-control": "max-age=60" } });
 
-/** The issuer's Status read as the PDP configures it, under `metadata`, the consumer verifying CONSUMER_ALGS. */
-const configured = (metadata: Record<string, unknown>) =>
-  missionStatusIssuer(ISSUER, { read: async () => metadata, kids: [EC_KID, ED_KID], algs: CONSUMER_ALGS, now: () => FIXED_MS, fetch: keySetFetch });
+/** The issuer's Status read as the PDP configures it, under `metadata`, the consumer verifying `algs`. */
+const configured = (metadata: Record<string, unknown>, algs: readonly string[] = CONSUMER_ALGS) =>
+  missionStatusIssuer(ISSUER, { read: async () => metadata, kids: [EC_KID, ED_KID], algs: [...algs], now: () => FIXED_MS, fetch: keySetFetch });
 
 /**
  * A resolver over the configured transport whose HTTP stand-in grants an
- * endpoint token and answers the signed GET with a response signed by
- * `signer` for the request's nonce.
+ * endpoint token and answers the signed GET with the response `sign` makes
+ * with `signer` for the request's nonce, the consumer verifying `algs`.
  */
-async function resolverSigningWith(metadata: Record<string, unknown>, signer: () => Signer): Promise<MissionStatusResolver> {
-  const issuer = await configured(metadata);
+async function resolverSigningWith(
+  metadata: Record<string, unknown>,
+  signer: () => Signer,
+  { sign = signedStatus, algs = CONSUMER_ALGS }: { sign?: (signer: Signer, nonce: string) => Promise<string>; algs?: readonly string[] } = {},
+): Promise<MissionStatusResolver> {
+  const issuer = await configured(metadata, algs);
   const http = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
     if (url === TOKEN && init?.method === "POST") {
@@ -109,7 +120,7 @@ async function resolverSigningWith(metadata: Record<string, unknown>, signer: ()
     }
     if (url === `${RECORD}/${MISSION}` && init?.method === "GET") {
       const nonce = new Headers(init.headers).get("mission-nonce") ?? "";
-      return new Response(await signedStatus(signer(), nonce), { headers: { "content-type": "application/mission-status-response+jwt" } });
+      return new Response(await sign(signer(), nonce), { headers: { "content-type": "application/mission-status-response+jwt" } });
     }
     return new Response("{}", { status: 500 });
   }) as typeof fetch;
@@ -142,6 +153,16 @@ describe("the PDP's Mission Status read verifies only under an algorithm the iss
     // The control: one change, the advertised list, and the same EdDSA response verifies.
     const edAdvertised = await resolve(await resolverSigningWith(signedGetMetadata(["ES256", "EdDSA"]), () => ed));
     expect(edAdvertised).toMatchObject({ ok: true, view: { id: MISSION, state: "active" } });
+  });
+
+  it("refuses an unsecured response, alg none under a declared Status kid, where the issuer lists none beside ES256, whether or not the consumer names none; the same claims signed ES256 verify", async () => {
+    const listsNone = signedGetMetadata(["ES256", "none"]);
+    for (const algs of [CONSUMER_ALGS, [...CONSUMER_ALGS, "none"]]) {
+      const unsecured = await resolve(await resolverSigningWith(listsNone, () => ec, { sign: unsecuredStatus, algs }));
+      expect(unsecured, algs.join(",")).toMatchObject({ ok: false, reason: "unverifiable" });
+      const signed = await resolve(await resolverSigningWith(listsNone, () => ec, { algs }));
+      expect(signed, algs.join(",")).toMatchObject({ ok: true, view: { id: MISSION, state: "active" } });
+    }
   });
 
   it("keeps the advertised list when the declared kids are replaced, and never selects on none", async () => {
