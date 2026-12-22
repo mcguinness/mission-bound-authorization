@@ -20,7 +20,8 @@ origin/main `60186e9c`, and each statement about the as-native target and its
 launcher (#1105), or naming a later merged issue (such as #1103 or #1104), at
 `583e3806`, each naming #828 at `e3f4e789`, and §11 and the signing-key and
 restart statements (#1299, #1307) at `73a2e86b`, and each naming #1320 at
-`aebaa812`, and each naming #853 at `1973dedd`. Each cites the function
+`aebaa812`, and each naming #853 at `1973dedd`, and each naming a W2 slice or D1458 at
+`c5a485a24`. Each cites the function
 (`file:line`, read at `60186e9c`, paths relative to `src/`) or the exact test (`describe > it`)
 that shows it. A path with no
 witnessing test says "no test yet". Tests marked [FGA] are skipped without a
@@ -610,6 +611,7 @@ there, and each pinned draft's bytes there equal its bytes at that pin
 | `draft-mcguinness-mission-authzen.md` | `902428bf2` | the decision wire: Decision Base, Transaction Assurance, Runtime Evidence and ARAP; not Obligations, History or Batch |
 | `draft-mcguinness-mission-runtime-evidence.md` | `9a9089c6b` | the portable Decision, Execution and Refusal objects; the AuthZEN profile requires it for the Runtime Evidence feature profile |
 | `draft-mcguinness-mission-capability-binding.md` | `68d0babc9` | `config/catalog.json` sources every payments action, and the PDP refuses `capability_drift` |
+| `draft-mcguinness-oauth-mission-status.md` | `a0e4a3dea` | the `revocation-propagation` capability is on: Revocation Propagation and the `mission_max_stale_seconds` it advertises; also the Effective Authority Set and the lifecycle states |
 | `draft-mcguinness-oauth-mission-transaction-authorization.md` | `b7c28f65d` | the AS `transaction-authorization` capability is on (D332): the remittance approval's resource challenge, its redemption at the transaction endpoint and the transaction token |
 
 **Required by the OAuth binding's adoption, no member advertised:**
@@ -625,17 +627,12 @@ there, and each pinned draft's bytes there equal its bytes at that pin
 The target advertises no Mission request member, so a client reaches it in
 legacy mode ([record-policy-migration.md](record-policy-migration.md),
 AS-native target). These drafts are in the closure because the binding's
-adoption requires them; the target makes no claim under them.
+adoption requires them; the target advertises none of their members.
 
-**State source, conditional:**
-`draft-mcguinness-oauth-mission-status.md` `a0e4a3dea` defines the Effective
-Authority Set, the lifecycle states, `mission_max_stale_seconds` and the
-signed Mission Status read of the base's Mission Record endpoint. The AuthZEN
-profile requires it where Status supplies state and the Effective Authority
-Set. On this co-located target it does not: the PDP reads the kernel in
-process (D293, §4), and the Lifecycle endpoint is not served, so the target
-relies on Status for terms only. The separated configuration (§4) reads the
-signed Mission Status as its PDP's state source (#1101), at this pin.
+Status's Mission Status operation is not this co-located target's state
+source (D293, §4), and its Lifecycle endpoint is not served (§2). The
+separated configuration (§4) reads the signed Mission Status as its PDP's
+state source (#1101), the AuthZEN profile's condition for requiring Status.
 
 **Conditional, not triggered:**
 
