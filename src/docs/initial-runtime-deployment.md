@@ -589,59 +589,73 @@ That test uses another member; no test names `max_budget`.
 
 ## 9. Pinned adoption closure
 
-Computed from `family-manifest.json` at `60186e9c`: the start set, its
+Computed at `c5a485a24` from `family-manifest.json`: the start set, its
 `adoption_requires` transitively, and each `requires_when` evaluated for this
-deployment. Each hash is `git log -1 --format=%h -- <draft>.md` at that
-commit. Each pinned draft's bytes there equal its `conformance-manifest.json`
-pin (Signals is pinned at the byte-identical `bdabde89`);
-containment, Status List, attenuation, Architecture and Security Model carry
-no pin.
+deployment. Each revision is the draft's `conformance-manifest.json` pin
+there, and each pinned draft's bytes there equal its bytes at that pin
+(Resource Access is pinned at `29e209dcc`, byte-identical to its last change,
+`c621d31d7`). Architecture and Security Model carry no pin; each is at
+`git log -1 --format=%h -- <draft>.md`.
 
 **Protocol core, relied on normatively:**
 
-| Draft | Hash | Why |
+| Draft | Revision | Why |
 |---|---|---|
-| `draft-mcguinness-oauth-mission.md` (the OAuth binding) | `482970ff` | the floor; Mission-bound issuance |
-| `draft-mcguinness-oauth-mission-resource-access.md` | `4e2f0ea1` | `mission_resource_access`, the statement's only entry type |
-| `draft-mcguinness-mission-substrate.md` | `def29355` | `adoption_requires` of runtime, runtime-oauth, authzen and runtime-evidence |
-| `draft-mcguinness-mission-runtime.md` | `38a7f57d` | the runtime overlay |
-| `draft-mcguinness-mission-runtime-oauth.md` | `1ad300a5` | Runtime OAuth credential validation |
-| `draft-mcguinness-mission-authzen.md` | `38a7f57d` | the decision wire: Decision Base, Transaction Assurance, Runtime Evidence and ARAP; not Obligations, History or Batch |
-| `draft-mcguinness-mission-runtime-evidence.md` | `38a7f57d` | the portable Decision, Execution and Refusal objects |
-| `draft-mcguinness-mission-capability-binding.md` | `2dc6ca1d` | `config/catalog.json` sources every payments action, and the PDP refuses `capability_drift` |
-| `draft-mcguinness-oauth-mission-transaction-authorization.md` | `90d19adc` | the AS `transaction-authorization` capability is on (D332): the remittance approval's resource challenge, its redemption at the transaction endpoint and the transaction token |
+| `draft-mcguinness-oauth-mission.md` (the OAuth binding) | `34b2da9f6` | the floor; Mission-bound issuance |
+| `draft-mcguinness-oauth-mission-base.md` | `41bb2778b` | `adoption_requires` of the OAuth binding: Mission lifetime, grant lineage, and the Mission Record endpoint, its `DELETE` and the RFC 7009 refresh-token revocation on which the record policy relies (§2) |
+| `draft-mcguinness-oauth-mission-resource-access.md` | `29e209dcc` | `mission_resource_access`, the statement's only entry type; Runtime OAuth requires it where the deployment maps that entry |
+| `draft-mcguinness-mission-substrate.md` | `443822f0e` | `adoption_requires` of every runtime draft below |
+| `draft-mcguinness-mission-runtime.md` | `84a4b1a09` | the runtime overlay |
+| `draft-mcguinness-mission-runtime-oauth.md` | `44fc2a4d1` | Runtime OAuth credential validation; the runtime overlay requires it on the OAuth binding |
+| `draft-mcguinness-mission-authzen.md` | `902428bf2` | the decision wire: Decision Base, Transaction Assurance, Runtime Evidence and ARAP; not Obligations, History or Batch |
+| `draft-mcguinness-mission-runtime-evidence.md` | `9a9089c6b` | the portable Decision, Execution and Refusal objects; the AuthZEN profile requires it for the Runtime Evidence feature profile |
+| `draft-mcguinness-mission-capability-binding.md` | `68d0babc9` | `config/catalog.json` sources every payments action, and the PDP refuses `capability_drift` |
+| `draft-mcguinness-oauth-mission-transaction-authorization.md` | `b7c28f65d` | the AS `transaction-authorization` capability is on (D332): the remittance approval's resource challenge, its redemption at the transaction endpoint and the transaction token |
 
-**Relied on for terms, not as the wire source:**
-`draft-mcguinness-oauth-mission-status.md` `dece8ac1` defines the Effective
-Authority Set, the lifecycle states and `mission_max_stale_seconds`. Its
-Mission Status operation is not this co-located target's state source (D293,
-§4), and its Lifecycle `revoke` is not served: the record policy (W2 slice 6)
-relies on `draft-mcguinness-oauth-mission-base.md` for the Mission Record
-endpoint, its `DELETE` and the RFC 7009 revocation it requires, a draft this
-closure predates. The separated configuration (§4) reads it
-as its PDP's state source, at this pin (#1101).
+**Required by the OAuth binding's adoption, no member advertised:**
+
+| Draft | Revision |
+|---|---|
+| `draft-mcguinness-oauth-mission-intent.md` | `34b2da9f6` |
+| `draft-mcguinness-oauth-mission-approval-ceremony.md` | `60629b021` |
+| `draft-mcguinness-oauth-mission-commitments.md` | `41bb2778b` |
+| `draft-mcguinness-oauth-mission-derivation.md` | `34b2da9f6` |
+| `draft-mcguinness-oauth-mission-binding-profile.md` | `6007310c0` |
+
+The target advertises no Mission request member, so a client reaches it in
+legacy mode ([record-policy-migration.md](record-policy-migration.md),
+AS-native target). These drafts are in the closure because the binding's
+adoption requires them; the target makes no claim under them.
+
+**State source, conditional:**
+`draft-mcguinness-oauth-mission-status.md` `a0e4a3dea` defines the Effective
+Authority Set, the lifecycle states, `mission_max_stale_seconds` and the
+signed Mission Status read of the base's Mission Record endpoint. The AuthZEN
+profile requires it where Status supplies state and the Effective Authority
+Set. On this co-located target it does not: the PDP reads the kernel in
+process (D293, §4), and the Lifecycle endpoint is not served, so the target
+relies on Status for terms only. The separated configuration (§4) reads the
+signed Mission Status as its PDP's state source (#1101), at this pin.
 
 **Conditional, not triggered:**
 
-| Draft | Hash | Why not |
+| Draft | Revision | Why not |
 |---|---|---|
-| `draft-mcguinness-oauth-mission-containment.md` | `8d4b72b7` | `containment` off; the PDP sees an empty delta |
-| `draft-mcguinness-oauth-mission-discharge.md` | `dece8ac1` | `discharge` off |
-| `draft-mcguinness-oauth-mission-signals.md` | `464b8752` | no lifecycle subscriber; not the state source |
-| `draft-mcguinness-oauth-mission-status-list.md` | `dc3d3cc0` | off |
-| `draft-mcguinness-oauth-mission-cross-domain.md` | `cf1df8b8` | no projected credentials or decisions on this path |
-| `draft-mcguinness-oauth-mission-attenuation.md` | `f54872a6` | the AS does not advertise `mission_attenuation_supported` |
-| `draft-mcguinness-mission-authority-server.md` | `f54872a6` | the MAS join route is excluded from this target (#1105) |
+| `draft-mcguinness-oauth-mission-cross-domain.md` | `537a4266e` | no projected credentials or decisions on this path |
+
+No draft in the closure conditions on containment, discharge, Signals,
+Status List, attenuation or the Mission Authority Server, so none is in it.
 
 **Reader bundle, informative:** `draft-mcguinness-mission-architecture.md`
-`63f51f2a`, `draft-mcguinness-mission-control-plane.md` `dc3d3cc0` (kept
+`23d5eed6a`, `draft-mcguinness-mission-control-plane.md` `dc3d3cc0f` (kept
 informative as on the floor; adopting it would pull in Signals and Status),
-and `draft-mcguinness-mission-security-model.md` `65f2f47b`.
+and `draft-mcguinness-mission-security-model.md` `cda11a83c`.
 
 **Deployed components beyond the drafts:** OpenFGA; the AuthZEN ARAP access
 request profile through the in-process `AccessRequestService`; the floor's
 RFC list (`issuance-only-deployment.md` §9), plus RFC 9728 for the resource
-metadata that publishes the Enforcement Scope Statement.
+metadata that publishes the Enforcement Scope Statement and RFC 7009 for the
+refresh-token revocation the record policy serves (§2).
 
 ## 10. Acceptance prerequisites
 
@@ -886,6 +900,8 @@ PDP mode, the signing-key and evidence-key sources, the kernel's file, the RAS's
 and nothing else (`asNativeLaunchOptions`, `demo/src/as-native.ts`).
 `MISSION_RECORD_OPERATOR_SECRET` is required, at least 32 characters; the
 launcher never generates or prints it, and refuses to start without it.
+This breaks every launch configuration that predates W2 slice 6: each must
+set the secret, and the refusal stays (D1458).
 
 The deployment chooses where the AS's signing keys come from (#831).
 `MISSION_KEY_RING=<absolute path>` signs with a key ring created once by
