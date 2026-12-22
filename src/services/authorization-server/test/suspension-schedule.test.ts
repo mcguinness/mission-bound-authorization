@@ -493,8 +493,11 @@ describe("suspension schedule authorization at commit (@spec status#lifecycle-au
     // The DELETE's authorization without `suspend`.
     const enderOwn = approve(undefined, ender.clientId);
     await refusedUnchanged(ender, enderOwn.id, "no suspend authorization");
-    // Cross-owner: the owner's ending authorization reaches its own Missions only.
+    // Cross-owner: the owner's ending authorization reaches its own Missions
+    // only, whether the other client's Mission records an ending authorization
+    // naming that client or renews by refresh tokens and records none.
     await refusedUnchanged(owner, enderOwn.id, "another client's Mission");
+    await refusedUnchanged(owner, uncontrolledOwn.id, "another client's Mission that renews by refresh tokens");
     // Authorized: the Mission's own client holding both arms one.
     const armed = await op(owner, { mission_id: own.id, ...revokeSchedule() });
     expect(armed.status, armed.text).toBe(200);
