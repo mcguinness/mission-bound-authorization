@@ -27712,7 +27712,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "a Mission Status Response, a Status read or a lifecycle confirmation, carries mission.authority_hash only for a caller the AS authorizes for audit or correlation use: a caller holding only the Status-read grant, the Status-read and lifecycle grants, or Join Disclosure enrollment receives none, an authorized caller receives the Mission's committed anchor, and a retransmitted confirmation replays the bytes first sent",
-    "local": "discloseProvenance (adapters/provider.ts) reads the client's configured disclose list for provenance; observeInCallerTx (kernel.ts) includes the member only when that option is set; the signed GET at the Mission Record endpoint (through the Status read policy), the lifecycle confirmation and the discharge envelope pass it; at the signed GET the privilege applies only where the caller's Status read covers the Mission, its owner included (D1460 R-F1)"
+    "local": "provenanceDisclosed (adapters/provider.ts) is this reference deployment's disclosure policy: the caller's Status read grant, its coverage of the described Mission and the configured provenance privilege (D1463); observeInCallerTx (kernel.ts) includes the member only when that option is set; the signed GET at the Mission Record endpoint, the lifecycle confirmation and the non-forwarded discharge envelope all decide it with that one predicate, for the Mission's own client too (D1460 R-F1), and each operation keeps its own authorization"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -27754,6 +27754,18 @@
      "surface": "lifecycle-endpoint"
     },
     {
+     "file": "src/services/authorization-server/test/status-authority-hash-disclosure.test.ts",
+     "name": "authority_hash disclosure on Mission Status Responses (@spec status#mission-status-response, #1682, D795) > omits authority_hash from a lifecycle confirmation to a client holding the privilege without the Status read grant: this deployment's disclosure policy requires both, and the operation itself is authorized as before (D1463)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/discharge.test.ts",
+     "name": "the discharge operation on the lifecycle endpoint > discloses authority_hash on a discharge envelope only to a caller whose Status read grant covers that Mission and who holds the provenance privilege: this deployment's disclosure policy, applied beside the discharge's own authorization, which admits all three callers (@spec status#mission-status-response, discharge#discharge-operation, D1463)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
      "file": "src/services/authorization-server/test/record-delegated-status-read.test.ts",
      "name": "a signed Status read by a client that is not the Mission's client, at the Mission Record endpoint (@spec mission-base#management, status#mission-status-authentication, W2 slice 1, D1441 A) > applies the disclosure rules: authority_hash only to the provenance holder, subject and client_id only to the PDP enrolled for that audience",
      "level": "endpoint",
@@ -27778,7 +27790,7 @@
      "surface": "verification"
     }
    ],
-   "notes": "#1682 (D795): the reference disclosed authority_hash on every Mission Status Response; it now honors a per-client provenance disclosure privilege and nothing else. Mutations: always disclosing fails the three omission tests and the discharge envelope's; never disclosing fails both carry tests; deriving it from the Status-read grant fails the omission tests; deriving it from the lifecycle grant fails the two tests whose caller holds that grant without the privilege; adding Join Disclosure enrollment fails only the enrolled-PDP test; dropping it at the lifecycle confirmation fails the lifecycle carry test. The discharge envelope is witnessed for the omission only. W2 slice 1 (D1441 A): at the signed GET the provenance holder receives the recorded anchor and no other reader does. D1460 R-F1: for the Mission's own client too, the privilege discloses only under the Status read grant covering the Mission; an owner holding the privilege without the grant (scenario B), or with a grant whose coverage excludes the Mission (scenario A), receives none. W2 slice 7 (D1441): the Status POST is deleted. The three Status-read witnesses read by the signed GET under a record policy, their titles unchanged, and the owner case pins each disclosure only where the owner holds its grant, in place of the comparison with the POST. Mutant: authority_hash disclosed to every reader was killed by assertions in both files."
+   "notes": "#1682 (D795): the reference disclosed authority_hash on every Mission Status Response; it now honors a per-client provenance disclosure privilege and nothing else. Mutations: always disclosing fails the three omission tests and the discharge envelope's; never disclosing fails both carry tests; deriving it from the Status-read grant fails the omission tests; deriving it from the lifecycle grant fails the two tests whose caller holds that grant without the privilege; adding Join Disclosure enrollment fails only the enrolled-PDP test; dropping it at the lifecycle confirmation fails the lifecycle carry test. W2 slice 1 (D1441 A): at the signed GET the provenance holder receives the recorded anchor and no other reader does. D1460 R-F1: for the Mission's own client too, the privilege discloses only under the Status read grant covering the Mission; an owner holding the privilege without the grant (scenario B), or with a grant whose coverage excludes the Mission (scenario A), receives none. W2 slice 7 (D1441): the Status POST is deleted. The three Status-read witnesses read by the signed GET under a record policy, their titles unchanged, and the owner case pins each disclosure only where the owner holds its grant, in place of the comparison with the POST. Mutant: authority_hash disclosed to every reader was killed by assertions in both files. D1463: the lifecycle confirmation and the non-forwarded discharge envelope apply the signed read's predicate. A lifecycle client holding the privilege without the Status read grant gets a confirmation without the member; of three discharge callers the mapping admits, only the one whose Status read covers the Mission receives the anchor, and the caller without the read grant and the caller whose coverage excludes the Mission receive none, each discharge succeeding. Mutants, each killed by an assertion: the predicate without the read grant (both new tests), without the coverage (the discharge test), the lifecycle site and the discharge site each reverted to the privilege alone."
   },
   {
    "id": "status.response.served-audience-aud",
