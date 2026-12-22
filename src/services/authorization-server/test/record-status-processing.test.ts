@@ -31,11 +31,11 @@ const controlledClock = await vi.hoisted(async () => {
 import { createServer, type IncomingHttpHeaders, request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { DERIVATION_POLICY } from "@mission/demo-data";
-import { createLocalJWKSet, type CryptoKey, importJWK, jwtVerify, SignJWT } from "jose";
+import { createLocalJWKSet, type CryptoKey, decodeJwt, exportJWK, generateKeyPair, importJWK, jwtVerify, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { type BuiltAs, buildAuthorizationServer, MISSION_STATUS_SCOPE } from "../src/index.js";
 import type { MissionRecord } from "../src/kernel/types.js";
-import { TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
+import { renderedRevision, TEST_APPROVAL_PRINCIPALS, trustedApprovalHeaders } from "./approval-fixture.js";
 import { CLIENT_ASSERTION_TYPE, type LifecycleTestClient, lifecycleClientAssertion, newLifecycleClient } from "./lifecycle-endpoint.helper.js";
 
 const CLIENT = "ap-agent";
@@ -132,20 +132,22 @@ function mission(c: Composition): MissionRecord {
   });
 }
 
+/** A client assertion for the Mission's own client, `ap-agent`. */
+function ownerAssertion(c: Composition): Promise<string> {
+  return new SignJWT({})
+    .setProtectedHeader({ alg: "ES256", kid: "ap-agent-auth" })
+    .setIssuer(CLIENT)
+    .setSubject(CLIENT)
+    .setAudience(c.issuer)
+    .setIssuedAt()
+    .setExpirationTime("2m")
+    .setJti(crypto.randomUUID())
+    .sign(c.agentKey);
+}
+
 /** An endpoint token for `client` (the Mission's own client when "owner") with exactly `scope`. */
 async function token(c: Composition, client: LifecycleTestClient | "owner", scope = "mission:read"): Promise<string> {
-  const assertion =
-    client === "owner"
-      ? await new SignJWT({})
-          .setProtectedHeader({ alg: "ES256", kid: "ap-agent-auth" })
-          .setIssuer(CLIENT)
-          .setSubject(CLIENT)
-          .setAudience(c.issuer)
-          .setIssuedAt()
-          .setExpirationTime("2m")
-          .setJti(crypto.randomUUID())
-          .sign(c.agentKey)
-      : await lifecycleClientAssertion(c.issuer, client, { typ: null });
+  const assertion = client === "owner" ? await ownerAssertion(c) : await lifecycleClientAssertion(c.issuer, client, { typ: null });
   const res = await fetch(`${c.issuer}/token`, {
     method: "POST",
     body: new URLSearchParams({ grant_type: "client_credentials", resource: `${c.issuer}/missions`, scope, client_assertion: assertion, client_assertion_type: CLIENT_ASSERTION_TYPE }),
@@ -162,9 +164,9 @@ interface Answer {
 }
 
 /** A raw request: a header given as an array is sent as that many field lines; a body is sent as given. */
-function raw(url: string, headers: Record<string, string | string[]>, body?: string): Promise<Answer> {
+function raw(url: string, headers: Record<string, string | string[]>, body?: string, method = "GET"): Promise<Answer> {
   return new Promise((resolve, reject) => {
-    const req = request(url, { method: "GET", headers }, (res) => {
+    const req = request(url, { method, headers }, (res) => {
       let text = "";
       res.setEncoding("utf8");
       res.on("data", (chunk) => {
@@ -396,5 +398,182 @@ describe("the per-consumer limit on the signed Status read at the Mission Record
       const ok = await raw(url(limited, known.id), { authorization: owner, accept: SIGNED, "mission-nonce": nonce() });
       expect(ok.status, ok.text).toBe(200);
     }
+  });
+});
+
+const REDIRECT_URI = "http://localhost:9999/cb";
+const VERIFIER = "record-status-processing-verifier-0123456789-0123456789-0123";
+
+/**
+ * PAR, the trusted approval service's approval and the code exchange:
+ * ap-agent's Mission access token for RESOURCE, its resource server, as a
+ * client holds one. DPoP-bound, as this server issues it.
+ */
+async function missionAccessToken(c: Composition): Promise<{ missionId: string; accessToken: string }> {
+  const challenge = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(VERIFIER))).toString("base64url");
+  const par = await fetch(`${c.issuer}/request`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: CLIENT,
+      response_type: "code",
+      redirect_uri: REDIRECT_URI,
+      resource: RESOURCE,
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+      mission_expires_in: "3600",
+      mission_intent: JSON.stringify({
+        intent: { goal: "Read Acme invoices", target_resources: [RESOURCE], expires_at: new Date(FIXED_MS + 3_600_000).toISOString().replace(/\.\d{3}Z$/, "Z") },
+      }),
+      authorization_details: JSON.stringify([{ type: "mission_resource_access", resource: RESOURCE, actions: ["payments:invoice.read"] }]),
+      client_assertion: await ownerAssertion(c),
+      client_assertion_type: CLIENT_ASSERTION_TYPE,
+    }).toString(),
+  });
+  const pushed = (await par.json()) as Json;
+  expect(par.status, JSON.stringify(pushed)).toBe(201);
+  const jar = new Map<string, string>();
+  const keep = (res: Response) => {
+    for (const line of res.headers.getSetCookie()) {
+      const [pair] = line.split(";");
+      const eq = (pair as string).indexOf("=");
+      jar.set((pair as string).slice(0, eq), (pair as string).slice(eq + 1));
+    }
+  };
+  const cookie = () => [...jar].map(([k, v]) => `${k}=${v}`).join("; ");
+  let res = await fetch(`${c.issuer}/auth?${new URLSearchParams({ client_id: CLIENT, request_uri: String(pushed.request_uri) })}`, { redirect: "manual" });
+  keep(res);
+  const uid = (res.headers.get("location") ?? "").split("/interaction/")[1] as string;
+  // The approval service's login is at the AS's fixed instant, never after it.
+  const decideHeaders = {
+    ...trustedApprovalHeaders("bob", { approver_auth_time: Math.floor(FIXED_MS / 1000) }, "alice"),
+    "content-type": "application/json",
+    cookie: cookie(),
+  };
+  const render_revision = await renderedRevision(c.issuer, uid, decideHeaders);
+  res = await fetch(`${c.issuer}/interaction/${uid}/decide`, {
+    method: "POST",
+    redirect: "manual",
+    headers: decideHeaders,
+    body: JSON.stringify({ decision: "approve", render_revision }),
+  });
+  keep(res);
+  let location = res.headers.get("location") ?? "";
+  while (location.startsWith(c.issuer)) {
+    res = await fetch(location, { redirect: "manual", headers: { cookie: cookie() } });
+    keep(res);
+    location = res.headers.get("location") ?? "";
+  }
+  const code = new URL(location).searchParams.get("code") as string;
+  const keys = await generateKeyPair("ES256", { extractable: true });
+  const tokenEndpoint = `${c.issuer}/token`;
+  const exchange = async (extra: Json = {}) =>
+    fetch(tokenEndpoint, {
+      method: "POST",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        dpop: await new SignJWT({ htu: tokenEndpoint, htm: "POST", ...extra })
+          .setProtectedHeader({ alg: "ES256", typ: "dpop+jwt", jwk: await exportJWK(keys.publicKey) })
+          .setIssuedAt()
+          .setJti(crypto.randomUUID())
+          .sign(keys.privateKey),
+      },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: REDIRECT_URI,
+        code_verifier: VERIFIER,
+        resource: RESOURCE,
+        client_assertion: await ownerAssertion(c),
+        client_assertion_type: CLIENT_ASSERTION_TYPE,
+      }).toString(),
+    });
+  let exchanged = await exchange();
+  const dpopNonce = exchanged.headers.get("dpop-nonce");
+  if (exchanged.status === 400 && dpopNonce) exchanged = await exchange({ nonce: dpopNonce });
+  const body = (await exchanged.json()) as Json;
+  expect(exchanged.status, JSON.stringify(body)).toBe(200);
+  return { missionId: body.mission_id as string, accessToken: body.access_token as string };
+}
+
+describe("the Mission Record endpoint refuses a valid access token the AS issued for another resource (@spec status#mission-status-processing step 1, mission-base#management, D1460)", () => {
+  /** The three requests the endpoint serves, each under `authorization`. */
+  const requests: Array<[string, string, (id: string, authorization: string) => Promise<Answer>]> = [
+    ["signed GET", "unauthorized", (id, authorization) => raw(url(main, id), { authorization, accept: SIGNED, "mission-nonce": nonce(), "mission-audience": RESOURCE })],
+    ["JSON GET", "invalid_token", (id, authorization) => raw(url(main, id), { authorization, accept: "application/json" })],
+    ["DELETE", "invalid_token", (id, authorization) => raw(url(main, id), { authorization }, undefined, "DELETE")],
+  ];
+  const challenge = () => `Bearer error="invalid_token", resource_metadata="${main.issuer}/.well-known/oauth-protected-resource/missions"`;
+
+  /**
+   * Each request under `authorization` is refused 401 with the invalid_token
+   * challenge, its body the one that request gives an unusable token, alike
+   * for `missionId` and an unknown identifier, and no Mission is read.
+   */
+  async function refusedAsUnusable(missionId: string, authorization: string): Promise<void> {
+    const unknown = `mission-${crypto.randomUUID()}`;
+    const clientOf = vi.spyOn(main.as.kernel, "clientIdOf");
+    const observed = vi.spyOn(main.as.kernel, "observedRecord");
+    try {
+      for (const [label, error, send] of requests) {
+        const own = await send(missionId, authorization);
+        const none = await send(unknown, authorization);
+        const unusable = await send(missionId, "Bearer not-a-token");
+        expect(own.status, `${label} ${own.text}`).toBe(401);
+        expect(own.headers["www-authenticate"], label).toBe(challenge());
+        expect((JSON.parse(own.text) as Json).error, label).toBe(error);
+        expect(observable(own), label).toEqual(observable(unusable));
+        expect(observable(own), label).toEqual(observable(none));
+      }
+      expect(clientOf).not.toHaveBeenCalled();
+      expect(observed).not.toHaveBeenCalled();
+    } finally {
+      clientOf.mockRestore();
+      observed.mockRestore();
+    }
+    expect(main.as.kernel.get(missionId)?.state).toBe("active");
+  }
+
+  it("refuses the Mission access token a client holds for its resource server, on the signed GET, the JSON GET and the DELETE: 401 with the invalid_token challenge an unusable token gets, alike for its own Mission and an unknown identifier, reading no Mission. It is no client-credentials token, so the token lookup refuses it before the audience check", async () => {
+    const { missionId, accessToken } = await missionAccessToken(main);
+    expect(decodeJwt(accessToken)).toMatchObject({ client_id: CLIENT, aud: RESOURCE });
+    // The check that refuses it: the endpoint's client-credentials token lookup finds nothing.
+    expect(await main.as.provider.ClientCredentials.find(accessToken)).toBeUndefined();
+    await refusedAsUnusable(missionId, `Bearer ${accessToken}`);
+  });
+
+  it("refuses at the audience check a client-credentials token for another resource, though it carries mission:read and its client owns the Mission: 401 with the invalid_token challenge, alike for the Mission and an unknown identifier, reading no Mission. This composition issues no such token over the wire (invalid_target), so the AS's own token model mints it", async () => {
+    const missionId = mission(main).id;
+    const wire = await fetch(`${main.issuer}/token`, {
+      method: "POST",
+      body: new URLSearchParams({ grant_type: "client_credentials", resource: RESOURCE, scope: "mission:read", client_assertion: await ownerAssertion(main), client_assertion_type: CLIENT_ASSERTION_TYPE }),
+    });
+    const refused = (await wire.json()) as Json;
+    expect(wire.status, JSON.stringify(refused)).toBe(400);
+    expect(refused.error).toBe("invalid_target");
+    expect(refused.access_token).toBeUndefined();
+    // Minted as the client credentials grant mints one, for RESOURCE instead
+    // of the record endpoint: opaque, bearer, ap-agent's, mission:read.
+    const provider = main.as.provider;
+    const ResourceServer = (provider as unknown as { ResourceServer: new (identifier: string, data: unknown) => unknown }).ResourceServer;
+    const client = await provider.Client.find(CLIENT);
+    if (!client) throw new Error(`${CLIENT} is registered`);
+    const minted = new provider.ClientCredentials({ client, scope: "mission:read" });
+    (minted as unknown as { resourceServer: unknown }).resourceServer = new ResourceServer(RESOURCE, {
+      audience: RESOURCE,
+      scope: "mission:read",
+      accessTokenFormat: "opaque",
+      accessTokenTTL: 300,
+    });
+    const value = await minted.save();
+    const found = await provider.ClientCredentials.find(value);
+    expect(found?.isValid).toBe(true);
+    expect(found?.clientId).toBe(CLIENT);
+    expect(found?.aud).toBe(RESOURCE);
+    expect(found?.scopes.has("mission:read")).toBe(true);
+    await refusedAsUnusable(missionId, `Bearer ${value}`);
+    // The control: the same client's record endpoint token reads the Mission.
+    const own = await raw(url(main, missionId), { authorization: await token(main, "owner"), accept: SIGNED, "mission-nonce": nonce(), "mission-audience": RESOURCE });
+    expect(own.status, own.text).toBe(200);
   });
 });
