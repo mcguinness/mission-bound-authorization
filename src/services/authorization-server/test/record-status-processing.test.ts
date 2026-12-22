@@ -214,6 +214,8 @@ describe("the signed Status read at the Mission Record endpoint, in the Status d
       ["a read token, malformed nonce", 400, "invalid_request", (id) => raw(url(main, id), signed({ authorization: read, "mission-nonce": bad }))],
       ["a read token, a malformed audience", 400, "invalid_request", (id) => raw(url(main, id), signed({ authorization: read, "mission-nonce": nonce(), "mission-audience": "a b" }))],
       ["a read token, a repeated Mission-Nonce", 400, "invalid_request", (id) => raw(url(main, id), signed({ authorization: read, "mission-nonce": [nonce(), nonce()] }))],
+      ["a read token, combined Mission-Nonce values", 400, "invalid_request", (id) => raw(url(main, id), signed({ authorization: read, "mission-nonce": `${nonce()}, ${nonce()}` }))],
+      ["a read token, a repeated Mission-Audience", 400, "invalid_request", (id) => raw(url(main, id), signed({ authorization: read, "mission-nonce": nonce(), "mission-audience": [RESOURCE, RESOURCE] }))],
       ["a read token, a query", 400, "invalid_request", (id) => raw(url(main, id, "?audience=x"), signed({ authorization: read, "mission-nonce": nonce() }))],
       ["a read token, a body", 400, "invalid_request", (id) => raw(url(main, id), signed({ authorization: read, "mission-nonce": nonce(), "content-type": "text/plain", "content-length": "1" }), "x")],
     ];
@@ -307,6 +309,27 @@ describe("the signed Status read at the Mission Record endpoint, in the Status d
       const { payload } = await jwtVerify(listed.text, keys, { issuer: main.issuer, audience: RESOURCE, typ: "mission-status-response+jwt", currentDate: new Date(FIXED_MS) });
       expect(payload.sub, caller).toBe(caller);
       expect(payload.nonce, caller).toBe(n);
+    }
+  });
+});
+
+describe("the signed Status read's Mission-Nonce syntax (@spec status#mission-status-request, D1463)", () => {
+  it("answers a Mission-Nonce of 16 or of 128 ASCII letters, digits, hyphens and underscores, echoing it in the signed response, and refuses one of 15 or 129 characters, or carrying padding or a base64 character outside that set, invalid_request without echoing it", async () => {
+    const known = mission(main);
+    const read = await token(main, reader);
+    const get = (n: string) => raw(url(main, known.id), { accept: SIGNED, authorization: read, "mission-nonce": n });
+    for (const n of ["A".repeat(16), "aZ09-_".repeat(21).concat("xy")]) {
+      expect(n.length === 16 || n.length === 128).toBe(true);
+      const a = await get(n);
+      expect(a.status, `${n.length} ${a.text}`).toBe(200);
+      expect(decodeJwt(a.text).nonce).toBe(n);
+    }
+    for (const n of ["A".repeat(15), "A".repeat(129), `${"A".repeat(20)}==`, `${"A".repeat(20)}+`, `${"A".repeat(20)}/`, `${"A".repeat(20)}.`]) {
+      const a = await get(n);
+      expect(a.status, `${n} ${a.text}`).toBe(400);
+      const body = JSON.parse(a.text) as Json;
+      expect(body.error, n).toBe("invalid_request");
+      expect(body, n).not.toHaveProperty("nonce");
     }
   });
 });
