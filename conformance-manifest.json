@@ -27839,7 +27839,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "a Mission Status response's envelope `sub` is the authenticated requesting client's identifier, for every caller, so a response is bound to its caller and names no other party there",
-    "local": "the signed GET at the Mission Record endpoint signs the endpoint token's client, for the Mission's own client and for another client. The Lifecycle response keeps its acting party (status.lifecycle.acting-party-reflected) and the discharge response the Mission's client"
+    "local": "the signed GET at the Mission Record endpoint signs the endpoint token's client, for the Mission's own client and for another client. The Lifecycle response, discharge included, signs its acting party (status.lifecycle.acting-party-reflected)"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -27857,7 +27857,7 @@
      "surface": "verification"
     }
    ],
-   "notes": "#1407: the producer side of consumer check 6 and of Mission Status Response Replay's caller binding. Proved by defects that sign the Mission's client as sub again, on the endpoint and on the development route. Requoted (#1724 C2, D847) to the AS-side MUST the Response section now states; consumer check 6 is unchanged. W2 slices 1 and 2 (D1441): at the signed GET every verified read asserts sub equals the endpoint token's client, for the Mission's own client and for another client. W2 slice 7 (D1441): the Status endpoint and its development GET are deleted with their three witnesses; the pinned signed responses assert sub for each reader. Mutant: the Mission's client signed as sub at the signed GET was killed by assertions in record-delegated-status-read, record-status-processing and record-join-disclosure."
+   "notes": "#1407: the producer side of consumer check 6 and of Mission Status Response Replay's caller binding. Proved by defects that sign the Mission's client as sub again, on the endpoint and on the development route. Requoted (#1724 C2, D847) to the AS-side MUST the Response section now states; consumer check 6 is unchanged. W2 slices 1 and 2 (D1441): at the signed GET every verified read asserts sub equals the endpoint token's client, for the Mission's own client and for another client. W2 slice 7 (D1441): the Status endpoint and its development GET are deleted with their three witnesses; the pinned signed responses assert sub for each reader. Mutant: the Mission's client signed as sub at the signed GET was killed by assertions in record-delegated-status-read, record-status-processing and record-join-disclosure. D1463 step 5 (R5-R1): the discharge response signs its acting party too (status.lifecycle.acting-party-reflected)."
   },
   {
    "id": "status.response.consumer-sub-check",
@@ -29413,7 +29413,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "the signed Lifecycle response's envelope `sub` is the acting party",
-    "local": "the acting party is the authenticated client_id; its record is the retained response row's principal, not a separate audit log. discharge keeps its companion's result shape and its envelope sub stays the Mission's client: a visible SHOULD departure on that operation (#1240 review)"
+    "local": "the acting party is the authenticated client_id; its record is the retained response row's principal, not a separate audit log. discharge keeps its companion's result shape, and its envelope sub is the acting party, for the targeted Mission and for a forwarded replacement"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -29423,9 +29423,21 @@
      "name": "Mission Lifecycle endpoint signed state-only response (@spec status#mission-status-response, status#mission-lifecycle-endpoint, #1191) > answers complete with the signed state-only Mission Status Response: requester aud and sub, the request's nonce, and every required member",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/discharge.test.ts",
+     "name": "the discharge operation on the lifecycle endpoint > signs the discharge envelope's sub as the acting party that discharged, never the Mission's own client (@spec status#lifecycle-authorization, status#mission-status-response, discharge#discharge-result, D1463)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/discharge-carryover.test.ts",
+     "name": "a forwarded discharge answers under the caller's Status read of the replacement (@spec discharge#discharge-carryover, status#mission-status-authentication, D1460) > answers the replacement's Status envelope only where the caller's Status read covers the replacement, and a Discharge Receipt where the caller holds the read grant but its coverage names another Subject",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1191 (D416): the advertised Mission Lifecycle endpoint. W2 slice 7 (D1441): the revoke-only witness is deleted with Lifecycle revoke; the complete witness asserts sub. Requoted (#1724 C2, D847): the envelope `sub` carries the acting party as a MUST (Response); the former SHOULD to reflect it in `sub` or an audit member is subsumed, and an additional deployment-defined audit member is a MAY."
+   "notes": "#1191 (D416): the advertised Mission Lifecycle endpoint. W2 slice 7 (D1441): the revoke-only witness is deleted with Lifecycle revoke; the complete witness asserts sub. Requoted (#1724 C2, D847): the envelope `sub` carries the acting party as a MUST (Response); the former SHOULD to reflect it in `sub` or an audit member is subsumed, and an additional deployment-defined audit member is a MAY. D1463 step 5 (R5-R1): the #1240 discharge departure, recorded while reflecting the acting party was a SHOULD, outlived the D847 requote that made it a MUST; the discharge envelope now signs the acting party, and both discharge witnesses assert it (the forwarded one for the replacement). Mutant: the discharge observation without its acting party, killed in discharge and discharge-carryover."
   },
   {
    "id": "status.lifecycle.base-operation-response",
