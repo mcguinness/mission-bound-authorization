@@ -29241,7 +29241,7 @@
    "assertion": "refusal",
    "observation": {
     "normative": "a caller holding the lifecycle authorization is refused every request the deployment's policy does not authorize for that acting party, operation and Mission, with the not-found response of an unknown Mission and no change to the Mission: a Mission outside the tenant, Subjects or requesting clients its policy names, and an operation its policy omits; the refusal precedes stale_version and conflict, and a caller whose policy names the Mission acts on it",
-    "local": "The policy is the client's lifecycleClientGrants entry, or a lifecycleClients registration: operations among revoke, suspend, resume, complete and contain, and a Mission scope by Subject (iss, optionally sub) and requesting client_id; a bare grant list keeps deployment-wide authority, and an unknown operation fails the boot. The reference kernel holds one Subject issuer namespace (assertLocalPrincipal), so the tenant boundary it expresses is the Subject issuer: a client scoped to another issuer is refused on every Mission here, and a client scoped to this issuer acts. The dev-only path route's service-token principals carry no policy."
+    "local": "The policy is the client's lifecycleClientGrants entry, or a lifecycleClients registration: operations among suspend, resume, complete and contain, and a Mission scope by Subject (iss, optionally sub) and requesting client_id; a bare grant list keeps deployment-wide authority, and an unknown operation fails the boot, `revoke` among them, which the endpoint does not serve (D1463). The reference kernel holds one Subject issuer namespace (assertLocalPrincipal), so the tenant boundary it expresses is the Subject issuer: a client scoped to another issuer is refused on every Mission here, and a client scoped to this issuer acts. The dev-only path route's service-token principals carry no policy."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -29269,9 +29269,15 @@
      "name": "Mission Lifecycle authorization for the acting party, operation and Mission (@spec status#lifecycle-authorization, #1535) > refuses at boot a lifecycle policy naming an operation the lifecycle grant does not govern",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
+     "name": "Mission Lifecycle authorization for the acting party, operation and Mission (@spec status#lifecycle-authorization, #1535) > refuses at boot a lifecycle policy naming `revoke`, which the endpoint does not serve, whether the policy is a lifecycle grant entry or a lifecycle client registration (D1463, D1441)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1535 finding 1 (D649). Proved by dropping the Mission scope (both scope tests fail), by skipping it for suspend only (the tenant test fails on the stale expected_version: 409 stale_version) and for complete only (it fails on complete: 409 conflict; W2 route retirement (D1441): re-vehicled, skipping it for complete fails the tenant's complete with a signed 200, and for resume fails resume on a completed Mission with 409 conflict), by dropping the requesting-client match and the Subject sub match (the scope test fails), and by dropping the operations check (the revoke-schedule test fails on arming the revoke schedule; W2, D1441: its composition serves no direct Lifecycle revoke)."
+   "notes": "#1535 finding 1 (D649). Proved by dropping the Mission scope (both scope tests fail), by skipping it for suspend only (the tenant test fails on the stale expected_version: 409 stale_version) and for complete only (it fails on complete: 409 conflict; W2 route retirement (D1441): re-vehicled, skipping it for complete fails the tenant's complete with a signed 200, and for resume fails resume on a completed Mission with 409 conflict), by dropping the requesting-client match and the Subject sub match (the scope test fails), and by dropping the operations check (the revoke-schedule test fails on arming the revoke schedule; W2, D1441: its composition serves no direct Lifecycle revoke). D1463: the policy option `revoke` is removed with the operation it named; a lifecycle grant entry or a lifecycle client registration naming it fails the boot (mutant: restoring it to the set fails the new boot test)."
   },
   {
    "id": "status.lifecycle.act-not-a-grant",

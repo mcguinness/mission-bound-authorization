@@ -2337,8 +2337,8 @@
    "verbs": [
     "govern"
    ],
-   "summary": "A `mission_id`-keyed status surface with signed responses, plus a lifecycle endpoint for explicit `revoke`, `suspend`, `resume`, and `complete` transitions and the `suspended` and `completed` states.",
-   "pull_when": "You must observe or change Mission state beyond token expiry (revoke, suspend, complete).",
+   "summary": "The Mission Status operation, keyed by `mission_id`, with signed responses, plus the Mission Lifecycle endpoint's `suspend`, `resume`, and `complete` operations, the `suspended` state, and the `completed` termination reason.",
+   "pull_when": "You must observe Mission state beyond token expiry, or suspend, resume, or complete a Mission.",
    "normative_references": [
     "draft-mcguinness-oauth-mission",
     "draft-mcguinness-oauth-mission-base"

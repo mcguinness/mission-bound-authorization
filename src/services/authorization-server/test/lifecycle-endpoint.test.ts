@@ -619,6 +619,32 @@ describe("Mission Lifecycle authorization for the acting party, operation and Mi
     ).rejects.toThrow(/unknown operation discharge/);
   });
 
+  it("refuses at boot a lifecycle policy naming `revoke`, which the endpoint does not serve, whether the policy is a lifecycle grant entry or a lifecycle client registration (D1463, D1441)", async () => {
+    await expect(
+      buildAuthorizationServer({
+        issuer: "http://localhost:1",
+        lifecycleClientGrants: {
+          [consoleClient.clientId]: { grants: [MISSION_LIFECYCLE_SCOPE], operations: ["suspend", "revoke"] },
+        },
+      }),
+    ).rejects.toThrow(/^lifecycleClientGrants: \S+ names unknown operation revoke$/);
+    const registered = await newLifecycleClient("lc-revoke-policy");
+    await expect(
+      buildAuthorizationServer({
+        issuer: "http://localhost:1",
+        lifecycleClients: [
+          {
+            client_id: registered.clientId,
+            client_name: registered.metadata.client_name as string,
+            jwks: registered.metadata.jwks as { keys: Record<string, unknown>[] },
+            grants: [MISSION_LIFECYCLE_SCOPE],
+            operations: ["revoke"],
+          },
+        ],
+      }),
+    ).rejects.toThrow(/^lifecycleClientGrants: \S+ names unknown operation revoke$/);
+  });
+
   it("answers a client holding the lifecycle grant for another tenant exactly as it answers an unknown Mission: complete, resume on a completed Mission and a stale expected_version alike, leaving the Mission unchanged; a client whose policy names the Mission's tenant acts on it", async () => {
     const m = approve();
     const before = as.kernel.get(m.id);

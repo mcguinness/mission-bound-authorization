@@ -1120,8 +1120,8 @@ export const MISSION_DISPATCH_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:mis
 const TEMPLATE_CONSENT_RENDERING = "template-consent";
 
 /**
- * @spec status#mission-status-authentication — the scope the four Mission-state
- * lifecycle operations (`revoke`, `suspend`, `resume`, `complete`, and this
+ * @spec status#mission-status-authentication — the scope the Mission-state
+ * lifecycle operations (`suspend`, `resume`, `complete`, and this
  * deployment's `contain`) require at the Mission Lifecycle endpoint.
  */
 export const MISSION_LIFECYCLE_SCOPE = "mission_lifecycle";
@@ -1169,8 +1169,10 @@ const LIFECYCLE_CLIENT_GRANTS: ReadonlySet<string> = new Set([
 /**
  * @spec status#lifecycle-authorization (#1535): the operations
  * `mission_lifecycle` governs, which a lifecycle client's policy may name.
+ * The endpoint serves no `revoke` (D1441), so a policy naming it fails the
+ * boot like any other operation outside this set (D1463).
  */
-const LIFECYCLE_GRANT_OPERATIONS: ReadonlySet<string> = new Set(["revoke", "suspend", "resume", "complete", "contain"]);
+const LIFECYCLE_GRANT_OPERATIONS: ReadonlySet<string> = new Set(["suspend", "resume", "complete", "contain"]);
 
 /**
  * @spec status#lifecycle-authorization (#1535): the Missions a lifecycle
@@ -1197,7 +1199,7 @@ export interface LifecycleMissionScope {
  */
 export interface LifecycleClientPolicy {
   grants: readonly string[];
-  /** Among `revoke`, `suspend`, `resume`, `complete` and `contain`. */
+  /** Among `suspend`, `resume`, `complete` and `contain`. */
   operations?: readonly string[];
   missions?: LifecycleMissionScope;
   /**
