@@ -28,9 +28,9 @@ const RECORDS = {
   operators: [{ id: "record-operator", secret: randomUUID(), owners: ["ap-agent"] }],
 };
 
-/** Every default capability but `token-revocation`, plus `extra`. */
-const without = (...extra: ProviderCapability[]) =>
-  new Set<ProviderCapability>([...ALL_PROVIDER_CAPABILITIES.filter((c) => c !== "token-revocation"), ...extra]);
+/** Every default capability but `token-revocation` and `omit`, plus `extra`. */
+const without = (omit: ProviderCapability[], ...extra: ProviderCapability[]) =>
+  new Set<ProviderCapability>([...ALL_PROVIDER_CAPABILITIES.filter((c) => c !== "token-revocation" && !omit.includes(c)), ...extra]);
 
 /** Every default capability, `token-revocation` among them, plus `extra`. */
 const withRevocation = (...extra: ProviderCapability[]) => new Set<ProviderCapability>([...ALL_PROVIDER_CAPABILITIES, ...extra]);
@@ -44,8 +44,8 @@ const build = (capabilities: Set<ProviderCapability>) =>
   });
 
 describe("beside the record policy, the deferred features still require token-revocation (D1458 item 4)", { timeout: 30_000 }, () => {
-  it("Deferred Mission Approval refuses to assemble without token-revocation, though the policy serves RFC 7009, and assembles with it", async () => {
-    await expect(build(without("deferred-approval"))).rejects.toThrow(
+  it("Deferred Mission Approval refuses to assemble without token-revocation, though the policy serves RFC 7009, and assembles with it (Expansion off, so its own precondition does not decide)", async () => {
+    await expect(build(without(["expansion"], "deferred-approval"))).rejects.toThrow(
       "the deferred-approval capability needs token-revocation (the deferred substrate's cancellation)",
     );
     const built = await build(withRevocation("deferred-approval"));
@@ -54,7 +54,7 @@ describe("beside the record policy, the deferred features still require token-re
 
   it("Expansion's deferred completion refuses to assemble without token-revocation, though the policy serves RFC 7009, and assembles with it", async () => {
     expect(ALL_PROVIDER_CAPABILITIES).toContain("expansion");
-    await expect(build(without())).rejects.toThrow(
+    await expect(build(without([]))).rejects.toThrow(
       "the expansion capability's deferred completion needs token-revocation (the deferred substrate's cancellation)",
     );
     await expect(build(withRevocation())).resolves.toBeDefined();
