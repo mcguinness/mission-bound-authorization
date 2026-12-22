@@ -2652,13 +2652,14 @@ export async function buildAuthorizationServer(opts: {
     devOrdinaryIssuance: opts.devOrdinaryIssuance === true,
     ...(opts.capabilities ? { capabilities: opts.capabilities } : {}),
     // The provider receives the record policy, the transaction authorization
-    // configuration and the dev ordinary-token key exactly where these
-    // options are set (buildProvider above).
+    // configuration, the dev ordinary-token key and the cross-organization
+    // configuration exactly where these options are set (buildProvider above).
     servedCapabilities: servedCapabilities({
       capabilities: opts.capabilities,
       ...(opts.missionRecords ? { missionRecords: opts.missionRecords } : {}),
       ...(opts.transactionAuthorization ? { txnAuthorization: opts.transactionAuthorization } : {}),
       ...(opts.devOrdinaryIssuance ? { devOrdinaryIssuance: true } : {}),
+      ...(opts.crossOrg ? { crossOrg: opts.crossOrg } : {}),
     }),
     ...(suspensionScheduler ? { suspensionScheduler } : {}),
     ...(joinAssertionService ? { joinAssertions: joinAssertionService } : {}),

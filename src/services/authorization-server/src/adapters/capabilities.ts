@@ -108,7 +108,9 @@ export type ProviderCapability =
    * @spec deferred-approval (#1185): Deferred Mission Approval, the
    * `completion_mode=deferred` creation path with its `mdfr_` poll,
    * cancellation by revocation, and `governed_policy` completion. Opt-in:
-   * off unless a set names it, and it needs `token-revocation`.
+   * off unless a set names it, and it needs the RFC 7009 endpoint served
+   * (`capabilityServed(opts, "token-revocation")`), which the Mission Record
+   * policy serves without the configured capability (D1460).
    */
   | "deferred-approval"
   /**
@@ -315,15 +317,18 @@ export function capabilityEnabled(
  * @spec mission-base#lifecycle, status#as-metadata (W2, D1458 (4), D1460
  * T-F2): whether the surface of `capability` is served, which the provider
  * mounts and advertises from this function and the assembly reports beside
- * the configured set ({@link capabilityEnabled}). They differ in four places.
+ * the configured set ({@link capabilityEnabled}). They differ in five places.
  * RFC 7009 token revocation is served wherever the Mission Record policy is,
  * configured or not, since the base requires the authorization server to
  * accept a lineage's refresh token for revocation (D1452). The signed Mission
  * Status read is served only at the Mission Record endpoint, so a configured
  * `status` serves it only beside the policy. The transaction authorization
- * endpoint and the dev ordinary-token route are served only where their
- * configuration is supplied. Every other capability is served where it is
- * configured.
+ * endpoint, the dev ordinary-token route and the cross-organization chain
+ * exchange are served only where their configuration is supplied. Every
+ * other capability is served where it is configured, given the stores and
+ * keys its handler needs, which `buildAuthorizationServer` always supplies;
+ * an assembly that omits one serves that surface refusing every request,
+ * and this report does not detect it.
  */
 export function capabilityServed(
   opts: {
@@ -331,6 +336,7 @@ export function capabilityServed(
     missionRecords?: unknown;
     txnAuthorization?: unknown;
     devOrdinaryIssuance?: unknown;
+    crossOrg?: unknown;
   },
   capability: ProviderCapability,
 ): boolean {
@@ -343,6 +349,8 @@ export function capabilityServed(
       return opts.txnAuthorization !== undefined && capabilityEnabled(opts, capability);
     case "dev-token":
       return opts.devOrdinaryIssuance !== undefined && capabilityEnabled(opts, capability);
+    case "cross-org":
+      return opts.crossOrg !== undefined && capabilityEnabled(opts, capability);
     default:
       return capabilityEnabled(opts, capability);
   }

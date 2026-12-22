@@ -1196,3 +1196,9 @@ describe("origin-principal entitlement authority narrowing (@spec cross-domain#d
     expect(body.error).toBe("invalid_grant");
   });
 });
+
+describe("the served-capability report (@spec mission-base#lifecycle, D1460 T-F2, D1463)", () => {
+  it("reports the cross-organization chain exchange served where its configuration is supplied, as this assembly's is", () => {
+    expect(as.servedCapabilities.has("cross-org")).toBe(true);
+  });
+});

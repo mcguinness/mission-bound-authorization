@@ -2,19 +2,21 @@
  * @spec mission-base#lifecycle, status#as-metadata (W2, D1458 (4), D1460
  * T-F2): the assembly reports the capabilities whose surfaces it serves
  * beside the configured set, and the report agrees with what the provider
- * serves and advertises. The two differ in four places: RFC 7009 token
+ * serves and advertises. The two differ in five places: RFC 7009 token
  * revocation is served wherever the Mission Record policy is; the signed
- * Mission Status read only beside it; the transaction authorization endpoint
- * and the dev ordinary-token route only where their configuration is
- * supplied. Everywhere else the served set is the configured set.
+ * Mission Status read only beside it; the transaction authorization endpoint,
+ * the dev ordinary-token route and the cross-organization chain exchange
+ * only where their configuration is supplied. Everywhere else the served set
+ * is the configured set.
  */
+import { importJWK, SignJWT } from "jose";
 import { afterAll, describe, expect, it } from "vitest";
 import { ALL_PROVIDER_CAPABILITIES, buildAuthorizationServer, capabilityEnabled, type ProviderCapability } from "../src/index.js";
 import { TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
 
 /** The issuance-only capability set (src/demo/src/issuance-only.ts). */
 const ISSUANCE_ONLY: ProviderCapability[] = ["introspection", "revocation-propagation", "derivation-limits"];
-const DIVERGENT: ProviderCapability[] = ["token-revocation", "status", "transaction-authorization", "dev-token"];
+const DIVERGENT: ProviderCapability[] = ["token-revocation", "status", "transaction-authorization", "dev-token", "cross-org"];
 
 const servers: { close: () => void }[] = [];
 afterAll(() => {
@@ -45,7 +47,7 @@ async function assembled(capabilities: ProviderCapability[], extra: Record<strin
   const res = await fetch(`http://localhost:${port}/.well-known/openid-configuration`);
   expect(res.status).toBe(200);
   const meta = (await res.json()) as Record<string, unknown>;
-  // Outside the four divergences, the served set is the configured set.
+  // Outside the five divergences, the served set is the configured set.
   for (const capability of ALL_PROVIDER_CAPABILITIES.filter((c) => !DIVERGENT.includes(c))) {
     expect(as.servedCapabilities.has(capability), capability).toBe(capabilityEnabled({ capabilities: configured }, capability));
   }
@@ -61,6 +63,34 @@ async function assembled(capabilities: ProviderCapability[], extra: Record<strin
   });
   expect(dev.status).not.toBe(401);
   expect(as.servedCapabilities.has("dev-token"), `dev route ${dev.status}`).toBe(dev.status !== 501);
+  // The cross-organization chain exchange, by its authenticated client:
+  // refused as an unsupported subject token type exactly where it is not served.
+  const assertion = await new SignJWT({})
+    .setProtectedHeader({ alg: "ES256" })
+    .setIssuer("ap-agent")
+    .setSubject("ap-agent")
+    .setAudience("http://localhost:0")
+    .setIssuedAt()
+    .setExpirationTime("2m")
+    .setJti(crypto.randomUUID())
+    .sign(await importJWK(as.agentClientJwk as never, "ES256"));
+  const chain = await fetch(`http://localhost:${port}/token`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
+      subject_token: "not-a-chain",
+      subject_token_type: "urn:ietf:params:oauth:token-type:mission-delegation-chain",
+      audience: "https://api.example.com",
+      client_assertion: assertion,
+      client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+    }).toString(),
+  });
+  const chainBody = (await chain.json()) as { error?: string; error_description?: string };
+  const unsupported = chainBody.error === "invalid_request" && chainBody.error_description === "unsupported subject_token_type";
+  if (capabilityEnabled({ capabilities: configured }, "cross-org")) {
+    expect(as.servedCapabilities.has("cross-org"), JSON.stringify(chainBody)).toBe(!unsupported);
+  }
   if (records) expect(as.servedCapabilities.has("status")).toBe(meta.mission_status_supported === true);
   return { as, meta };
 }
@@ -81,7 +111,7 @@ describe("the served-capability report beside the configured set (@spec mission-
     // Expansion's deferred completion still needs token revocation configured.
     const all = ALL_PROVIDER_CAPABILITIES.filter((c) => c !== "token-revocation" && c !== "expansion");
     const withoutPolicy = await assembled(all, {}, false);
-    for (const capability of ["status", "transaction-authorization", "dev-token", "token-revocation"] as const) {
+    for (const capability of ["status", "transaction-authorization", "dev-token", "token-revocation", "cross-org"] as const) {
       expect(withoutPolicy.as.servedCapabilities.has(capability), capability).toBe(false);
     }
     expect(withoutPolicy.as.capabilities?.has("status")).toBe(true);
