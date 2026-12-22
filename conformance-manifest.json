@@ -88188,9 +88188,21 @@
      "name": "Deferred Mission Approval capability (@spec deferred-approval#deferred-approval, deferred-approval#policy-completion) > is off by default (the hint is ignored, an mdfr_ code is unknown, nothing is advertised), and where on advertises deferral and its cancellation",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
+     "name": "deferred Mission approval state, lifetime, cancellation and queue (@spec deferred-approval#state-machine, deferred-approval#pending-staleness, deferred-approval#queue-pressure) > advertises the revocation endpoint and the deferral-code token type a client checks before relying on cancellation (DTR -00 Section 7.4, D1460)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
+     "name": "deferred Mission approval state, lifetime, cancellation and queue under the Mission Record policy with token-revocation off, whose revocation endpoint is the cancellation (@spec deferred-approval#state-machine, deferred-approval#pending-staleness, deferred-approval#queue-pressure, mission-base#lifecycle, D1460) > advertises the revocation endpoint and the deferral-code token type a client checks before relying on cancellation (DTR -00 Section 7.4, D1460)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#1300 review (D474)."
+   "notes": "#1300 review (D474). D1460: the revocation endpoint and the deferral-code token type are advertised on both assemblies, the record-policy one with token-revocation off."
   },
   {
    "id": "deferred-approval.deferral.code-binding",
@@ -88280,13 +88292,19 @@
      "surface": "token-endpoint"
     },
     {
+     "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
+     "name": "deferred Mission approval state, lifetime, cancellation and queue under the Mission Record policy with token-revocation off, whose revocation endpoint is the cancellation (@spec deferred-approval#state-machine, deferred-approval#pending-staleness, deferred-approval#queue-pressure, mission-base#lifecycle, D1460) > cancels at the revocation endpoint for the bound client only, and never delivers a cancelled approval",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
      "file": "src/services/authorization-server/test/mission-approval-deferral.test.ts",
      "name": "deferred approval store bounds and cancellation (@spec deferred-approval#queue-pressure, deferred-approval#state-machine) > treats a cancellation after approval but before delivery as redeemed and then cancelled",
      "level": "unit",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1185 wire path (capability deferred-approval, default off)."
+   "notes": "#1185 wire path (capability deferred-approval, default off). D1460: also witnessed on a second assembly under the Mission Record policy with token-revocation off, whose RFC 7009 endpoint the policy serves."
   },
   {
    "id": "deferred-approval.deferral.pending-lifetime",
@@ -88352,13 +88370,19 @@
      "surface": "token-endpoint"
     },
     {
+     "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
+     "name": "deferred Mission approval state, lifetime, cancellation and queue under the Mission Record policy with token-revocation off, whose revocation endpoint is the cancellation (@spec deferred-approval#state-machine, deferred-approval#pending-staleness, deferred-approval#queue-pressure, mission-base#lifecycle, D1460) > bounds a client's pending approvals and refuses further submissions until the queue drains",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
      "file": "src/services/authorization-server/test/mission-approval-deferral.test.ts",
      "name": "deferred approval store bounds and cancellation (@spec deferred-approval#queue-pressure, deferred-approval#state-machine) > refuses a client's further submissions at its pending bound until the queue drains, other clients unaffected",
      "level": "unit",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1185 wire path (capability deferred-approval, default off)."
+   "notes": "#1185 wire path (capability deferred-approval, default off). D1460: also witnessed on a second assembly under the Mission Record policy with token-revocation off, whose RFC 7009 endpoint the policy serves."
   },
   {
    "spec": "draft-mcguinness-oauth-mission-approval.md",
@@ -88382,13 +88406,25 @@
    "coverage": "partial",
    "tests": [
     {
+     "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
+     "name": "deferred Mission approval state, lifetime, cancellation and queue (@spec deferred-approval#state-machine, deferred-approval#pending-staleness, deferred-approval#queue-pressure) > serializes a cancellation with the resolving poll's release: a revocation that lands while the delivery is in flight leaves the claim unable to confirm, so no token is sent and every later poll answers access_denied (@spec deferred-approval#state-machine, D1460)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
+     "name": "deferred Mission approval state, lifetime, cancellation and queue under the Mission Record policy with token-revocation off, whose revocation endpoint is the cancellation (@spec deferred-approval#state-machine, deferred-approval#pending-staleness, deferred-approval#queue-pressure, mission-base#lifecycle, D1460) > serializes a cancellation with the resolving poll's release: a revocation that lands while the delivery is in flight leaves the claim unable to confirm, so no token is sent and every later poll answers access_denied (@spec deferred-approval#state-machine, D1460)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
      "file": "src/services/authorization-server/test/mission-approval-deferral.test.ts",
      "name": "deferred approval store bounds and cancellation (@spec deferred-approval#queue-pressure, deferred-approval#state-machine) > treats a cancellation after approval but before delivery as redeemed and then cancelled",
      "level": "unit",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "D1460 (T-F3): row recorded now; the fix is assigned to W3. The store test interleaves a cancellation with an in-flight delivery claim and with a confirmed delivery. No test races the revocation endpoint against the resolving poll over the wire."
+   "notes": "D1460 (T-F3): row recorded now; the fix is assigned to W3. The store test interleaves a cancellation with an in-flight delivery claim and with a confirmed delivery. The wire test (D1460) holds a revocation at the endpoint inside the resolving poll's mint, after its delivery claim and before the confirmation: the claim cannot confirm, no token is sent and later polls answer access_denied, on both assemblies. Partial until W3 settles what a cancellation that wins does with the Mission (cancel-ends-unreachable-mission)."
   },
   {
    "spec": "draft-mcguinness-oauth-mission-approval.md",
@@ -88411,7 +88447,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "D1460 (T-F3): the missing requirement, recorded now; the fix and its tests are assigned to W3. The independent review's scratch run (2026-12-21) showed the Mission active with no grant after an approved-then-cancelled request."
+   "notes": "D1460 (T-F3): the missing requirement, recorded now; the fix and its tests are assigned to W3. The independent review's scratch run (2026-12-21) showed the Mission active with no grant after an approved-then-cancelled request. D1460: the wire test `cancels at the revocation endpoint for the bound client only, and never delivers a cancelled approval` pins the current behavior on both assemblies (the Mission stays active with no grant bound); it is not cited here, and W3 changes that assertion."
   },
   {
    "spec": "draft-mcguinness-oauth-mission-approval.md",
