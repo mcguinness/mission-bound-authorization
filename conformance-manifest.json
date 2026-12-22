@@ -3524,12 +3524,12 @@
     },
     {
      "file": "src/services/authorization-server/test/record-delegated-status-read.test.ts",
-     "name": "a signed Status read by a client that is not the Mission's client, at the Mission Record endpoint (@spec mission-base#management, status#mission-status-authentication, W2 slice 1, D1441 A) > authorizes the audience by the record policy: an audience outside the reader's grant is 404 here, where the Status endpoint served it",
+     "name": "a signed Status read by a client that is not the Mission's client, at the Mission Record endpoint (@spec mission-base#management, status#mission-status-authentication, W2 slice 1, D1441 A) > authorizes the audience by the record policy: an audience outside the reader's grant is 404",
      "level": "endpoint",
      "surface": "verification"
     }
    ],
-   "notes": "#1535 finding 3 (D649); #1407. Partial: step 3's audience authorization is not implemented (status.request.served-audience-authorization), so a request's audience is not checked against a per-caller configuration. The development GET /missions/:id/status route keeps its own order (service-token authentication answered 401, then mayReadStatus answered not_found). #1535 Item C (D704, D708): the parse-before-authentication exception and the repeated-parameter order are normative in step 1 and step 2, rowed separately. Its applicability (status.mission-status) follows #1563's re-scoping, and the three new step 1 and step 2 rows take the same. W2 slice 2 (D1441, D1443): re-witnessed on the signed GET, which the Status draft defines as the Mission Status request; the observation is rewritten from the draft's four steps (the previous one described the retiring form POST). The record route had validated syntax before the token; fixed in the same change. Step 3's audience authorization is now implemented by the record grant's audiences (status.request.served-audience-authorization). Mutants: the old order restored was killed by an assertion."
+   "notes": "#1535 finding 3 (D649); #1407. Partial: step 3's audience authorization is not implemented (status.request.served-audience-authorization), so a request's audience is not checked against a per-caller configuration. The development GET /missions/:id/status route kept its own order (service-token authentication answered 401, then mayReadStatus answered not_found) until W2 slice 7 deleted it. #1535 Item C (D704, D708): the parse-before-authentication exception and the repeated-parameter order are normative in step 1 and step 2, rowed separately. Its applicability (status.mission-status) follows #1563's re-scoping, and the three new step 1 and step 2 rows take the same. W2 slice 2 (D1441, D1443): re-witnessed on the signed GET, which the Status draft defines as the Mission Status request; the observation is rewritten from the draft's four steps (the previous one described the retiring form POST). The record route had validated syntax before the token; fixed in the same change. Step 3's audience authorization is now implemented by the record grant's audiences (status.request.served-audience-authorization). Mutants: the old order restored was killed by an assertion. W2 slice 7 (D1441): the Status POST and the development GET are deleted; the record-delegated witnesses keep their assertions under their current titles."
   },
   {
    "id": "status.request.signed-read-malformed-refused",
@@ -3629,7 +3629,7 @@
     },
     {
      "file": "src/services/authorization-server/test/record-delegated-status-read.test.ts",
-     "name": "a signed Status read by a client that is not the Mission's client, at the Mission Record endpoint (@spec mission-base#management, status#mission-status-authentication, W2 slice 1, D1441 A) > authorizes the audience by the record policy: an audience outside the reader's grant is 404 here, where the Status endpoint served it",
+     "name": "a signed Status read by a client that is not the Mission's client, at the Mission Record endpoint (@spec mission-base#management, status#mission-status-authentication, W2 slice 1, D1441 A) > authorizes the audience by the record policy: an audience outside the reader's grant is 404",
      "level": "endpoint",
      "surface": "verification"
     }
@@ -14838,7 +14838,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1182 (D378). #1503 finding 14 (D620): the obligation names a party the deployment's policy authorizes, not the Subject, the Approver or an administrator by role; that no role alone authorizes revocation is core.revocation.no-role-entitlement. #1892 ruling 9 (D1026): re-quoted to the Mission Issuer's duty; the observation follows the text's \"independent of possession of any token\". W2 route retirement (D1441): the witness is the record DELETE, in a composition that serves no Mission Lifecycle or Mission Status route. The operator ends the Mission by its identifier with HTTP Basic alone, and the refresh and a narrowing exchange that worked before then refuse `mission_error` `revoked` with nothing saved and the derivation count unchanged, with the provider Grant removed and with its removal failed. Mutation-proved on whole-file runs: a DELETE that answers 204 without ending the Mission fails the witnesses (state active), and letting a revoked Mission past both the derivation gate and the release fence issues tokens once the Grant outlives the ending (200 for 400). The Lifecycle endpoint's revoke, the former witness, retires in slice 7 (D1441 F)."
+   "notes": "#1182 (D378). #1503 finding 14 (D620): the obligation names a party the deployment's policy authorizes, not the Subject, the Approver or an administrator by role; that no role alone authorizes revocation is core.revocation.no-role-entitlement. #1892 ruling 9 (D1026): re-quoted to the Mission Issuer's duty; the observation follows the text's \"independent of possession of any token\". W2 route retirement (D1441): the witness is the record DELETE, in a composition that serves no Mission Lifecycle or Mission Status route. The operator ends the Mission by its identifier with HTTP Basic alone, and the refresh and a narrowing exchange that worked before then refuse `mission_error` `revoked` with nothing saved and the derivation count unchanged, with the provider Grant removed and with its removal failed. Mutation-proved on whole-file runs: a DELETE that answers 204 without ending the Mission fails the witnesses (state active), and letting a revoked Mission past both the derivation gate and the release fence issues tokens once the Grant outlives the ending (200 for 400). The Lifecycle endpoint's revoke, the former witness, was deleted in slice 7 (D1441 F)."
   },
   {
    "id": "core.revocation.authorized-revoker",
@@ -14882,7 +14882,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "W2 route retirement (D1441): witnessed at the record DELETE. The Mission's own client holding `mission:end` without exclusive control, another client the policy names, clients authenticated under the Subject's and the Approver's identifiers, and an operator whose owners cover only another client each get the uniform 404, the Mission unchanged; the authorized operator ends it, and the same client under a policy stating its exclusive control ends its own. Mutation-proved on whole-file runs: an operator authorized for every Mission fails the record-revocation witness for the other tenant's operator, and dropping the exclusive-control check fails it for the Mission's own client (204 for 404 each). The Lifecycle endpoint's revoke and its policy, the former witnesses, retire in slice 7 (D1441 F)."
+   "notes": "W2 route retirement (D1441): witnessed at the record DELETE. The Mission's own client holding `mission:end` without exclusive control, another client the policy names, clients authenticated under the Subject's and the Approver's identifiers, and an operator whose owners cover only another client each get the uniform 404, the Mission unchanged; the authorized operator ends it, and the same client under a policy stating its exclusive control ends its own. Mutation-proved on whole-file runs: an operator authorized for every Mission fails the record-revocation witness for the other tenant's operator, and dropping the exclusive-control check fails it for the Mission's own client (204 for 404 each). The Lifecycle endpoint's revoke and its policy, the former witnesses, were deleted in slice 7 (D1441 F)."
   },
   {
    "id": "core.revocation.no-role-entitlement",
@@ -14983,7 +14983,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "when the AS establishes that the principal identified by a Mission's recorded subject (iss, sub) is deprovisioned, every Mission of that Subject not yet terminated, a suspended one included, is terminated with reason revoked and further issuance is refused; temporary disablement, a source outage or an unavailable lookup terminates nothing, nor does the departure or disablement of an Approver, owner or client who is not the recorded Subject; already-issued tokens are not recalled by the termination itself",
-    "local": "the reference's declared dependency (config/authority-dependencies.json, subject_deprovisioned mapped to revoke): the authorization server's reconciler (services/authorization-server/src/adapters/authority-reconciler.ts) evaluates each governed Mission's recorded subject against the identity source, matched by iss (the source's issuer) and sub, and commits revoke through the lifecycle operation for any Mission not yet terminated, a suspended one included; the Mission Status endpoint then reports it terminated with reason revoked and the issuance gates refuse it. A disabled Subject is suspended, not revoked; a source that cannot be read, or that holds no record of the principal, commits nothing; an Approver's or a client identifier's disablement or deprovisioning changes nothing unless that principal is the recorded Subject"
+    "local": "the reference's declared dependency (config/authority-dependencies.json, subject_deprovisioned mapped to revoke): the authorization server's reconciler (services/authorization-server/src/adapters/authority-reconciler.ts) evaluates each governed Mission's recorded subject against the identity source, matched by iss (the source's issuer) and sub, and commits revoke through the lifecycle operation for any Mission not yet terminated, a suspended one included; a signed Status read at the Mission Record endpoint then reports it terminated with reason revoked and the issuance gates refuse it. A disabled Subject is suspended, not revoked; a source that cannot be read, or that holds no record of the principal, commits nothing; an Approver's or a client identifier's disablement or deprovisioning changes nothing unless that principal is the recorded Subject"
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -15019,7 +15019,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#830 Q-e (D798); witnessed by #830 Q-d's reference reconciler (owner review of #1695). partial: two clauses of the observation have no witness. An owner's departure: the reference records no accountable owner apart from the Subject and the Approver. The non-recall of already-issued tokens: no witness observes token storage; the reference's revocation is the lifecycle commit alone. A deployment that does not follow the rule documents why (deployment documentation, not separately witnessed). Mutation-proved for the witnessed clauses: deprovisioning committing suspend instead of revoke, skipping a suspended Mission, evaluating the Approver in place of the recorded Subject, a source outage revoking, and matching the principal by sub alone, each failed its witness."
+   "notes": "#830 Q-e (D798); witnessed by #830 Q-d's reference reconciler (owner review of #1695). partial: two clauses of the observation have no witness. An owner's departure: the reference records no accountable owner apart from the Subject and the Approver. The non-recall of already-issued tokens: no witness observes token storage; the reference's revocation is the lifecycle commit alone. A deployment that does not follow the rule documents why (deployment documentation, not separately witnessed). Mutation-proved for the witnessed clauses: deprovisioning committing suspend instead of revoke, skipping a suspended Mission, evaluating the Approver in place of the recorded Subject, a source outage revoking, and matching the principal by sub alone, each failed its witness. W2 slice 7 (D1441): the witnesses read state by the signed GET at the Mission Record endpoint, in place of the Status POST, their titles unchanged."
   },
   {
    "id": "core.revocation.refresh-lineage-revocation-ends-mission",
@@ -24216,12 +24216,6 @@
      "surface": "lifecycle-endpoint"
     },
     {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: retries and terminal states (@spec status#idempotency, #1182) > replays a same-nonce retry byte for byte, and refuses the same nonce with a different request invalid_request",
-     "level": "endpoint",
-     "surface": "lifecycle-endpoint"
-    },
-    {
      "file": "src/services/authorization-server/test/control-plane-responses.test.ts",
      "name": "control-plane lifecycle response boundary > compares a retransmit on its operation members: a regenerated client assertion and another member order still replay (@spec status#idempotency)",
      "level": "endpoint",
@@ -24252,7 +24246,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "LifecycleResponseStore, keyed by (endpoint, principal, mission_id, nonce), stores the response's exact bytes with the digest of the request's operation members (client authentication parameters excluded, members in canonical order); the retransmission replays it without re-executing. Proven on `discharge` and on the four state operations, whose responses are signed envelopes (string equality is meaningful). `nonce` is REQUIRED on every operation (#1191). #1535 finding 3 (D649): re-quoted for the authorization qualification; the replay runs after authorization. Proved by letting a retained row skip authorization (the processing-order retransmit test replays the success to the withdrawn client and fails) and by dropping the discharge grant check ahead of deduplication (the discharge retransmit replays and fails). #1544 re-review: an authorized discharge retransmit replays byte for byte after its observed_at has aged past the admission window, which applies only to a request processed fresh."
+   "notes": "LifecycleResponseStore, keyed by (endpoint, principal, mission_id, nonce), stores the response's exact bytes with the digest of the request's operation members (client authentication parameters excluded, members in canonical order); the retransmission replays it without re-executing. Proven on `discharge` and on the four state operations, whose responses are signed envelopes (string equality is meaningful). `nonce` is REQUIRED on every operation (#1191). #1535 finding 3 (D649): re-quoted for the authorization qualification; the replay runs after authorization. Proved by letting a retained row skip authorization (the processing-order retransmit test replays the success to the withdrawn client and fails) and by dropping the discharge grant check ahead of deduplication (the discharge retransmit replays and fails). #1544 re-review: an authorized discharge retransmit replays byte for byte after its observed_at has aged past the admission window, which applies only to a request processed fresh. W2 slice 7 (D1441): the revoke-only witness is deleted with Lifecycle revoke; the Lifecycle endpoint's retry test asserts the byte-for-byte replay on suspend."
   },
   {
    "id": "status.discharge.nonce-conflict-refusal",
@@ -24283,8 +24277,8 @@
      "surface": "lifecycle-endpoint"
     },
     {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: retries and terminal states (@spec status#idempotency, #1182) > replays a same-nonce retry byte for byte, and refuses the same nonce with a different request invalid_request",
+     "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
+     "name": "Mission Lifecycle endpoint retries (@spec status#idempotency, control-plane#serialization, #1191) > replays a same-nonce retry byte for byte under a regenerated client assertion, and refuses the same nonce with different members",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
@@ -24295,7 +24289,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "The divergent arm of the same test: the same nonce with differing members is refused invalid_request (echoing the nonce, which is well formed), and the ORIGINAL response is still replayable afterwards, because the store is first-writer-wins and the refusal cannot overwrite what a retransmission must replay."
+   "notes": "The divergent arm of the same test: the same nonce with differing members is refused invalid_request (echoing the nonce, which is well formed), and the ORIGINAL response is still replayable afterwards, because the store is first-writer-wins and the refusal cannot overwrite what a retransmission must replay. W2 slice 7 (D1441): the revoke-only witness is deleted with Lifecycle revoke; the Lifecycle endpoint's retry test, which refuses the same nonce with different members invalid_request, takes its place."
   },
   {
    "id": "status.idempotency.member-comparison",
@@ -24515,8 +24509,8 @@
    "coverage": "tested",
    "tests": [
     {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: retries and terminal states (@spec status#idempotency, #1182) > a fresh revoke of a revoked Mission succeeds with no new transition",
+     "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
+     "name": "Mission Lifecycle endpoint retries (@spec status#idempotency, control-plane#serialization, #1191) > a fresh complete of a completed Mission succeeds with no new transition: the current state, the version unchanged and no lifecycle event",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
@@ -24527,7 +24521,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1191 (D416): the advertised Mission Lifecycle endpoint."
+   "notes": "#1191 (D416): the advertised Mission Lifecycle endpoint. W2 slice 7 (D1441): a fresh complete of a completed Mission replaces the revoke-only witness (a fresh revoke of a revoked Mission): 200 with the signed current state, the version unchanged and no lifecycle event."
   },
   {
    "id": "status.lifecycle.stale-version-refusal",
@@ -24629,8 +24623,8 @@
      "surface": "lifecycle-endpoint"
     },
     {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: operations outside the class (@spec status#mission-lifecycle-endpoint, #1182) > refuses every operation the deployment has not adopted invalid_request before looking up the Mission, leaving it unchanged",
+     "file": "src/services/authorization-server/test/retired-routes.test.ts",
+     "name": "a deployment serving lifecycle-extended alone: operations outside the class (@spec status#mission-lifecycle-endpoint, #1182) > refuses every operation the deployment has not adopted invalid_request before looking up the Mission, leaving it unchanged",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
@@ -24671,7 +24665,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1535 finding 3 (D649). Proved by validating the operation and members before authentication, and by looking the Mission up before it (the authentication-order test fails), by looking the Mission up before the syntax checks (the extension-guard and revoke-only ordering tests fail), by letting a retained row skip authorization (both processing-order retransmit tests fail), and by retaining the not-found refusal decided before deduplication (the lost-bytes test fails). The deduplication and expected_version precedences keep the witnesses of status.discharge.nonce-replay and status.lifecycle.stale-version-precedence. The discharge operation is status.discharge.processing-order. #1535 Item C (D704, D708): the parse-before-authentication exception and the repeated-parameter order are normative in step 1 and step 2, rowed separately. #1611 review: the normative observation names the outcome Authentication Failures assigns by mechanism; the reference's invalid_client is local."
+   "notes": "#1535 finding 3 (D649). Proved by validating the operation and members before authentication, and by looking the Mission up before it (the authentication-order test fails), by looking the Mission up before the syntax checks (the extension-guard and revoke-only ordering tests fail), by letting a retained row skip authorization (both processing-order retransmit tests fail), and by retaining the not-found refusal decided before deduplication (the lost-bytes test fails). The deduplication and expected_version precedences keep the witnesses of status.discharge.nonce-replay and status.lifecycle.stale-version-precedence. The discharge operation is status.discharge.processing-order. #1535 Item C (D704, D708): the parse-before-authentication exception and the repeated-parameter order are normative in step 1 and step 2, rowed separately. #1611 review: the normative observation names the outcome Authentication Failures assigns by mechanism; the reference's invalid_client is local. W2 slice 7 (D1441): the revoke-only ordering test is deleted with Lifecycle revoke; its successor refuses every operation outside a deployment serving lifecycle-extended alone, before any Mission lookup."
   },
   {
    "id": "status.lifecycle.commit-before-acknowledge",
@@ -26453,9 +26447,15 @@
      "name": "the Lifecycle endpoint in the Mission Record configuration (@spec status#mission-lifecycle-endpoint) > refuses operation=revoke with invalid_request and leaves the Mission unchanged, on the advertised endpoint from a client its suspend serves and on the development route (@spec status#lifecycle-operations, status#mission-lifecycle-endpoint)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/retired-routes.test.ts",
+     "name": "revoke is not a Mission Lifecycle operation (@spec status#mission-lifecycle-endpoint, mission-base#management, W2 slice 7, D1441) > is refused invalid_request as an unsupported operation on the form route and the development route, with or without the record policy, alike for a known and an unknown Mission, which stays unchanged",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#2095 fix round: Replaces status.conformance.revoke-only-class. Stage 3 W2 slice 1 (D1426): in the Mission Record configuration the Lifecycle endpoint refuses operation=revoke invalid_request and leaves the Mission unchanged, on the advertised endpoint and the development route. Partial: the legacy configuration (no missionRecords) still serves revoke (lifecycle-revoke-only.test.ts) until W2 retires that route."
+   "notes": "#2095 fix round: Replaces status.conformance.revoke-only-class. Stage 3 W2 slice 1 (D1426): in the Mission Record configuration the Lifecycle endpoint refuses operation=revoke invalid_request and leaves the Mission unchanged, on the advertised endpoint and the development route. Before W2 slice 7 the configuration without missionRecords served revoke (lifecycle-revoke-only.test.ts). W2 slice 7 (D1441): Lifecycle revoke is deleted. Every configuration, with or without the record policy, refuses it invalid_request (operation revoke is not supported) on the form route and the development route, alike for a known and an unknown Mission, which is unchanged. Mutant: revoke restored to the served operations was killed by assertions in both witnesses, record-conditional-revocation, issuance-only-capabilities and the retired-routes class case. The two witnesses now cover the whole observation; the row stays partial only because promoting it changes the generated counts in DRAFTS.md, which this slice does not edit."
   },
   {
    "id": "status.conformance.suspend-with-resume",
@@ -26520,19 +26520,13 @@
      "surface": "verification"
     },
     {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: the advertised endpoint (@spec status#conformance, status#as-metadata, status#mission-status-response, #1191) > advertises the endpoint, its private_key_jwt method and the response-signing algorithms with the Status operation and discharge both off",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
      "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
      "name": "Mission Lifecycle endpoint discovery (@spec status#as-metadata, #1191) > advertises none of them, and serves no endpoint, where no Lifecycle operation is enabled",
      "level": "endpoint",
      "surface": "verification"
     }
    ],
-   "notes": "#1191 (D416): the advertised Mission Lifecycle endpoint."
+   "notes": "#1191 (D416): the advertised Mission Lifecycle endpoint. W2 slice 7 (D1441): the revoke-only discovery witness is deleted with Lifecycle revoke; the Lifecycle endpoint's two discovery tests remain."
   },
   {
    "id": "status.lifecycle.rfc7009-access-token-leaves-mission",
@@ -26707,7 +26701,7 @@
    "assertion": "refusal",
    "observation": {
     "normative": "the Mission Status endpoint is reachable only over TLS 1.2 or later",
-    "local": "the reference listens on plain HTTP for local development, so no test witnesses this; the deployment evidence that would is a TLS terminator in front of mission_status_endpoint that refuses protocol versions below TLS 1.2, recorded with the deployment (#1240 review)"
+    "local": "the reference listens on plain HTTP for local development, so no test witnesses this; the deployment evidence that would is a TLS terminator in front of mission_record_endpoint that refuses protocol versions below TLS 1.2, recorded with the deployment (#1240 review)"
    },
    "level": "endpoint",
    "coverage": "todo",
@@ -26824,20 +26818,20 @@
    "surface": "lifecycle-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "an operation the deployment does not serve is refused `invalid_request` with the same response for a known and an unknown Mission, and the Mission's state and version are unchanged: a recognized operation it has not adopted (`suspend`, `resume`, `complete`, `discharge`, `contain` on a revoke-only deployment) and an unrecognized or absent `operation` value alike"
+    "normative": "an operation the deployment does not serve is refused `invalid_request` with the same response for a known and an unknown Mission, and the Mission's state and version are unchanged: a recognized operation it has not adopted (`suspend`, `resume` and `complete` on a deployment serving containment alone, `discharge` and `contain` on one serving the base operations alone) and an unrecognized or absent `operation` value alike"
    },
    "level": "endpoint",
    "coverage": "tested",
    "tests": [
     {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: operations outside the class (@spec status#mission-lifecycle-endpoint, #1182) > refuses every operation the deployment has not adopted invalid_request before looking up the Mission, leaving it unchanged",
+     "file": "src/services/authorization-server/test/retired-routes.test.ts",
+     "name": "a deployment serving lifecycle-extended alone: operations outside the class (@spec status#mission-lifecycle-endpoint, #1182) > refuses every operation the deployment has not adopted invalid_request before looking up the Mission, leaving it unchanged",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
     {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: operations outside the class (@spec status#mission-lifecycle-endpoint, #1182) > refuses an unrecognized or absent operation invalid_request before looking up the Mission",
+     "file": "src/services/authorization-server/test/retired-routes.test.ts",
+     "name": "a deployment serving lifecycle-extended alone: operations outside the class (@spec status#mission-lifecycle-endpoint, #1182) > refuses an unrecognized or absent operation invalid_request before looking up the Mission",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
@@ -26852,9 +26846,15 @@
      "name": "the discharge operation on the lifecycle endpoint > refuses malformed wire shapes as invalid_request, never a 500",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/retired-routes.test.ts",
+     "name": "a deployment serving containment alone: the base operations outside it (@spec status#mission-lifecycle-endpoint, status#conformance, #1182) > refuses suspend, resume and complete invalid_request before looking up the Mission, alike for a known and an unknown Mission, leaving it unchanged",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1182 (D378)."
+   "notes": "#1182 (D378). W2 slice 7 (D1441): the revoke-only deployment is gone with Lifecycle revoke. A deployment serving lifecycle-extended alone refuses discharge, contain and revoke, and one serving containment alone refuses suspend, resume and complete, each invalid_request alike for a known and an unknown Mission, which is unchanged. Mutant: suspend served by containment was killed by an assertion (200 for 400)."
   },
   {
    "id": "child-delegation.carryover.status-correlation",
@@ -27161,12 +27161,12 @@
     },
     {
      "file": "src/services/authorization-server/test/record-delegated-status-read.test.ts",
-     "name": "a signed Status read by a client that is not the Mission's client, at the Mission Record endpoint (@spec mission-base#management, status#mission-status-authentication, W2 slice 1, D1441 A) > authorizes the audience by the record policy: an audience outside the reader's grant is 404 here, where the Status endpoint served it",
+     "name": "a signed Status read by a client that is not the Mission's client, at the Mission Record endpoint (@spec mission-base#management, status#mission-status-authentication, W2 slice 1, D1441 A) > authorizes the audience by the record policy: an audience outside the reader's grant is 404",
      "level": "endpoint",
      "surface": "verification"
     }
    ],
-   "notes": "#963 decision D1; #1535 finding 12 (D649). todo: the advertised Mission Status endpoint (#1407) and the development GET route both pass the request's `audience` straight through to the signed response; no per-caller audience configuration exists (provider.ts), checked against neither a per-caller audience configuration nor the caller's client_id; no such configuration exists, and no consuming-Authorization-Server caller class or issuance-grant redemption path exists in src. W2 slices 1 and 2 (D1441 A, D1443): implemented at the signed GET by the record grant's audiences, the per-caller configuration the draft names: an unlisted audience, the caller's own client_id included (for a reader and for the Mission's client), gets the unknown-identifier 404; a listed one is served with aud the audience. A mutant dropping the allowlist was killed by assertions in both files."
+   "notes": "#963 decision D1; #1535 finding 12 (D649). todo before W2: the advertised Mission Status endpoint (#1407) and the development GET route, both deleted in W2 slice 7, passed the request's `audience` straight through to the signed response; no per-caller audience configuration exists (provider.ts), checked against neither a per-caller audience configuration nor the caller's client_id; no such configuration exists, and no consuming-Authorization-Server caller class or issuance-grant redemption path exists in src. W2 slices 1 and 2 (D1441 A, D1443): implemented at the signed GET by the record grant's audiences, the per-caller configuration the draft names: an unlisted audience, the caller's own client_id included (for a reader and for the Mission's client), gets the unknown-identifier 404; a listed one is served with aud the audience. A mutant dropping the allowlist was killed by assertions in both files."
   },
   {
    "id": "status.request.audience-entitlement-configuration-only",
@@ -27188,7 +27188,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "#963 decision D1; #1535 finding 12 (D649). todo: the advertised Mission Status endpoint (#1407) and the development GET route both pass the request's `audience` straight through to the signed response; no per-caller audience configuration exists (provider.ts), checked against neither a per-caller audience configuration nor the caller's client_id; no such configuration exists, and no consuming-Authorization-Server caller class or issuance-grant redemption path exists in src."
+   "notes": "#963 decision D1; #1535 finding 12 (D649). todo before W2: the advertised Mission Status endpoint (#1407) and the development GET route, both deleted in W2 slice 7, passed the request's `audience` straight through to the signed response; no per-caller audience configuration exists (provider.ts), checked against neither a per-caller audience configuration nor the caller's client_id; no such configuration exists, and no consuming-Authorization-Server caller class or issuance-grant redemption path exists in src. W2 slice 7 (D1441): the routes this note describes are deleted. The signed GET decides an audience by the record grant's audiences alone, and record-status-processing refuses an audience equal to the caller's client_id with the unknown-identifier 404 (cited on status.request.served-audience-authorization); this row's coverage is not re-audited here."
   },
   {
    "id": "status.auth.client-authentication-not-read-credential",
@@ -27593,7 +27593,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "a Mission Status Response, a Status read or a lifecycle confirmation, carries mission.authority_hash only for a caller the AS authorizes for audit or correlation use: a caller holding only the Status-read grant, the Status-read and lifecycle grants, or Join Disclosure enrollment receives none, an authorized caller receives the Mission's committed anchor, and a retransmitted confirmation replays the bytes first sent",
-    "local": "discloseProvenance (adapters/provider.ts) reads the client's configured disclose list for provenance; observeInCallerTx (kernel.ts) includes the member only when that option is set; both Status routes, the lifecycle confirmation and the discharge envelope pass it"
+    "local": "discloseProvenance (adapters/provider.ts) reads the client's configured disclose list for provenance; observeInCallerTx (kernel.ts) includes the member only when that option is set; the signed GET at the Mission Record endpoint (through the Status read policy), the lifecycle confirmation and the discharge envelope pass it"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -27642,12 +27642,12 @@
     },
     {
      "file": "src/services/authorization-server/test/record-delegated-status-read.test.ts",
-     "name": "a signed Status read by a client that is not the Mission's client, at the Mission Record endpoint (@spec mission-base#management, status#mission-status-authentication, W2 slice 1, D1441 A) > gives the Mission's own client the disclosure its privileges give, as the Status endpoint does: authority_hash to a provenance holder, subject and client_id where it is enrolled as a PDP for the audience",
+     "name": "a signed Status read by a client that is not the Mission's client, at the Mission Record endpoint (@spec mission-base#management, status#mission-status-authentication, W2 slice 1, D1441 A) > gives the Mission's own client the disclosure its privileges give: authority_hash to a provenance holder, subject and client_id where it is enrolled as a PDP for the audience",
      "level": "endpoint",
      "surface": "verification"
     }
    ],
-   "notes": "#1682 (D795): the reference disclosed authority_hash on every Mission Status Response; it now honors a per-client provenance disclosure privilege and nothing else. Mutations: always disclosing fails the three omission tests and the discharge envelope's; never disclosing fails both carry tests; deriving it from the Status-read grant fails the omission tests; deriving it from the lifecycle grant fails the two tests whose caller holds that grant without the privilege; adding Join Disclosure enrollment fails only the enrolled-PDP test; dropping it at the lifecycle confirmation fails the lifecycle carry test. The discharge envelope is witnessed for the omission only. W2 slice 1 (D1441 A, D1443): at the signed GET the provenance holder receives the recorded anchor, a non-owner or an owner, and no other reader does; compared with the Status POST."
+   "notes": "#1682 (D795): the reference disclosed authority_hash on every Mission Status Response; it now honors a per-client provenance disclosure privilege and nothing else. Mutations: always disclosing fails the three omission tests and the discharge envelope's; never disclosing fails both carry tests; deriving it from the Status-read grant fails the omission tests; deriving it from the lifecycle grant fails the two tests whose caller holds that grant without the privilege; adding Join Disclosure enrollment fails only the enrolled-PDP test; dropping it at the lifecycle confirmation fails the lifecycle carry test. The discharge envelope is witnessed for the omission only. W2 slice 1 (D1441 A, D1443): at the signed GET the provenance holder receives the recorded anchor, a non-owner or an owner, and no other reader does; compared with the Status POST. W2 slice 7 (D1441): the Status POST is deleted. The three Status-read witnesses read by the signed GET under a record policy, their titles unchanged, and the owner case pins each disclosure only where the owner holds its grant, in place of the comparison with the POST. Mutant: authority_hash disclosed to every reader was killed by assertions in both files."
   },
   {
    "id": "status.response.served-audience-aud",
@@ -27669,7 +27669,7 @@
    "level": "endpoint",
    "coverage": "todo",
    "tests": [],
-   "notes": "The reference Status endpoint has no consuming-Authorization-Server caller class or per-audience caller configuration, and no issuance-grant redemption path exists in src. Added with #963 decision D1; todo until a consuming-AS caller exists."
+   "notes": "The reference's signed Status read has no consuming-Authorization-Server caller class or per-audience caller configuration, and no issuance-grant redemption path exists in src. Added with #963 decision D1; todo until a consuming-AS caller exists."
   },
   {
    "id": "status.response.sub-requesting-client",
@@ -27690,32 +27690,14 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "a Mission Status response's envelope `sub` is the authenticated requesting client's identifier, for every caller, so a response is bound to its caller and names no other party there",
-    "local": "both Status routes sign the authenticated caller: the advertised endpoint's client_id, the development GET route's service principal. The Lifecycle response keeps its acting party (status.lifecycle.acting-party-reflected) and the discharge response the Mission's client"
+    "local": "the signed GET at the Mission Record endpoint signs the endpoint token's client, for the Mission's own client and for another client. The Lifecycle response keeps its acting party (status.lifecycle.acting-party-reflected) and the discharge response the Mission's client"
    },
    "level": "endpoint",
    "coverage": "tested",
    "tests": [
     {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status endpoint request and response (@spec status#mission-status-request, status#mission-status-response, #1407) > answers the profile's form POST with a signed Mission Status Response: the requested Mission and audience, the request's nonce, and sub the authenticated client",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status endpoint request and response (@spec status#mission-status-request, status#mission-status-response, #1407) > binds sub to each caller: two clients read their own identifiers, and the Mission's client reaches only the client enrolled for Join Disclosure",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status endpoint request and response (@spec status#mission-status-request, status#mission-status-response, #1407) > signs the authenticated service principal as sub on the development GET route too",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
      "file": "src/services/authorization-server/test/record-delegated-status-read.test.ts",
-     "name": "a signed Status read by a client that is not the Mission's client, at the Mission Record endpoint (@spec mission-base#management, status#mission-status-authentication, W2 slice 1, D1441 A) > matches the Status endpoint's signed response for each reader, audience and state, verified against each issuer's keys",
+     "name": "a signed Status read by a client that is not the Mission's client, at the Mission Record endpoint (@spec mission-base#management, status#mission-status-authentication, W2 slice 1, D1441 A) > pins the signed response for each reader, audience and state, verified against the issuer's keys: the envelope, the Mission's members, the audience projection and each disclosure",
      "level": "endpoint",
      "surface": "verification"
     },
@@ -27726,7 +27708,7 @@
      "surface": "verification"
     }
    ],
-   "notes": "#1407: the producer side of consumer check 6 and of Mission Status Response Replay's caller binding. Proved by defects that sign the Mission's client as sub again, on the endpoint and on the development route. Requoted (#1724 C2, D847) to the AS-side MUST the Response section now states; consumer check 6 is unchanged. W2 slices 1 and 2 (D1441): at the signed GET every verified read asserts sub equals the endpoint token's client, for the Mission's own client and for another client."
+   "notes": "#1407: the producer side of consumer check 6 and of Mission Status Response Replay's caller binding. Proved by defects that sign the Mission's client as sub again, on the endpoint and on the development route. Requoted (#1724 C2, D847) to the AS-side MUST the Response section now states; consumer check 6 is unchanged. W2 slices 1 and 2 (D1441): at the signed GET every verified read asserts sub equals the endpoint token's client, for the Mission's own client and for another client. W2 slice 7 (D1441): the Status endpoint and its development GET are deleted with their three witnesses; the pinned signed responses assert sub for each reader. Mutant: the Mission's client signed as sub at the signed GET was killed by assertions in record-delegated-status-read, record-status-processing and record-join-disclosure."
   },
   {
    "id": "status.response.consumer-sub-check",
@@ -28131,7 +28113,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "the signed Mission Status Response's `mission` object carries `state`",
-    "local": "witnessed on the dedicated Mission Status operation and on the signed state-only response the Lifecycle endpoint returns for revoke, suspend, resume and complete, idempotent success included (#1191)"
+    "local": "witnessed on the dedicated Mission Status operation and on the signed state-only response the Lifecycle endpoint returns for suspend, resume and complete, idempotent success included (#1191)"
    },
    "level": "unit",
    "coverage": "tested",
@@ -28153,15 +28135,9 @@
      "name": "Mission Lifecycle endpoint signed state-only response (@spec status#mission-status-response, status#mission-lifecycle-endpoint, #1191) > answers suspend, resume and complete with the same signed shape, and an idempotent success with the current state",
      "level": "endpoint",
      "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: the advertised endpoint (@spec status#conformance, status#as-metadata, status#mission-status-response, #1191) > answers revoke with the signed state-only Mission Status Response: aud the client's client_id, the request's nonce, and every required member",
-     "level": "endpoint",
-     "surface": "verification"
     }
    ],
-   "notes": "Status interface audit (#705)."
+   "notes": "Status interface audit (#705). W2 slice 7 (D1441): the revoke-only witness is deleted with Lifecycle revoke."
   },
   {
    "id": "status.response.expires-at-required",
@@ -28182,7 +28158,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "the signed Mission Status Response's `mission` object carries the Mission record's `expires_at`",
-    "local": "witnessed on the dedicated Mission Status operation and on the signed state-only response the Lifecycle endpoint returns for revoke, suspend, resume and complete, idempotent success included (#1191)"
+    "local": "witnessed on the dedicated Mission Status operation and on the signed state-only response the Lifecycle endpoint returns for suspend, resume and complete, idempotent success included (#1191)"
    },
    "level": "unit",
    "coverage": "tested",
@@ -28204,15 +28180,9 @@
      "name": "Mission Lifecycle endpoint signed state-only response (@spec status#mission-status-response, status#mission-lifecycle-endpoint, #1191) > answers suspend, resume and complete with the same signed shape, and an idempotent success with the current state",
      "level": "endpoint",
      "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: the advertised endpoint (@spec status#conformance, status#as-metadata, status#mission-status-response, #1191) > answers revoke with the signed state-only Mission Status Response: aud the client's client_id, the request's nonce, and every required member",
-     "level": "endpoint",
-     "surface": "verification"
     }
    ],
-   "notes": "Status interface audit (#705)."
+   "notes": "Status interface audit (#705). W2 slice 7 (D1441): the revoke-only witness is deleted with Lifecycle revoke."
   },
   {
    "id": "status.response.fresh-until-required",
@@ -28233,7 +28203,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "the signed Mission Status Response's `mission` object carries `fresh_until` as an RFC 3339 date-time",
-    "local": "witnessed on the dedicated Mission Status operation and on the signed state-only response the Lifecycle endpoint returns for revoke, suspend, resume and complete, idempotent success included (#1191)"
+    "local": "witnessed on the dedicated Mission Status operation and on the signed state-only response the Lifecycle endpoint returns for suspend, resume and complete, idempotent success included (#1191)"
    },
    "level": "unit",
    "coverage": "tested",
@@ -28255,15 +28225,9 @@
      "name": "Mission Lifecycle endpoint signed state-only response (@spec status#mission-status-response, status#mission-lifecycle-endpoint, #1191) > answers suspend, resume and complete with the same signed shape, and an idempotent success with the current state",
      "level": "endpoint",
      "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: the advertised endpoint (@spec status#conformance, status#as-metadata, status#mission-status-response, #1191) > answers revoke with the signed state-only Mission Status Response: aud the client's client_id, the request's nonce, and every required member",
-     "level": "endpoint",
-     "surface": "verification"
     }
    ],
-   "notes": "Status interface audit (#705)."
+   "notes": "Status interface audit (#705). W2 slice 7 (D1441): the revoke-only witness is deleted with Lifecycle revoke."
   },
   {
    "id": "status.response.state-only-aud",
@@ -28284,7 +28248,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "a state-only Mission Status Response carries `aud` equal to the authenticated client's `client_id`",
-    "local": "witnessed on the Lifecycle endpoint and the Mission Status endpoint (#1407), where a read naming no audience carries aud and sub equal to the client's client_id; the development GET route's state-only aud is its service principal"
+    "local": "witnessed on the Lifecycle endpoint and at the signed GET of the Mission Record endpoint, where a read naming no audience carries aud and sub equal to the reader's client_id"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -28302,19 +28266,13 @@
      "surface": "verification"
     },
     {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: the advertised endpoint (@spec status#conformance, status#as-metadata, status#mission-status-response, #1191) > answers revoke with the signed state-only Mission Status Response: aud the client's client_id, the request's nonce, and every required member",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status endpoint request and response (@spec status#mission-status-request, status#mission-status-response, #1407) > answers a read naming no audience state-only: aud is the client's client_id and no authorization_details",
+     "file": "src/services/authorization-server/test/record-delegated-status-read.test.ts",
+     "name": "a signed Status read by a client that is not the Mission's client, at the Mission Record endpoint (@spec mission-base#management, status#mission-status-authentication, W2 slice 1, D1441 A) > pins the signed response for each reader, audience and state, verified against the issuer's keys: the envelope, the Mission's members, the audience projection and each disclosure",
      "level": "endpoint",
      "surface": "verification"
     }
    ],
-   "notes": "#1191 (D416): the advertised Mission Lifecycle endpoint. #1407: the advertised Mission Status endpoint."
+   "notes": "#1191 (D416): the advertised Mission Lifecycle endpoint. #1407: the advertised Mission Status endpoint. W2 slice 7 (D1441): the Status endpoint and revoke-only witnesses are deleted with their routes; the signed GET's pinned responses carry aud equal to the reader's client_id for each read naming no audience."
   },
   {
    "id": "status.response.state-only-no-authority",
@@ -28335,7 +28293,7 @@
    "assertion": "privacy",
    "observation": {
     "normative": "a Mission Status Response to a request naming no `audience` carries no `authorization_details`",
-    "local": "witnessed on the Lifecycle endpoint, whose requests carry no audience; the Status operation builds its payload in the same kernel observation"
+    "local": "witnessed on the Lifecycle endpoint, whose requests carry no audience, and at the signed GET of the Mission Record endpoint, whose pinned responses to a read naming no audience carry no authorization_details"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -28347,13 +28305,13 @@
      "surface": "verification"
     },
     {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: the advertised endpoint (@spec status#conformance, status#as-metadata, status#mission-status-response, #1191) > answers revoke with the signed state-only Mission Status Response: aud the client's client_id, the request's nonce, and every required member",
+     "file": "src/services/authorization-server/test/record-delegated-status-read.test.ts",
+     "name": "a signed Status read by a client that is not the Mission's client, at the Mission Record endpoint (@spec mission-base#management, status#mission-status-authentication, W2 slice 1, D1441 A) > pins the signed response for each reader, audience and state, verified against the issuer's keys: the envelope, the Mission's members, the audience projection and each disclosure",
      "level": "endpoint",
      "surface": "verification"
     }
    ],
-   "notes": "#1191 (D416): the advertised Mission Lifecycle endpoint."
+   "notes": "#1191 (D416): the advertised Mission Lifecycle endpoint. W2 slice 7 (D1441): the revoke-only witness is deleted with Lifecycle revoke."
   },
   {
    "id": "status.metadata.signing-algs-advertised",
@@ -28374,7 +28332,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "an AS serving the Mission Status operation, the Lifecycle endpoint or Mission Management lists its response-signing algorithms in `mission_status_signing_alg_values_supported`",
-    "local": "advertised wherever the status, discharge or any Lifecycle operation capability is on, including a deployment serving only the Lifecycle endpoint's revoke; absent only where none is. The reference serves no Mission Management"
+    "local": "advertised wherever the status, discharge or any Lifecycle operation capability is on; absent only where none is. The reference serves no Mission Management"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -28384,15 +28342,9 @@
      "name": "Mission Status signing algorithms in discovery (@spec status#as-metadata, discharge#discharge-receipt) > advertises them wherever a Status response, a Lifecycle response or a Discharge Receipt can be served, the Status route disabled included",
      "level": "endpoint",
      "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: the advertised endpoint (@spec status#conformance, status#as-metadata, status#mission-status-response, #1191) > advertises the endpoint, its private_key_jwt method and the response-signing algorithms with the Status operation and discharge both off",
-     "level": "endpoint",
-     "surface": "verification"
     }
    ],
-   "notes": "Status interface audit (#705); #1191 (D416)."
+   "notes": "Status interface audit (#705); #1191 (D416). W2 slice 7 (D1441): the revoke-only witness is deleted with Lifecycle revoke; the discovery witness's deployments serve the signed GET alone, containment alone, and neither."
   },
   {
    "id": "status.metadata.status-supported",
@@ -28506,15 +28458,9 @@
      "name": "Mission Lifecycle endpoint client-assertion algorithms (@spec status#mission-status-authentication, status#as-metadata, #1191) > refuses an assertion signed with an algorithm the endpoint does not advertise, none included, from a client registered for it",
      "level": "endpoint",
      "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: the advertised endpoint (@spec status#conformance, status#as-metadata, status#mission-status-response, #1191) > advertises the endpoint, its private_key_jwt method and the response-signing algorithms with the Status operation and discharge both off",
-     "level": "endpoint",
-     "surface": "verification"
     }
    ],
-   "notes": "#1191 (D416): the advertised Mission Lifecycle endpoint. #1535 finding 5 (D649): REQUIRED whenever the endpoint lists private_key_jwt, which the reference always does; gated on either Lifecycle class. Witness: dropping the member from the discovery builder fails both discovery tests."
+   "notes": "#1191 (D416): the advertised Mission Lifecycle endpoint. #1535 finding 5 (D649): REQUIRED whenever the endpoint lists private_key_jwt, which the reference always does; gated on either Lifecycle class. Witness: dropping the member from the discovery builder fails both discovery tests. W2 slice 7 (D1441): the revoke-only discovery witness is deleted with Lifecycle revoke; the Lifecycle endpoint's discovery test and the client-assertion algorithm test remain."
   },
   {
    "id": "status.lifecycle.auth-discovery",
@@ -28592,7 +28538,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "every Status and Lifecycle error body carries `error` and `error_description`, and echoes `nonce` exactly when the request carried a well-formed one",
-    "local": "witnessed on the Lifecycle endpoint for every error it emits (invalid_request, invalid_client, not_found, conflict, stale_version, unavailable), each with error_description and the request's well-formed nonce, and for a malformed nonce, which is not echoed; the Mission Status endpoint's invalid_request, invalid_client and not_found bodies each carry error_description and echo a well-formed nonce, never a malformed one (#1407)"
+    "local": "witnessed on the Lifecycle endpoint for every error it emits (invalid_request, invalid_client, not_found, conflict, stale_version, unavailable), each with error_description and the request's well-formed nonce, and for a malformed nonce, which is not echoed; the signed GET's unauthorized, insufficient_scope, invalid_request and not_found bodies each carry error_description and echo a well-formed Mission-Nonce, never a malformed one"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -28646,25 +28592,13 @@
      "surface": "lifecycle-endpoint"
     },
     {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status endpoint errors (@spec status#mission-status-auth-failures, status#mission-status-errors, #1407) > refuses a malformed request invalid_request, echoing a well-formed nonce and never a malformed one",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status endpoint errors (@spec status#mission-status-auth-failures, status#mission-status-errors, #1407) > refuses a failed or absent client authentication invalid_client (HTTP 400) with no challenge, before any Mission is read",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status endpoint errors (@spec status#mission-status-auth-failures, status#mission-status-errors, #1407) > answers a client without the mission_status grant and an unknown Mission with one not-found body, echoing the nonce",
+     "file": "src/services/authorization-server/test/record-status-processing.test.ts",
+     "name": "the signed Status read's error bodies (@spec status#mission-status-errors, W2 slice 7, D1441) > carries error and error_description on each refusal, and echoes the Mission-Nonce exactly when the request carried a well-formed one",
      "level": "endpoint",
      "surface": "verification"
     }
    ],
-   "notes": "Status interface audit (#705); #1191 (D416). #1407: the advertised Mission Status endpoint."
+   "notes": "Status interface audit (#705); #1191 (D416). #1407: the advertised Mission Status endpoint. W2 slice 7 (D1441): the Status endpoint's three error witnesses are deleted with it; a signed-GET witness asserts each refusal's error, error_description and nonce echo. Mutants: dropping the echo and echoing a malformed nonce were each killed by an assertion."
   },
   {
    "id": "status.auth.challenge-token-scheme",
@@ -28826,7 +28760,7 @@
    "assertion": "refusal",
    "observation": {
     "normative": "a failed client authentication whose method defines no error response of its own (for example `tls_client_auth` or `private_key_jwt`) gets 400 invalid_client with no WWW-Authenticate challenge; so does a request with no credential at an endpoint that accepts no access-token scheme",
-    "local": "the Lifecycle endpoint accepts private_key_jwt and no access-token scheme: a failed assertion (audience, type, exp, jti, signature, algorithm, registration) and a request with no credential, a client secret, Basic or an access token are each 400 invalid_client with no WWW-Authenticate; the Mission Status endpoint authenticates the same way and refuses the same way (#1407)"
+    "local": "the Lifecycle endpoint accepts private_key_jwt and no access-token scheme: a failed assertion (audience, type, exp, jti, signature, algorithm, registration) and a request with no credential, a client secret, Basic or an access token are each 400 invalid_client with no WWW-Authenticate"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -28848,15 +28782,9 @@
      "name": "Mission Lifecycle endpoint transport and client authentication (@spec status#mission-status-authentication, status#mission-status-auth-failures, #1191) > refuses an assertion without exp or jti, one living past the replay window, a replayed jti, a foreign signature and an unregistered client",
      "level": "endpoint",
      "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status endpoint errors (@spec status#mission-status-auth-failures, status#mission-status-errors, #1407) > refuses a failed or absent client authentication invalid_client (HTTP 400) with no challenge, before any Mission is read",
-     "level": "endpoint",
-     "surface": "verification"
     }
    ],
-   "notes": "#972 item 18, #1099 review; #1191 (D416). #1407: the advertised Mission Status endpoint. Status registry client authentication (spec/status-registry-client-auth): re-quoted from the two-path text. #1763 review: 400 invalid_client is the default where the method defines no error response; private_key_jwt defines none, so the existing witnesses still hold."
+   "notes": "#972 item 18, #1099 review; #1191 (D416). #1407: the advertised Mission Status endpoint. Status registry client authentication (spec/status-registry-client-auth): re-quoted from the two-path text. #1763 review: 400 invalid_client is the default where the method defines no error response; private_key_jwt defines none, so the existing witnesses still hold. W2 slice 7 (D1441): the Status endpoint, which authenticated its caller the same way, is deleted with its witness; the signed GET takes an access token."
   },
   {
    "id": "status.auth.method-defined-failure-response",
@@ -29013,7 +28941,7 @@
    "assertion": "refusal",
    "observation": {
     "normative": "a suspend carrying on_expiry=revoke is refused, as an unauthorized lifecycle request, to a caller holding the authorization for suspend but not the deployment's direct-revoke authorization for that Mission, both when it would arm a schedule on an active Mission and when it would replace the schedule of a Mission another party already suspended; a caller holding both commits it",
-    "local": "The witness composition adopts a record policy (W2, D1441), so it serves no direct Lifecycle revoke; the direct revocation is the record DELETE, and the revoke schedule's bar is that DELETE's client-wide authorization for the Mission beside the suspend authorization (D1460). One predicate (recordEndAuthorized, mission-record.ts) decides the DELETE and the schedule alike: the policy's mission:end for the caller, the Mission's own client, its exclusive control, and, for a Mission that does not renew by refresh tokens, a recorded ending authorization naming it client-wide. Only a caller authenticated as that client at the Lifecycle endpoint holds it; a service token whose principal identifier names the client does not. Refused: a bare mission_lifecycle caller, a client holding suspend and resume under a policy without revoke, mission:end without exclusive control, the DELETE's authorization without suspend, another client's Mission under either renewal form, the recorded pair sent again by a caller without it, the owner-named service token on the development route, and each replacement attempt; the Mission's own client holding both arms one and replaces another party's resume schedule. Without a record policy the bar is the Lifecycle policy's revoke operation (mayPerform, provider.ts), which no test exercises for a revoke schedule."
+    "local": "No deployment serves a direct Lifecycle revoke (W2 slice 7, D1441); the direct revocation is the record DELETE, and under a record policy the revoke schedule's bar is that DELETE's client-wide authorization for the Mission beside the suspend authorization (D1460). One predicate (recordEndAuthorized, mission-record.ts) decides the DELETE and the schedule alike: the policy's mission:end for the caller, the Mission's own client, its exclusive control, and, for a Mission that does not renew by refresh tokens, a recorded ending authorization naming it client-wide. Only a caller authenticated as that client at the Lifecycle endpoint holds it; a service token whose principal identifier names the client does not. Refused: a bare mission_lifecycle caller, a client holding suspend and resume under a policy without revoke, mission:end without exclusive control, the DELETE's authorization without suspend, another client's Mission under either renewal form, the recorded pair sent again by a caller without it, the owner-named service token on the development route, and each replacement attempt; the Mission's own client holding both arms one and replaces another party's resume schedule. Without a record policy no caller holds a direct revocation, so the composition refuses every revoke schedule as an unknown Mission before any change, its lifecycle operator included, and still arms that operator's resume schedule under the Lifecycle policy's resume operation (mayPerform, provider.ts)."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -29035,9 +28963,15 @@
      "name": "suspension schedule authorization at commit (@spec status#lifecycle-authorization, #1002) > holds a revoke schedule under the record policy to the record DELETE's authorization for that Mission beside suspend: the Mission's own client holding mission:end and exclusive control arms and replaces one; a caller lacking either, another client's Mission, and the recorded pair sent again without it are refused as an unknown Mission, leaving state, version, schedule and committing party unchanged (D1460)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/suspension-schedule.test.ts",
+     "name": "suspension schedule authorization at commit (@spec status#lifecycle-authorization, #1002) > arms no revoke schedule without the record policy, whose DELETE is the one revocation: the composition refuses its lifecycle operator a revoke schedule as an unknown Mission, leaving state, version, schedule and events unchanged, and arms that operator's resume schedule (D1460, W2 slice 7)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1535 finding 16 (D649), superseding D285 item 7 (a revoke schedule needed only the suspend authorization). Proved by checking the scheduled kind only for resume (the refusal test fails on arming) and only when arming on an active Mission (it fails on the replacement). W2 (D1441): re-proved on the record composition by dropping the policy's operations check, the bar there until D1460 replaced it. D1460 (T-F1), superseding D1441's \"scheduled revoke unchanged\": under the record policy the bar is the record DELETE's authorization. Proved by restoring the Lifecycle policy's revoke operation as the bar (TF1OLD: the D1460 test fails on the bare mission_lifecycle caller), deciding a revoke schedule without its suspend authorization (TF1NOSUSPEND: fails on the client without suspend), dropping the Mission's-client check (TF1NOOWNER: fails on the refresh-renewed cross-owner case) and dropping exclusive control (TF1NOCONTROL: fails on the client without it), each alone. A service token naming the client restored as the client (TF1TOKEN) fails the development-route case. Skipping the bar for a revoke schedule without a record policy (TF1NONRECORD) survives every schedule, release-fence and Lifecycle test: that path has no witness."
+   "notes": "#1535 finding 16 (D649), superseding D285 item 7 (a revoke schedule needed only the suspend authorization). Proved by checking the scheduled kind only for resume (the refusal test fails on arming) and only when arming on an active Mission (it fails on the replacement). W2 (D1441): re-proved on the record composition by dropping the policy's operations check, the bar there until D1460 replaced it. D1460 (T-F1), superseding D1441's \"scheduled revoke unchanged\": under the record policy the bar is the record DELETE's authorization. Proved by restoring the Lifecycle policy's revoke operation as the bar (TF1OLD: the D1460 test fails on the bare mission_lifecycle caller), deciding a revoke schedule without its suspend authorization (TF1NOSUSPEND: fails on the client without suspend), dropping the Mission's-client check (TF1NOOWNER: fails on the refresh-renewed cross-owner case) and dropping exclusive control (TF1NOCONTROL: fails on the client without it), each alone. A service token naming the client restored as the client (TF1TOKEN) fails the development-route case. Before W2 slice 7, skipping the bar for a revoke schedule without a record policy (TF1NONRECORD) survived every schedule, release-fence and Lifecycle test. W2 slice 7 (D1460): without a record policy every revoke schedule is refused. TF1NONRECORD, rerun as that arm deciding a revoke schedule by the Lifecycle policy's revoke operation (mayPerform) again, is killed by the plain composition's refusal test (a signed 200 for the 404)."
   },
   {
    "id": "status.lifecycle.schedule-committing-party-recorded",
@@ -29263,12 +29197,12 @@
     },
     {
      "file": "src/demo/test/issuance-only-capabilities.test.ts",
-     "name": "the record operator and the separate lifecycle console > without the record endpoint, the Mission's own client holds no lifecycle grant: its revoke is answered as for an unknown Mission, and the console's revoke ends it (@spec status#lifecycle-authorization)",
+     "name": "the record operator and the separate lifecycle console > without the record endpoint, the Mission's own client holds no lifecycle grant: its suspend is answered as for an unknown Mission, the console's suspend takes effect, and revoke is not a Lifecycle operation for either (@spec status#lifecycle-authorization)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "The authenticated Mission client without a Lifecycle grant receives the not-found response for suspend and for revoke, the same as for an unknown Mission. The console holds the separate grant and succeeds."
+   "notes": "The authenticated Mission client without a Lifecycle grant receives the not-found response for suspend, the same as for an unknown Mission. The console holds the separate grant and its suspend takes effect. W2 slice 7 (D1441): revoke is no Lifecycle operation, so the witness acts by suspend; revoke is refused invalid_request to both."
   },
   {
    "id": "status.lifecycle.acting-party-reflected",
@@ -29297,15 +29231,9 @@
      "name": "Mission Lifecycle endpoint signed state-only response (@spec status#mission-status-response, status#mission-lifecycle-endpoint, #1191) > answers complete with the signed state-only Mission Status Response: requester aud and sub, the request's nonce, and every required member",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: the advertised endpoint (@spec status#conformance, status#as-metadata, status#mission-status-response, #1191) > answers revoke with the signed state-only Mission Status Response: aud the client's client_id, the request's nonce, and every required member",
-     "level": "endpoint",
-     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1191 (D416): the advertised Mission Lifecycle endpoint. Requoted (#1724 C2, D847): the envelope `sub` carries the acting party as a MUST (Response); the former SHOULD to reflect it in `sub` or an audit member is subsumed, and an additional deployment-defined audit member is a MAY."
+   "notes": "#1191 (D416): the advertised Mission Lifecycle endpoint. W2 slice 7 (D1441): the revoke-only witness is deleted with Lifecycle revoke; the complete witness asserts sub. Requoted (#1724 C2, D847): the envelope `sub` carries the acting party as a MUST (Response); the former SHOULD to reflect it in `sub` or an audit member is subsumed, and an additional deployment-defined audit member is a MAY."
   },
   {
    "id": "status.lifecycle.base-operation-response",
@@ -29322,7 +29250,7 @@
    "surface": "lifecycle-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a successful `revoke`, `suspend`, `resume` or `complete` is answered with a signed Mission Status Response that carries no `authorization_details`, whose `aud` is the authenticated client's `client_id` and whose `nonce` equals the request's"
+    "normative": "a successful `suspend`, `resume` or `complete` is answered with a signed Mission Status Response that carries no `authorization_details`, whose `aud` is the authenticated client's `client_id` and whose `nonce` equals the request's"
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -29334,19 +29262,13 @@
      "surface": "lifecycle-endpoint"
     },
     {
-     "file": "src/services/authorization-server/test/lifecycle-revoke-only.test.ts",
-     "name": "revoke-only Lifecycle deployment: the advertised endpoint (@spec status#conformance, status#as-metadata, status#mission-status-response, #1191) > answers revoke with the signed state-only Mission Status Response: aud the client's client_id, the request's nonce, and every required member",
-     "level": "endpoint",
-     "surface": "lifecycle-endpoint"
-    },
-    {
      "file": "src/services/authorization-server/test/lifecycle-endpoint.test.ts",
      "name": "Mission Lifecycle endpoint signed state-only response (@spec status#mission-status-response, status#mission-lifecycle-endpoint, #1191) > answers suspend, resume and complete with the same signed shape, and an idempotent success with the current state",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "D921 item 1: the Lifecycle success response is stated in Operations. partial: the `complete` witness and the `revoke` witness (lifecycle-revoke-only, retiring with the Lifecycle `revoke` in W2 slice 7, D1441) check the signed response, `aud` and `sub` as the client, the request's `nonce`, and no `authorization_details`; the `suspend`, `resume` and `complete` witness checks the signed media type, `aud`, `sub` and `nonce`, but not the absence of `authorization_details` for `suspend` and `resume`."
+   "notes": "D921 item 1: the Lifecycle success response is stated in Operations. partial: the `complete` witness checks the signed response, `aud` and `sub` as the client, the request's `nonce`, and no `authorization_details`; the `suspend`, `resume` and `complete` witness checks the signed media type, `aud`, `sub` and `nonce`, but not the absence of `authorization_details` for `suspend` and `resume`. W2 slice 7 (D1441): `revoke` is no Lifecycle operation, so its witness is deleted; the partial reason is unchanged."
   },
   {
    "id": "status.lifecycle.schedule-applied-at-deadline",
@@ -30618,41 +30540,11 @@
    "assertion": "refusal",
    "observation": {
     "normative": "an authenticated consumer over its limit on the Mission Status operation is refused `rate_limited` (HTTP 429), and the limit is kept per consumer, so another consumer's requests are unaffected",
-    "local": "a fixed window per authenticated client across both Status routes, default 120 requests per 60 seconds (`missionStatusRateLimit`). On the advertised form POST it is counted between request syntax and authorization (Processing Order steps 2 and 3), so a malformed request keeps its invalid_request refusal and no Mission has been read; on the development GET, after authentication. An unauthenticated request is an authentication failure and is not counted. The windows are in-process, as the deployment is single-process; a refused request is not counted; the limit is decided before any Mission is read, so the refusal is the same whichever Mission the request names"
+    "local": "a fixed window per reader, keyed by the endpoint token's client, at the signed GET of the Mission Record endpoint, default 120 requests per 60 seconds (`missionStatusRateLimit`). It is counted between request syntax and authorization (Processing Order steps 2 and 3), so a malformed request keeps its invalid_request refusal and no Mission has been read. An unauthenticated or invalid-token request is an authentication failure and is not counted. The windows are in-process, as the deployment is single-process; a refused request is not counted; the limit is decided before any Mission is read, so the refusal is the same whichever Mission the request names"
    },
    "level": "endpoint",
    "coverage": "tested",
    "tests": [
-    {
-     "file": "src/services/authorization-server/test/mission-status-rate-limit.test.ts",
-     "name": "Mission Status rate limiting per consumer (@spec status#security-considerations, status#mission-status-errors, #1686) > refuses a client over its limit rate_limited (429) with Retry-After, retry_after and its nonce, while another client is unaffected",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/mission-status-rate-limit.test.ts",
-     "name": "Mission Status rate limiting per consumer (@spec status#security-considerations, status#mission-status-errors, #1686) > decides before any Mission is read: over the limit, an unknown Mission and a known one get the same refusal",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/mission-status-rate-limit.test.ts",
-     "name": "Mission Status rate limiting per consumer (@spec status#security-considerations, status#mission-status-errors, #1686) > keeps the processing order: an over-limit client's malformed request is still refused invalid_request",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/mission-status-rate-limit.test.ts",
-     "name": "Mission Status rate limiting per consumer (@spec status#security-considerations, status#mission-status-errors, #1686) > an unauthenticated request is refused as an authentication failure and counts against no client",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/mission-status-rate-limit.test.ts",
-     "name": "Mission Status rate limiting per consumer (@spec status#security-considerations, status#mission-status-errors, #1686) > limits the development GET route per service principal the same way; an unauthenticated GET counts against no one",
-     "level": "endpoint",
-     "surface": "verification"
-    },
     {
      "file": "src/services/authorization-server/test/record-status-processing.test.ts",
      "name": "the per-consumer limit on the signed Status read at the Mission Record endpoint (@spec status#security-considerations, status#mission-status-errors, W2 slice 2, D1441) > refuses a reader over its limit rate_limited (429) with Retry-After, retry_after and its nonce, alike for a known and an unknown Mission and before any Mission is read, while another reader is unaffected",
@@ -30666,7 +30558,7 @@
      "surface": "verification"
     }
    ],
-   "notes": "#1686 (filed on the owner's review of #1535 finding 17, which kept this a MUST). Proved by mutation: a limiter that never refuses fails the three route witnesses; removing the form POST's check fails its two witnesses, and the GET's its one; one window shared by every client fails the other-client and unauthenticated witnesses; counting the claimed client before authentication fails the unauthenticated witness; placing the check before request syntax fails the processing-order witness. The Lifecycle endpoint is not limited by this row. W2 slice 2 (D1441): the signed GET at the Mission Record endpoint counts each reader by its endpoint token's client, between request syntax and authorization: over its limit a reader is refused 429 alike for a known and an unknown Mission and for an audience it is not authorized for, before any Mission is read; its malformed request stays invalid_request; another reader and unauthenticated requests are unaffected. Mutants moving the limit before syntax or after authorization were each killed by an assertion."
+   "notes": "#1686 (filed on the owner's review of #1535 finding 17, which kept this a MUST). Proved by mutation: a limiter that never refuses fails the three route witnesses; removing the form POST's check fails its two witnesses, and the GET's its one; one window shared by every client fails the other-client and unauthenticated witnesses; counting the claimed client before authentication fails the unauthenticated witness; placing the check before request syntax fails the processing-order witness. The Lifecycle endpoint is not limited by this row. W2 slice 2 (D1441): the signed GET at the Mission Record endpoint counts each reader by its endpoint token's client, between request syntax and authorization: over its limit a reader is refused 429 alike for a known and an unknown Mission and for an audience it is not authorized for, before any Mission is read; its malformed request stays invalid_request; another reader and unauthenticated requests are unaffected. Mutants moving the limit before syntax or after authorization were each killed by an assertion. W2 slice 7 (D1441): the Status POST and the development GET are deleted with their five witnesses; the signed GET's two witnesses remain."
   },
   {
    "id": "status.errors.rate-limited-retry-after",
@@ -30690,19 +30582,13 @@
    "coverage": "tested",
    "tests": [
     {
-     "file": "src/services/authorization-server/test/mission-status-rate-limit.test.ts",
-     "name": "Mission Status rate limiting per consumer (@spec status#security-considerations, status#mission-status-errors, #1686) > refuses a client over its limit rate_limited (429) with Retry-After, retry_after and its nonce, while another client is unaffected",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
      "file": "src/services/authorization-server/test/record-status-processing.test.ts",
      "name": "the per-consumer limit on the signed Status read at the Mission Record endpoint (@spec status#security-considerations, status#mission-status-errors, W2 slice 2, D1441) > refuses a reader over its limit rate_limited (429) with Retry-After, retry_after and its nonce, alike for a known and an unknown Mission and before any Mission is read, while another reader is unaffected",
      "level": "endpoint",
      "surface": "verification"
     }
    ],
-   "notes": "#1686. The witness asserts the header and the body member are both present; their agreement as delay-seconds within the window is the reference's local encoding (#1706 review). W2 slice 2: also witnessed at the signed GET (Retry-After equal to retry_after, the nonce echoed)."
+   "notes": "#1686. The witness asserts the header and the body member are both present; their agreement as delay-seconds within the window is the reference's local encoding (#1706 review). W2 slice 2: also witnessed at the signed GET (Retry-After equal to retry_after, the nonce echoed). W2 slice 7 (D1441): the Status POST's witness is deleted with it; the signed GET's remains."
   },
   {
    "id": "status.revocation-propagation.ttl-within-max-stale",
@@ -34027,7 +33913,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "a joined decision is taken on the Mission as the MAS's signed Mission Status response reports it, read by the PDP over HTTP with no handle on the MAS's store: the Decision Evidence's policy_view_id commits the state version and authority_hash a direct Status read of the same Mission returns, and the Subject and client the join compares are the ones the MAS's Join Disclosure released (a PDP the MAS has not enrolled reads neither, and its join fails); with the MAS unreachable the PDP establishes no state, and once the MAS is back the same read verifies and permits",
-    "local": "the separated MAS pilot (src/demo/src/mas-pilot/separated.ts, D560): the MAS is the reference authorization server in its own process (mas-serve.ts); the PDP reads it through MissionStatusResolver (src/services/pdp/src/mission-status-resolver.ts), configured from the MAS's published metadata and status key, as the enrolled client separated_mas.pdp_client_id of config/mas-pilot.json, a private-key-JWT client of the advertised mission_status_endpoint (#1407), under pdp placement. The in-process pilot, the shared demo and the AS-native target read Missions in process (D293) and are not cited here."
+    "local": "the separated MAS pilot (src/demo/src/mas-pilot/separated.ts, D560): the MAS is the reference authorization server in its own process (mas-serve.ts); the PDP reads it through MissionStatusResolver (src/services/pdp/src/mission-status-resolver.ts), configured from the MAS's published metadata and status key, as the enrolled client separated_mas.pdp_client_id of config/mas-pilot.json, reading by the signed GET at the advertised mission_record_endpoint under a mission:read endpoint token from the client credentials grant, authenticated by private-key JWT (#1407, W2 slice 5), under pdp placement. The in-process pilot, the shared demo and the AS-native target read Missions in process (D293) and are not cited here."
    },
    "level": "cross-component",
    "coverage": "tested",
@@ -34069,7 +33955,7 @@
    "assertion": "refusal",
    "observation": {
     "normative": "the PDP's state is its own read of the MAS: a revocation at the MAS is relied on as active only until the signed fresh_until of the earlier read and then denies mission_inactive; with the MAS unreachable a decision that must read it denies stale_state, never permits on the earlier read; and a commit-phase decision on a high-consequence class reads the MAS at decision time, so a Mission revoked after an earlier permitted crossing denies mission_inactive although that crossing's read is still within its window. No effect is committed on any refusal",
-    "local": "the separated MAS pilot (src/demo/src/mas-pilot/separated.ts, D560): the MAS is the reference authorization server in its own process (mas-serve.ts); the PDP reads it through MissionStatusResolver (src/services/pdp/src/mission-status-resolver.ts), configured from the MAS's published metadata and status key, as the enrolled client separated_mas.pdp_client_id of config/mas-pilot.json, a private-key-JWT client of the advertised mission_status_endpoint (#1407), under pdp placement. The in-process pilot, the shared demo and the AS-native target read Missions in process (D293) and are not cited here. The active mechanism is a fresh read for every commit-phase decision (fresh: true)."
+    "local": "the separated MAS pilot (src/demo/src/mas-pilot/separated.ts, D560): the MAS is the reference authorization server in its own process (mas-serve.ts); the PDP reads it through MissionStatusResolver (src/services/pdp/src/mission-status-resolver.ts), configured from the MAS's published metadata and status key, as the enrolled client separated_mas.pdp_client_id of config/mas-pilot.json, reading by the signed GET at the advertised mission_record_endpoint under a mission:read endpoint token from the client credentials grant, authenticated by private-key JWT (#1407, W2 slice 5), under pdp placement. The in-process pilot, the shared demo and the AS-native target read Missions in process (D293) and are not cited here. The active mechanism is a fresh read for every commit-phase decision (fresh: true)."
    },
    "level": "cross-component",
    "coverage": "tested",
@@ -44663,7 +44549,7 @@
    "assertion": "refusal",
    "observation": {
     "normative": "under lifecycle-mediated enforcement, an action the dependency governs is refused while upstream observation or reconciliation exceeds its declared bound, even though the Mission state reads `active`",
-    "local": "the reference's declared dependency (config/authority-dependencies.json, subject-delegation) under lifecycle-mediated enforcement: the authorization server's reconciler (services/authorization-server/src/adapters/authority-reconciler.ts) commits suspend or revoke through the lifecycle operations and records its progress, the time the observation its last complete pass acted on represents; a failed source read, or a pass whose transitions do not all commit, does not advance it. The PDP's Resource-policy step (services/pdp/src/evaluate.ts step 6b) refuses resource_policy once that progress is absent or older than reconciliation_max_lag_seconds (60 s), whatever the Mission's state reads (an authenticated read of the Mission Status endpoint reports the Mission active while the PDP refuses it), records reconciliation_overdue in the dependency evidence, and caps a permit at the progress plus the lag bound, or earlier at the staleness bound of the reconciliation's observation under lifecycle-only enforcement. The reference composition gives the PDP the progress in process (BuiltAs.authorityDependency.reconciliation); a PDP without it refuses every governed action. The issuance gates evaluate the observation directly and do not apply the lag refusal. Fresh progress does not authorize reliance on a dependency the reconciliation could not resolve: a pass records the governed Missions whose Subject the source holds no record of, and the PDP refuses them unresolved, with no suspension or revocation. The reconciler's progress is dated from when its read was issued, so a slow read does not make an overdue reconciliation current, and a pass over a kernel whose durable state is uncertain neither commits nor counts as current (D813)."
+    "local": "the reference's declared dependency (config/authority-dependencies.json, subject-delegation) under lifecycle-mediated enforcement: the authorization server's reconciler (services/authorization-server/src/adapters/authority-reconciler.ts) commits suspend or revoke through the lifecycle operations and records its progress, the time the observation its last complete pass acted on represents; a failed source read, or a pass whose transitions do not all commit, does not advance it. The PDP's Resource-policy step (services/pdp/src/evaluate.ts step 6b) refuses resource_policy once that progress is absent or older than reconciliation_max_lag_seconds (60 s), whatever the Mission's state reads (an authenticated signed Status read at the Mission Record endpoint reports the Mission active while the PDP refuses it), records reconciliation_overdue in the dependency evidence, and caps a permit at the progress plus the lag bound, or earlier at the staleness bound of the reconciliation's observation under lifecycle-only enforcement. The reference composition gives the PDP the progress in process (BuiltAs.authorityDependency.reconciliation); a PDP without it refuses every governed action. The issuance gates evaluate the observation directly and do not apply the lag refusal. Fresh progress does not authorize reliance on a dependency the reconciliation could not resolve: a pass records the governed Missions whose Subject the source holds no record of, and the PDP refuses them unresolved, with no suspension or revocation. The reconciler's progress is dated from when its read was issued, so a slow read does not make an overdue reconciliation current, and a pass over a kernel whose durable state is uncertain neither commits nor counts as current (D813)."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -44723,7 +44609,7 @@
      "surface": "decision-request"
     }
    ],
-   "notes": "#830 (D789): specification slice. #830 Q-d reference PR B (D798). Mutation-proved: dropping the lag check, accepting absent progress, refusing only past the bound rather than at it, applying no lag at the PDP, skipping the PDP's step under lifecycle-only enforcement, advancing the progress over a failed pass, treating a failed read as a pass, not giving the PDP the reconciler's progress, starting a reconciler with progress present, and dropping the permit's cap at the reconciliation's currency, each failed its witness. D813 review (PR B): not refusing an unresolved Mission under the lag check, a pass that records no unresolved Missions, progress that omits them, an unresolved set never cleared, revoking an unresolved Subject, dating progress from the read's completion, and counting a pass over an uncertain kernel, each failed its witness. Owner review of #1695 (second round): the Status-endpoint witness replaces the kernel-record proxy; removing the lag refusal failed it."
+   "notes": "#830 (D789): specification slice. #830 Q-d reference PR B (D798). Mutation-proved: dropping the lag check, accepting absent progress, refusing only past the bound rather than at it, applying no lag at the PDP, skipping the PDP's step under lifecycle-only enforcement, advancing the progress over a failed pass, treating a failed read as a pass, not giving the PDP the reconciler's progress, starting a reconciler with progress present, and dropping the permit's cap at the reconciliation's currency, each failed its witness. D813 review (PR B): not refusing an unresolved Mission under the lag check, a pass that records no unresolved Missions, progress that omits them, an unresolved set never cleared, revoking an unresolved Subject, dating progress from the read's completion, and counting a pass over an uncertain kernel, each failed its witness. Owner review of #1695 (second round): the Status-endpoint witness replaces the kernel-record proxy; removing the lag refusal failed it. W2 slice 7 (D1441): the Status-endpoint witness reads by the signed GET under a record policy, its title unchanged."
   },
   {
    "id": "runtime.authority-dependency.refuse-when-not-established",
@@ -98777,24 +98663,6 @@
    "coverage": "tested",
    "tests": [
     {
-     "file": "src/services/authorization-server/test/status-join-disclosure.test.ts",
-     "name": "Join Disclosure on Mission Status (@spec authority-server#join-disclosure) > discloses subject, client_id and each entry's recorded delegation to a PDP enrolled for the requested enforcement scope",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status endpoint request and response (@spec status#mission-status-request, status#mission-status-response, #1407) > binds sub to each caller: two clients read their own identifiers, and the Mission's client reaches only the client enrolled for Join Disclosure",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/status-join-disclosure.test.ts",
-     "name": "Join Disclosure takes the PDP role (@spec authority-server#join-disclosure, #1591, D708) > discloses to an enrollee holding the PDP role, alone or with the PEP role, and to no enrollee holding the PEP role alone",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
      "file": "src/services/authorization-server/test/record-join-disclosure.test.ts",
      "name": "Join Disclosure on the signed Status read at the Mission Record endpoint (@spec authority-server#join-disclosure, W2 slice 2, D1441 A) > discloses subject, client_id and each entry's recorded delegation to a PDP enrolled for the requested enforcement scope, and nothing else beside the envelope sub",
      "level": "endpoint",
@@ -98807,7 +98675,7 @@
      "surface": "verification"
     }
    ],
-   "notes": "#818 slice 4: the reference authorization server's Mission Status operation, serving as the MAS, discloses mission.subject (iss, sub) and mission.client_id to a caller its joinEnrollment configuration enrolls in the PDP role (a client at the advertised Mission Status endpoint, #1407, or a service principal at the development route) for the requested audience, and every audience-scoped entry keeps its recorded delegation member. The test asserts each clause over HTTP and that the two members are the whole difference from another caller's response; proved by a defect that never discloses (assertion fails) and one that drops client_id. #1591 (D708): an enrollee holding the PDP role alone or with the PEP role reads both members; proved by a defect that discloses to any enrollee. W2 slice 2 (D1441 A): re-witnessed on the signed GET at the Mission Record endpoint (record-join-disclosure), enrollment keyed by the endpoint token's client; mutants dropping the PDP-role check, the scope check, or disclosing never were each killed by an assertion. The dev-GET and Status POST witnesses retire in slice 7."
+   "notes": "#818 slice 4: the reference authorization server's Mission Status operation, serving as the MAS, discloses mission.subject (iss, sub) and mission.client_id to a caller its joinEnrollment configuration enrolls in the PDP role (a client at the advertised Mission Status endpoint, #1407, or a service principal at the development route) for the requested audience, and every audience-scoped entry keeps its recorded delegation member. The test asserts each clause over HTTP and that the two members are the whole difference from another caller's response; proved by a defect that never discloses (assertion fails) and one that drops client_id. #1591 (D708): an enrollee holding the PDP role alone or with the PEP role reads both members; proved by a defect that discloses to any enrollee. W2 slice 2 (D1441 A): re-witnessed on the signed GET at the Mission Record endpoint (record-join-disclosure), enrollment keyed by the endpoint token's client; mutants dropping the PDP-role check, the scope check, or disclosing never were each killed by an assertion. The dev-GET and Status POST witnesses were deleted with those routes in slice 7."
   },
   {
    "id": "mas.join-disclosure.not-to-others",
@@ -98825,35 +98693,11 @@
    "assertion": "privacy",
    "observation": {
     "normative": "a Mission Status response to a caller not enrolled in the PDP role for the requested scope, an enrollee holding the PEP role alone included, carries neither mission.subject nor mission.client_id",
-    "local": "enrollment is keyed by the authenticated caller: a client's client_id at the advertised Mission Status endpoint, or a service principal at the development route (#1407); every Status response's envelope sub is that caller"
+    "local": "enrollment is keyed by the reader: the endpoint token's client at the signed GET of the Mission Record endpoint; every Status response's envelope sub is that client"
    },
    "level": "endpoint",
    "coverage": "tested",
    "tests": [
-    {
-     "file": "src/services/authorization-server/test/status-join-disclosure.test.ts",
-     "name": "Join Disclosure on Mission Status (@spec authority-server#join-disclosure) > includes neither member for any other caller: a principal enrolled for nothing, the enrolled PDP for another scope or for no scope, an inherited-name principal",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/status-join-disclosure.test.ts",
-     "name": "Join Disclosure on Mission Status (@spec authority-server#join-disclosure) > serves a caller not enrolled the observation the kernel signs for that caller without Join Disclosure, byte for byte",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/status-endpoint.test.ts",
-     "name": "Mission Status endpoint request and response (@spec status#mission-status-request, status#mission-status-response, #1407) > binds sub to each caller: two clients read their own identifiers, and the Mission's client reaches only the client enrolled for Join Disclosure",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
-     "file": "src/services/authorization-server/test/status-join-disclosure.test.ts",
-     "name": "Join Disclosure takes the PDP role (@spec authority-server#join-disclosure, #1591, D708) > discloses to an enrollee holding the PDP role, alone or with the PEP role, and to no enrollee holding the PEP role alone",
-     "level": "endpoint",
-     "surface": "verification"
-    },
     {
      "file": "src/services/authorization-server/test/record-join-disclosure.test.ts",
      "name": "Join Disclosure on the signed Status read at the Mission Record endpoint (@spec authority-server#join-disclosure, W2 slice 2, D1441 A) > includes neither member for any other reader: one enrolled for nothing, the enrolled PDP for another scope or for no scope, an inherited-name client",
@@ -98873,7 +98717,7 @@
      "surface": "verification"
     }
    ],
-   "notes": "#818 slice 4: a Status response to a caller the joinEnrollment configuration does not enroll in the PDP role for the requested audience (enrolled for nothing, enrolled for another scope, naming no audience, or an inherited Object.prototype principal name) carries neither mission.subject nor mission.client_id, and its signing input is byte-identical to the observation the kernel signs for that caller without Join Disclosure. Proved by defects that always disclose, ignore the audience, ignore the principal, and drop the own-property lookup. #1407: the envelope sub names each caller, so a client not enrolled reads the Mission's client neither in mission nor in sub (two clients read at the advertised endpoint); proved by a defect that signs the Mission's client as sub again. #1591 (D708): an enrollee holding the PEP role alone reads neither member; proved by a defect that discloses to any enrollee. W2 slice 2 (D1441 A): re-witnessed on the signed GET at the Mission Record endpoint (record-join-disclosure), enrollment keyed by the endpoint token's client; mutants dropping the PDP-role check, the scope check, or disclosing never were each killed by an assertion. The dev-GET and Status POST witnesses retire in slice 7."
+   "notes": "#818 slice 4: a Status response to a caller the joinEnrollment configuration does not enroll in the PDP role for the requested audience (enrolled for nothing, enrolled for another scope, naming no audience, or an inherited Object.prototype principal name) carries neither mission.subject nor mission.client_id, and its signing input is byte-identical to the observation the kernel signs for that caller without Join Disclosure. Proved by defects that always disclose, ignore the audience, ignore the principal, and drop the own-property lookup. #1407: the envelope sub names each caller, so a client not enrolled reads the Mission's client neither in mission nor in sub (two clients read at the advertised endpoint); proved by a defect that signs the Mission's client as sub again. #1591 (D708): an enrollee holding the PEP role alone reads neither member; proved by a defect that discloses to any enrollee. W2 slice 2 (D1441 A): re-witnessed on the signed GET at the Mission Record endpoint (record-join-disclosure), enrollment keyed by the endpoint token's client; mutants dropping the PDP-role check, the scope check, or disclosing never were each killed by an assertion. The dev-GET and Status POST witnesses were deleted with those routes in slice 7."
   },
   {
    "id": "mas.join-disclosure.enrollment-roles",
@@ -98903,12 +98747,6 @@
      "surface": "verification"
     },
     {
-     "file": "src/services/authorization-server/test/status-join-disclosure.test.ts",
-     "name": "Join Disclosure takes the PDP role (@spec authority-server#join-disclosure, #1591, D708) > discloses to an enrollee holding the PDP role, alone or with the PEP role, and to no enrollee holding the PEP role alone",
-     "level": "endpoint",
-     "surface": "verification"
-    },
-    {
      "file": "src/services/authorization-server/test/join-assertion-endpoint.test.ts",
      "name": "Join Assertion enrollment roles (@spec authority-server#join-disclosure, authority-server#join-assertion-request, #1591, D708) > admits an enrollee holding the PEP role alone as a caller, for a PDP's audience, and refuses it as an audience join_failed, minting nothing",
      "level": "endpoint",
@@ -98927,7 +98765,7 @@
      "surface": "verification"
     }
    ],
-   "notes": "#1591 (D708). Proved by defects that skip the build's role validation, accept an empty, unknown or repeated role, and drop the pilot loader's role check; the role-distinct behavior is proved on mas.join-disclosure.pdp-role. W2 slice 2 (D1441 A): re-witnessed on the signed GET at the Mission Record endpoint (record-join-disclosure), enrollment keyed by the endpoint token's client; mutants dropping the PDP-role check, the scope check, or disclosing never were each killed by an assertion. The dev-GET and Status POST witnesses retire in slice 7."
+   "notes": "#1591 (D708). Proved by defects that skip the build's role validation, accept an empty, unknown or repeated role, and drop the pilot loader's role check; the role-distinct behavior is proved on mas.join-disclosure.pdp-role. W2 slice 2 (D1441 A): re-witnessed on the signed GET at the Mission Record endpoint (record-join-disclosure), enrollment keyed by the endpoint token's client; mutants dropping the PDP-role check, the scope check, or disclosing never were each killed by an assertion. The dev-GET and Status POST witnesses were deleted with those routes in slice 7."
   },
   {
    "id": "mas.join-disclosure.pdp-role",
@@ -98950,12 +98788,6 @@
    "level": "endpoint",
    "coverage": "tested",
    "tests": [
-    {
-     "file": "src/services/authorization-server/test/status-join-disclosure.test.ts",
-     "name": "Join Disclosure takes the PDP role (@spec authority-server#join-disclosure, #1591, D708) > discloses to an enrollee holding the PDP role, alone or with the PEP role, and to no enrollee holding the PEP role alone",
-     "level": "endpoint",
-     "surface": "verification"
-    },
     {
      "file": "src/services/authorization-server/test/join-assertion-endpoint.test.ts",
      "name": "Join Assertion enrollment roles (@spec authority-server#join-disclosure, authority-server#join-assertion-request, #1591, D708) > admits an enrollee holding the PEP role alone as a caller, for a PDP's audience, and refuses it as an audience join_failed, minting nothing",
@@ -98981,7 +98813,7 @@
      "surface": "verification"
     }
    ],
-   "notes": "#1591 (D708). Proved by defects that disclose to any enrollee for the scope, accept an audience of any role, and drop the role check from enrollment, each caught at the endpoint and, for the first two, at the live pilot. W2 slice 2 (D1441 A): re-witnessed on the signed GET at the Mission Record endpoint (record-join-disclosure), enrollment keyed by the endpoint token's client; mutants dropping the PDP-role check, the scope check, or disclosing never were each killed by an assertion. The dev-GET and Status POST witnesses retire in slice 7."
+   "notes": "#1591 (D708). Proved by defects that disclose to any enrollee for the scope, accept an audience of any role, and drop the role check from enrollment, each caught at the endpoint and, for the first two, at the live pilot. W2 slice 2 (D1441 A): re-witnessed on the signed GET at the Mission Record endpoint (record-join-disclosure), enrollment keyed by the endpoint token's client; mutants dropping the PDP-role check, the scope check, or disclosing never were each killed by an assertion. The dev-GET and Status POST witnesses were deleted with those routes in slice 7."
   },
   {
    "id": "mas.join-disclosure.visibility-either-role",
@@ -120387,7 +120219,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "a consumer takes the expected issuer from its own trust or configuration, validates the issuer's metadata (its issuer equal to the identifier used to retrieve it), and verifies with that issuer's jwks_uri keys",
-    "local": "the separated MAS pilot configures its resolver through missionStatusIssuer (@mission/pdp): the configured Mission issuer's metadata, read at the MAS's configured URL and refused unless its issuer is that identifier (RFC 8414 Section 3.3 applied to the configured identifier), the advertised mission_status_endpoint, and the declared Status keys at its jwks_uri; the PDP's Mission Status resolver verifies iss and mission.issuer against its configured issuer"
+    "local": "the separated MAS pilot configures its resolver through missionStatusIssuer (@mission/pdp): the configured Mission issuer's metadata, read at the MAS's configured URL and refused unless its issuer is that identifier (RFC 8414 Section 3.3 applied to the configured identifier), the advertised mission_record_endpoint and token_endpoint, and the declared Status keys at its jwks_uri; the PDP's Mission Status resolver verifies iss and mission.issuer against its configured issuer"
    },
    "level": "endpoint",
    "coverage": "tested",
