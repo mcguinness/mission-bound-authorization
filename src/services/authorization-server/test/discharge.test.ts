@@ -58,6 +58,7 @@ import {
   type LifecycleCommit,
   MISSION_DISCHARGE_SCOPE,
   MISSION_LIFECYCLE_SCOPE,
+  MISSION_STATUS_SCOPE,
   MissionKernel,
   type MissionRecord,
   validateMissionIntent,
@@ -997,6 +998,9 @@ describe("the discharge operation on the lifecycle endpoint", () => {
         clients: [{ id: "ap-agent", scopes: ["mission:read"], audiences: [CANONICAL_RESOURCE] }],
         operators: [{ id: "discharge-stop", secret: crypto.randomUUID(), owners: ["ap-agent"] }],
       },
+      // The owner reads its Missions' audience projection, which needs the
+      // Status read grant beside its record grant (D1460 R-F1).
+      lifecycleClientGrants: { "ap-agent": [MISSION_STATUS_SCOPE] },
     });
     server = as.provider.listen(PORT);
   });

@@ -80,6 +80,9 @@ async function compose(missionStatusRateLimit: { requests: number; windowSeconds
     serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
     testClients: [reader.metadata, other.metadata, unauthorized.metadata, covered.metadata],
     lifecycleClientGrants: {
+      // The Mission's own client holds the Status read grant, covering every
+      // Mission, so its reads may name an audience (D1460 R-F1).
+      [CLIENT]: [MISSION_STATUS_SCOPE],
       [reader.clientId]: [MISSION_STATUS_SCOPE],
       [other.clientId]: [MISSION_STATUS_SCOPE],
       [covered.clientId]: { grants: [MISSION_STATUS_SCOPE], missions: { subjects: [{ iss: issuer, sub: "carol" }] } },

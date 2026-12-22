@@ -26,6 +26,27 @@ ended the Mission.
 A scheduled `on_expiry=revoke` is held to the record `DELETE`'s authorization
 for that Mission beside the `suspend` that arms it (D1460).
 
+A signed read at the record endpoint gives each caller what its configured
+grants authorize for that Mission. Ownership of the Mission authorizes its
+signed state and nothing more (D1460 R-F1). "Status read" below is the
+`mission_status` grant in `lifecycleClientGrants` together with that grant's
+`missions` coverage of the Mission, where one is configured.
+
+| Response or member | The Mission's own client | Any other client |
+|---|---|---|
+| Signed state, no `Mission-Audience` | record grant `mission:read` | record grant `mission:read` and Status read |
+| An audience's projection (`authorization_details`) | record grant `mission:read` listing the audience, and Status read | the same |
+| `authority_hash` | Status read and the `provenance` disclosure privilege | the same |
+| `mission.subject`, `mission.client_id` (join) | an authorized projection and PDP enrollment for that audience | the same |
+| JSON record | record grant `mission:read` | never |
+| `DELETE` | record grant `mission:end` with exclusive control | never |
+
+A read the policy does not authorize, and an audience's projection it does not
+authorize, get the 404 an unknown identifier gets. A disclosure privilege
+without Status read discloses nothing. A forwarded discharge answers with the
+replacement's signed Status only to a caller whose Status read covers the
+replacement, and with a Discharge Receipt otherwise.
+
 ## Without a record policy (W2 slice 7)
 
 The reference AS serves no Mission Status endpoint (`POST /mission/status`),

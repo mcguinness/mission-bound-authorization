@@ -24,7 +24,7 @@ import {
   SignJWT,
 } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { buildAuthorizationServer, type AuthorityEntry, type BuiltAs } from "../src/index.js";
+import { buildAuthorizationServer, type AuthorityEntry, type BuiltAs, MISSION_STATUS_SCOPE } from "../src/index.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const PORT = 14400;
@@ -151,6 +151,9 @@ beforeAll(async () => {
       clients: [{ id: "ap-agent", scopes: ["mission:read"], audiences: [CANONICAL_RESOURCE] }],
       operators: [{ ...STOP, owners: ["ap-agent"] }],
     },
+    // The owner reads its Missions' audience projection, which needs the
+    // Status read grant beside its record grant (D1460 R-F1).
+    lifecycleClientGrants: { "ap-agent": [MISSION_STATUS_SCOPE] },
   });
   asServer = as.provider.listen(PORT);
   clientKey = (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey;

@@ -171,17 +171,18 @@ export function recordEndAuthorized(policy: RecordPolicy, kernel: MissionKernel,
 
 /**
  * @spec mission-base#management, status#mission-status-authentication (W2,
- * D1441 A): the deployment's Mission Status read policy for a signed read.
- * For the Mission's own client (`owner`), authorized above, the disclosure
- * its configured privileges give; for any other client, the base's Delegated
- * case, the same disclosure only where the policy authorizes that client for
- * that Mission, and undefined otherwise. Supplied by the provider from the
- * rules every Mission Status Response it builds applies, so they cannot
- * disagree.
+ * D1441 A, D1460 R-F1): the deployment's Mission Status read policy for a
+ * signed read. Undefined where it authorizes no signed read of that Mission
+ * for that client. Otherwise the disclosures it authorizes: `projectAudience`
+ * for a requested audience's projection, then `joinDisclosure` and
+ * `discloseProvenance`. The Mission's own client (`owner`) reads the Mission's
+ * signed state by its record grant alone; ownership authorizes none of these
+ * disclosures. Supplied by the provider from the rules every Mission Status
+ * Response it builds applies, so they cannot disagree.
  */
 export type StatusReadPolicy = (
   client: string, missionId: string, audience: string | undefined, owner: boolean,
-) => { joinDisclosure?: true; discloseProvenance?: true } | undefined;
+) => { projectAudience?: true; joinDisclosure?: true; discloseProvenance?: true } | undefined;
 
 // @spec mission-base#management, status#mission-status
 export async function serveRecord(
@@ -288,6 +289,10 @@ export async function serveRecord(
       disclosure = undefined;
     }
     if (!owner && !disclosure) return fail(404, "not_found");
+    // @spec status#mission-status-authentication (D1460 R-F1): each requested
+    // projection is authorized independently, for the Mission's own client
+    // too; an unauthorized one gets the 404 an unknown identifier gets.
+    if (signed && typeof audience === "string" && disclosure?.projectAudience !== true) return fail(404, "not_found");
     // @spec mission-base#management, mission-base#lifecycle (#2095, D1411,
     // D1413): a client token is issued for no resource owner, so its DELETE
     // is client-wide. It needs, beside the policy's `mission:end` read above,
@@ -367,7 +372,8 @@ export async function serveRecord(
       ctx.body = await kernel.signedStatus(id, {
         nonce, requester: grant.id, caller: grant.id,
         ...(typeof audience === "string" ? { audience } : {}),
-        ...disclosure,
+        ...(disclosure?.joinDisclosure ? { joinDisclosure: true } : {}),
+        ...(disclosure?.discloseProvenance ? { discloseProvenance: true } : {}),
       });
       ctx.set("Content-Type", signedType);
     } else {

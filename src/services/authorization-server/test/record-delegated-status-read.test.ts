@@ -59,11 +59,11 @@ interface Reader {
 const readers: Record<string, Reader> = {};
 
 /**
- * The Mission's own client's Status grant and disclosure privileges, and the
- * join enrollment, read at each request: empty except while one test gives
- * the owner a grant and privileges.
+ * The Mission's own client's Status grant, the Missions it covers and its
+ * disclosure privileges, and the join enrollment, read at each request: empty
+ * except while a test gives the owner a grant, coverage or privileges.
  */
-const OWNER_STATUS = { grants: [] as string[], disclose: [] as string[] };
+const OWNER_STATUS: { grants: string[]; disclose: string[]; missions?: { subjects: { iss: string; sub: string }[] } } = { grants: [], disclose: [] };
 const ENROLLMENT: Record<string, { roles: ("pdp" | "pep")[]; enforcementScopes: string[] }> = {};
 
 interface Composition {
@@ -397,10 +397,12 @@ describe("a signed Status read by a client that is not the Mission's client, at 
     expectUniform404(await signedGet(ungranted, own.record.id, nonce(), RESOURCE), await unknown(ungranted), "no Status grant");
 
     // The Mission's own client holding `mission:read` and no Status grant reads
-    // its own Mission, and no other client's.
+    // its own Mission's signed state, no audience's projection of it, and no
+    // other client's Mission (D1460 R-F1).
     const owner = await token("owner");
     const no = nonce();
-    await verified(record, await signedGet(owner, own.record.id, no, RESOURCE), CLIENT, no, RESOURCE);
+    expect(await verified(record, await signedGet(owner, own.record.id, no), CLIENT, no)).toEqual(expectedPayload(own.record, CLIENT, no, undefined));
+    expectUniform404(await signedGet(owner, own.record.id, nonce(), RESOURCE), await unknown(owner), "an audience's projection of its own Mission, owner token without a Status grant");
     expectUniform404(await signedGet(owner, foreign.record.id, nonce(), RESOURCE), await unknown(owner), "another client's Mission, owner token without a Status grant");
   });
 
@@ -444,5 +446,83 @@ describe("a signed Status read by a client that is not the Mission's client, at 
     }
     expect(record.as.kernel.get(m.record.id)).toEqual(before);
     expect(before?.state).toBe("active");
+  });
+});
+
+describe("ownership bypasses no disclosure restriction at the signed read (@spec status#mission-status-authentication, mission-base#management, D1460 R-F1)", () => {
+  /** Run `body` with the owner's Status configuration and enrollment as given, then clear them. */
+  async function asOwner(config: { grants?: string[]; disclose?: string[]; carolOnly?: boolean; enrolled?: boolean }, body: () => Promise<void>): Promise<void> {
+    OWNER_STATUS.grants.push(...(config.grants ?? []));
+    OWNER_STATUS.disclose.push(...(config.disclose ?? []));
+    if (config.carolOnly) OWNER_STATUS.missions = { subjects: [{ iss: record.issuer, sub: "carol" }] };
+    if (config.enrolled) ENROLLMENT[CLIENT] = { roles: ["pdp"], enforcementScopes: [RESOURCE] };
+    try {
+      await body();
+    } finally {
+      OWNER_STATUS.grants.length = 0;
+      OWNER_STATUS.disclose.length = 0;
+      delete OWNER_STATUS.missions;
+      delete ENROLLMENT[CLIENT];
+    }
+  }
+  const unknownFor = (auth: string) => signedGet(auth, `mission-${crypto.randomUUID()}`, nonce(), RESOURCE);
+  const STATE_ONLY = ["authority_hash", "subject", "client_id"];
+
+  it("scenario A: the Mission's own client whose Status read covers only carol's Missions reads alice's Mission's signed state with no disclosure, and gets the unknown-identifier 404 for an audience's projection, though it holds provenance and a PDP enrollment; covering alice's Missions serves both", async () => {
+    const m = pair("active").record;
+    expect(m.subject.sub).toBe("alice");
+    const owner = await token("owner");
+    await asOwner({ grants: [MISSION_STATUS_SCOPE], disclose: ["provenance"], carolOnly: true, enrolled: true }, async () => {
+      const n = nonce();
+      const state = await verified(record, await signedGet(owner, m.id, n), CLIENT, n);
+      expect(state).toEqual(expectedPayload(m, CLIENT, n, undefined));
+      expect(Object.hasOwn(state, "authorization_details")).toBe(false);
+      for (const member of STATE_ONLY) expect(Object.hasOwn(state.mission as Json, member), member).toBe(false);
+      expectUniform404(await signedGet(owner, m.id, nonce(), RESOURCE), await unknownFor(owner), "outside the owner's Status coverage");
+      // The control: one change, the coverage naming alice.
+      OWNER_STATUS.missions = { subjects: [{ iss: record.issuer, sub: "alice" }] };
+      const c = nonce();
+      expect(await verified(record, await signedGet(owner, m.id, c, RESOURCE), CLIENT, c, RESOURCE)).toEqual(
+        expectedPayload(m, CLIENT, c, RESOURCE, { provenance: true, join: true }),
+      );
+    });
+  });
+
+  it("scenario B: the Mission's own client holding the provenance privilege and a PDP enrollment but no Status read grant reads its Mission's signed state without authority_hash or the join members, and gets the unknown-identifier 404 for an audience's projection; the read grant serves both", async () => {
+    const m = pair("active").record;
+    const owner = await token("owner");
+    await asOwner({ disclose: ["provenance"], enrolled: true }, async () => {
+      const n = nonce();
+      const state = await verified(record, await signedGet(owner, m.id, n), CLIENT, n);
+      expect(state).toEqual(expectedPayload(m, CLIENT, n, undefined));
+      for (const member of STATE_ONLY) expect(Object.hasOwn(state.mission as Json, member), member).toBe(false);
+      expectUniform404(await signedGet(owner, m.id, nonce(), RESOURCE), await unknownFor(owner), "no Status read grant");
+      // The control: one change, the read grant.
+      OWNER_STATUS.grants.push(MISSION_STATUS_SCOPE);
+      const c = nonce();
+      expect(await verified(record, await signedGet(owner, m.id, c), CLIENT, c)).toEqual(expectedPayload(m, CLIENT, c, undefined, { provenance: true }));
+      const r = nonce();
+      expect(await verified(record, await signedGet(owner, m.id, r, RESOURCE), CLIENT, r, RESOURCE)).toEqual(
+        expectedPayload(m, CLIENT, r, RESOURCE, { provenance: true, join: true }),
+      );
+    });
+  });
+
+  it("authorizes no projection for the Mission's own client where its Status read cannot be evaluated: an audience's projection gets the unknown-identifier 404", async () => {
+    const m = pair("active").record;
+    const owner = await token("owner");
+    await asOwner({ grants: [MISSION_STATUS_SCOPE], carolOnly: true }, async () => {
+      // The coverage reads the Mission's Subject, and that read fails, as a corrupt row would.
+      const get = record.as.kernel.get.bind(record.as.kernel);
+      const fault = vi.spyOn(record.as.kernel, "get").mockImplementation((id: string) => {
+        if (id === m.id) throw new Error("storage fault reading this Mission");
+        return get(id);
+      });
+      try {
+        expectUniform404(await signedGet(owner, m.id, nonce(), RESOURCE), await unknownFor(owner), "a Status read that cannot be evaluated");
+      } finally {
+        fault.mockRestore();
+      }
+    });
   });
 });

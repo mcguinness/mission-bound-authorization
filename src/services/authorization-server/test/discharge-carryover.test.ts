@@ -42,6 +42,7 @@ import {
   entryDigest,
   ExpansionDeferralStore,
   MISSION_DISCHARGE_SCOPE,
+  MISSION_STATUS_SCOPE,
   type MissionRecord,
   type ProviderCapability,
   validateMissionIntent,
@@ -74,6 +75,10 @@ const SOURCE = "svc:close-source";
 const SOURCE_PRINCIPAL = { principal_id: SOURCE, scopes: [MISSION_DISCHARGE_SCOPE] };
 /** Holds the discharge grant, but no condition's mapping admits it. */
 const UNMAPPED_TOKEN = "dev-unmapped-source-token";
+/** The discharge source, presenting the discharge grant and the Status read grant. */
+const READING_SOURCE_TOKEN = "dev-close-source-reading-token";
+/** The source's Status read configuration: the Missions it covers, set per test. */
+const SOURCE_STATUS: { grants: string[]; missions?: { subjects: { iss: string; sub: string }[] } } = { grants: [MISSION_STATUS_SCOPE] };
 
 /** The live, issuer-held policy (mutated in place by the pin-inheritance row). */
 const POLICY: DischargeAuthorityPolicy = {
@@ -111,7 +116,9 @@ beforeAll(async () => {
     serviceTokenPrincipals: {
       [SOURCE_TOKEN]: SOURCE_PRINCIPAL,
       [UNMAPPED_TOKEN]: { principal_id: "svc:unmapped-source", scopes: [MISSION_DISCHARGE_SCOPE] },
+      [READING_SOURCE_TOKEN]: { principal_id: SOURCE, scopes: [MISSION_DISCHARGE_SCOPE, MISSION_STATUS_SCOPE] },
     },
+    lifecycleClientGrants: { [SOURCE]: SOURCE_STATUS } as never,
   });
   server = as.provider.listen(PORT);
   keys = createRemoteJWKSet(new URL(`${ISSUER}/jwks`));
@@ -1118,3 +1125,36 @@ describe("Mission Status signing algorithms in discovery (@spec status#as-metada
   });
 });
 
+describe("a forwarded discharge answers under the caller's Status read of the replacement (@spec discharge#discharge-carryover, status#mission-status-authentication, D1460)", () => {
+  it("answers the replacement's Status envelope only where the caller's Status read covers the replacement, and a Discharge Receipt where the caller holds the read grant but its coverage names another Subject", async () => {
+    const forward = async () => {
+      const pred = approvePredecessor();
+      const child = addChild(pred.id);
+      const replacement = replacementOf(expandAndCarry(pred.id), child);
+      const res = await lifecycle(child.id, body(child, "payments:invoice.list"), READING_SOURCE_TOKEN);
+      expect(res.status).toBe(200);
+      return {
+        child,
+        replacement: as.kernel.get(replacement.id) as MissionRecord,
+        type: res.headers.get("content-type"),
+        payload: decodeJwt(await res.text()) as Record<string, unknown>,
+      };
+    };
+    try {
+      SOURCE_STATUS.missions = { subjects: [{ iss: ISSUER, sub: "carol" }] };
+      const outside = await forward();
+      expect(outside.replacement.subject.sub).not.toBe("carol");
+      expect(outside.type).toBe("application/mission-discharge-receipt+jwt");
+      expect(Object.keys(outside.payload).sort()).toEqual(["aud", "discharge_receipt", "exp", "iat", "iss", "nonce"]);
+      expect(outside.payload.discharge_receipt).toMatchObject({ mission_id: outside.child.id, outcome: "forwarded" });
+      // The control: one change, the coverage naming the replacement's Subject.
+      SOURCE_STATUS.missions = { subjects: [{ iss: outside.replacement.subject.iss, sub: outside.replacement.subject.sub }] };
+      const covered = await forward();
+      expect(covered.type).toBe("application/mission-status-response+jwt");
+      expect((covered.payload.mission as Record<string, unknown>).id).toBe(covered.replacement.id);
+      expect(covered.payload.discharge_result).toMatchObject({ outcome: "discharged", forwarded_from: { issuer: ISSUER, id: covered.child.id } });
+    } finally {
+      delete SOURCE_STATUS.missions;
+    }
+  });
+});

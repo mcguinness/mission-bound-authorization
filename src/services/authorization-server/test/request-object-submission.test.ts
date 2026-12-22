@@ -15,7 +15,7 @@ import { intentHash, proposalHash } from "@mission/core";
 import { DERIVATION_POLICY, DEV_SERVICE_TOKEN } from "@mission/demo-data";
 import { createLocalJWKSet, decodeJwt, jwtVerify, CompactSign, exportJWK, generateKeyPair, importJWK, SignJWT, UnsecuredJWT, type CryptoKey } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs } from "../src/index.js";
+import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs, MISSION_STATUS_SCOPE } from "../src/index.js";
 import { floorApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
 
 const OPERATOR_SECRET = crypto.randomUUID();
@@ -53,6 +53,9 @@ beforeAll(async () => {
       clients: [{ id: CLIENT, scopes: ["mission:read", "mission:end"], audiences: [RESOURCE], exclusiveControl: true }],
       operators: [{ id: "stop", secret: OPERATOR_SECRET, owners: [CLIENT] }],
     },
+    // The owner reads its Missions' audience projection, which needs the
+    // Status read grant beside its record grant (D1460 R-F1).
+    lifecycleClientGrants: { [CLIENT]: [MISSION_STATUS_SCOPE] },
     issuer: ISSUER,
     allowHeadlessAdjudication: true,
     serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,

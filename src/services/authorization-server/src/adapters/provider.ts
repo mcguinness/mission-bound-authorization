@@ -6402,17 +6402,22 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         // member only where Commitments is implemented.
         { commitments: implementsLayers(layersOf(opts)) },
         // @spec mission-base#management, status#mission-status-authentication
-        // (W2, D1441 A): a signed read under the Status read policy, from
-        // the client's configured grants read now, never from the token's
-        // scope values. A non-owner needs the read grant, then the Missions
-        // it covers; every reader gets the disclosure its privileges give.
+        // (W2, D1441 A, D1460 R-F1): a signed read under the Status read
+        // policy, from the client's configured grants read now, never from
+        // the token's scope values. The Mission's own client reads its
+        // signed state by its record grant. Any other client, and every
+        // disclosure beyond that state for the owner too (an audience's
+        // projection, `authority_hash`, the join members), needs the read
+        // grant and the Missions it covers, then that disclosure's own
+        // privilege: ownership bypasses no configured restriction.
         (client, missionId, audience, owner) => {
           const principal: ServiceTokenPrincipal = {
             principal_id: client,
             scopes: [...lifecycleGrantList(lifecycleClientGrants[client])],
           };
-          if (!owner && (!mayReadStatus(principal) || !readCovers(principal, missionId))) return undefined;
+          if (!mayReadStatus(principal) || !readCovers(principal, missionId)) return owner ? {} : undefined;
           return {
+            projectAudience: true as const,
             ...(joinDisclosureFor(principal, audience) ? { joinDisclosure: true as const } : {}),
             ...(discloseProvenance(principal) ? { discloseProvenance: true as const } : {}),
           };
@@ -6923,6 +6928,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           request: discharge,
           nonce,
           mayReadStatus,
+          readCovers,
           discloseProvenance: discloseProvenance(principal),
           // @spec control-plane#serialization — the discharge latch, the nonce
           // claim and the OBSERVATION (or receipt) the response reports commit
@@ -10748,8 +10754,9 @@ const RFC3339_RE = /^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-
  * signed Mission Status Response envelope carrying `discharge_result` as a
  * sibling of `mission`. A discharge FORWARDED after carryover
  * (@spec discharge#discharge-carryover) answers with the replacement's envelope
- * (`forwarded_from` in the result) when the caller may read Mission Status, and
- * with a signed Discharge Receipt (@spec discharge#discharge-receipt) otherwise.
+ * (`forwarded_from` in the result) when the caller's Mission Status read covers
+ * the replacement, and with a signed Discharge Receipt
+ * (@spec discharge#discharge-receipt) otherwise.
  */
 /**
  * @spec control-plane#serialization, control-plane#fresh-observation — finalize
@@ -10791,6 +10798,8 @@ async function handleDischarge(input: {
    * own authorization check, deciding a forwarded discharge's response shape.
    */
   mayReadStatus: (principal: ServiceTokenPrincipal) => boolean;
+  /** Whether the principal's Status read covers that Mission. */
+  readCovers: (principal: ServiceTokenPrincipal, missionId: string) => boolean;
   /**
    * @spec status#mission-status-response (#1682, D795): the caller holds the
    * configured `provenance` disclosure privilege, so a Status envelope it
@@ -10860,9 +10869,10 @@ async function handleDischarge(input: {
     const signable = withTransaction(kernel.db, () => {
       const { record: described, result } = kernel.discharge(missionId, request);
       // @spec discharge#discharge-carryover ("Response") — a forwarded discharge
-      // answers a caller NOT authorized for the Mission Status operation with a
+      // answers a caller NOT authorized for the Mission Status operation on the
+      // replacement (the read grant, then the Missions it covers, D1460) with a
       // Discharge Receipt naming only what it targeted.
-      if (result.forwarded_from && !input.mayReadStatus(principal)) {
+      if (result.forwarded_from && !(input.mayReadStatus(principal) && input.readCovers(principal, described.id))) {
         const receipt = kernel.dischargeReceiptObservation({
           requester: principal.principal_id,
           nonce,
