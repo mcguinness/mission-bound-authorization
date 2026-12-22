@@ -620,7 +620,7 @@
   }
   async function lifecycle(id, op) {
     const r = await post(`/bff/operator/missions/${id}/lifecycle`, { operation: op }, { "x-csrf": CSRF });
-    logLine(`lifecycle ${op}(${id}) → ${r.state || r.error}`);
+    logLine(`lifecycle ${op}(${id}) → ${r.detail || r.error}`);
     refresh();
   }
 

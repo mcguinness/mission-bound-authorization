@@ -79,6 +79,8 @@ import { ResourceAuthorizationServer } from "@mission/ras";
 import { SaasMcpServer } from "@mission/mcp-saas";
 import { signStatement, TransparencyService, type Receipt, type SignedStatement } from "@mission/transparency";
 import { ConsoleBff } from "@mission/console-bff";
+import { protectedConsoleOperations } from "./console-operations.js";
+import { agentRevocationEvidence } from "./revocation-evidence.js";
 import type { AccessRequestService } from "@mission/access-request";
 import { openResourcePolicyStore, type ResourcePolicyStore } from "./resource-policy-store.js";
 import { type ApprovalConsole, type ApproverLogin, recordApproverLogin, type UpstreamApprovalConsole } from "./approval-console.js";
@@ -1232,8 +1234,27 @@ export async function composeStack(opts: {
     retainedEvidence.set(stmt.digest, ev);
   };
 
+  // @spec mission-base#management, status#mission-lifecycle-endpoint (D1460
+  // C-F1): the operator console's lifecycle operations go to the protected
+  // surfaces only: the record operator's DELETE with a separately authorized
+  // evidence read, and the Lifecycle endpoint under the lifecycle console's
+  // own credential. Without an authorization server, or without a lifecycle
+  // console (the as-native target), the console offers no lifecycle operation.
+  const consoleAs = authServer;
+  const consoleLifecycle = consoleAs?.lifecycleConsole;
+  const operations =
+    consoleAs && consoleLifecycle
+      ? protectedConsoleOperations({
+          issuer: consoleAs.asUrl,
+          recordOperator: consoleAs.recordOperator,
+          lifecycleConsole: consoleLifecycle,
+          evidence: () => agentRevocationEvidence(consoleAs.asUrl, `${consoleAs.asUrl}/missions`, consoleAs.agentClientJwk),
+          trustedKids: [TOPOLOGY.keys.asStatus.kid],
+        })
+      : undefined;
   const bff = new ConsoleBff({
     kernel,
+    ...(operations ? { operations } : {}),
     ars,
     transparency,
     retrieveEvidence: (_m, digest) => retainedEvidence.get(digest),

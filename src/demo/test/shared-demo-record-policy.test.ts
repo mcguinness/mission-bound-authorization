@@ -239,6 +239,44 @@ describe("the shared demo composition under its record policy (@spec mission-bas
     expect(stack.kernel.get(id)).toMatchObject({ state: "terminated", termination: { reason: "completed" } });
   });
 
+  it("the operator console sends each lifecycle operation to its protected surface: suspend, resume and complete to the Lifecycle endpoint under the lifecycle console's credential, verified by its signed response; revoke to the record operator's DELETE with signed evidence; a Mission the record operator does not own is refused at the DELETE and unchanged; an unknown Mission is refused by each surface (@spec mission-base#management, status#mission-lifecycle-endpoint, D1460 C-F1)", async () => {
+    const op = stack.bff.sessions.create("olivia", ["operator"]);
+    const run = (mission: string, operation: string) => stack.bff.lifecycle(op, mission, operation, op.csrf);
+    const id = missionOf(await issue());
+    expect(await run(id, "suspend")).toEqual({ id, operation: "suspend", ok: true, status: 200, state: "suspended", detail: "suspend confirmed; signed state suspended" });
+    expect(stack.kernel.get(id)?.state).toBe("suspended");
+    expect(await run(id, "resume")).toMatchObject({ id, operation: "resume", ok: true, status: 200, state: "active" });
+    expect(stack.kernel.get(id)?.state).toBe("active");
+    expect(await run(id, "complete")).toMatchObject({ id, operation: "complete", ok: true, status: 200, state: "terminated", reason: "completed" });
+    expect(stack.kernel.get(id)).toMatchObject({ state: "terminated", termination: { reason: "completed" } });
+
+    const revoked = missionOf(await issue());
+    expect(await run(revoked, "revoke")).toEqual({
+      id: revoked, operation: "revoke", ok: true, status: 204, state: "terminated", reason: "revoked", detail: "ending confirmed with signed evidence",
+    });
+    expect(stack.kernel.get(revoked)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+
+    // Another client's Mission: the record operator's owners name ap-agent only.
+    const foreign = stack.kernel.approve({
+      intent: { goal: "Read approved Acme invoices", target_resources: [CANONICAL_RESOURCE], expires_at: EXPIRES_AT },
+      subject: { iss: ISSUER, sub: "alice" },
+      approver: { iss: ISSUER, sub: "bob" },
+      clientId: "subagent-invoice-extractor",
+      approvalEventId: `apev_console_${crypto.randomUUID()}`,
+    });
+    expect(await run(foreign.id, "revoke")).toEqual({ id: foreign.id, operation: "revoke", ok: false, status: 404, detail: "revocation refused (404)" });
+    expect(stack.kernel.get(foreign.id)?.state).toBe("active");
+
+    const unknown = `msn_${crypto.randomUUID()}`;
+    expect(await run(unknown, "revoke")).toMatchObject({ ok: false, status: 404 });
+    for (const operation of ["suspend", "resume", "complete"]) {
+      const refused = await run(unknown, operation);
+      expect(refused, operation).toMatchObject({ id: unknown, operation, ok: false });
+      expect(refused.status, operation).toBeGreaterThanOrEqual(400);
+      expect(refused.state, operation).toBeUndefined();
+    }
+  });
+
   it("revocation: the Mission's own client cannot end it and the operator's credential reads nothing; the operator's DELETE ends it, the separately authorized signed read confirms it terminated revoked (ending confirmed with signed evidence), and the refresh is then refused mission_error revoked", async () => {
     const issued = await issue();
     const id = missionOf(issued);
