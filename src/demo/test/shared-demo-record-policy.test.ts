@@ -315,6 +315,35 @@ describe("the shared demo composition under its record policy (@spec mission-bas
     expect(await trusted.revoke(control)).toMatchObject({ ok: true, status: 204, state: "terminated", reason: "revoked" });
   });
 
+  it("the operator console surfaces no signed state from a Lifecycle response of another media type, though its JWS verifies under the trusted key; the operation still takes effect and reports the endpoint's success (@spec status#mission-status-response, D1463)", async () => {
+    const consoleOps = protectedConsoleOperations({
+      issuer: ISSUER,
+      recordOperator: operator(),
+      lifecycleConsole: lifecycleConsole(),
+      evidence: async () => ({ token: readerToken, issuer: ISSUER, reader: "ap-agent", keys: statusEvidenceKeys(ISSUER) }),
+      trustedKids: [TOPOLOGY.keys.asStatus.kid],
+    });
+    const id = missionOf(await issue());
+    const realFetch = globalThis.fetch;
+    const relabel = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const res = await realFetch(input, init);
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (init?.method !== "POST" || !url.endsWith("/mission/lifecycle")) return res;
+      return new Response(await res.text(), { status: res.status, headers: { "content-type": "text/plain" } });
+    });
+    try {
+      expect(await consoleOps.transition(id, "suspend")).toEqual({
+        id, operation: "suspend", ok: true, status: 200,
+        detail: "suspend answered 200; its response did not verify as a current observation (unexpected media type)",
+      });
+    } finally {
+      relabel.mockRestore();
+    }
+    expect(stack.kernel.get(id)?.state).toBe("suspended");
+    // The control: the same console and response, under its own media type.
+    expect(await consoleOps.transition(id, "resume")).toMatchObject({ ok: true, status: 200, state: "active" });
+  });
+
   it("revocation: the Mission's own client cannot end it and the operator's credential reads nothing; the operator's DELETE ends it, the separately authorized signed read confirms it terminated revoked (ending confirmed with signed evidence), and the refresh is then refused mission_error revoked", async () => {
     const issued = await issue();
     const id = missionOf(issued);

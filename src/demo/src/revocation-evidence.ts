@@ -21,6 +21,14 @@ import { clientAssertionSigner } from "./oauth-client.js";
 
 export const SIGNED_STATUS_MEDIA_TYPE = "application/mission-status-response+jwt";
 
+/**
+ * @spec status#mission-status-response: a consumer rejects an unexpected
+ * media type. The type is compared whole, parameters and case aside.
+ */
+export function isSignedStatusMediaType(contentType: string | null | undefined): boolean {
+  return (contentType ?? "").split(";")[0]?.trim().toLowerCase() === SIGNED_STATUS_MEDIA_TYPE;
+}
+
 /** What the `DELETE` established. */
 export type DeleteOutcome =
   | { kind: "ended" }
@@ -264,7 +272,7 @@ export async function readSignedEvidence(opts: {
   const body = await res.text().catch(() => "");
   if (res.status === 401 || res.status === 403 || res.status === 404) return { kind: "unauthorized", status: res.status };
   if (res.status !== 200) return { kind: "unavailable", detail: `status ${res.status}` };
-  if (!(res.headers.get("content-type") ?? "").toLowerCase().startsWith(SIGNED_STATUS_MEDIA_TYPE)) {
+  if (!isSignedStatusMediaType(res.headers.get("content-type"))) {
     return { kind: "unavailable", detail: "not a signed Mission Status Response" };
   }
   const read = await verifyMissionStatusRead(

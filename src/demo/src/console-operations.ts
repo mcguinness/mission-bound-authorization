@@ -18,7 +18,7 @@ import {
   transmitLifecycle,
   verifyLifecycleResponse,
 } from "./lifecycle-client.js";
-import { type EvidenceRead, revokeWithEvidence } from "./revocation-evidence.js";
+import { type EvidenceRead, isSignedStatusMediaType, revokeWithEvidence } from "./revocation-evidence.js";
 
 export interface ProtectedConsoleOptions {
   /** The authorization server's issuer identifier. */
@@ -71,6 +71,9 @@ export function protectedConsoleOperations(opts: ProtectedConsoleOptions): Conso
       if (res.status !== 200) {
         const error = errorOf(res.text);
         return { id: missionId, operation, ok: false, status: res.status, detail: `${operation} refused (${res.status}${error ? ` ${error}` : ""})` };
+      }
+      if (!isSignedStatusMediaType(res.contentType)) {
+        return { id: missionId, operation, ok: true, status: 200, detail: `${operation} answered 200; its response did not verify as a current observation (unexpected media type)` };
       }
       const verdict = await verifyLifecycleResponse(res.text, {
         issuer: opts.issuer,

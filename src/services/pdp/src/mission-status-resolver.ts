@@ -66,7 +66,7 @@
  */
 
 import { IssuerKeys, type IssuerKeysFetch } from "@mission/core";
-import { type KeyObject, randomUUID } from "node:crypto";
+import { type KeyObject, randomBytes, randomUUID } from "node:crypto";
 import { createLocalJWKSet, type JSONWebKeySet, type JWTVerifyGetKey, SignJWT } from "jose";
 import { deriveJoinDelegation, type KernelDelegationPolicy } from "./mas-join.js";
 import type { AuthorityEntry, MissionView } from "./policy-view.js";
@@ -742,7 +742,9 @@ export class MissionStatusResolver {
 
   /** One authenticated, bounded read over this resolver's transport, then verified. */
   private async read(missionId: string): Promise<CachedMission | UnresolvedMission> {
-    const nonce = randomUUID();
+    // @spec status#mission-status-request: at least 128 random bits, encoded
+    // without padding (22 base64url characters).
+    const nonce = randomBytes(16).toString("base64url");
     const signal = AbortSignal.timeout(this.opts.timeoutMs);
     const jws = await this.fetchSigned(this.opts.transport, missionId, nonce, signal);
     if (typeof jws !== "string") return jws;
@@ -845,6 +847,13 @@ export class MissionStatusResolver {
           signal,
         });
         if (res.status === 200) {
+          // @spec status#mission-status-response: a consumer rejects an
+          // unexpected media type before it reads the body as a response.
+          const mediaType = (res.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase();
+          if (mediaType !== SIGNED_STATUS_MEDIA_TYPE) {
+            await res.body?.cancel();
+            return fail("unverifiable", "unexpected media type");
+          }
           const jws = await readCapped(res, this.opts.maxResponseBytes);
           return jws === undefined ? fail("unavailable", "oversized") : jws;
         }

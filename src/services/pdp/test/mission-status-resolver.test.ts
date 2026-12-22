@@ -215,12 +215,13 @@ async function sign(
 function respond(
   edit: (p: Record<string, unknown>) => void = () => {},
   signing: { key?: CryptoKey; kid?: string; typ?: string } = {},
+  contentType = "application/mission-status-response+jwt",
 ): Handler {
   return async (_req, res, query) => {
     const claims = payload(query.get("nonce"));
     edit(claims);
     const jws = await sign(claims, signing);
-    res.writeHead(200, { "content-type": "application/mission-status-response+jwt", "cache-control": "no-store" });
+    res.writeHead(200, { "content-type": contentType, "cache-control": "no-store" });
     res.end(jws);
   };
 }
@@ -368,6 +369,13 @@ describe.each(TRANSPORTS)("over the %s transport", () => {
     it("refuses a response of another media type", async () => {
       handler = respond(() => {}, { typ: "at+jwt" });
       await expectRefusedUncached(resolver(), "unverifiable");
+    });
+
+    it("refuses a 200 whose Content-Type is not the signed Mission Status media type, though its JWS verifies, and caches nothing (@spec status#mission-status-response, D1463)", async () => {
+      for (const contentType of ["text/plain", "application/json", "application/jwt"]) {
+        handler = respond(() => {}, {}, contentType);
+        await expectRefusedUncached(resolver(), "unverifiable", "unexpected media type");
+      }
     });
 
     it("refuses a response audienced to another enforcement scope", async () => {
@@ -952,6 +960,19 @@ describe("MissionStatusResolver over the signed GET (@spec status#mission-status
     expect(await r.resolve(ref, { fresh: true })).toMatchObject({ ok: true });
     expect(tokenRequests).toHaveLength(2);
     expect(requests.at(-1)?.authorization).toBe("Bearer tok-2");
+  });
+
+  it("draws each Mission-Nonce from 128 random bits, encoded as unpadded base64url, and never repeats one (@spec status#mission-status-request, D1463)", async () => {
+    const r = resolver();
+    const before = requests.length;
+    for (let i = 0; i < 3; i++) expect(await r.resolve(ref, { fresh: true })).toMatchObject({ ok: true });
+    const nonces = requests.slice(before).map((q) => q.form.get("nonce") as string);
+    expect(nonces).toHaveLength(3);
+    for (const nonce of nonces) {
+      expect(nonce).toMatch(/^[A-Za-z0-9_-]{22}$/);
+      expect(Buffer.from(nonce, "base64url")).toHaveLength(16);
+    }
+    expect(new Set(nonces).size).toBe(3);
   });
 
   it("holds no token whose lifetime the token response does not bound", async () => {
