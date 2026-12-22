@@ -899,6 +899,8 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
         "mission_status_supported",
         "mission_supported",
         "mission_intent_supported",
+        "mission_approval_ceremony_supported",
+        "mission_commitments_supported",
         "mission_derivation_supported",
         "mission_binding_profile_supported",
       ]) {
@@ -925,6 +927,8 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
         "mission_status_endpoint",
         "mission_supported",
         "mission_intent_supported",
+        "mission_approval_ceremony_supported",
+        "mission_commitments_supported",
         "mission_derivation_supported",
         "mission_binding_profile_supported",
       ]) {
