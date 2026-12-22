@@ -2603,9 +2603,11 @@ describe("an expansion approval meets the approval-authentication floor (@spec m
 
 for (const recordPolicy of [false, true]) {
 describe(
-  recordPolicy
-    ? "the deferred token response substrate for expansion under the Mission Record policy with token-revocation off, whose revocation endpoint is the cancellation (@spec expansion#completion-modes, #creation-revalidation, mission-base#lifecycle, DTR -00, #1177, D1460)"
-    : "the deferred token response substrate for expansion (@spec expansion#completion-modes, #creation-revalidation, DTR -00, #1177)",
+  `the deferred token response substrate for expansion${
+    recordPolicy
+      ? " under the Mission Record policy with token-revocation off, whose revocation endpoint is the cancellation (@spec expansion#completion-modes, #creation-revalidation, mission-base#lifecycle, DTR -00, #1177, D1460)"
+      : " (@spec expansion#completion-modes, #creation-revalidation, DTR -00, #1177)"
+  }`,
   () => {
   if (recordPolicy) onRecordPolicyAssembly();
   const WIDE = ["payments:invoice.read", "payments:remittance.send"];

@@ -977,9 +977,11 @@ describe("deferred Mission approval front channel (@spec deferred-approval#front
 
 for (const recordPolicy of [false, true]) {
 describe(
-  recordPolicy
-    ? "deferred Mission approval state, lifetime, cancellation and queue under the Mission Record policy with token-revocation off, whose revocation endpoint is the cancellation (@spec deferred-approval#state-machine, deferred-approval#pending-staleness, deferred-approval#queue-pressure, mission-base#lifecycle, D1460)"
-    : "deferred Mission approval state, lifetime, cancellation and queue (@spec deferred-approval#state-machine, deferred-approval#pending-staleness, deferred-approval#queue-pressure)",
+  `deferred Mission approval state, lifetime, cancellation and queue${
+    recordPolicy
+      ? " under the Mission Record policy with token-revocation off, whose revocation endpoint is the cancellation (@spec deferred-approval#state-machine, deferred-approval#pending-staleness, deferred-approval#queue-pressure, mission-base#lifecycle, D1460)"
+      : " (@spec deferred-approval#state-machine, deferred-approval#pending-staleness, deferred-approval#queue-pressure)"
+  }`,
   () => {
   if (recordPolicy) onRecordPolicyAssembly();
 
