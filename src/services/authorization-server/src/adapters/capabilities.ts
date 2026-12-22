@@ -326,9 +326,11 @@ export function capabilityEnabled(
  * endpoint, the dev ordinary-token route and the cross-organization chain
  * exchange are served only where their configuration is supplied. Every
  * other capability is served where it is configured, given the stores and
- * keys its handler needs, which `buildAuthorizationServer` always supplies;
- * an assembly that omits one serves that surface refusing every request,
- * and this report does not detect it.
+ * keys its handler needs, which `buildAuthorizationServer` supplies; an
+ * assembly that omits one serves that surface refusing every request, and
+ * this report does not detect it. Authorization is not reported: the
+ * Lifecycle endpoint is served without `lifecycleClientGrants`, and then
+ * admits no registered client.
  */
 export function capabilityServed(
   opts: {
