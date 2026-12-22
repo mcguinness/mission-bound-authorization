@@ -28518,7 +28518,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "an AS serving the Mission Status operation, the Lifecycle endpoint or Mission Management lists its response-signing algorithms in `mission_status_signing_alg_values_supported`",
-    "local": "advertised wherever a signed response is served: the Status read (the status capability under the record policy), discharge, or any Lifecycle operation; absent otherwise, the status capability without the record policy included (capabilityServed). The reference serves no Mission Management"
+    "local": "advertised wherever the signed Status read is served (the status capability under the record policy) or the Lifecycle endpoint is; absent otherwise, the status capability without the record policy included (capabilityServed). The reference serves no Mission Management"
    },
    "level": "endpoint",
    "coverage": "tested",
