@@ -28987,9 +28987,15 @@
      "name": "suspension schedule authorization at commit (@spec status#lifecycle-authorization, #1002) > refuses a caller holding suspend but not revoke authorization a revoke schedule, armed on an active Mission or replacing another party's schedule, as an unknown Mission, leaving state, version, schedule and committing party unchanged, while it may still schedule a resume (#1535)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/suspension-schedule.test.ts",
+     "name": "suspension schedule authorization at commit (@spec status#lifecycle-authorization, #1002) > holds a revoke schedule under the record policy to the record DELETE's authorization for that Mission beside suspend: the Mission's own client holding mission:end and exclusive control arms and replaces one; a caller lacking either, another client's Mission, and the recorded pair sent again without it are refused as an unknown Mission, leaving state, version, schedule and committing party unchanged (D1460)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1002 (D285, D416). Proved by committing the requested transition before answering the refusal (the refusal test fails on the unchanged state, schedule and committing party) and by dropping the check for a resume schedule (the same test fails). #1535 (D649): the revoke schedule's refusal too; proved by committing the requested schedule before answering the refusal (both refusal tests fail)."
+   "notes": "#1002 (D285, D416). Proved by committing the requested transition before answering the refusal (the refusal test fails on the unchanged state, schedule and committing party) and by dropping the check for a resume schedule (the same test fails). #1535 (D649): the revoke schedule's refusal too; proved by committing the requested schedule before answering the refusal (both refusal tests fail). D1460 (T-F1): the record policy's revoke schedule refusals (no DELETE authorization, no suspend, cross-owner, the recorded pair sent again, replacement) leave state, version, schedule, committing party and the emitted events unchanged and answer the unknown Mission's not-found shape."
   },
   {
    "id": "status.lifecycle.scheduled-revoke-authorization",
@@ -29007,7 +29013,7 @@
    "assertion": "refusal",
    "observation": {
     "normative": "a suspend carrying on_expiry=revoke is refused, as an unauthorized lifecycle request, to a caller holding the authorization for suspend but not the deployment's direct-revoke authorization for that Mission, both when it would arm a schedule on an active Mission and when it would replace the schedule of a Mission another party already suspended; a caller holding both commits it",
-    "local": "The deployment's direct-revoke authorization is mission_lifecycle, narrowed where the deployment binds a policy to the client (a lifecycleClientGrants entry naming its operations); one predicate (mayPerform, provider.ts) decides a direct operation and a schedule of that kind alike. The refused client holds mission_lifecycle and mission_resume under a policy naming suspend and resume only, and may still schedule a resume. W2 (D1441): the witness composition adopts a record policy, so it serves no direct Lifecycle revoke (a revocation is the record DELETE), and the revoke schedule's bar is the policy's revoke operation, which mayPerform decides."
+    "local": "The deployment's direct-revoke authorization is mission_lifecycle, narrowed where the deployment binds a policy to the client (a lifecycleClientGrants entry naming its operations); one predicate (mayPerform, provider.ts) decides a direct operation and a schedule of that kind alike. The refused client holds mission_lifecycle and mission_resume under a policy naming suspend and resume only, and may still schedule a resume. W2 (D1441, D1460): the witness composition adopts a record policy, so it serves no direct Lifecycle revoke; the direct revocation is the record DELETE, and the revoke schedule's bar is that DELETE's client-wide authorization for the Mission beside the suspend authorization. One predicate (recordEndAuthorized, mission-record.ts) decides the DELETE and the schedule alike: the policy's mission:end for the caller, the Mission's own client, its exclusive control, and, for a Mission that does not renew by refresh tokens, a recorded ending authorization naming it client-wide. Refused: a bare mission_lifecycle caller, mission:end without exclusive control, the DELETE's authorization without suspend, another client's Mission under either renewal form, the recorded pair sent again by a caller without it, and each replacement attempt; the Mission's own client holding both arms one and replaces another party's resume schedule."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -29023,9 +29029,15 @@
      "name": "suspension schedule authorization at commit (@spec status#lifecycle-authorization, #1002) > commits a resume schedule for a caller holding the deployment's direct-resume authorization, also on another party's suspension, and a revoke schedule for a caller holding the direct-revoke authorization (#1535)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/suspension-schedule.test.ts",
+     "name": "suspension schedule authorization at commit (@spec status#lifecycle-authorization, #1002) > holds a revoke schedule under the record policy to the record DELETE's authorization for that Mission beside suspend: the Mission's own client holding mission:end and exclusive control arms and replaces one; a caller lacking either, another client's Mission, and the recorded pair sent again without it are refused as an unknown Mission, leaving state, version, schedule and committing party unchanged (D1460)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1535 finding 16 (D649), superseding D285 item 7 (a revoke schedule needed only the suspend authorization). Proved by checking the scheduled kind only for resume (the refusal test fails on arming) and only when arming on an active Mission (it fails on the replacement). W2 (D1441): re-proved on the record composition, where dropping the policy's operations check fails the refusal test on arming (a signed 200 for 404)."
+   "notes": "#1535 finding 16 (D649), superseding D285 item 7 (a revoke schedule needed only the suspend authorization). Proved by checking the scheduled kind only for resume (the refusal test fails on arming) and only when arming on an active Mission (it fails on the replacement). W2 (D1441): re-proved on the record composition by dropping the policy's operations check, the bar there until D1460 replaced it. D1460 (T-F1), superseding D1441's \"scheduled revoke unchanged\": under the record policy the bar is the record DELETE's authorization. Proved by restoring the Lifecycle policy's revoke operation as the bar (TF1OLD: the D1460 test fails on the bare mission_lifecycle caller), deciding a revoke schedule without its suspend authorization (TF1NOSUSPEND: fails on the client without suspend), dropping the Mission's-client check (TF1NOOWNER: fails on the refresh-renewed cross-owner case) and dropping exclusive control (TF1NOCONTROL: fails on the client without it), each alone."
   },
   {
    "id": "status.lifecycle.schedule-committing-party-recorded",
