@@ -29,7 +29,7 @@ import {
 import { SAAS_RESOURCE } from "@mission/mcp-saas";
 import type { Evidence, RefusalRecord, TokenFacts } from "@mission/mcp-payments";
 import type { Decision, EvaluationRequest } from "@mission/pdp";
-import { calculateJwkThumbprint, createRemoteJWKSet, decodeJwt, exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
+import { calculateJwkThumbprint, decodeJwt, exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
 import {
   assertDemoApprovalFloor,
   callWithTransactionCredential,
@@ -40,7 +40,7 @@ import {
 import { resourcePolicyStoreFromEnv } from "./resource-policy-store.js";
 import { label as humanName } from "./labels.js";
 import { clientAssertionSigner, dpopProofFor, tokenGrantRequest } from "./oauth-client.js";
-import { recordReadToken, revokeWithEvidence } from "./revocation-evidence.js";
+import { recordReadToken, revokeWithEvidence, statusEvidenceKeys } from "./revocation-evidence.js";
 import { issueMissionToken } from "./approval-console.js";
 import { defaultMissionExpiry } from "./mission-expiry.js";
 
@@ -2078,7 +2078,7 @@ async function main() {
       token: () => recordReadToken(asUrl, records, readerAssertion),
       issuer: asUrl,
       reader: "ap-agent",
-      keys: createRemoteJWKSet(new URL(`${asUrl}/jwks`)),
+      keys: statusEvidenceKeys(`${asUrl}/jwks`, TOPOLOGY.keys.asStatus.kid),
     },
   });
   const del = revocation.del;

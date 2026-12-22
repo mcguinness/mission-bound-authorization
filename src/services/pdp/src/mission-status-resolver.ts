@@ -78,7 +78,7 @@ import { createLocalJWKSet, type JSONWebKeySet, type JWTVerifyGetKey, SignJWT } 
 import { deriveJoinDelegation, type KernelDelegationPolicy } from "./mas-join.js";
 import type { AuthorityEntry, MissionView } from "./policy-view.js";
 import { excludingCompromised, HistoricalKeySetHolder } from "./historical-key-set.js";
-import { verifyMissionStatusResponse } from "./state-observation.js";
+import { verifyMissionStatusRead } from "./state-observation.js";
 
 /** @spec status#mission-status-errors: the states a Mission Status Response reports. */
 export const MISSION_STATUS_STATES: ReadonlySet<string> = new Set(["active", "suspended", "terminated"]);
@@ -929,26 +929,22 @@ export class MissionStatusResolver {
   /** A response, from either transport, verified for this request and built into a held observation. */
   private async verified(jws: string, missionId: string, nonce: string): Promise<CachedMission | UnresolvedMission> {
     const now = this.now();
-    const verified = await verifyMissionStatusResponse(
+    // @spec status#mission-status-response consumer checks 1 and 3 to 10
+    // (#1407): signed for this client (6), answering THIS request, never a
+    // replayed earlier one (7), and not dated in the future (9), beside the
+    // shared checks. The response's age is the reliance bounds' question
+    // (`boundPassed`).
+    const read = await verifyMissionStatusRead(
       jws,
-      { missionId, issuer: this.opts.issuer, audience: this.opts.audience },
+      { missionId, issuer: this.opts.issuer, audience: this.opts.audience, requester: this.opts.client.clientId, nonce },
       this.opts.keys,
       now,
       this.toleranceSeconds,
     );
-    if (verified === undefined) return fail("unverifiable", "signature or claims");
+    if (!read.ok) return fail("unverifiable", read.reason);
+    const verified = read.verified;
     const { payload, mission, freshUntilMs, expMs, activeUntilMs } = verified;
-    // @spec status#mission-status-response consumer check 6 (#1407): the
-    // response was signed for this client, not for another caller.
-    if (payload.sub !== this.opts.client.clientId) return fail("unverifiable", "sub");
-    // Consumer check 7: the response answers THIS request, never a replayed
-    // earlier one.
-    if (payload.nonce !== nonce) return fail("unverifiable", "nonce");
-    // Check 9's other half: an observation dated in the future is not one the
-    // issuer has made yet. `iat` is present and numeric: the verifier
-    // requires it. Its age is the reliance bounds' question (`boundPassed`).
     const iatMs = (payload.iat as number) * 1000;
-    if (iatMs - now.getTime() > this.toleranceSeconds * 1000) return fail("unverifiable", "iat");
     const view = viewOf(missionId, this.opts.issuer, mission, payload.authorization_details);
     if (typeof view === "string") return fail("unverifiable", view);
     const relianceBoundMs = Math.min(verified.relianceBoundMs, iatMs + this.opts.maxStaleSeconds * 1000);

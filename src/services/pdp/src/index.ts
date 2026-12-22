@@ -86,6 +86,7 @@ export {
   parseStateObservation,
   type ParsedStateObservation,
   STATE_OBSERVATION_MODES,
+  verifyMissionStatusRead,
   verifyMissionStatusResponse,
   verifyStateAssertion,
   type VerifiedMissionStatus,

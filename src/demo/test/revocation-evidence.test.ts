@@ -18,6 +18,7 @@ import {
   readSignedEvidence,
   recordReadToken,
   revokeWithEvidence,
+  statusEvidenceKeys,
 } from "../src/revocation-evidence.js";
 
 const ISSUER = "https://as.example";
@@ -64,10 +65,13 @@ describe("the revocation helper against a stub record endpoint (@spec status#mis
   let handler: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>;
   let privateKey: CryptoKey;
   let keys: ReturnType<typeof createLocalJWKSet>;
+  /** The Status key's public JWK, published as `k1`. */
+  let statusJwk: JWK;
   beforeAll(async () => {
     const pair = await generateKeyPair("ES256", { extractable: true });
     privateKey = pair.privateKey;
-    keys = createLocalJWKSet({ keys: [{ ...(await exportJWK(pair.publicKey)), kid: "k1", alg: "ES256" } as JWK] });
+    statusJwk = { ...(await exportJWK(pair.publicKey)), kid: "k1", alg: "ES256" } as JWK;
+    keys = createLocalJWKSet({ keys: [statusJwk] });
     server = createServer((req, res) => void handler(req, res));
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
     records = `http://127.0.0.1:${(server.address() as AddressInfo).port}/missions`;
@@ -92,7 +96,19 @@ describe("the revocation helper against a stub record endpoint (@spec status#mis
       res.end(await signed(claims(nonce), opts));
     };
   };
-  const terminated = (nonce: string) => ({ nonce, mission: { id: ID, issuer: ISSUER, state: "terminated", termination: { reason: "revoked" } } });
+  /** A Status response the AS would sign for this read: the reader as `sub`, the state ceiling inside the response's lifetime. */
+  const terminated = (nonce: string) => ({
+    nonce,
+    sub: READER,
+    mission: {
+      id: ID,
+      issuer: ISSUER,
+      state: "terminated",
+      termination: { reason: "revoked" },
+      expires_at: "2099-01-01T00:00:00Z",
+      fresh_until: new Date(Date.now() + 60_000).toISOString(),
+    },
+  });
   const read = (nonce?: string) => readSignedEvidence({ records, id: ID, token: "t", issuer: ISSUER, reader: READER, keys, ...(nonce ? { nonce } : {}) });
 
   it("verifies a signed read with the issuer's key, typ, issuer, the reader as aud, the request's nonce and the Mission's identifier", async () => {
@@ -139,11 +155,7 @@ describe("the revocation helper against a stub record endpoint (@spec status#mis
   });
 
   it("treats as unavailable, never verified, a read signed for another requesting client, naming another issuer inside the Mission, issued in the future, or whose state ceiling outlives the response (@spec status#mission-status-response consumer checks 4, 6, 9 and 10, D1458 review)", async () => {
-    const valid = (n: string) => ({
-      ...terminated(n),
-      sub: READER,
-      mission: { ...terminated(n).mission, expires_at: "2099-01-01T00:00:00Z", fresh_until: new Date(Date.now() + 60_000).toISOString() },
-    });
+    const valid = terminated;
     serveSigned(valid);
     expect((await read()).kind, "valid").toBe("verified");
     const cases: [string, () => void][] = [
@@ -156,6 +168,34 @@ describe("the revocation helper against a stub record endpoint (@spec status#mis
       arrange();
       expect((await read()).kind, name).toBe("unavailable");
     }
+  });
+
+  it("verifies evidence only under the issuer's declared Status key: a response signed by a key the issuer publishes for another role is unavailable (@spec status#mission-status-response consumer check 3, D1458 review)", async () => {
+    const other = await generateKeyPair("ES256", { extractable: true });
+    const published = { keys: [statusJwk, { ...(await exportJWK(other.publicKey)), kid: "token-key", alg: "ES256" }] };
+    const signedBy = (key: CryptoKey, kid: string, nonce: string) =>
+      new SignJWT(terminated(nonce))
+        .setProtectedHeader({ alg: "ES256", kid, typ: "mission-status-response+jwt" })
+        .setIssuer(ISSUER)
+        .setAudience(READER)
+        .setIssuedAt()
+        .setExpirationTime("5m")
+        .sign(key);
+    let signer: [CryptoKey, string] = [privateKey, "k1"];
+    handler = async (req, res) => {
+      if (req.url === "/jwks") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify(published));
+        return;
+      }
+      res.writeHead(200, { "content-type": "application/mission-status-response+jwt" });
+      res.end(await signedBy(signer[0], signer[1], String(req.headers["mission-nonce"])));
+    };
+    const statusKeys = statusEvidenceKeys(`${records.replace(/\/missions$/, "")}/jwks`, "k1");
+    const readUnder = () => readSignedEvidence({ records, id: ID, token: "t", issuer: ISSUER, reader: READER, keys: statusKeys });
+    await expect(readUnder()).resolves.toMatchObject({ kind: "verified", state: "terminated" });
+    signer = [other.privateKey, "token-key"];
+    expect((await readUnder()).kind).toBe("unavailable");
   });
 
   it("reports a 401, 403 or 404 read as unauthorized, and a 503 or an unreachable endpoint as unavailable", async () => {

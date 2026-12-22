@@ -35,13 +35,13 @@
 import { timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { CANONICAL_RESOURCE } from "@mission/demo-data";
+import { CANONICAL_RESOURCE, TOPOLOGY } from "@mission/demo-data";
 import { type ActorRecords, createHttpMediatedClient, type DpopKeys } from "@mission/mcp-payments";
-import { createRemoteJWKSet, generateKeyPair } from "jose";
+import { generateKeyPair } from "jose";
 import { resolveMissionApproval } from "../approval-console.js";
 import { newLifecycleRequest, transmitLifecycle } from "../lifecycle-client.js";
 import { clientAssertionSigner, redeemMissionApproval, submitMissionApproval } from "../oauth-client.js";
-import { recordReadToken, revokeWithEvidence } from "../revocation-evidence.js";
+import { recordReadToken, revokeWithEvidence, statusEvidenceKeys } from "../revocation-evidence.js";
 import type { MasPilotParts } from "./compose.js";
 import { obtainEstateToken } from "./estate-client.js";
 import type { PilotMas } from "./mas-as.js";
@@ -171,7 +171,7 @@ export function masConsoleRoutes(
           token: () => recordReadToken(issuer, records, readerAssertion),
           issuer,
           reader: "ap-agent",
-          keys: createRemoteJWKSet(new URL(`${issuer}/jwks`)),
+          keys: statusEvidenceKeys(`${issuer}/jwks`, TOPOLOGY.keys.asStatus.kid),
         },
       });
       const observed = evidence.kind === "verified" ? (evidence.payload.mission as Json | undefined) : undefined;

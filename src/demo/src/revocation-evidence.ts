@@ -13,7 +13,8 @@
  * @spec mission-base#management, status#conditional-revocation,
  *   status#mission-status-response
  */
-import { type JWTPayload, type JWTVerifyGetKey, jwtVerify } from "jose";
+import { MISSION_STATUS_SKEW_SECONDS, refreshingStatusKeys, verifyMissionStatusRead } from "@mission/pdp";
+import type { JWTPayload, JWTVerifyGetKey } from "jose";
 
 export const SIGNED_STATUS_MEDIA_TYPE = "application/mission-status-response+jwt";
 
@@ -153,10 +154,23 @@ export function freshMissionNonce(): string {
 }
 
 /**
+ * @spec status#mission-status-response consumer check 3 (D1458 review): the
+ * keys that verify revocation evidence, the issuer's published keys under its
+ * declared Status `kid` only, so a key the issuer publishes for another role
+ * never verifies a Status response; the resolver's key holder.
+ */
+export function statusEvidenceKeys(jwksUri: string, statusKid: string, algs: readonly string[] = ["ES256"]): JWTVerifyGetKey {
+  return refreshingStatusKeys(jwksUri, [statusKid], { algs }).keys;
+}
+
+/**
  * Read the Mission's signed representation with the reader's own endpoint
- * token and validate it: the issuer's key, `typ`, the issuer, the reader as
- * `aud`, the request's nonce and the Mission's identifier. Anything short of
- * that is unavailable evidence, never a verified observation.
+ * token and verify it as the PDP verifies its own read
+ * (`verifyMissionStatusRead`): every Status consumer check, the reader as
+ * `aud` (a state-only read) and as `sub`, the request's nonce and the
+ * Mission's identifier, under `keys`, which the caller limits to the
+ * issuer's Status keys ({@link statusEvidenceKeys}). Anything short of that
+ * is unavailable evidence, never a verified observation.
  */
 export async function readSignedEvidence(opts: {
   records: string;
@@ -183,21 +197,17 @@ export async function readSignedEvidence(opts: {
   if (!(res.headers.get("content-type") ?? "").toLowerCase().startsWith(SIGNED_STATUS_MEDIA_TYPE)) {
     return { kind: "unavailable", detail: "not a signed Mission Status Response" };
   }
-  let payload: JWTPayload;
-  try {
-    ({ payload } = await jwtVerify(body, opts.keys, {
-      issuer: opts.issuer,
-      audience: opts.reader,
-      typ: "mission-status-response+jwt",
-    }));
-  } catch (err) {
-    return { kind: "unavailable", detail: `signature or claims not valid: ${err instanceof Error ? err.message : String(err)}` };
-  }
-  if (payload.nonce !== nonce) return { kind: "unavailable", detail: "nonce mismatch" };
-  const mission = payload.mission as { id?: unknown; state?: unknown; termination?: { reason?: unknown } } | undefined;
-  if (!mission || mission.id !== opts.id || typeof mission.state !== "string") {
-    return { kind: "unavailable", detail: "not this Mission's observation" };
-  }
+  const read = await verifyMissionStatusRead(
+    body,
+    { missionId: opts.id, issuer: opts.issuer, audience: opts.reader, requester: opts.reader, nonce },
+    opts.keys,
+    new Date(),
+    MISSION_STATUS_SKEW_SECONDS,
+  );
+  if (!read.ok) return { kind: "unavailable", detail: `not verified: ${read.reason}` };
+  const payload: JWTPayload = read.verified.payload;
+  const mission = read.verified.mission as { state?: unknown; termination?: { reason?: unknown } };
+  if (typeof mission.state !== "string") return { kind: "unavailable", detail: "not this Mission's observation" };
   const reason = typeof mission.termination?.reason === "string" ? mission.termination.reason : undefined;
   return { kind: "verified", state: mission.state, ...(reason ? { reason } : {}), payload };
 }
