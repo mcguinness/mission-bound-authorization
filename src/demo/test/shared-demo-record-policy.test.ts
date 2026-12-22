@@ -320,7 +320,12 @@ describe("the shared demo composition under its record policy (@spec mission-bas
       issuer: ISSUER,
       recordOperator: operator(),
       lifecycleConsole: lifecycleConsole(),
-      evidence: async () => ({ token: readerToken, issuer: ISSUER, reader: "ap-agent", keys: statusEvidenceKeys(ISSUER) }),
+      evidence: async () => ({
+        token: readerToken,
+        issuer: ISSUER,
+        reader: "ap-agent",
+        keys: statusEvidenceKeys(ISSUER, { kid: TOPOLOGY.keys.asStatus.kid, algs: [TOPOLOGY.keys.asStatus.alg] }),
+      }),
       trustedKids: [TOPOLOGY.keys.asStatus.kid],
     });
     const id = missionOf(await issue());
