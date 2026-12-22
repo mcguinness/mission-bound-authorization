@@ -39,11 +39,11 @@ signed state and nothing more (D1460 R-F1). "Status read" below is the
 | `authority_hash` | Status read and the `provenance` disclosure privilege | the same |
 | `mission.subject`, `mission.client_id` (join) | an authorized projection and PDP enrollment for that audience | the same |
 | JSON record | record grant `mission:read` | never |
-| `DELETE` | record grant `mission:end` with exclusive control | never |
+| `DELETE` | record grant `mission:end` with exclusive control and, for a Mission that does not renew by refresh tokens, a recorded client-wide ending authorization naming the client | never; a record operator whose `owners` list the Mission's client ends it by HTTP Basic |
 
 A read the policy does not authorize, and an audience's projection it does not
-authorize, get the 404 an unknown identifier gets. A disclosure privilege
-without Status read discloses nothing. A forwarded discharge answers with the
+authorize, get the 404 an unknown identifier gets. At the signed read, a
+disclosure privilege without Status read discloses nothing. A forwarded discharge answers with the
 replacement's signed Status only to a caller whose Status read covers the
 replacement, and with a Discharge Receipt otherwise.
 

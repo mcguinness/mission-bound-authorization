@@ -26053,7 +26053,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "D1460 item 1. A caller holding the read grant whose coverage names another Subject receives the Receipt, and the envelope once its coverage names the replacement's Subject; a caller without the read grant receives the Receipt. Mutant: deciding on the read grant alone fails the coverage test. Checking coverage of the targeted Mission in place of the replacement survives as equivalent, since the selectors cannot tell them apart."
+   "notes": "D1460 item 1. A caller holding the read grant whose coverage names another Subject receives the Receipt, and the envelope once its coverage names the replacement's Subject; a caller without the read grant receives the Receipt. Mutant: deciding on the read grant alone fails the coverage test. Checking coverage of the targeted Mission in place of the replacement survives as equivalent: a replacement's subject is the old child's and its client_id is the old child's client (kernel/carryover.ts), and the reference's coverage selects by those two only."
   },
   {
    "id": "status.discharge.forward-replay",
@@ -28195,7 +28195,7 @@
      "surface": "verification"
     }
    ],
-   "notes": "#2095 fix round; D1460 item 3. The reference AS serves the signed GET at the Mission Record endpoint. It refuses the Mission access token a client holds for its resource server at the token lookup, and a client-credentials token for another resource that carries mission:read at the audience check: 401 with the invalid_token challenge, the body error `unauthorized`, as the Authentication Failures section assigns, alike for a known and an unknown Mission. The composition issues no such client-credentials token over the wire (invalid_target), so the test mints one through the AS's token model. Mutant: dropping the audience comparison in mission-record.ts fails the minted-token test."
+   "notes": "#2095 fix round; D1460 item 3. The reference AS serves the signed GET at the Mission Record endpoint. It refuses the Mission access token a client holds for its resource server at the token lookup, and a client-credentials token for another resource that carries mission:read at the audience check: 401 with the invalid_token challenge, alike for a known and an unknown Mission; the test also asserts the body's error, `unauthorized` on the signed GET and `invalid_token` on the JSON GET and the DELETE. The composition issues no such client-credentials token over the wire (invalid_target), so the test mints one through the AS's token model. Mutant: dropping the audience comparison in mission-record.ts fails the minted-token test."
   },
   {
    "id": "status.response.effective-set-entries",
