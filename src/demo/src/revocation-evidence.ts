@@ -13,8 +13,11 @@
  * @spec mission-base#management, status#conditional-revocation,
  *   status#mission-status-response
  */
-import { MISSION_STATUS_SKEW_SECONDS, refreshingStatusKeys, verifyMissionStatusRead } from "@mission/pdp";
+import type { IssuerKeysFetch } from "@mission/core";
+import { TOPOLOGY } from "@mission/demo-data";
+import { MISSION_STATUS_SKEW_SECONDS, missionStatusIssuer, verifyMissionStatusRead } from "@mission/pdp";
 import type { JWTPayload, JWTVerifyGetKey } from "jose";
+import { clientAssertionSigner } from "./oauth-client.js";
 
 export const SIGNED_STATUS_MEDIA_TYPE = "application/mission-status-response+jwt";
 
@@ -153,14 +156,81 @@ export function freshMissionNonce(): string {
   return Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url");
 }
 
+/** The issuer's metadata document: only a successful response is one. */
+async function readIssuerMetadata(url: string): Promise<unknown> {
+  const res = await fetch(url, { redirect: "error" });
+  if (!res.ok) throw new Error(`${url} answered ${res.status}`);
+  return res.json();
+}
+
 /**
- * @spec status#mission-status-response consumer check 3 (D1458 review): the
- * keys that verify revocation evidence, the issuer's published keys under its
- * declared Status `kid` only, so a key the issuer publishes for another role
- * never verifies a Status response; the resolver's key holder.
+ * @spec status#mission-status-response consumer checks 2 and 3,
+ * status#mission-status (D1458 review, D1460): the keys that verify
+ * revocation evidence, obtained as the PDP's resolver obtains its own
+ * (`missionStatusIssuer`). The expected issuer's metadata, validated; the
+ * keys at its `jwks_uri` under the declared Status `kid` only; and only the
+ * reader's `algs` that the issuer lists in
+ * `mission_status_signing_alg_values_supported`. A key the issuer publishes
+ * for another role, or an algorithm it does not list, never verifies a
+ * Status response.
+ *
+ * Obtained at the first verification, never before. A metadata failure
+ * leaves the evidence unavailable and never reaches the `DELETE`. A failure
+ * is not held: the next verification reads the metadata again.
  */
-export function statusEvidenceKeys(jwksUri: string, statusKid: string, algs: readonly string[] = ["ES256"]): JWTVerifyGetKey {
-  return refreshingStatusKeys(jwksUri, [statusKid], { algs }).keys;
+export function statusEvidenceKeys(
+  issuer: string,
+  opts: { kid: string; algs: readonly string[]; read?: (url: string) => Promise<unknown>; fetch?: IssuerKeysFetch },
+): JWTVerifyGetKey {
+  let held: Promise<JWTVerifyGetKey> | undefined;
+  return async (header, token) => {
+    held ??= missionStatusIssuer(issuer, {
+      read: opts.read ?? readIssuerMetadata,
+      kids: [opts.kid],
+      algs: opts.algs,
+      ...(opts.fetch ? { fetch: opts.fetch } : {}),
+    }).then((configured) => configured.keys);
+    let keys: JWTVerifyGetKey;
+    try {
+      keys = await held;
+    } catch (err) {
+      held = undefined;
+      throw err;
+    }
+    return keys(header, token);
+  };
+}
+
+/** The separately authorized evidence read: the reader's endpoint token, the expected issuer, the reader, and the Status keys. */
+export interface EvidenceRead {
+  token: () => Promise<string>;
+  issuer: string;
+  reader: string;
+  keys: JWTVerifyGetKey;
+}
+
+/**
+ * @spec mission-base#management, status#mission-status-response (D1441 C,
+ * D1460): the evidence read an operator console makes after a revocation,
+ * built in one place for the MAS pilot's console and the exhibit.
+ * `ap-agent`, the Mission's own client, reads with its own endpoint token,
+ * and the response verifies under {@link statusEvidenceKeys}: the issuer's
+ * declared Status `kid`, and `algs` (by default the topology's Status
+ * algorithm) as the issuer advertises them.
+ */
+export async function agentRevocationEvidence(
+  issuer: string,
+  records: string,
+  agentClientJwk: Record<string, unknown>,
+  opts: { algs?: readonly string[] } = {},
+): Promise<EvidenceRead> {
+  const assertion = await clientAssertionSigner(issuer, agentClientJwk);
+  return {
+    token: () => recordReadToken(issuer, records, assertion),
+    issuer,
+    reader: "ap-agent",
+    keys: statusEvidenceKeys(issuer, { kid: TOPOLOGY.keys.asStatus.kid, algs: opts.algs ?? [TOPOLOGY.keys.asStatus.alg] }),
+  };
 }
 
 /**
@@ -222,12 +292,7 @@ export async function revokeWithEvidence(opts: {
   id: string;
   operator: { id: string; secret: string };
   ifMatch?: string;
-  evidence?: {
-    token: () => Promise<string>;
-    issuer: string;
-    reader: string;
-    keys: JWTVerifyGetKey;
-  };
+  evidence?: EvidenceRead;
 }): Promise<{ del: DeleteOutcome; evidence: EvidenceOutcome; interpretation: RevocationInterpretation }> {
   const del = await deleteRecord(opts.records, opts.id, opts.operator, opts.ifMatch ? { ifMatch: opts.ifMatch } : {});
   let evidence: EvidenceOutcome = { kind: "not-read" };

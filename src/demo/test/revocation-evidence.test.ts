@@ -191,7 +191,16 @@ describe("the revocation helper against a stub record endpoint (@spec status#mis
       res.writeHead(200, { "content-type": "application/mission-status-response+jwt" });
       res.end(await signedBy(signer[0], signer[1], String(req.headers["mission-nonce"])));
     };
-    const statusKeys = statusEvidenceKeys(`${records.replace(/\/missions$/, "")}/jwks`, "k1");
+    const base = records.replace(/\/missions$/, "");
+    const metadata = {
+      issuer: ISSUER,
+      jwks_uri: `${base}/jwks`,
+      mission_status_supported: true,
+      mission_record_endpoint: records,
+      token_endpoint: `${base}/token`,
+      mission_status_signing_alg_values_supported: ["ES256"],
+    };
+    const statusKeys = statusEvidenceKeys(ISSUER, { kid: "k1", algs: ["ES256"], read: async () => metadata });
     const readUnder = () => readSignedEvidence({ records, id: ID, token: "t", issuer: ISSUER, reader: READER, keys: statusKeys });
     await expect(readUnder()).resolves.toMatchObject({ kind: "verified", state: "terminated" });
     signer = [other.privateKey, "token-key"];

@@ -297,6 +297,21 @@ export function relocatedReadEndpoint(transport: StatusTransport, endpoint: stri
   return { ...transport, readEndpoint: endpoint };
 }
 
+/**
+ * @spec status#mission-status-response consumer check 2 (D1460): the
+ * algorithms a consumer verifies this issuer's Status responses under: those
+ * of `algs` the issuer lists in `mission_status_signing_alg_values_supported`,
+ * never `none`. A list that is present and not an array lists none. Where
+ * the metadata selects the legacy Status POST and carries no list, `algs`
+ * stands, until that route is removed.
+ */
+function advertisedStatusAlgs(metadata: Record<string, unknown>, transport: StatusTransport, algs: readonly string[]): readonly string[] {
+  const listed = metadata.mission_status_signing_alg_values_supported;
+  if (listed === undefined && transport.kind === "status-post") return algs;
+  if (!Array.isArray(listed)) return [];
+  return algs.filter((a) => a !== "none" && listed.includes(a));
+}
+
 /** One Mission issuer's Mission Status read, as a consumer configures it ({@link missionStatusIssuer}). */
 export interface MissionStatusIssuer {
   /** The issuer's validated metadata document. */
@@ -317,7 +332,10 @@ export interface MissionStatusIssuer {
  * issuer is `expected`; its metadata is validated as RFC 8414 Section 3.3
  * requires, its `issuer` equal to the identifier the consumer looked up; the
  * endpoint is the one that metadata advertises; and responses verify only
- * under the declared Status `kids` at that metadata's `jwks_uri`.
+ * under the declared Status `kids` at that metadata's `jwks_uri`, and only
+ * under an algorithm of `algs` that metadata lists in
+ * `mission_status_signing_alg_values_supported` (consumer check 2, D1460).
+ * Metadata that lists none of `algs` is refused, naming why.
  *
  * `location` is where the consumer's configuration says the issuer's metadata
  * is served: the issuer identifier itself unless the deployment places it
@@ -359,8 +377,12 @@ export async function missionStatusIssuer(
   if (historicalUri !== undefined && (typeof historicalUri !== "string" || !URL.canParse(historicalUri))) {
     throw new Error(`the issuer at ${at} advertises a mission_historical_jwks_uri that is not a URL`);
   }
+  const verifying = advertisedStatusAlgs(metadata, transport, opts.algs);
+  if (verifying.length === 0) {
+    throw new Error(`the issuer at ${at} advertises no mission_status_signing_alg_values_supported value this consumer verifies`);
+  }
   const { keys, trust, historical } = refreshingStatusKeys(metadata.jwks_uri, opts.kids, {
-    algs: opts.algs,
+    algs: verifying,
     ...(opts.now ? { now: opts.now } : {}),
     ...(opts.fetch ? { fetch: opts.fetch } : {}),
     ...(historicalUri !== undefined ? { historical: { uri: historicalUri, issuer: expected } } : {}),

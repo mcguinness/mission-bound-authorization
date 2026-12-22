@@ -40,7 +40,7 @@ import {
 import { resourcePolicyStoreFromEnv } from "./resource-policy-store.js";
 import { label as humanName } from "./labels.js";
 import { clientAssertionSigner, dpopProofFor, tokenGrantRequest } from "./oauth-client.js";
-import { recordReadToken, revokeWithEvidence, statusEvidenceKeys } from "./revocation-evidence.js";
+import { agentRevocationEvidence, revokeWithEvidence } from "./revocation-evidence.js";
 import { issueMissionToken } from "./approval-console.js";
 import { defaultMissionExpiry } from "./mission-expiry.js";
 
@@ -2069,17 +2069,11 @@ async function main() {
   const records = `${asUrl}/missions`;
   hop("Operator", "AS", "DELETE /missions/{id} (revoke successor)", "HTTP Basic");
   httpReq("DELETE", `${records}/${expansion.successor.id}`, { headers: { authorization: "Basic <record operator>" } });
-  const readerAssertion = await clientAssertionSigner(asUrl, as.agentClientJwk);
   const revocation = await revokeWithEvidence({
     records,
     id: expansion.successor.id,
     operator,
-    evidence: {
-      token: () => recordReadToken(asUrl, records, readerAssertion),
-      issuer: asUrl,
-      reader: "ap-agent",
-      keys: statusEvidenceKeys(`${asUrl}/jwks`, TOPOLOGY.keys.asStatus.kid),
-    },
+    evidence: await agentRevocationEvidence(asUrl, records, as.agentClientJwk),
   });
   const del = revocation.del;
   if (del.kind === "lost") console.log(`  ${C.dim}no response: ${del.detail}${C.reset}`);
