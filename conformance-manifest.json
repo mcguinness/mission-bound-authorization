@@ -3677,10 +3677,11 @@
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "a signed read that carries a body, repeats a request field, combines values in one field, or carries a field value of invalid syntax is refused `invalid_request`"
+    "normative": "a signed read that carries a body, repeats a request field, combines values in one field, or carries a field value of invalid syntax is refused `invalid_request`",
+    "local": "the reference AS's signed GET at the Mission Record endpoint refuses a body, a repeated Mission-Nonce or Mission-Audience, combined Mission-Nonce values in one field, and a malformed nonce or audience, each invalid_request, alike for a known and an unknown Mission"
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
@@ -3699,9 +3700,15 @@
      "name": "Mission requests and the Mission Record endpoint > advertises one record URL, separates scope from ownership and signs a fresh read after operator DELETE",
      "level": "endpoint",
      "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-status-processing.test.ts",
+     "name": "the signed Status read at the Mission Record endpoint, in the Status draft's processing order (@spec status#mission-status-processing, W2 slice 2, D1441, D1443) > refuses at the first failing step: the token, then its scope, then the request syntax, then authorization; every refusal before authorization is the same for a known and an unknown Mission and reads no Mission",
+     "level": "endpoint",
+     "surface": "verification"
     }
    ],
-   "notes": "Missing or combined nonces and query parameters fail. Duplicate raw HTTP fields and a body are not separately injected in this deployment."
+   "notes": "Missing or combined nonces and query parameters fail. The independent fixture is one witness. D1463 step 5 (checklist gap 1): the reference AS is now the other (record-status-processing). A repeated Mission-Nonce or Mission-Audience reaches the AS joined into one value by the HTTP stack, which the syntax check refuses as well: dropping the explicit repeated-field check for those two fields survives every test, an equivalent mutant at the wire, kept as defense in depth."
   },
   {
    "id": "status.auth.duplicate-auth-fields-refused",
@@ -3718,12 +3725,20 @@
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "a signed read that repeats an authentication field, such as `Authorization` or `DPoP`, is refused `invalid_request`"
+    "normative": "a signed read that repeats an authentication field, such as `Authorization` or `DPoP`, is refused `invalid_request`",
+    "local": "the reference AS refuses a signed GET carrying two Authorization fields invalid_request before any token or Mission is looked up; its record endpoint tokens are bearer tokens, and a repeated DPoP field is not exercised"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#2095 fix round: Replaces status.read.repeated-auth-parameter (a repeated client authentication parameter failing authentication as `invalid_client`), a clause the draft no longer states. No witness."
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "mixed authentication at the Mission Record endpoint (@spec status#mission-status-authentication, mission-base#management) > refuses a signed GET carrying an access token and the operator's client authentication, in one Authorization field or two, with invalid_request before any token or Mission is looked up, alike for a known and an unknown Mission; a DELETE carrying both changes nothing (@spec status#mission-status-authentication, mission-base#management)",
+     "level": "endpoint",
+     "surface": "verification"
+    }
+   ],
+   "notes": "#2095 fix round: Replaces status.read.repeated-auth-parameter (a repeated client authentication parameter failing authentication as `invalid_client`), a clause the draft no longer states. D1463 step 5 (checklist gap 1): the two-field Authorization case witnesses the Authorization half; partial until a repeated DPoP field is refused under test."
   },
   {
    "id": "status.read.no-state-before-authorization",
@@ -27675,19 +27690,26 @@
    "surface": "verification",
    "assertion": "refusal",
    "observation": {
-    "normative": "a signed read whose `Mission-Nonce` is shorter than 16 or longer than 128 characters, or has a character other than an ASCII letter, digit, hyphen or underscore, is refused `invalid_request`; one of 16 or of 128 such characters is answered with that nonce in the signed response"
+    "normative": "a signed read whose `Mission-Nonce` is shorter than 16 or longer than 128 characters, or has a character other than an ASCII letter, digit, hyphen or underscore, is refused `invalid_request`; one of 16 or of 128 such characters is answered with that nonce in the signed response",
+    "local": "the reference AS answers a Mission-Nonce of 16 and of 128 characters with that nonce in the signed response, and refuses 15, 129, padding, base64's + and / and a dot invalid_request without echoing them; the record endpoint's validNonce"
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
      "name": "refuses a signed read whose nonce is not 16 to 128 ASCII letters, digits, hyphens or underscores",
      "level": "endpoint",
      "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-status-processing.test.ts",
+     "name": "the signed Status read's Mission-Nonce syntax (@spec status#mission-status-request, D1463) > answers a Mission-Nonce of 16 or of 128 ASCII letters, digits, hyphens and underscores, echoing it in the signed response, and refuses one of 15 or 129 characters, or carrying padding or a base64 character outside that set, invalid_request without echoing it",
+     "level": "endpoint",
+     "surface": "verification"
     }
    ],
-   "notes": "#2095 fix round. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS, which serves no signed GET on a Mission Record endpoint. Replaces status.request.nonce-syntax (a form `nonce` of 1 to 255 Unicode code points), a clause the draft no longer states."
+   "notes": "#2095 fix round. The independent bounded-work fixture (src/demo/test/bounded-work) and, since D1463 step 5, the reference AS's signed GET witness it. Mutant: the record endpoint's pattern widened to 15 to 129 characters with padding, + and /, killed. Replaces status.request.nonce-syntax (a form `nonce` of 1 to 255 Unicode code points), a clause the draft no longer states."
   },
   {
    "id": "status.request.mission-nonce-unique",
