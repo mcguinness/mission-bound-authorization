@@ -2836,6 +2836,53 @@
    "notes": "The advertised ceiling and the enforced ceiling are one number: the metadata document serves `mission_max_stale_seconds` from config/enforcement-scope.json and `signedStatus` caps every response, requested or default, at it. #1535 (D649, finding 2) added the `exp` cap, which binds every AS, so the row is no longer gated on revocation propagation; the ceiling half stays conditional in its own text. `signedStatus` stamps fresh_until and exp at one instant. Proven by stamping fresh_until 20 s past exp: the new exp test fails at a requested lifetime the ceiling alone admits. #1563 review: also gated on status.introspection-projection, whose issuer projection MAY carry `fresh_until` governed by this caching rule. The reference's introspection projection carries `fresh_until` through the same capped horizon (#1724 C4); status.introspection.fresh-until-cap witnesses it there."
   },
   {
+   "id": "status.response.consumer-advertised-alg",
+   "spec": "draft-mcguinness-oauth-mission-status.md",
+   "anchor": "mission-status-response",
+   "text": "the JWS header `alg` is one the AS advertises in `mission_status_signing_alg_values_supported` ({{as-metadata}}), rejecting `none` and any algorithm not listed",
+   "role": "verifier",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "verification",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "a consumer refuses a Mission Status Response whose JWS `alg` the issuer does not list in `mission_status_signing_alg_values_supported`, though a key its trusted configuration authorizes signed it and the consumer can verify that algorithm, and never verifies under `none`",
+    "local": "Every Mission Status consumer in the reference reads through missionStatusIssuer, which narrows its verification algorithms to those the issuer's metadata lists and refuses an issuer that lists none of them (advertisedStatusAlgs in src/services/pdp/src/mission-status-resolver.ts): the PDP's resolver, and the MAS pilot operator console's revoke route and the exhibit through agentRevocationEvidence in src/demo/src/revocation-evidence.ts."
+   },
+   "level": "unit",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/pdp/test/mission-status-advertised-algs.test.ts",
+     "name": "the PDP's Mission Status read verifies only under an algorithm the issuer advertises (@spec status#mission-status-response consumer check 2, D1460) > refuses a response signed EdDSA under a declared Status kid published as an Ed25519 key, where the issuer advertises only ES256 and the consumer verifies both; an ES256 response under an advertised key verifies; the same EdDSA response verifies once the issuer advertises EdDSA",
+     "level": "unit",
+     "surface": "verification"
+    },
+    {
+     "file": "src/services/pdp/test/mission-status-advertised-algs.test.ts",
+     "name": "the PDP's Mission Status read verifies only under an algorithm the issuer advertises (@spec status#mission-status-response consumer check 2, D1460) > keeps the advertised list when the declared kids are replaced, and never selects on none",
+     "level": "unit",
+     "surface": "verification"
+    },
+    {
+     "file": "src/demo/test/revocation-evidence-signing-key.test.ts",
+     "name": "the MAS pilot operator console's revoke route reads evidence only under the declared Status key and an advertised algorithm (@spec status#mission-status-response consumer checks 2 and 3, status#conditional-revocation, D1460) > reports unavailable a response signed EdDSA under the Status kid, published as an Ed25519 key, where the issuer advertises only ES256, whether the console's reader verifies ES256 alone or EdDSA too; the same response is verified once the issuer advertises EdDSA",
+     "level": "endpoint",
+     "surface": "verification"
+    },
+    {
+     "file": "src/demo/test/revocation-evidence-signing-key.test.ts",
+     "name": "the exhibit's evidence read, through the helper both consoles call, verifies only under the declared Status key and an advertised algorithm (@spec status#mission-status-response consumer checks 2 and 3, status#conditional-revocation, D1460) > refuses a response signed EdDSA under the Status kid, published as an Ed25519 key, where the issuer advertises only ES256 and the reader verifies both; the same response verifies once the issuer advertises EdDSA",
+     "level": "unit",
+     "surface": "verification"
+    }
+   ],
+   "notes": "D1460 item 2. Proven by disabling each path: the issuer verifying under the consumer's own algorithms in place of the advertised ones fails both PDP tests and the console and exhibit EdDSA tests; the evidence helper building its keys outside missionStatusIssuer fails the console and exhibit EdDSA tests. Dropping the explicit none filter in advertisedStatusAlgs is equivalent and survives: no consumer verifies under none, and an issuer advertising only none configures no reader (the second PDP test)."
+  },
+  {
    "id": "status.response.consumer-authorized-signer",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "mission-status-response",
@@ -2850,7 +2897,7 @@
    "assertion": "refusal",
    "observation": {
     "normative": "a consumer refuses a Mission Status Response signed under a key the issuer publishes in its `jwks_uri` but the consumer's trusted configuration does not authorize for that issuer's Mission Status responses (another role's key, say), and relies on nothing it carries",
-    "local": "The reference's Mission Status consumer is the PDP. It verifies only under its declared Status kids: declaredStatusKeys over a fixed key set, and refreshingStatusKeys over the issuer's `jwks_uri` through IssuerKeys (#831 C2), both in src/services/pdp/src/mission-status-resolver.ts."
+    "local": "The reference's Mission Status consumers are the PDP, the MAS pilot operator console's revoke route and the exhibit. Each verifies only under its declared Status kids: declaredStatusKeys over a fixed key set, and refreshingStatusKeys over the issuer's `jwks_uri` through IssuerKeys (#831 C2), both in src/services/pdp/src/mission-status-resolver.ts; the console and the exhibit reach them through agentRevocationEvidence in src/demo/src/revocation-evidence.ts, with the declared Status kid."
    },
    "level": "unit",
    "coverage": "tested",
@@ -2866,9 +2913,33 @@
      "name": "the declared Status keys over a jwks_uri (@spec #831 C2) > verifies under a declared kid only, and follows the set the issuer publishes",
      "level": "unit",
      "surface": "verification"
+    },
+    {
+     "file": "src/demo/test/revocation-evidence-signing-key.test.ts",
+     "name": "the MAS pilot operator console's revoke route reads evidence only under the declared Status key and an advertised algorithm (@spec status#mission-status-response consumer checks 2 and 3, status#conditional-revocation, D1460) > reports evidence signed by %s unavailable, never verified, and the 204 confirmed without it",
+     "level": "endpoint",
+     "surface": "verification"
+    },
+    {
+     "file": "src/demo/test/revocation-evidence-signing-key.test.ts",
+     "name": "the MAS pilot operator console's revoke route reads evidence only under the declared Status key and an advertised algorithm (@spec status#mission-status-response consumer checks 2 and 3, status#conditional-revocation, D1460) > never reports a lost DELETE's ending established by evidence the other key signed: unknown, 502; under the Status key it is established",
+     "level": "endpoint",
+     "surface": "verification"
+    },
+    {
+     "file": "src/demo/test/revocation-evidence-signing-key.test.ts",
+     "name": "the exhibit's evidence read, through the helper both consoles call, verifies only under the declared Status key and an advertised algorithm (@spec status#mission-status-response consumer checks 2 and 3, status#conditional-revocation, D1460) > treats evidence signed by %s as unavailable, never verified",
+     "level": "unit",
+     "surface": "verification"
+    },
+    {
+     "file": "src/demo/test/revocation-evidence-signing-key.test.ts",
+     "name": "the exhibit's evidence read, through the helper both consoles call, verifies only under the declared Status key and an advertised algorithm (@spec status#mission-status-response consumer checks 2 and 3, status#conditional-revocation, D1460) > never establishes a lost DELETE's ending by evidence the other key signed",
+     "level": "unit",
+     "surface": "verification"
     }
    ],
-   "notes": "#831 (D842): the step 3 role restriction, ruled a C follow-up with a verifier row. Proven by disabling each path: declaredStatusKeys keeping every published key fails \"refuses a response signed by a key the issuer publishes for another purpose\" (the response is accepted); refreshingStatusKeys trusting whatever kid the header names fails the refreshing test at its undeclared-key assertion (the token-key signature verifies). Role verifier: the duty is every consumer's, whatever kind."
+   "notes": "#831 (D842): the step 3 role restriction, ruled a C follow-up with a verifier row. Proven by disabling each path: declaredStatusKeys keeping every published key fails \"refuses a response signed by a key the issuer publishes for another purpose\" (the response is accepted); refreshingStatusKeys trusting whatever kid the header names fails the refreshing test at its undeclared-key assertion (the token-key signature verifies). Role verifier: the duty is every consumer's, whatever kind. D1460 item 2: the console and the exhibit treat evidence the other published key signed, under its own kid or the Status kid, as unavailable and never establish a lost DELETE's ending by it. The evidence read trusting the kid the header names fails the four console and exhibit tests."
   },
   {
    "id": "status.response.consumer-issuer-binding",
@@ -3456,9 +3527,15 @@
      "name": "Mission requests and the Mission Record endpoint > advertises one record URL, separates scope from ownership and signs a fresh read after operator DELETE",
      "level": "endpoint",
      "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-status-processing.test.ts",
+     "name": "the Mission Record endpoint refuses a valid access token the AS issued for another resource (@spec status#mission-status-processing step 1, mission-base#management, D1460) > refuses at the audience check a client-credentials token for another resource, though it carries mission:read and its client owns the Mission: 401 with the invalid_token challenge, alike for the Mission and an unknown identifier, reading no Mission. This composition issues no such token over the wire (invalid_target), so the AS's own token model mints it",
+     "level": "endpoint",
+     "surface": "verification"
     }
    ],
-   "notes": "The signed read requires a record token with the read grant. An end-only token is refused before lookup. The reference resource accepts opaque bearer tokens only."
+   "notes": "The signed read requires a record token with the read grant. An end-only token is refused before lookup. The reference resource accepts opaque bearer tokens only. D1460 item 3: a token carrying mission:read but issued for another resource is no endpoint token and gets no signed response."
   },
   {
    "id": "status.auth.insufficient-scope-before-lookup",
@@ -26440,7 +26517,7 @@
     "normative": "a Lifecycle endpoint request with `operation=revoke` is refused `invalid_request`"
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
@@ -26455,7 +26532,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#2095 fix round: Replaces status.conformance.revoke-only-class. Stage 3 W2 slice 1 (D1426): in the Mission Record configuration the Lifecycle endpoint refuses operation=revoke invalid_request and leaves the Mission unchanged, on the advertised endpoint and the development route. Before W2 slice 7 the configuration without missionRecords served revoke (lifecycle-revoke-only.test.ts). W2 slice 7 (D1441): Lifecycle revoke is deleted. Every configuration, with or without the record policy, refuses it invalid_request (operation revoke is not supported) on the form route and the development route, alike for a known and an unknown Mission, which is unchanged. Mutant: revoke restored to the served operations was killed by assertions in both witnesses, record-conditional-revocation, issuance-only-capabilities and the retired-routes class case. The two witnesses now cover the whole observation; the row stays partial only because promoting it changes the generated counts in DRAFTS.md, which this slice does not edit."
+   "notes": "#2095 fix round: Replaces status.conformance.revoke-only-class. Stage 3 W2 slice 1 (D1426): in the Mission Record configuration the Lifecycle endpoint refuses operation=revoke invalid_request and leaves the Mission unchanged, on the advertised endpoint and the development route. Before W2 slice 7 the configuration without missionRecords served revoke (lifecycle-revoke-only.test.ts). W2 slice 7 (D1441): Lifecycle revoke is deleted. Every configuration, with or without the record policy, refuses it invalid_request (operation revoke is not supported) on the form route and the development route, alike for a known and an unknown Mission, which is unchanged. Mutant: revoke restored to the served operations was killed by assertions in both witnesses, record-conditional-revocation, issuance-only-capabilities and the retired-routes class case. The two witnesses cover the whole observation."
   },
   {
    "id": "status.conformance.suspend-with-resume",
@@ -28018,16 +28095,28 @@
     "normative": "a signed GET presenting an access token issued for another audience is refused HTTP 401 `invalid_token`"
    },
    "level": "endpoint",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/demo/test/bounded-work/independent.test.ts",
      "name": "refuses a signed read without an endpoint token carrying mission:read",
      "level": "endpoint",
      "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-status-processing.test.ts",
+     "name": "the Mission Record endpoint refuses a valid access token the AS issued for another resource (@spec status#mission-status-processing step 1, mission-base#management, D1460) > refuses the Mission access token a client holds for its resource server, on the signed GET, the JSON GET and the DELETE: 401 with the invalid_token challenge an unusable token gets, alike for its own Mission and an unknown identifier, reading no Mission. It is no client-credentials token, so the token lookup refuses it before the audience check",
+     "level": "endpoint",
+     "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-status-processing.test.ts",
+     "name": "the Mission Record endpoint refuses a valid access token the AS issued for another resource (@spec status#mission-status-processing step 1, mission-base#management, D1460) > refuses at the audience check a client-credentials token for another resource, though it carries mission:read and its client owns the Mission: 401 with the invalid_token challenge, alike for the Mission and an unknown identifier, reading no Mission. This composition issues no such token over the wire (invalid_target), so the AS's own token model mints it",
+     "level": "endpoint",
+     "surface": "verification"
     }
    ],
-   "notes": "#2095 fix round. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference AS, which serves no signed GET on a Mission Record endpoint."
+   "notes": "#2095 fix round; D1460 item 3. The reference AS serves the signed GET at the Mission Record endpoint. It refuses the Mission access token a client holds for its resource server at the token lookup, and a client-credentials token for another resource that carries mission:read at the audience check: 401 with the invalid_token challenge, the body error `unauthorized`, as the Authentication Failures section assigns, alike for a known and an unknown Mission. The composition issues no such client-credentials token over the wire (invalid_target), so the test mints one through the AS's token model. Mutant: dropping the audience comparison in mission-record.ts fails the minted-token test."
   },
   {
    "id": "status.response.effective-set-entries",
@@ -88193,6 +88282,112 @@
    "notes": "#1185 wire path (capability deferred-approval, default off)."
   },
   {
+   "spec": "draft-mcguinness-oauth-mission-approval.md",
+   "anchor": "approved-pending",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "deferred-approval.deferral"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "id": "deferred-approval.approved-pending.cancel-serialized-with-release",
+   "text": "Serialize cancellation with final release.",
+   "assertion": "concurrency",
+   "observation": {
+    "normative": "cancellation of an approved, undelivered request and the release of its credential are serialized: exactly one takes effect, a cancellation that wins delivers nothing, and a release that wins is not undone by the cancellation",
+    "local": "The deferral store serializes the two through its row: cancel() marks an approved, undelivered row redeemed and cancelled only where it is not yet redeemed, and confirmDelivery() redeems it only where it is not, so a delivery claim in flight cannot confirm after a cancellation (src/services/authorization-server/src/kernel/mission-approval-deferral.ts)."
+   },
+   "level": "unit",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/mission-approval-deferral.test.ts",
+     "name": "deferred approval store bounds and cancellation (@spec deferred-approval#queue-pressure, deferred-approval#state-machine) > treats a cancellation after approval but before delivery as redeemed and then cancelled",
+     "level": "unit",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "D1460 (T-F3): row recorded now; the fix is assigned to W3. The store test interleaves a cancellation with an in-flight delivery claim and with a confirmed delivery. No test races the revocation endpoint against the resolving poll over the wire."
+  },
+  {
+   "spec": "draft-mcguinness-oauth-mission-approval.md",
+   "anchor": "approved-pending",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "deferred-approval.deferral"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "id": "deferred-approval.approved-pending.cancel-ends-unreachable-mission",
+   "text": "If cancellation wins, end any otherwise unreachable Mission created for this request.",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "when cancellation wins over final release, a Mission the approval created for this request and no credential reaches is ended",
+    "local": "Not met. cancel() marks the approval redeemed and cancelled and leaves the Mission it created active, with no grant and no token (the store test asserts grant_id is null for it); nothing ends it."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1460 (T-F3): the missing requirement, recorded now; the fix and its tests are assigned to W3. The independent review's scratch run (2026-12-21) showed the Mission active with no grant after an approved-then-cancelled request."
+  },
+  {
+   "spec": "draft-mcguinness-oauth-mission-approval.md",
+   "anchor": "approved-pending",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "deferred-approval.deferral"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "id": "deferred-approval.approved-pending.cancel-keeps-existing-mission",
+   "text": "Leave an existing Mission intact.",
+   "assertion": "no-side-effect",
+   "observation": {
+    "normative": "a cancellation that wins ends no Mission that existed before this request",
+    "local": "Not witnessed: no test cancels a deferral whose request concerns a Mission that already existed."
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1460 (T-F3): recorded with the cancellation paragraph; assigned to W3 with the unreachable-Mission fix."
+  },
+  {
+   "spec": "draft-mcguinness-oauth-mission-approval.md",
+   "anchor": "approved-pending",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "deferred-approval.deferral"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "id": "deferred-approval.approved-pending.committed-issuance-not-reversed",
+   "text": "Never reverse a committed issuance when a later cancellation arrives.",
+   "assertion": "no-side-effect",
+   "observation": {
+    "normative": "a cancellation that arrives after the credential's release changes nothing: the delivered credential and its Mission stand",
+    "local": "After a confirmed delivery cancel() changes nothing and the approval answers invalid_grant. No test checks that the delivered credential and the Mission are still usable after the late cancellation."
+   },
+   "level": "unit",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/mission-approval-deferral.test.ts",
+     "name": "deferred approval store bounds and cancellation (@spec deferred-approval#queue-pressure, deferred-approval#state-machine) > treats a cancellation after approval but before delivery as redeemed and then cancelled",
+     "level": "unit",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "D1460 (T-F3): recorded with the cancellation paragraph; the end-to-end witness is assigned to W3."
+  },
+  {
    "id": "child-delegation.carryover.no-progressive-drawdown",
    "spec": "draft-mcguinness-oauth-mission-child-delegation.md",
    "anchor": "carryover",
@@ -126795,6 +126990,40 @@
     }
    ],
    "notes": "A valid read token gets insufficient_scope on DELETE for both absent and known identifiers. An end-only token cannot read."
+  },
+  {
+   "id": "base.management.token-audience-rejected",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "management",
+   "text": "With an invalid token or a token for another audience it returns HTTP 401 with `invalid_token` ({{Section 3.1 of RFC6750}}).",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "refusal",
+   "observation": {
+    "normative": "A request to the Mission Record endpoint carrying an invalid access token, or one issued for another audience, receives HTTP 401 with `invalid_token`, whatever Mission it names."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/record-status-processing.test.ts",
+     "name": "the Mission Record endpoint refuses a valid access token the AS issued for another resource (@spec status#mission-status-processing step 1, mission-base#management, D1460) > refuses the Mission access token a client holds for its resource server, on the signed GET, the JSON GET and the DELETE: 401 with the invalid_token challenge an unusable token gets, alike for its own Mission and an unknown identifier, reading no Mission. It is no client-credentials token, so the token lookup refuses it before the audience check",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-status-processing.test.ts",
+     "name": "the Mission Record endpoint refuses a valid access token the AS issued for another resource (@spec status#mission-status-processing step 1, mission-base#management, D1460) > refuses at the audience check a client-credentials token for another resource, though it carries mission:read and its client owns the Mission: 401 with the invalid_token challenge, alike for the Mission and an unknown identifier, reading no Mission. This composition issues no such token over the wire (invalid_target), so the AS's own token model mints it",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "D1460 item 3. Both tests send the JSON GET and the DELETE (and the signed GET) with the Mission access token a client holds for its resource server, and with a minted client-credentials token for another resource that carries mission:read: each is refused 401 with the invalid_token challenge and body, the same answer an unusable token gets, for a known and an unknown Mission, and no Mission is read. Mutant: dropping the audience comparison in mission-record.ts fails the minted-token test."
   },
   {
    "id": "base.management.separate-authorization",
