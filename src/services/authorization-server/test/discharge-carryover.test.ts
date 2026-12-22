@@ -1080,7 +1080,7 @@ describe("discharge response consumers (@spec discharge#discharge-receipt, #disc
 // ---------------------------------------------------------------------------
 
 describe("Mission Status signing algorithms in discovery (@spec status#as-metadata, discharge#discharge-receipt)", () => {
-  it("advertises them wherever a Status response, a Lifecycle response or a Discharge Receipt can be served, the Status route disabled included", async () => {
+  it("advertises them wherever a Status response, a Lifecycle response or a Discharge Receipt can be served, the Status route disabled included, and not for a Status capability without the record policy, which serves no signed read (D1463, D1460 T-F2)", async () => {
     // This deployment serves both.
     expect(await advertisedAlgs(ISSUER)).toEqual(["ES256"]);
     const deployment = async (
@@ -1122,6 +1122,10 @@ describe("Mission Status signing algorithms in discovery (@spec status#as-metada
         without("status", "discharge", "lifecycle-extended", "containment"),
       ),
     ).toEqual([]);
+    // The Status capability without the record policy and with every
+    // Lifecycle operation off: the signed read is served only at the Mission
+    // Record endpoint, so nothing signs that shape and the member is absent.
+    expect(await deployment(14301, without("discharge", "lifecycle-extended", "containment"))).toEqual([]);
   });
 });
 

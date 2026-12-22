@@ -173,6 +173,9 @@ export async function launchAsNative(options: ComposeStackOptions): Promise<AsNa
       "as-native payments target (D284, D315, D332)",
       `  issuer             ${stack.issuer}  (JWKS ${authServer.asUrl}/jwks)`,
       `  AS capabilities    issuance profile + ${[...authServer.capabilities].join(", ")}`,
+      // @spec mission-base#lifecycle (W2, D1460 T-F2): what the AS serves,
+      // beside the configured set above.
+      `  AS served          issuance profile + ${[...authServer.servedCapabilities].join(", ")}`,
       `  dev ordinary token ${authServer.devOrdinaryIssuance ? "served" : "not served"}`,
       `  signing keys       ${authServer.signingKeyMode === "ring" ? "key ring (kept across restarts)" : "ephemeral (new at every restart)"}`,
       `  kernel store       ${

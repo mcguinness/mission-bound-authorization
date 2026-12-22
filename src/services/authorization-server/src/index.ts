@@ -64,7 +64,7 @@ import type Provider from "oidc-provider";
 import type { ApprovalSessionStore } from "./adapters/approval-resolution.js";
 import { cancelDeviceSession, type DeviceCancellation } from "./adapters/device-authorization.js";
 import { AuthorityReconciler } from "./adapters/authority-reconciler.js";
-import { capabilityEnabled, INTENT_DIRECT_SUBMISSION_CAPABILITIES, type ProviderCapability } from "./adapters/capabilities.js";
+import { capabilityEnabled, INTENT_DIRECT_SUBMISSION_CAPABILITIES, type ProviderCapability, servedCapabilities } from "./adapters/capabilities.js";
 import { acceptsBaseOnly, implementsLayers, layersOf, type MissionLayers } from "./adapters/mission-layers.js";
 import type { BudgetExposurePort } from "./kernel/budget-exposure.js";
 export { APPROVAL_SUBJECT_HEADER, ApprovalSessionStore, MISSION_APPROVAL_SCOPE, type ApprovalPrincipal } from "./adapters/approval-resolution.js";
@@ -311,7 +311,9 @@ export type { ProtectedEventSource } from "./adapters/provider.js";
 export {
   ALL_PROVIDER_CAPABILITIES,
   capabilityEnabled,
+  capabilityServed,
   type ProviderCapability,
+  servedCapabilities,
   TOKEN_EXCHANGE_CAPABILITIES,
 } from "./adapters/capabilities.js";
 export type { MissionLayers } from "./adapters/mission-layers.js";
@@ -1175,6 +1177,13 @@ export interface BuiltAs {
    * Absent: every capability is on, the full reference provider.
    */
   capabilities?: ReadonlySet<ProviderCapability>;
+  /**
+   * @spec mission-base#lifecycle, status#as-metadata (W2, D1460 T-F2): the
+   * capabilities whose surfaces this assembly serves (`capabilityServed`),
+   * beside the configured set above, from the same options its provider
+   * mounts them from.
+   */
+  servedCapabilities: ReadonlySet<ProviderCapability>;
   /**
    * @spec status#mission-lifecycle-endpoint ("Operations"): the suspension
    * scheduler, present exactly where this assembly adopted schedules
@@ -2642,6 +2651,15 @@ export async function buildAuthorizationServer(opts: {
     protectedEventSources: seededSources,
     devOrdinaryIssuance: opts.devOrdinaryIssuance === true,
     ...(opts.capabilities ? { capabilities: opts.capabilities } : {}),
+    // The provider receives the record policy, the transaction authorization
+    // configuration and the dev ordinary-token key exactly where these
+    // options are set (buildProvider above).
+    servedCapabilities: servedCapabilities({
+      capabilities: opts.capabilities,
+      ...(opts.missionRecords ? { missionRecords: opts.missionRecords } : {}),
+      ...(opts.transactionAuthorization ? { txnAuthorization: opts.transactionAuthorization } : {}),
+      ...(opts.devOrdinaryIssuance ? { devOrdinaryIssuance: true } : {}),
+    }),
     ...(suspensionScheduler ? { suspensionScheduler } : {}),
     ...(joinAssertionService ? { joinAssertions: joinAssertionService } : {}),
     ...(authorityReconciler ? { authorityReconciler } : {}),

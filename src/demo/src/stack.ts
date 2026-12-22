@@ -214,6 +214,14 @@ export interface AuthServerExtras {
    */
   capabilities?: ReadonlySet<ProviderCapability>;
   /**
+   * @spec mission-base#lifecycle (W2, D1460 T-F2): the capabilities whose
+   * surfaces the AS serves, as the AS reports it
+   * (`BuiltAs.servedCapabilities`), beside the configured set: under the
+   * record policy RFC 7009 token revocation is served though the set leaves
+   * it off.
+   */
+  servedCapabilities: ReadonlySet<ProviderCapability>;
+  /**
    * Whether the AS armed its dev ordinary-token route, as the AS reports it
    * (`BuiltAs.devOrdinaryIssuance`). False on the `as-native` target (D332)
    * unless its test fixture is on.
@@ -1105,6 +1113,7 @@ export async function composeStack(opts: {
         ]);
       },
       ...(as.capabilities ? { capabilities: as.capabilities } : {}),
+      servedCapabilities: as.servedCapabilities,
       devOrdinaryIssuance: as.devOrdinaryIssuance,
       signingKeyMode: as.signingKeyMode,
     };

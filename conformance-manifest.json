@@ -28507,12 +28507,12 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/discharge-carryover.test.ts",
-     "name": "Mission Status signing algorithms in discovery (@spec status#as-metadata, discharge#discharge-receipt) > advertises them wherever a Status response, a Lifecycle response or a Discharge Receipt can be served, the Status route disabled included",
+     "name": "Mission Status signing algorithms in discovery (@spec status#as-metadata, discharge#discharge-receipt) > advertises them wherever a Status response, a Lifecycle response or a Discharge Receipt can be served, the Status route disabled included, and not for a Status capability without the record policy, which serves no signed read (D1463, D1460 T-F2)",
      "level": "endpoint",
      "surface": "verification"
     }
    ],
-   "notes": "Status interface audit (#705); #1191 (D416). W2 slice 7 (D1441): the revoke-only witness is deleted with Lifecycle revoke; the discovery witness's deployments serve discharge without the Status operation, the signed GET alone, the base Lifecycle operations alone, and none of them."
+   "notes": "Status interface audit (#705); #1191 (D416). W2 slice 7 (D1441): the revoke-only witness is deleted with Lifecycle revoke; the discovery witness's deployments serve discharge without the Status operation, the signed GET alone, the base Lifecycle operations alone, and none of them. D1463 (T-F2): the Status capability without the record policy and with every Lifecycle operation off serves no signed response, and the member is absent; the provider advertises from the served surface (`capabilityServed`)."
   },
   {
    "id": "status.metadata.status-supported",
@@ -126696,7 +126696,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Reference AS (#2095): the token-revocation capability, on by default, serves the endpoint. Proved by removing the termination on the revoked grant. The Template instance's lineage (#2095 C4f, D1379): N-Q1 revokes the Agent's refresh token from the handoff redemption at the advertised endpoint and the instance ends revoked; a refresh token on the per-redemption Grant instead leaves the instance active (mutant killed). Durable under failure (D1383 P0): the AS records the accepted revocation (`lineage_revocations`) before the `revoked` transition, so a revoke commit that fails still ends the Mission at every later read, under every grant bound to it and through its descendants, and across a restart; mutation: dropping the recorded request lets the child refresh and the second handoff issue."
+   "notes": "Reference AS (#2095): the endpoint is served wherever the token-revocation capability is configured, which it is by default, or the Mission Record policy is, which serves it though the capability is off (`capabilityServed`, D1460 T-F2). Proved by removing the termination on the revoked grant. The Template instance's lineage (#2095 C4f, D1379): N-Q1 revokes the Agent's refresh token from the handoff redemption at the advertised endpoint and the instance ends revoked; a refresh token on the per-redemption Grant instead leaves the instance active (mutant killed). Durable under failure (D1383 P0): the AS records the accepted revocation (`lineage_revocations`) before the `revoked` transition, so a revoke commit that fails still ends the Mission at every later read, under every grant bound to it and through its descendants, and across a restart; mutation: dropping the recorded request lets the child refresh and the second handoff issue."
   },
   {
    "id": "base.lifecycle.ending-authorization-recorded",

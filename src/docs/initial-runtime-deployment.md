@@ -120,7 +120,9 @@ nothing about the target's enabled capabilities.
 Every other optional capability is off and refuses with its standard error,
 except `token-revocation`: the record policy serves RFC 7009 revocation, at
 which the AS accepts a lineage's refresh token (`mission-base#lifecycle`), so
-`revocation_endpoint` is advertised though the capability is off. One probe
+`revocation_endpoint` is advertised though the capability is off. The AS
+reports its served set beside the configured one (`servedCapabilities`,
+D1460 T-F2), and the launcher prints both. One probe
 per excluded capability, checked against `ALL_PROVIDER_CAPABILITIES`, asserts
 each refusal and the absence of the metadata it would advertise:
 `the as-native target over HTTP MCP with DPoP, OpenFGA client stubbed (D315) > refuses every optional AS capability outside the D332 set with its standard error, token revocation aside, which the record policy serves: one probe for each of the 13, and no Mission touched`.

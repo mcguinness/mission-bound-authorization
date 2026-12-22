@@ -290,9 +290,10 @@ function namedOrDefault(
 }
 
 /**
- * Whether `capability` is effectively enabled: what the server serves. An
+ * Whether `capability` is configured: named in the set, or on by default. An
  * absent set enables everything but the opt-in capabilities (the full
- * reference provider).
+ * reference provider). What the server serves can differ; that is
+ * {@link capabilityServed}.
  *
  * @spec mission-base#exchange (Stage 3 W1a, D1429): Token Exchange alone is
  * effectively enabled wherever any capability registers the exchange grant,
@@ -308,4 +309,46 @@ export function capabilityEnabled(
 ): boolean {
   if (capability === "token-exchange") return TOKEN_EXCHANGE_CAPABILITIES.some((c) => namedOrDefault(opts, c));
   return namedOrDefault(opts, capability);
+}
+
+/**
+ * @spec mission-base#lifecycle, status#as-metadata (W2, D1458 (4), D1460
+ * T-F2): whether the surface of `capability` is served, which the provider
+ * mounts and advertises from this function and the assembly reports beside
+ * the configured set ({@link capabilityEnabled}). They differ in four places.
+ * RFC 7009 token revocation is served wherever the Mission Record policy is,
+ * configured or not, since the base requires the authorization server to
+ * accept a lineage's refresh token for revocation (D1452). The signed Mission
+ * Status read is served only at the Mission Record endpoint, so a configured
+ * `status` serves it only beside the policy. The transaction authorization
+ * endpoint and the dev ordinary-token route are served only where their
+ * configuration is supplied. Every other capability is served where it is
+ * configured.
+ */
+export function capabilityServed(
+  opts: {
+    capabilities?: ReadonlySet<ProviderCapability> | undefined;
+    missionRecords?: unknown;
+    txnAuthorization?: unknown;
+    devOrdinaryIssuance?: unknown;
+  },
+  capability: ProviderCapability,
+): boolean {
+  switch (capability) {
+    case "token-revocation":
+      return opts.missionRecords !== undefined || capabilityEnabled(opts, capability);
+    case "status":
+      return opts.missionRecords !== undefined && capabilityEnabled(opts, capability);
+    case "transaction-authorization":
+      return opts.txnAuthorization !== undefined && capabilityEnabled(opts, capability);
+    case "dev-token":
+      return opts.devOrdinaryIssuance !== undefined && capabilityEnabled(opts, capability);
+    default:
+      return capabilityEnabled(opts, capability);
+  }
+}
+
+/** The capabilities whose surfaces are served ({@link capabilityServed}). */
+export function servedCapabilities(opts: Parameters<typeof capabilityServed>[0]): ReadonlySet<ProviderCapability> {
+  return new Set([...ALL_PROVIDER_CAPABILITIES, ...OPT_IN_PROVIDER_CAPABILITIES].filter((c) => capabilityServed(opts, c)));
 }

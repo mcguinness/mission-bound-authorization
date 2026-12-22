@@ -139,11 +139,13 @@ const ENABLED: ReadonlySet<ProviderCapability> = new Set<ProviderCapability>([
   "transaction-authorization",
 ]);
 /**
- * @spec mission-base#lifecycle (W2 slice 6): the optional capability the
- * record policy serves though the set leaves it off: RFC 7009 token
- * revocation, at which the AS accepts a lineage's refresh token.
+ * @spec mission-base#lifecycle (W2 slice 6, D1460 T-F2): the capabilities
+ * whose surfaces the target serves, as the AS reports them beside its
+ * configured set: the set, and RFC 7009 token revocation, which the record
+ * policy serves though the set leaves it off, at which the AS accepts a
+ * lineage's refresh token.
  */
-const SERVED_BY_RECORD_POLICY: ReadonlySet<ProviderCapability> = new Set<ProviderCapability>(["token-revocation"]);
+const SERVED: ReadonlySet<ProviderCapability> = new Set<ProviderCapability>([...ENABLED, "token-revocation"]);
 /** The record operator's identifier under the target, and the secret every launch here is given (`MISSION_RECORD_OPERATOR_SECRET`). */
 const OPERATOR_ID = "as-native-record-operator";
 const OPERATOR_SECRET = `as-native-record-operator-${"s".repeat(24)}`;
@@ -870,6 +872,10 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
         new Set<ProviderCapability>([...ISSUANCE_ONLY_CAPABILITIES, "transaction-authorization"]),
       );
       expect(authServer().capabilities).toEqual(AS_NATIVE_CAPABILITIES);
+      // @spec mission-base#lifecycle (D1460 T-F2): the served report beside
+      // the configured set, which the record policy widens by token
+      // revocation alone; the endpoint below is that surface.
+      expect(authServer().servedCapabilities).toEqual(SERVED);
       const meta = (await (await fetch(`${asUrl}/.well-known/openid-configuration`)).json()) as Record<string, unknown>;
       // oidc-provider always lists `implicit`; no client registers a response
       // type that uses it. The record policy adds client credentials, for the
@@ -1055,10 +1061,11 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
     },
 
     async everyDisabledCapability(): Promise<void> {
-      // Exactly one probe for every optional capability outside the D332 set,
-      // token revocation aside, which the record policy serves (recordPolicy).
+      // Exactly one probe for every optional capability the AS reports it
+      // does not serve: outside the D332 set, token revocation aside, which
+      // the record policy serves (recordPolicy).
       expect(Object.keys(disabledProbes).sort()).toEqual(
-        ALL_PROVIDER_CAPABILITIES.filter((c) => !ENABLED.has(c) && !SERVED_BY_RECORD_POLICY.has(c)).sort(),
+        ALL_PROVIDER_CAPABILITIES.filter((c) => !authServer().servedCapabilities.has(c)).sort(),
       );
       const meta = (await send("/.well-known/openid-configuration")).body;
       // Every probe runs, so a failure names each capability that answered.
@@ -1703,6 +1710,7 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
     const launched = await launchAsNative(launchOptions());
     try {
       expect(launched.stack.authServer?.capabilities).toEqual(ENABLED);
+      expect(launched.stack.authServer?.servedCapabilities).toEqual(SERVED);
       expect(launched.stack.authServer?.devOrdinaryIssuance).toBe(false);
       expect(launched.stack.authServer?.recordOperator).toEqual({ id: OPERATOR_ID, secret: OPERATOR_SECRET });
       expect(launched.stack.authServer?.lifecycleConsole).toBeUndefined();
@@ -1712,6 +1720,7 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
       expect(launched.summary).toEqual(
         expect.arrayContaining([
           "  AS capabilities    issuance profile + introspection, revocation-propagation, derivation-limits, transaction-authorization",
+          "  AS served          issuance profile + transaction-authorization, token-revocation, introspection, revocation-propagation, derivation-limits",
           `  record operator    ${OPERATOR_ID}  (HTTP Basic; DELETE http://localhost:${LAUNCH_AS_PORT}/missions/{id} ends ap-agent's Missions)`,
           "  dev ordinary token not served",
           "  signing keys       ephemeral (new at every restart)",
@@ -2711,6 +2720,7 @@ describe("the as-native launcher process, the entry pnpm as-native runs, against
       await run.waitFor("ready. Ctrl-C to stop.");
       expect(run.stdout()).toContain(`  issuer             ${asUrl}  (JWKS ${asUrl}/jwks)`);
       expect(run.stdout()).toContain("  AS capabilities    issuance profile + introspection, revocation-propagation, derivation-limits, transaction-authorization");
+      expect(run.stdout()).toContain("  AS served          issuance profile + transaction-authorization, token-revocation, introspection, revocation-propagation, derivation-limits");
       expect(run.stdout()).toContain(`  record operator    ${OPERATOR_ID}  (HTTP Basic; DELETE ${asUrl}/missions/{id} ends ap-agent's Missions)`);
       expect(run.output()).not.toContain(OPERATOR_SECRET);
       expect(run.stdout()).toContain("  dev ordinary token not served");

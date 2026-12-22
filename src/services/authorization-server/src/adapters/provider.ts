@@ -1052,6 +1052,7 @@ import type { TemplateStore } from "../kernel/template-store.js";
 import { TokenIssuanceStore } from "../kernel/token-issuance-store.js";
 import {
   capabilityEnabled,
+  capabilityServed,
   type ProviderCapability,
   INTENT_DIRECT_SUBMISSION_CAPABILITIES,
   ALL_PROVIDER_CAPABILITIES,
@@ -3230,7 +3231,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
       // a Mission Intent only (the `mission_intent` validator below refuses
       // any other device request), and only where the opt-in capability is on.
       deviceFlow: deviceFlowFeature(enabled("device-authorization")),
-      revocation: { enabled: !!opts.missionRecords || enabled("token-revocation") },
+      revocation: { enabled: capabilityServed(opts, "token-revocation") },
       // With OIDC off, no grant can carry `openid`; userinfo and RP-initiated
       // logout are removed too, so their routes answer 404.
       userinfo: { enabled: enabled("oidc") },
@@ -6397,7 +6398,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
     const recordPath = ctx.path.match(/^\/missions\/([^/]+)$/);
     if (opts.missionRecords && recordPath?.[1] && (ctx.method === "GET" || ctx.method === "DELETE")) {
       return serveRecord(ctx, recordPath[1], opts.missionRecords, provider, kernel, opts.issuer,
-        enabled("status") ? MISSION_STATUS_RESPONSE_MEDIA_TYPE : undefined, statusRateLimited,
+        capabilityServed(opts, "status") ? MISSION_STATUS_RESPONSE_MEDIA_TYPE : undefined, statusRateLimited,
         // @spec mission-base#disclosure (#2095, D1417 call 2): Commitments'
         // member only where Commitments is implemented.
         { commitments: implementsLayers(layersOf(opts)) },
@@ -7539,7 +7540,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
             return !!issuance && (await isGrantLive(opts, provider, issuance.grantId));
           },
           now: () => new Date(),
-          ...(opts.txnAuthorization && enabled("transaction-authorization")
+          ...(opts.txnAuthorization && capabilityServed(opts, "transaction-authorization")
             ? { txn: opts.txnAuthorization }
             : {}),
           ...(opts.scopeProjection ? { scopeProjection: opts.scopeProjection } : {}),
@@ -8282,7 +8283,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
     // lives on the resource side, where the reference is joined.
     if (ctx.path === "/dev/ordinary-token" && ctx.method === "POST") {
       if (!requireServiceToken(ctx)) return;
-      const dev = enabled("dev-token") ? opts.devOrdinaryIssuance : undefined;
+      const dev = capabilityServed(opts, "dev-token") ? opts.devOrdinaryIssuance : undefined;
       if (!dev) {
         ctx.status = 501;
         ctx.body = { error: "temporarily_unavailable" };
@@ -8386,11 +8387,12 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         ];
       }
       // @spec status#as-metadata, discharge#discharge-receipt — the response-signing
-      // algorithms of the Mission Status Response shape, wherever the Status
-      // capability is enabled or the Lifecycle endpoint is served, whose
-      // operations answer with it (or the Discharge Receipt, signed the same
-      // way) even where the Status capability is disabled.
-      if (enabled("status") || lifecycleServed) {
+      // algorithms of the Mission Status Response shape, wherever the signed
+      // Status read is served (beside the record policy, D1463) or the
+      // Lifecycle endpoint is, whose operations answer with it (or the
+      // Discharge Receipt, signed the same way) even where the Status
+      // capability is disabled.
+      if (capabilityServed(opts, "status") || lifecycleServed) {
         meta.mission_status_signing_alg_values_supported = [STATUS_SIGNING_ALG];
       }
       // @spec status#as-metadata, status#historical-key-set (#831 B3):
@@ -8487,7 +8489,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         ) {
           meta.mission_binding_profile_supported = true;
         }
-        if (enabled("status")) meta.mission_status_supported = true;
+        if (capabilityServed(opts, "status")) meta.mission_status_supported = true;
       }
       if (lifecycleServed) {
         meta.mission_lifecycle_endpoint = `${opts.issuer}${LIFECYCLE_ENDPOINT_PATH}`;
@@ -8507,7 +8509,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // @spec txn-authorization#challenge-redemption — advertised only where the
       // endpoint is CONFIGURED. An AS without transaction authorization answers
       // 501 there, and advertising it would send clients to a dead endpoint.
-      if (opts.txnAuthorization && enabled("transaction-authorization")) {
+      if (capabilityServed(opts, "transaction-authorization")) {
         meta.transaction_authorization_endpoint = `${opts.issuer}/transaction`;
       }
       // @spec mission#other-types, I-D.draft-zehavi-oauth-rar-metadata — the
