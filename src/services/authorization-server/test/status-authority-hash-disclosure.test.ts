@@ -17,6 +17,7 @@ import { CANONICAL_RESOURCE } from "@mission/demo-data";
 import { decodeJwt } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  ALL_PROVIDER_CAPABILITIES,
   type BuiltAs,
   buildAuthorizationServer,
   MISSION_LIFECYCLE_SCOPE,
@@ -197,5 +198,50 @@ describe("authority_hash disclosure on Mission Status Responses (@spec status#mi
         lifecycleClientGrants: { "some-client": { grants: [MISSION_STATUS_SCOPE], disclose: ["audit"] } },
       }),
     ).rejects.toThrow(/unknown disclosure privilege audit/);
+  });
+});
+
+describe("authority_hash at a lifecycle confirmation where the deployment serves no Status capability (@spec status#mission-status-response, D1463)", () => {
+  const STATUS_OFF_PORT = 15960;
+  const STATUS_OFF_ISSUER = `http://localhost:${STATUS_OFF_PORT}`;
+  let statusOff: BuiltAs;
+  let statusOffServer: Server;
+  let statusOffAuditor: LifecycleTestClient;
+
+  beforeAll(async () => {
+    statusOffAuditor = await newLifecycleClient("ahd-status-off-auditor");
+    statusOff = await buildAuthorizationServer({
+      issuer: STATUS_OFF_ISSUER,
+      capabilities: new Set(ALL_PROVIDER_CAPABILITIES.filter((c) => c !== "status")),
+      testClients: [statusOffAuditor.metadata],
+      lifecycleClientGrants: {
+        [statusOffAuditor.clientId]: { grants: [MISSION_STATUS_SCOPE, MISSION_LIFECYCLE_SCOPE], disclose: ["provenance"] },
+      },
+    });
+    statusOffServer = statusOff.provider.listen(STATUS_OFF_PORT);
+    await new Promise<void>((r) => statusOffServer.once("listening", () => r()));
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((r) => statusOffServer.close(() => r()));
+  });
+
+  it("omits authority_hash from the confirmation to a client holding the mission_status grant and the provenance privilege, since the deployment's Status capability is off; the suspend itself takes effect", async () => {
+    expect(statusOff.capabilities?.has("status")).toBe(false);
+    const m = statusOff.kernel.approve({
+      intent: validateMissionIntent(
+        JSON.stringify({ goal: "Read Acme invoices", target_resources: [CANONICAL_RESOURCE], expires_at: FIXTURE_EXPIRES_AT }),
+      ),
+      proposedAuthority: [{ type: "mission_resource_access", resource: CANONICAL_RESOURCE, actions: ["payments:invoice.read"] }],
+      subject: { iss: STATUS_OFF_ISSUER, sub: "alice" },
+      approver: { iss: STATUS_OFF_ISSUER, sub: "bob" },
+      clientId: MISSION_CLIENT,
+      approvalEventId: "apev-authority-hash-status-off",
+    });
+    const answer = await lifecycleRequest(STATUS_OFF_ISSUER, statusOffAuditor, { mission_id: m.id, operation: "suspend", nonce: nonce() });
+    const mission = missionOf(answer);
+    expect(mission.state).toBe("suspended");
+    expect(statusOff.kernel.get(m.id)?.state).toBe("suspended");
+    expect(Object.hasOwn(mission, "authority_hash")).toBe(false);
   });
 });
