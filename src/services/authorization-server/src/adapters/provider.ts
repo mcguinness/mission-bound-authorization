@@ -10915,8 +10915,12 @@ async function handleDischarge(input: {
       // Otherwise the signed Status envelope of the record the result DESCRIBES:
       // the targeted Mission, or the replacement a forwarded discharge changed
       // (its `discharge_result` then carries `forwarded_from`).
+      // `sub` is the acting party (status#lifecycle-authorization), for the
+      // targeted Mission and a forwarded replacement alike: the envelope is
+      // the Status Response, never signed for the Mission's own client.
       const captured = kernel.observeInCallerTx(described.id, {
         requester: principal.principal_id,
+        actingParty: principal.principal_id,
         nonce,
         dischargeResult: result,
         ...(input.provenanceDisclosed(described.id) ? { discloseProvenance: true } : {}),

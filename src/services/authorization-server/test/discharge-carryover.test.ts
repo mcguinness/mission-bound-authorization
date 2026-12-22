@@ -1157,6 +1157,9 @@ describe("a forwarded discharge answers under the caller's Status read of the re
       expect(covered.type).toBe("application/mission-status-response+jwt");
       expect((covered.payload.mission as Record<string, unknown>).id).toBe(covered.replacement.id);
       expect(covered.payload.discharge_result).toMatchObject({ outcome: "discharged", forwarded_from: { issuer: ISSUER, id: covered.child.id } });
+      // The envelope names the acting party, not the replacement's client (D1463).
+      expect(covered.replacement.client_id).not.toBe(SOURCE);
+      expect(covered.payload.sub).toBe(SOURCE);
     } finally {
       delete SOURCE_STATUS.missions;
     }

@@ -1120,6 +1120,23 @@ describe("the discharge operation on the lifecycle endpoint", () => {
     }
   });
 
+  it("signs the discharge envelope's sub as the acting party that discharged, never the Mission's own client (@spec status#lifecycle-authorization, status#mission-status-response, discharge#discharge-result, D1463)", async () => {
+    for (const [token, principal] of [
+      [DEV_SERVICE_TOKEN, "svc:console"],
+      [AUDIT_DISCHARGE_TOKEN, "svc:audit-discharger"],
+    ] as const) {
+      const record = approveOnAs();
+      expect(record.client_id).not.toBe(principal);
+      const res = await lifecycle(record.id, dischargeBody(record), token);
+      const text = await res.text();
+      expect(res.status, `${token} ${text}`).toBe(200);
+      const payload = decodeJwt(text) as Record<string, unknown>;
+      expect((payload.discharge_result as { outcome?: unknown }).outcome, token).toBe("discharged");
+      expect(payload.sub, token).toBe(principal);
+      expect(payload.aud, token).toBe(principal);
+    }
+  });
+
   it("signs the entry commitment it selected with the Mission's issuer and identifier: the discharge_result verifies under the published Mission Status key beside mission.id and mission.issuer, and the same signature never verifies for another Mission sharing the commitment (@spec commitments#entry-commitment, #2095)", async () => {
     const record = approveOnAs();
     // A second Mission approving the same authority: its entry has the same
