@@ -4,7 +4,7 @@
  * Wiring facts verified by the pre-flight spike (src/spikes/SPIKE-REPORT.md).
  */
 
-import { serveRecord, validateRecordPolicy } from "./mission-record.js";
+import { recordEndAuthorized, serveRecord, validateRecordPolicy } from "./mission-record.js";
 import { renewalNoneReachable } from "./renewal-form.js";
 import {
   DEFAULT_MISSION_STATUS_RATE_LIMIT,
@@ -5712,7 +5712,9 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
    * deployment requires for one `mission_lifecycle` operation on one Mission,
    * in ONE place: a direct operation and a `suspend` whose `on_expiry`
    * schedules it both call it, so scheduling a `resume` or a `revoke` never
-   * needs less than performing it does. `mission_lifecycle`; for `resume`,
+   * needs less than performing it does. Under the record policy, which serves
+   * no direct Lifecycle `revoke`, a `revoke` schedule is held instead to the
+   * record `DELETE`'s authorization (D1460). `mission_lifecycle`; for `resume`,
    * where the deployment sets `distinctResumeGrant`, `mission_resume` too;
    * and, where the deployment binds a policy to the acting party, the
    * operation among its `operations` and the Mission within its `missions`.
@@ -6968,28 +6970,36 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           return;
         }
       } else {
-        // @spec status#lifecycle-authorization (#1535), status#mission-status-errors:
+        // @spec status#lifecycle-authorization (#1535, D1460), status#mission-status-errors:
         // every other operation is authorized for its acting party, the
         // operation and the Mission it names, together with any transition a
         // `suspend` schedules: a `suspend` whose `on_expiry` is `resume` or
         // `revoke` needs the authorization a direct operation of that kind
-        // needs, whether it arms a schedule or replaces one on a Mission
-        // another party suspended. The Mission is read once, without the
-        // expiry clock, since authorization reads only its immutable
-        // identity, and an unknown Mission and every refusal take this one
-        // path and body, never a 403. A failed read is `unavailable`.
-        let record: MissionRecord | undefined;
+        // needs, whether it arms a schedule, sends the recorded one again, or
+        // replaces one on a Mission another party suspended. Under the record
+        // policy the direct revocation is the record `DELETE`, so a `revoke`
+        // schedule needs the caller's client-wide ending authorization for
+        // that Mission ({@link recordEndAuthorized}) beside its `suspend`
+        // authorization. Both are decided before any change. The Mission is
+        // read once, without the expiry clock, since authorization reads only
+        // its immutable identity, and an unknown Mission and every refusal
+        // take this one path and body, never a 403. A failed read is
+        // `unavailable`.
+        let authorized: boolean;
         try {
-          record = kernel.get(missionId);
+          const record = kernel.get(missionId);
+          authorized =
+            record !== undefined &&
+            mayPerform(principal, operation, record) &&
+            (schedule === undefined ||
+              (opts.missionRecords !== undefined && schedule.onExpiry === "revoke"
+                ? recordEndAuthorized(opts.missionRecords, kernel, principal.principal_id, missionId)
+                : mayPerform(principal, schedule.onExpiry, record)));
         } catch {
           sendUnavailable();
           return;
         }
-        if (
-          record === undefined ||
-          !mayPerform(principal, operation, record) ||
-          (schedule !== undefined && !mayPerform(principal, schedule.onExpiry, record))
-        ) {
+        if (!authorized) {
           refuseNotFound();
           return;
         }

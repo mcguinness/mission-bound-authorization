@@ -15,9 +15,10 @@
  *    resume schedule, including on another party's suspended Mission, and the
  *    refusal changes nothing; a caller holding suspend but not revoke
  *    authorization cannot arm or replace a revoke schedule (#1535); the
- *    deployment's direct-resume authorization and its Lifecycle policy's
- *    revoke operation are the scheduling bars, under either deployment
- *    choice, though the composition serves no direct Lifecycle revoke;
+ *    deployment's direct-resume authorization is the resume schedule's bar,
+ *    under either deployment choice, and the record DELETE's authorization
+ *    for that Mission is the revoke schedule's, since the composition serves
+ *    no direct Lifecycle revoke (D1460);
  *  - observation is the Mission's own client's signed Mission Status read
  *    at the Mission Record endpoint, and a manual revocation is the record
  *    policy's operator DELETE (W2, D1441);
@@ -37,7 +38,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CANONICAL_RESOURCE, DERIVATION_POLICY } from "@mission/demo-data";
+import { AUTHORITY_SOURCES, CANONICAL_RESOURCE, DERIVATION_POLICY } from "@mission/demo-data";
 import { type CryptoKey, decodeJwt, generateKeyPair, importJWK, SignJWT } from "jose";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
@@ -144,6 +145,16 @@ let operator: LifecycleTestClient;
 let deputy: LifecycleTestClient;
 /** Holds both, under a policy authorizing `suspend` and `resume` but not `revoke`. */
 let nonRevoker: LifecycleTestClient;
+/**
+ * The Missions' own client at the Lifecycle endpoint: `mission_lifecycle`,
+ * and the record policy's `mission:end` with exclusive control, so it holds
+ * the record DELETE's authorization for its own Missions (D1460).
+ */
+let owner: LifecycleTestClient;
+/** The record DELETE's authorization for its own Missions, and a Lifecycle policy without `suspend`. */
+let ender: LifecycleTestClient;
+/** `mission_lifecycle`, and the record policy's `mission:end` without exclusive control. */
+let uncontrolled: LifecycleTestClient;
 const deputyGrants: string[] = [MISSION_LIFECYCLE_SCOPE, MISSION_RESUME_SCOPE];
 /** On the deployment where `mission_lifecycle` alone authorizes `resume`. */
 let plainOperator: LifecycleTestClient;
@@ -153,7 +164,7 @@ const proposal = (): AuthorityEntry[] => [
   { type: "mission_resource_access", resource: CANONICAL_RESOURCE, actions: ["payments:invoice.read"] },
 ];
 
-function approveOn(kernel: MissionKernel, issuer: string, expiresAt: string): MissionRecord {
+function approveOn(kernel: MissionKernel, issuer: string, expiresAt: string, clientId = OWNER): MissionRecord {
   approvals += 1;
   return kernel.approve({
     intent: validateMissionIntent(
@@ -163,12 +174,12 @@ function approveOn(kernel: MissionKernel, issuer: string, expiresAt: string): Mi
     proposedAuthority: proposal(),
     subject: { iss: issuer, sub: "alice" },
     approver: { iss: issuer, sub: "bob" },
-    clientId: "ap-agent",
+    clientId,
     approvalEventId: `apev-sched-${approvals}`,
   });
 }
 
-const approve = (expiresAt = at(30 * 86400)): MissionRecord => approveOn(as.kernel, ISSUER, expiresAt);
+const approve = (expiresAt = at(30 * 86400), clientId = OWNER): MissionRecord => approveOn(as.kernel, ISSUER, expiresAt, clientId);
 
 const nonce = (): string => `nonce-sched-${crypto.randomUUID()}`;
 
@@ -271,10 +282,20 @@ beforeAll(async () => {
   deputy = await newLifecycleClient("sched-deputy");
   nonRevoker = await newLifecycleClient("sched-non-revoker");
   plainOperator = await newLifecycleClient("sched-plain-operator");
+  ender = await newLifecycleClient("sched-ender");
+  uncontrolled = await newLifecycleClient("sched-uncontrolled");
+  // A record policy client takes its endpoint token by the client credentials
+  // grant; `uncontrolled`, without exclusive control, renews its Missions by
+  // refresh tokens.
+  ender.metadata.grant_types = ["client_credentials"];
+  uncontrolled.metadata.grant_types = ["client_credentials", "refresh_token"];
   as = await buildAuthorizationServer({
     issuer: ISSUER,
-    testClients: [suspender.metadata, operator.metadata, deputy.metadata, nonRevoker.metadata],
+    testClients: [suspender.metadata, operator.metadata, deputy.metadata, nonRevoker.metadata, ender.metadata, uncontrolled.metadata],
     lifecycleClientGrants: {
+      [OWNER]: [MISSION_LIFECYCLE_SCOPE],
+      [ender.clientId]: { grants: [MISSION_LIFECYCLE_SCOPE, MISSION_RESUME_SCOPE], operations: ["resume"] },
+      [uncontrolled.clientId]: [MISSION_LIFECYCLE_SCOPE],
       [suspender.clientId]: [MISSION_LIFECYCLE_SCOPE],
       [operator.clientId]: [MISSION_LIFECYCLE_SCOPE, MISSION_RESUME_SCOPE],
       [deputy.clientId]: deputyGrants,
@@ -283,16 +304,32 @@ beforeAll(async () => {
         operations: ["suspend", "resume"],
       },
     },
+    // D1460: Missions of `ender` and `uncontrolled` too, under the sources ap-agent's come from.
+    authoritySources: {
+      ...AUTHORITY_SOURCES,
+      entries: AUTHORITY_SOURCES.entries.map((e) =>
+        e.clients.includes(OWNER) ? { ...e, clients: [...e.clients, ender.clientId, uncontrolled.clientId] } : e,
+      ),
+    },
     distinctResumeGrant: true,
     suspensionSchedules: { timers: clock },
     now: clock.now,
     // W2 (D1441): the owner observes by the signed GET, and an operator revokes by DELETE.
-    missionRecords: { clients: [{ id: OWNER, scopes: ["mission:read"] }], operators: [{ ...STOP, owners: [OWNER] }] },
+    // D1460: the owner, and `ender`, hold the client-wide DELETE authorization for their own Missions.
+    missionRecords: {
+      clients: [
+        { id: OWNER, scopes: ["mission:read", "mission:end"], exclusiveControl: true },
+        { id: ender.clientId, scopes: ["mission:end"], exclusiveControl: true },
+        { id: uncontrolled.clientId, scopes: ["mission:end"] },
+      ],
+      operators: [{ ...STOP, owners: [OWNER] }],
+    },
     missionStatusRateLimit: { requests: 100_000, windowSeconds: 60 },
   });
   server = as.provider.listen(PORT);
   await new Promise<void>((r) => server.once("listening", () => r()));
   ownerKey = (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey;
+  owner = { clientId: OWNER, kid: "ap-agent-auth", alg: "ES256", privateKey: ownerKey, metadata: {} };
   // The deployment that departs from the distinct-resume SHOULD: `mission_lifecycle` authorizes `resume`.
   plain = await buildAuthorizationServer({
     issuer: PLAIN_ISSUER,
@@ -324,9 +361,9 @@ describe("suspension schedule authorization at commit (@spec status#lifecycle-au
     const unscheduledBefore = as.kernel.get(unscheduled.id);
     const set = await op(suspender, { mission_id: unscheduled.id, ...resumeSchedule });
     expect(set.status, set.text).toBe(404);
-    // Replacing the operator's revoke schedule with a near-term resume.
+    // Replacing the owner's revoke schedule with a near-term resume.
     const scheduled = approve();
-    const committed = await op(operator, {
+    const committed = await op(owner, {
       mission_id: scheduled.id,
       operation: "suspend",
       suspend_until: at(600),
@@ -334,7 +371,7 @@ describe("suspension schedule authorization at commit (@spec status#lifecycle-au
     });
     expect(committed.status, committed.text).toBe(200);
     const scheduledBefore = as.kernel.get(scheduled.id);
-    expect(scheduledBefore?.schedule?.committing_party).toBe(operator.clientId);
+    expect(scheduledBefore?.schedule?.committing_party).toBe(OWNER);
     const eventsBefore = events(as.kernel, scheduled.id).length;
     const replaced = await op(suspender, { mission_id: scheduled.id, ...resumeSchedule });
     expect(replaced.status, replaced.text).toBe(404);
@@ -371,24 +408,25 @@ describe("suspension schedule authorization at commit (@spec status#lifecycle-au
     const onOther = await op(operator, { mission_id: other.id, operation: "suspend", suspend_until: at(60), on_expiry: "resume" });
     expect(onOther.status, onOther.text).toBe(200);
     expect(as.kernel.get(other.id)?.schedule).toMatchObject({ on_expiry: "resume", committing_party: operator.clientId });
-    // `mission_lifecycle` with no narrowing policy authorizes a direct
-    // `revoke`, so it authorizes the revoke schedule too.
+    // D1460: under the record policy the direct revocation is the record
+    // DELETE, so the revoke schedule's caller is the Mission's own client,
+    // holding `mission:end` and exclusive control beside its `suspend`.
     const revoke = approve();
-    const revokeRes = await op(suspender, {
+    const revokeRes = await op(owner, {
       mission_id: revoke.id,
       operation: "suspend",
       suspend_until: at(60),
       on_expiry: "revoke",
     });
     expect(revokeRes.status, revokeRes.text).toBe(200);
-    expect(as.kernel.get(revoke.id)?.schedule).toMatchObject({ on_expiry: "revoke", committing_party: suspender.clientId });
+    expect(as.kernel.get(revoke.id)?.schedule).toMatchObject({ on_expiry: "revoke", committing_party: OWNER });
   });
 
   it("refuses a caller holding suspend but not revoke authorization a revoke schedule, armed on an active Mission or replacing another party's schedule, as an unknown Mission, leaving state, version, schedule and committing party unchanged, while it may still schedule a resume (#1535)", async () => {
     const revokeSchedule = { operation: "suspend", suspend_until: at(60), on_expiry: "revoke" };
     // W2 (D1441): this composition serves no direct Lifecycle revoke, whoever
     // asks (a revocation is the record DELETE); the revoke schedule's bar is
-    // the Lifecycle policy's revoke operation.
+    // that DELETE's authorization for the Mission (D1460).
     const direct = approve();
     for (const caller of [nonRevoker, operator]) {
       const directRes = await op(caller, { mission_id: direct.id, operation: "revoke" });
@@ -426,9 +464,64 @@ describe("suspension schedule authorization at commit (@spec status#lifecycle-au
     expect(resumes.status, resumes.text).toBe(200);
     expect(as.kernel.get(active.id)?.schedule).toMatchObject({ on_expiry: "resume", committing_party: nonRevoker.clientId });
     // A caller holding both authorizations replaces the schedule with a revoke.
-    const both = await op(operator, { mission_id: scheduled.id, ...revokeSchedule });
+    const both = await op(owner, { mission_id: scheduled.id, ...revokeSchedule });
     expect(both.status, both.text).toBe(200);
-    expect(as.kernel.get(scheduled.id)?.schedule).toMatchObject({ on_expiry: "revoke", committing_party: operator.clientId });
+    expect(as.kernel.get(scheduled.id)?.schedule).toMatchObject({ on_expiry: "revoke", committing_party: OWNER });
+  });
+
+  it("holds a revoke schedule under the record policy to the record DELETE's authorization for that Mission beside suspend: the Mission's own client holding mission:end and exclusive control arms and replaces one; a caller lacking either, another client's Mission, and the recorded pair sent again without it are refused as an unknown Mission, leaving state, version, schedule and committing party unchanged (D1460)", async () => {
+    const revokeSchedule = () => ({ operation: "suspend", suspend_until: at(60), on_expiry: "revoke" });
+    const shape = (a: LifecycleAnswer) => ({ ...a.json, nonce: undefined });
+    const unknown = await op(owner, { mission_id: UNKNOWN, ...revokeSchedule() });
+    expect(unknown.status).toBe(404);
+    const refusedUnchanged = async (caller: LifecycleTestClient, id: string, label: string) => {
+      const before = as.kernel.get(id);
+      const eventsBefore = events(as.kernel, id).length;
+      const res = await op(caller, { mission_id: id, ...revokeSchedule() });
+      expect(res.status, `${label}: ${res.text}`).toBe(404);
+      expect(shape(res), label).toEqual(shape(unknown));
+      expect(as.kernel.get(id), label).toEqual(before);
+      expect(events(as.kernel, id), label).toHaveLength(eventsBefore);
+    };
+    // Unauthorized: `suspend` without the DELETE's authorization, by a bare
+    // `mission_lifecycle` grant, which reaches every Mission, or by the
+    // Mission's own client holding `mission:end` without exclusive control.
+    const own = approve();
+    await refusedUnchanged(suspender, own.id, "bare mission_lifecycle");
+    const uncontrolledOwn = approve(undefined, uncontrolled.clientId);
+    await refusedUnchanged(uncontrolled, uncontrolledOwn.id, "mission:end without exclusive control");
+    // The DELETE's authorization without `suspend`.
+    const enderOwn = approve(undefined, ender.clientId);
+    await refusedUnchanged(ender, enderOwn.id, "no suspend authorization");
+    // Cross-owner: the owner's ending authorization reaches its own Missions only.
+    await refusedUnchanged(owner, enderOwn.id, "another client's Mission");
+    // Authorized: the Mission's own client holding both arms one.
+    const armed = await op(owner, { mission_id: own.id, ...revokeSchedule() });
+    expect(armed.status, armed.text).toBe(200);
+    expect(as.kernel.get(own.id)?.schedule).toMatchObject({ on_expiry: "revoke", committing_party: OWNER });
+    // The recorded pair sent again is a suspend carrying on_expiry, authorized the same way.
+    await refusedUnchanged(suspender, own.id, "the recorded pair sent again");
+    // Replacement of another party's resume schedule on the owner's Mission.
+    const scheduled = approve();
+    const resumeSchedule = { operation: "suspend", suspend_until: at(600), on_expiry: "resume" };
+    expect((await op(operator, { mission_id: scheduled.id, ...resumeSchedule })).status).toBe(200);
+    for (const [caller, label] of [
+      [suspender, "replacing, bare mission_lifecycle"],
+      [nonRevoker, "replacing, a Lifecycle policy without revoke"],
+      [uncontrolled, "replacing, another client without exclusive control"],
+    ] as const) {
+      await refusedUnchanged(caller, scheduled.id, label);
+    }
+    expect(as.kernel.get(scheduled.id)?.schedule).toMatchObject({ on_expiry: "resume", committing_party: operator.clientId });
+    // Cross-owner replacement: another client's Mission under another party's resume schedule.
+    const otherScheduled = approve(undefined, ender.clientId);
+    expect((await op(operator, { mission_id: otherScheduled.id, ...resumeSchedule })).status).toBe(200);
+    await refusedUnchanged(owner, otherScheduled.id, "replacing on another client's Mission");
+    expect(as.kernel.get(otherScheduled.id)?.schedule).toMatchObject({ on_expiry: "resume", committing_party: operator.clientId });
+    // The Mission's own client replaces it, and the replacement records its own committing party.
+    const replaced = await op(owner, { mission_id: scheduled.id, ...revokeSchedule() });
+    expect(replaced.status, replaced.text).toBe(200);
+    expect(as.kernel.get(scheduled.id)?.schedule).toMatchObject({ on_expiry: "revoke", committing_party: OWNER });
   });
 
   it("holds scheduling to the deployment's direct-resume authorization: where resume needs mission_resume, a suspend-only caller can neither resume nor schedule a resume; where mission_lifecycle authorizes resume, it authorizes the schedule", async () => {
@@ -461,14 +554,14 @@ describe("suspension schedule record (@spec status#lifecycle-authorization, stat
     const armed = as.kernel.get(m.id) as MissionRecord;
     expect(armed.schedule).toMatchObject({ on_expiry: "resume", committing_party: operator.clientId, generation: armed.version });
     const until = at(120);
-    const second = await op(deputy, { mission_id: m.id, operation: "suspend", suspend_until: until, on_expiry: "revoke" });
+    const second = await op(owner, { mission_id: m.id, operation: "suspend", suspend_until: until, on_expiry: "revoke" });
     expect(second.status, second.text).toBe(200);
     const reported = decodeStatusResponse(second.text).mission;
     expect(reported).toMatchObject({ state: "suspended", suspend_until: until, on_expiry: "revoke", version: armed.version + 1 });
     expect(as.kernel.get(m.id)?.schedule).toEqual({
       suspend_until: until,
       on_expiry: "revoke",
-      committing_party: deputy.clientId,
+      committing_party: OWNER,
       generation: armed.version + 1,
     });
     const emitted = events(as.kernel, m.id);
@@ -484,15 +577,15 @@ describe("suspension schedule record (@spec status#lifecycle-authorization, stat
       version: armed.version + 1,
       suspend_until: until,
       on_expiry: "revoke",
-      schedule_committing_party: deputy.clientId,
+      schedule_committing_party: OWNER,
     });
     // Arming where none is recorded is a replacement too.
     const bare = approve();
     expect((await op(suspender, { mission_id: bare.id, operation: "suspend" })).status).toBe(200);
     const bareVersion = stored(as.kernel, bare.id).version;
-    const set = await op(deputy, { mission_id: bare.id, operation: "suspend", suspend_until: until, on_expiry: "revoke" });
+    const set = await op(owner, { mission_id: bare.id, operation: "suspend", suspend_until: until, on_expiry: "revoke" });
     expect(set.status, set.text).toBe(200);
-    expect(as.kernel.get(bare.id)?.schedule).toMatchObject({ committing_party: deputy.clientId, generation: bareVersion + 1 });
+    expect(as.kernel.get(bare.id)?.schedule).toMatchObject({ committing_party: OWNER, generation: bareVersion + 1 });
     expect(events(as.kernel, bare.id).at(-1)).toMatchObject({ prior_state: "suspended", state: "suspended", on_expiry: "revoke" });
   });
 
@@ -500,7 +593,7 @@ describe("suspension schedule record (@spec status#lifecycle-authorization, stat
     const m = approve();
     const until = at(60);
     expect(
-      (await op(operator, { mission_id: m.id, operation: "suspend", suspend_until: until, on_expiry: "revoke" })).status,
+      (await op(owner, { mission_id: m.id, operation: "suspend", suspend_until: until, on_expiry: "revoke" })).status,
     ).toBe(200);
     const armed = as.kernel.get(m.id);
     const emitted = events(as.kernel, m.id).length;
@@ -508,7 +601,7 @@ describe("suspension schedule record (@spec status#lifecycle-authorization, stat
     expect(omitted.status, omitted.text).toBe(200);
     expect(decodeStatusResponse(omitted.text).mission).toMatchObject({ suspend_until: until, on_expiry: "revoke" });
     // The same deadline in another RFC 3339 spelling is the recorded pair.
-    const same = await op(deputy, {
+    const same = await op(owner, {
       mission_id: m.id,
       operation: "suspend",
       suspend_until: until.replace(".000Z", "+00:00"),
@@ -544,7 +637,7 @@ describe("suspension schedule record (@spec status#lifecycle-authorization, stat
     expect(hasSchedule(await status(m.id))).toBe(false);
     const until = at(600);
     expect(
-      (await op(operator, { mission_id: m.id, operation: "suspend", suspend_until: until, on_expiry: "revoke" })).status,
+      (await op(owner, { mission_id: m.id, operation: "suspend", suspend_until: until, on_expiry: "revoke" })).status,
     ).toBe(200);
     expect(await status(m.id)).toMatchObject({ state: "suspended", suspend_until: until, on_expiry: "revoke" });
     expect((await op(operator, { mission_id: m.id, operation: "resume" })).status).toBe(200);
@@ -570,7 +663,7 @@ describe("suspension schedule deadlines (@spec status#mission-lifecycle-endpoint
     const r = approve();
     const v = approve();
     expect((await op(operator, { mission_id: r.id, operation: "suspend", suspend_until: at(30), on_expiry: "resume" })).status).toBe(200);
-    expect((await op(operator, { mission_id: v.id, operation: "suspend", suspend_until: at(30), on_expiry: "revoke" })).status).toBe(200);
+    expect((await op(owner, { mission_id: v.id, operation: "suspend", suspend_until: at(30), on_expiry: "revoke" })).status).toBe(200);
     const rSuspended = stored(as.kernel, r.id);
     const vSuspended = stored(as.kernel, v.id);
     await clock.advance(29_000);
@@ -628,11 +721,11 @@ describe("suspension schedule deadlines (@spec status#mission-lifecycle-endpoint
       const b = approve();
       const bOld = await arm(b.id, operator, 30, "resume");
       expect((await op(operator, { mission_id: b.id, operation: "resume" })).status).toBe(200);
-      await arm(b.id, deputy, 600, "revoke");
+      await arm(b.id, owner, 600, "revoke");
       // Replaced by an authorized caller.
       const c = approve();
       const cOld = await arm(c.id, operator, 30, "resume");
-      await arm(c.id, deputy, 600, "revoke");
+      await arm(c.id, owner, 600, "revoke");
       const before = [a, b, c].map((m) => as.kernel.get(m.id));
       await clock.advance(31_000);
       for (const [i, m] of [a, b, c].entries()) {
@@ -640,8 +733,8 @@ describe("suspension schedule deadlines (@spec status#mission-lifecycle-endpoint
         expect(as.kernel.get(m.id), m.id).toEqual(before[i]);
       }
       expect(as.kernel.get(a.id)?.schedule).toBeUndefined();
-      expect(as.kernel.get(b.id)?.schedule).toMatchObject({ on_expiry: "revoke", committing_party: deputy.clientId });
-      expect(as.kernel.get(c.id)?.schedule).toMatchObject({ on_expiry: "revoke", committing_party: deputy.clientId });
+      expect(as.kernel.get(b.id)?.schedule).toMatchObject({ on_expiry: "revoke", committing_party: OWNER });
+      expect(as.kernel.get(c.id)?.schedule).toMatchObject({ on_expiry: "revoke", committing_party: OWNER });
       // A late duplicate of each superseded timer changes nothing either.
       for (const [m, generation] of [
         [a, aOld],
@@ -655,7 +748,7 @@ describe("suspension schedule deadlines (@spec status#mission-lifecycle-endpoint
       // due: only the current generation's own delivery applies it.
       const d = approve();
       const dOld = await arm(d.id, operator, 40, "resume");
-      const dCurrent = await arm(d.id, deputy, 45, "revoke");
+      const dCurrent = await arm(d.id, owner, 45, "revoke");
       clock.skip(46_000);
       expect(await scheduler().deliver({ missionId: d.id, generation: dOld })).toBe("superseded");
       expect(stored(as.kernel, d.id).state).toBe("suspended");
@@ -758,7 +851,8 @@ describe("suspension schedule deadlines (@spec status#mission-lifecycle-endpoint
     ] as const) {
       const m = approve(at(120));
       const until = later ? at(180) : m.expires_at;
-      const res = await op(operator, { mission_id: m.id, operation: "suspend", suspend_until: until, on_expiry: onExpiry });
+      const caller = onExpiry === "revoke" ? owner : operator;
+      const res = await op(caller, { mission_id: m.id, operation: "suspend", suspend_until: until, on_expiry: onExpiry });
       expect(res.status, res.text).toBe(200);
       missions.push(m);
     }
@@ -800,11 +894,11 @@ describe("suspension schedule deadlines (@spec status#mission-lifecycle-endpoint
   it("lets expiry govern a revoke deadline delivered only after expires_at, and keeps a revocation committed before it: terminated expired, or terminated revoked, never rewritten", async () => {
     // Delivered late: the Mission is past expires_at when the timer first runs.
     const late = approve(at(120));
-    expect((await op(operator, { mission_id: late.id, operation: "suspend", suspend_until: at(60), on_expiry: "revoke" })).status).toBe(200);
+    expect((await op(owner, { mission_id: late.id, operation: "suspend", suspend_until: at(60), on_expiry: "revoke" })).status).toBe(200);
     const lateGeneration = as.kernel.get(late.id)?.schedule?.generation as number;
     // Delivered on time: the revocation commits at its deadline, before expires_at.
     const onTime = approve(at(120));
-    expect((await op(operator, { mission_id: onTime.id, operation: "suspend", suspend_until: at(60), on_expiry: "revoke" })).status).toBe(200);
+    expect((await op(owner, { mission_id: onTime.id, operation: "suspend", suspend_until: at(60), on_expiry: "revoke" })).status).toBe(200);
     const onTimeGeneration = as.kernel.get(onTime.id)?.schedule?.generation as number;
     clock.skip(60_000);
     expect(await scheduler().deliver({ missionId: onTime.id, generation: onTimeGeneration })).toBe("applied");
@@ -847,7 +941,7 @@ describe("suspension schedule deadlines (@spec status#mission-lifecycle-endpoint
     // The deadline passes before its timer runs; a manual resume then reads the
     // record through the expiry clock, which applies the due revoke first.
     const raced = approve();
-    expect((await op(operator, { mission_id: raced.id, operation: "suspend", suspend_until: at(30), on_expiry: "revoke" })).status).toBe(200);
+    expect((await op(owner, { mission_id: raced.id, operation: "suspend", suspend_until: at(30), on_expiry: "revoke" })).status).toBe(200);
     const racedGeneration = as.kernel.get(raced.id)?.schedule?.generation as number;
     // The timer applies the resume first; a manual resume is then a conflict,
     // and a new suspension is its own.
@@ -890,14 +984,14 @@ describe("suspension schedule deadlines (@spec status#mission-lifecycle-endpoint
     };
     const timed = approve();
     const timedUntil = at(30);
-    expect((await op(operator, { mission_id: timed.id, operation: "suspend", suspend_until: timedUntil, on_expiry: "revoke" })).status).toBe(200);
+    expect((await op(owner, { mission_id: timed.id, operation: "suspend", suspend_until: timedUntil, on_expiry: "revoke" })).status).toBe(200);
     await clock.advance(30_000);
     expect(stored(as.kernel, timed.id).termination).toBe("revoked");
     expect(terminatedAt(timed.id)).toBe(timedUntil);
 
     const late = approve();
     const lateUntil = at(30);
-    expect((await op(operator, { mission_id: late.id, operation: "suspend", suspend_until: lateUntil, on_expiry: "revoke" })).status).toBe(200);
+    expect((await op(owner, { mission_id: late.id, operation: "suspend", suspend_until: lateUntil, on_expiry: "revoke" })).status).toBe(200);
     // The timer is not delivered: a read ten minutes after the deadline applies it.
     clock.skip(630_000);
     expect(await status(late.id)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
@@ -952,7 +1046,7 @@ describe("suspension schedule effects (@spec status#mission-lifecycle-endpoint, 
   it("destroys the Mission's OAuth grant after a scheduled revocation that a Status read committed before the timer ran", async () => {
     const m = approve();
     const grantId = await boundGrant(m.id);
-    expect((await op(operator, { mission_id: m.id, operation: "suspend", suspend_until: at(30), on_expiry: "revoke" })).status).toBe(200);
+    expect((await op(owner, { mission_id: m.id, operation: "suspend", suspend_until: at(30), on_expiry: "revoke" })).status).toBe(200);
     clock.skip(30_000);
     expect((await status(m.id)).state).toBe("terminated");
     // The read's commit cancelled the timer; the cleanup follows the committed event.
@@ -967,7 +1061,7 @@ describe("suspension schedule effects (@spec status#mission-lifecycle-endpoint, 
     const revokedGrant = await boundGrant(revoked.id);
     const resumed = approve();
     const resumedGrant = await boundGrant(resumed.id);
-    expect((await op(operator, { mission_id: revoked.id, operation: "suspend", suspend_until: at(30), on_expiry: "revoke" })).status).toBe(200);
+    expect((await op(owner, { mission_id: revoked.id, operation: "suspend", suspend_until: at(30), on_expiry: "revoke" })).status).toBe(200);
     expect((await op(operator, { mission_id: resumed.id, operation: "suspend", suspend_until: at(30), on_expiry: "resume" })).status).toBe(200);
     await clock.advance(30_000);
     expect(stored(as.kernel, revoked.id)).toMatchObject({ state: "terminated", termination: "revoked" });
@@ -981,7 +1075,7 @@ describe("suspension schedule effects (@spec status#mission-lifecycle-endpoint, 
   it("keeps a failed grant cleanup pending and completes it on the next drain after its backoff", async () => {
     const m = approve();
     const grantId = await boundGrant(m.id);
-    expect((await op(operator, { mission_id: m.id, operation: "suspend", suspend_until: at(30), on_expiry: "revoke" })).status).toBe(200);
+    expect((await op(owner, { mission_id: m.id, operation: "suspend", suspend_until: at(30), on_expiry: "revoke" })).status).toBe(200);
     vi.spyOn(as.provider.Grant, "find").mockRejectedValueOnce(new Error("injected: grant store unavailable"));
     await clock.advance(30_000);
     expect(stored(as.kernel, m.id)).toMatchObject({ state: "terminated", termination: "revoked" });
@@ -1085,7 +1179,7 @@ describe("a due schedule whose transition cannot be persisted (@spec status#miss
   it("answers a Status read unavailable (503) while a due revoke cannot be written, then terminated revoked at its deadline once the write succeeds", async () => {
     const m = approve();
     const until = at(30);
-    expect((await op(operator, { mission_id: m.id, operation: "suspend", suspend_until: until, on_expiry: "revoke" })).status).toBe(200);
+    expect((await op(owner, { mission_id: m.id, operation: "suspend", suspend_until: until, on_expiry: "revoke" })).status).toBe(200);
     const suspended = stored(as.kernel, m.id);
     clock.skip(30_000);
     failNextWrite();

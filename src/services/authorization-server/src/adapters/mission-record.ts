@@ -148,6 +148,28 @@ function ifMatchTags(field: string): "*" | string[] | undefined {
 }
 
 /**
+ * @spec mission-base#management, mission-base#lifecycle,
+ * status#lifecycle-authorization (#2095, D1411, D1413, D1460): whether the
+ * record policy authorizes `client` to end Mission `id` by a client-wide
+ * `DELETE`, in ONE place: the record `DELETE` of a client's endpoint token
+ * and a `suspend` that schedules a `revoke` both call it, so scheduling a
+ * revocation never needs less than performing it does. The policy's
+ * `mission:end` for the client, the Mission's own client, the client's
+ * exclusive control now, and, for a Mission that does not renew by refresh
+ * tokens, a recorded ending authorization that names the client client-wide.
+ * The Mission's client is read before its renewal, so a failure reading the
+ * renewal reaches only that client. An operator authenticates at the record
+ * endpoint alone and is never a registered client, so its `DELETE`
+ * authorization is not this one.
+ */
+export function recordEndAuthorized(policy: RecordPolicy, kernel: MissionKernel, client: string, id: string): boolean {
+  const grant = policy.clients.find((c) => c.id === client && c.scopes.includes("mission:end"));
+  if (!grant || kernel.clientIdOf(id) !== client || grant.exclusiveControl !== true) return false;
+  const renewal = kernel.renewalOf(id);
+  return !renewal || renewal.form === "refresh" || (renewal.ending.client_id === client && renewal.ending.breadth === "client-wide");
+}
+
+/**
  * @spec mission-base#management, status#mission-status-authentication (W2,
  * D1441 A): the deployment's Mission Status read policy for a signed read.
  * For the Mission's own client (`owner`), authorized above, the disclosure
@@ -272,18 +294,12 @@ export async function serveRecord(
     // client's exclusive control, whatever the Mission's renewal form,
     // `refresh` included. Without it the uniform 404, as for an unknown
     // identifier. An operator's DELETE is authorized independently, and a
-    // read needs no exclusive control.
-    if (!read && grant) {
-      if (grant.exclusiveControl !== true) return fail(404, "not_found");
-      // A Mission that does not renew by refresh tokens is ended by a client
-      // token only where its recorded ending authorization names the token's
-      // client with a breadth that covers a token issued for no resource
-      // owner: client-wide, as recorded at creation.
-      const renewal = kernel.renewalOf(id);
-      if (renewal && renewal.form !== "refresh" && !(renewal.ending.client_id === grant.id && renewal.ending.breadth === "client-wide")) {
-        return fail(404, "not_found");
-      }
-    }
+    // read needs no exclusive control. A Mission that does not renew by
+    // refresh tokens is ended by a client token only where its recorded
+    // ending authorization names the token's client with a breadth that
+    // covers a token issued for no resource owner: client-wide, as recorded
+    // at creation ({@link recordEndAuthorized}).
+    if (!read && grant && !recordEndAuthorized(policy, kernel, grant.id, id)) return fail(404, "not_found");
     // The caller is authorized for this Mission: the record, its lineage and
     // any ancestor are read now, and a failure is 503.
     const record = kernel.observedRecord(id);
