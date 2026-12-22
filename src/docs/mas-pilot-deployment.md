@@ -678,11 +678,11 @@ cached one, the server stopped and restarted, a source slower than the
 deadline).
 
 The reference signs every Status read's envelope `sub` as its authenticated
-caller (#1407), and the resolver refuses another caller's `sub`. W2 slice 4
-(D1447) moved the separated pilot's PDP to the signed `GET` at the Mission
-Record endpoint, under the same response verification and cache, and W2
-slice 7 removed the form `POST` at `mission_status_endpoint` from the
-reference and the resolver. A PEP-carried `assertion`'s `sub` is not checked
+caller (#1407), and the resolver refuses another caller's `sub`. The
+separated pilot's PDP reads by the signed `GET` at the Mission Record
+endpoint (D1447), under the same response verification and cache. Neither
+the reference nor the resolver has a form `POST` at `mission_status_endpoint`
+(W2 slice 7). A PEP-carried `assertion`'s `sub` is not checked
 by the PDP: checks 6 and 7 are the requester's, made by the PEP that
 obtained it.
 

@@ -123,8 +123,8 @@ record-policy cases, and the PDP's reads and revocations throughout) and
 
 `composeStack({ target: "as-native" })`, which `pnpm as-native` launches
 (`demo/src/as-native.ts`). Revoke was the target's only Lifecycle operation,
-so `lifecycle-revoke` leaves its capability set (D332, as slice 6 amends it)
-and no Lifecycle console is registered. The PDP reads the kernel in process,
+so its capability set enables none (D332, as slice 6 amends it) and no
+Lifecycle console is registered. The PDP reads the kernel in process,
 so no resolver changes.
 
 The policy: `ap-agent` reads its own Missions with `mission:read`; one record
