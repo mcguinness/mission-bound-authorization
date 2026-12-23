@@ -135,9 +135,9 @@ each refusal and the absence of the metadata it would advertise:
 | `expansion` | access-token exchange: `unsupported_grant_type` (shared gate); the exchange grant is unregistered |
 | `deferred` | deferred grant: unregistered, `unsupported_grant_type` |
 | `templates` | dispatch grant: unregistered, `unsupported_grant_type`; both template admin routes: 501 `temporarily_unavailable` |
-| `containment` | lifecycle `contain`: `invalid_request`, not enabled; protected-event ingestion: 501 `temporarily_unavailable` |
-| `discharge` | lifecycle `discharge`: `invalid_request`, not enabled |
-| `lifecycle-extended` | lifecycle `suspend`, `resume` and `complete`: `invalid_request`, not enabled; lifecycle `revoke` on the development route: `invalid_request`, not supported (no deployment serves it); the Lifecycle endpoint: 404, not served; no `mission_lifecycle_endpoint` or `mission_status_signing_alg_values_supported` |
+| `containment` | lifecycle `contain`: the Lifecycle endpoint, 404, not served (no Lifecycle operation is enabled); protected-event ingestion: 501 `temporarily_unavailable` |
+| `discharge` | lifecycle `discharge`: the Lifecycle endpoint, 404, not served |
+| `lifecycle-extended` | lifecycle `suspend`, `resume`, `complete` and `revoke`: the Lifecycle endpoint, 404, not served; the development Lifecycle route: 404, not served under the record policy (D1468); no `mission_lifecycle_endpoint` or `mission_status_signing_alg_values_supported` |
 | `status` | no signed Mission Status: no `mission_status_supported`; the retired development Status route answers 404 and no `mission_status_endpoint` is advertised, as on every deployment |
 | `status-list` | the Status List fetch: 404 `not_found` |
 | `dev-token` | the dev ordinary-token route: 501 `temporarily_unavailable`, no token |

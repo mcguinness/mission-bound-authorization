@@ -898,7 +898,8 @@ the store.
   binds the `provenance` privilege, without which its Mission Status
   Responses omit `authority_hash` (#1682). The dev-only, unadvertised
   `POST /missions/{id}/lifecycle` route, authenticated by a service token,
-  runs the same engine. `kernel.materializeExpiry` commits any expiry first,
+  runs the same engine; a deployment with the record policy does not serve
+  it (D1468). `kernel.materializeExpiry` commits any expiry first,
   in its own transaction. One `withTransaction(kernel.db, ...)` then commits
   `kernel.transition` (state, version, event row and, for a terminal state,
   the tombstone), the signed response's observation and the nonce claim.
