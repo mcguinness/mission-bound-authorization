@@ -13,6 +13,8 @@
  * | An unknown credential, or a presenter that fails a check | no Mission member |
  * | A code whose request names a `resource` the code was not granted | `invalid_target`, no Mission member, and the code is not consumed |
  * | Under a Mission that has not ended, a replaced refresh token or a redeemed code the provider has lost | bare `invalid_grant`, as reuse: the lineage is revoked and the Mission ends `revoked` |
+ * | An RFC 7009 revocation by its own client of a refresh token the provider has lost, replaced or not | 200: the lineage is revoked and the Mission ends `revoked` unless it has already ended |
+ * | The same token at RFC 7009 from another client, or an unknown value | 200, and nothing changes |
  *
  * Each row holds on the record DELETE that removes the provider Grant, on
  * one whose Grant removal fails, and across a restart of the AS on the same
@@ -699,6 +701,124 @@ async function reuseWhenRemovalFails(): Promise<void> {
   expectEnded(await refresh(successor, keys), "revoked");
 }
 
+const REVOCATION_ENDPOINT = `${ISSUER}/token/revocation`;
+const ACCEPTED = { status: 200, body: "" };
+
+/** An RFC 7009 revocation of `value` as `client` at the revocation endpoint the AS advertises. */
+async function revoke7009(value: string, client: Client = AGENT): Promise<{ status: number; body: string }> {
+  const res = await fetch(REVOCATION_ENDPOINT, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ token: value, token_type_hint: "refresh_token", ...(await clientAuth(client)) }).toString(),
+  });
+  return { status: res.status, body: await res.text() };
+}
+
+/** The Mission's state and termination reason. */
+const ending = (missionId: string) => [as.kernel.get(missionId)?.state, as.kernel.get(missionId)?.termination?.reason];
+
+/**
+ * R5-T2 (D1466, D1470): an unreplaced refresh token of an active Mission the
+ * provider has lost, by load (with every entry written before it, or alone
+ * while its Grant stays) or by a restart. Its association is retained; an
+ * unknown value, an authorization code, and the token from another client,
+ * confidential or public, change nothing; its own client's revocation
+ * revokes the lineage, removes the Grant the provider still held, and ends
+ * that Mission alone.
+ */
+async function revocationAfterLoss(loss: "eviction" | "restart" | "partial-eviction"): Promise<void> {
+  const target = await lineage();
+  const sibling = await lineage();
+  const owned = await lineage(PUBLIC);
+  const pending = await approve();
+  const grantId = as.kernel.get(target.missionId)?.grant_id as string;
+  if (loss === "partial-eviction") {
+    await new MemoryAdapter("RefreshToken").destroy(target.refreshToken);
+    expect(await as.provider.Grant.find(grantId)).toBeDefined();
+  } else {
+    await settle(loss);
+  }
+  expect(await as.provider.RefreshToken.find(target.refreshToken, { ignoreExpiration: true })).toBeUndefined();
+  expect(as.kernel.credentialAssociations.find(credentialDigest(target.refreshToken))).toMatchObject({
+    kind: "refresh_token",
+    clientId: AGENT,
+    spent: false,
+  });
+  const missions = [target, sibling, owned, pending].map((m) => m.missionId);
+  const standings = () => missions.map(standing);
+  const before = standings();
+  expect(await revoke7009("not-a-token-this-authorization-server-issued")).toEqual(ACCEPTED);
+  expect(await revoke7009(pending.code)).toEqual(ACCEPTED);
+  expect(await revoke7009(target.refreshToken, OTHER)).toEqual(ACCEPTED);
+  expect(await revoke7009(target.refreshToken, PUBLIC)).toEqual(ACCEPTED);
+  expect(standings()).toEqual(before);
+  expect(await revoke7009(target.refreshToken)).toEqual(ACCEPTED);
+  expect(ending(target.missionId)).toEqual(["terminated", "revoked"]);
+  expect(await as.provider.Grant.find(grantId)).toBeUndefined();
+  expectEnded(await refresh(target.refreshToken, target.keys), "revoked");
+  expect(standings().slice(1)).toEqual(before.slice(1));
+  if (loss !== "partial-eviction") {
+    expect(await revoke7009(owned.refreshToken, PUBLIC)).toEqual(ACCEPTED);
+    expect(ending(owned.missionId)).toEqual(["terminated", "revoked"]);
+    expect(standing(sibling.missionId)).toEqual(before[1]);
+  }
+}
+
+/**
+ * A replaced refresh token at RFC 7009, as the provider revokes it while it
+ * holds the token (`held`, the control) and once it has lost the token, its
+ * Grant, or both: the lineage is revoked, the Mission ends revoked, and the
+ * provider's Grant and successor are removed where it still held them.
+ */
+async function replacedRevocation(loss: Loss | "held"): Promise<void> {
+  const { missionId, replaced, successor, keys } = await rotatedLineage();
+  const grantId = as.kernel.get(missionId)?.grant_id as string;
+  if (loss !== "held") await lose(loss, replaced, missionId);
+  if (loss === "held" || loss === "partial-eviction") expect(await as.provider.Grant.find(grantId)).toBeDefined();
+  if (loss !== "eviction" && loss !== "restart") expect(await as.provider.RefreshToken.find(successor)).toBeDefined();
+  expect(await revoke7009(replaced)).toEqual(ACCEPTED);
+  expect(ending(missionId)).toEqual(["terminated", "revoked"]);
+  expect(await as.provider.Grant.find(grantId)).toBeUndefined();
+  expect(await as.provider.RefreshToken.find(successor)).toBeUndefined();
+  expectEnded(await refresh(successor, keys), "revoked");
+}
+
+/**
+ * A lost refresh token of a Mission that has already ended, completed or
+ * expired, revoked at RFC 7009 by its own client: 200, and the Mission keeps
+ * its recorded termination and version, or its expiry.
+ */
+async function endedRevocationAfterLoss(loss: "eviction" | "restart"): Promise<void> {
+  const completed = await lineage();
+  const expiring = await lineage();
+  as.kernel.transition(completed.missionId, "complete");
+  const kept = standing(completed.missionId);
+  pastExpiry(expiring.missionId);
+  await settle(loss);
+  expect(await revoke7009(completed.refreshToken)).toEqual(ACCEPTED);
+  expect(standing(completed.missionId)).toEqual(kept);
+  expect(await revoke7009(expiring.refreshToken)).toEqual(ACCEPTED);
+  expectEnded(await refresh(expiring.refreshToken, expiring.keys), "expired");
+}
+
+/**
+ * A revocation the kernel cannot record is not answered as done, and ends
+ * nothing; the client's retry then ends the Mission revoked.
+ */
+async function unrecordedRevocationAfterLoss(loss: "eviction" | "restart"): Promise<void> {
+  const target = await lineage();
+  await settle(loss);
+  vi.spyOn(as.kernel, "requestLineageRevocation").mockImplementationOnce(() => {
+    throw new Error("kernel store unavailable");
+  });
+  const refused = await revoke7009(target.refreshToken);
+  vi.restoreAllMocks();
+  expect(refused.status, refused.body).toBe(500);
+  expect(ending(target.missionId)).toEqual(["active", undefined]);
+  expect(await revoke7009(target.refreshToken)).toEqual(ACCEPTED);
+  expect(ending(target.missionId)).toEqual(["terminated", "revoked"]);
+}
+
 /** A Mission completed before the provider lost its replaced refresh token keeps its recorded termination and version when that token is presented again. */
 async function endedReuseAfterLoss(loss: Loss): Promise<void> {
   const { missionId, replaced, keys } = await rotatedLineage();
@@ -1117,5 +1237,66 @@ describe("under a Mission that has not ended, a replaced refresh token or redeem
 
   it("restart: a redeemed code presented with a wrong code_verifier is refused bare and revokes nothing; with its own it is refused bare as reuse, the Mission ends revoked, and the refresh token it issued is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
     await codeReuseAfterLoss("restart");
+  });
+});
+
+describe("an RFC 7009 revocation of a refresh token that load evicted from the provider's memory store ends its lineage through the retained association (@spec mission-base#lifecycle, #2095, R5-T2)", () => {
+  beforeAll(async () => {
+    setStorage(await providerStore());
+  });
+
+  it("the advertised revocation endpoint is the one these cases use", async () => {
+    const meta = (await (await fetch(`${ISSUER}/.well-known/oauth-authorization-server`)).json()) as Json;
+    expect(meta.revocation_endpoint).toBe(REVOCATION_ENDPOINT);
+  });
+
+  it("eviction: an active Mission's evicted refresh token keeps its association; an unknown value, a code and the token from another client change nothing; its own client's revocation ends that Mission revoked alone, and the public client's its own", async () => {
+    await revocationAfterLoss("eviction");
+  });
+
+  it("eviction of the token alone: its own client's revocation ends the Mission revoked and removes the Grant the provider still held", async () => {
+    await revocationAfterLoss("partial-eviction");
+  });
+
+  it("control: a replaced refresh token the provider holds, revoked by its own client, ends the Mission revoked and removes the Grant and successor", async () => {
+    await replacedRevocation("held");
+  });
+
+  it("eviction: a replaced refresh token, revoked by its own client, ends the Mission revoked", async () => {
+    await replacedRevocation("eviction");
+  });
+
+  it("eviction of the replaced token alone: its revocation ends the Mission revoked and removes the Grant and successor the provider still held", async () => {
+    await replacedRevocation("partial-eviction");
+  });
+
+  it("eviction of the Grant alone: the replaced token the provider still holds, revoked, ends the Mission revoked and removes the successor", async () => {
+    await replacedRevocation("grant-eviction");
+  });
+
+  it("eviction: a completed Mission's token revoked keeps the Mission's termination and version, and an expired Mission's stays expired", async () => {
+    await endedRevocationAfterLoss("eviction");
+  });
+
+  it("eviction: a revocation the kernel cannot record is refused 500 and ends nothing; the retry ends the Mission revoked", async () => {
+    await unrecordedRevocationAfterLoss("eviction");
+  });
+});
+
+describe("an RFC 7009 revocation of a refresh token a restart lost from the provider's memory ends its lineage through the retained association (@spec mission-base#lifecycle, #2095, R5-T2)", () => {
+  it("restart: an active Mission's lost refresh token keeps its association; an unknown value, a code and the token from another client change nothing; its own client's revocation ends that Mission revoked alone, and the public client's its own", async () => {
+    await revocationAfterLoss("restart");
+  });
+
+  it("restart: a replaced refresh token, revoked by its own client, ends the Mission revoked", async () => {
+    await replacedRevocation("restart");
+  });
+
+  it("restart: a completed Mission's token revoked keeps the Mission's termination and version, and an expired Mission's stays expired", async () => {
+    await endedRevocationAfterLoss("restart");
+  });
+
+  it("restart: a revocation the kernel cannot record is refused 500 and ends nothing; the retry ends the Mission revoked", async () => {
+    await unrecordedRevocationAfterLoss("restart");
   });
 });

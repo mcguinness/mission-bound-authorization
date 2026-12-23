@@ -72,9 +72,10 @@ type GrantHandler = (ctx: KoaContextWithOIDC) => Promise<void>;
 
 /**
  * Revoke the grant lineage `grantId` on reuse, as oidc-provider revokes it
- * on a replaced refresh token or a replayed code it still holds: the
- * Mission ends `revoked` unless it has already ended, and the provider's
- * Grant and the lineage's tokens are removed where it holds them.
+ * on a replaced refresh token or a replayed code it still holds, or on an
+ * RFC 7009 revocation of a refresh token it no longer holds: the Mission
+ * ends `revoked` unless it has already ended, and the provider's Grant and
+ * the lineage's tokens are removed where it holds them.
  */
 export type LineageReuse = (grantId: string, ctx: KoaContextWithOIDC) => Promise<void>;
 
@@ -198,6 +199,46 @@ export class EndedMissionCredentials {
     if (refresh) handlers.set("refresh_token", (ctx) => this.refresh(ctx, refresh, endedRefusal, reuse));
     const code = handlers.get("authorization_code");
     if (code) handlers.set("authorization_code", (ctx) => this.code(ctx, code, endedRefusal, reuse));
+  }
+
+  /**
+   * @spec mission-base#lifecycle (#2095; R5-T2, D1466, D1470): "the
+   * authorization server MUST accept a lineage's refresh token for
+   * revocation at a {{RFC7009}} endpoint it advertises". oidc-provider
+   * revokes a refresh token only while its memory store holds it
+   * (lib/actions/revocation.js 9.10.0); one that load evicted or a restart
+   * lost is answered 200 and revokes nothing. Runs after the revocation
+   * route. Where the route found no token, a presented value whose retained
+   * association is a refresh token issued to the authenticated client
+   * revokes that lineage as the provider revokes one it holds, a replaced
+   * token included (the provider's store returns a consumed token too),
+   * under the binding check the provider makes for an attested client. Every
+   * other presentation keeps the route's 200: an unknown value, another
+   * client's token, or a code. A token past its own `exp` is past its
+   * Mission's `expires_at`, and the lineage revocation keeps that Mission's
+   * `expired`. A revocation the kernel cannot record throws, and is not
+   * answered as done.
+   */
+  revocation(revoke: LineageReuse): (ctx: KoaContextWithOIDC, next: () => Promise<void>) => Promise<void> {
+    return async (ctx, next) => {
+      await next();
+      if (ctx.oidc?.route !== "revocation" || ctx.status !== 200) return;
+      const found = ctx.oidc.entities as Record<string, unknown>;
+      if (found.RefreshToken || found.AccessToken || found.ClientCredentials) return;
+      const token = (ctx.oidc.params as { token?: unknown } | undefined)?.token;
+      const client = ctx.oidc.client as unknown as PresentingClient | undefined;
+      if (typeof token !== "string" || !token || !client) return;
+      const held = this.deps.store.find(credentialDigest(token));
+      if (held?.kind !== "refresh_token" || held.clientId !== client.clientId) return;
+      if (client.clientAuthMethod === "attest_jwt_client_auth") {
+        try {
+          await checkAttestBinding(ctx, held);
+        } catch {
+          return;
+        }
+      }
+      await revoke(held.grantId, ctx);
+    };
   }
 
   private async refresh(

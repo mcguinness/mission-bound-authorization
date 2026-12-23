@@ -4233,6 +4233,10 @@ export function buildProvider(opts: AdapterOptions): Provider {
   if (expansionDeferrals) {
     provider.use(cancelExpansionDeferralOnRevocation(expansionDeferrals));
   }
+  // @spec mission-base#lifecycle (#2095; R5-T2, D1466, D1470): a refresh
+  // token the provider's memory no longer holds is revoked through its
+  // retained association, its lineage ended as reuse ends it.
+  provider.use(endedCredentials.revocation(lineageReuse));
 
   // @spec child-delegation#child-client-identity — the RFC 7523 JWT-bearer
   // authorization grant a Child Mission's actor redeems AS ITSELF. Registered
