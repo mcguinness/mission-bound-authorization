@@ -1269,7 +1269,7 @@ export async function composeStack(opts: {
           issuer: consoleAs.asUrl,
           recordOperator: consoleAs.recordOperator,
           lifecycleConsole: consoleLifecycle,
-          evidence: () => agentRevocationEvidence(consoleAs.asUrl, `${consoleAs.asUrl}/missions`, consoleAs.agentClientJwk),
+          evidence: () => agentRevocationEvidence(consoleAs.asUrl, consoleAs.agentClientJwk),
           trustedKids: [TOPOLOGY.keys.asStatus.kid],
         })
       : undefined;

@@ -159,16 +159,17 @@ export function masConsoleRoutes(
     // `DELETE` with HTTP Basic, then a signed read the Mission's own client
     // (`ap-agent`) is separately authorized for, interpreted by the D1441 C
     // table. The operator's credential reads nothing; a 204 is never reported
-    // as a failed revocation, whatever the evidence read finds.
+    // as a failed revocation, whatever the evidence read finds. Both go to the
+    // record endpoint the MAS's validated metadata advertises, and metadata
+    // that names none sends no DELETE (D1466 R5-C4).
     const revoke = /^\/missions\/([^/]+)\/revoke$/.exec(path);
     if (method === "POST" && revoke) {
       const missionId = decodeURIComponent(revoke[1] as string);
-      const records = `${issuer}/missions`;
       const { del, evidence, interpretation } = await revokeWithEvidence({
-        records,
+        issuer,
         id: missionId,
         operator: operator.recordOperator,
-        evidence: await agentRevocationEvidence(issuer, records, operator.agentClientJwk, opts.evidenceAlgs ? { algs: opts.evidenceAlgs } : {}),
+        evidence: await agentRevocationEvidence(issuer, operator.agentClientJwk, opts.evidenceAlgs ? { algs: opts.evidenceAlgs } : {}),
       });
       const observed = evidence.kind === "verified" ? (evidence.payload.mission as Json | undefined) : undefined;
       const summary = {
@@ -176,6 +177,7 @@ export function masConsoleRoutes(
         ...(del.kind === "refused" || del.kind === "not-confirmed" ? { delete_status: del.status } : {}),
         ...(del.kind === "ended" ? { delete_status: 204 } : {}),
         ...(del.kind === "precondition-failed" ? { delete_status: 412 } : {}),
+        ...(del.kind === "not-sent" ? { detail: del.detail } : {}),
         evidence: evidence.kind,
         ending: interpretation.ending,
         interpretation: interpretation.message,

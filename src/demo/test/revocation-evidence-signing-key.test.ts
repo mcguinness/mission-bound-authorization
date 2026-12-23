@@ -11,7 +11,9 @@
  *
  * The issuer is a stand-in on an ephemeral port: it serves its metadata, a key
  * set publishing the declared Status kid and another key, an endpoint token,
- * the record DELETE, and a signed GET whose signer each test chooses. Every
+ * the record DELETE, and a signed GET whose signer each test chooses. Its
+ * record and token endpoints are at paths other than the reference AS's, so
+ * each request follows the endpoints its metadata names (D1466 R5-C4). Every
  * component reads one fixed instant.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -20,6 +22,7 @@ import { TOPOLOGY } from "@mission/demo-data";
 import { exportJWK, generateKeyPair, type JWK, SignJWT } from "jose";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PilotMas } from "../src/mas-pilot/mas-as.js";
+import { protectedConsoleOperations } from "../src/console-operations.js";
 import { masConsoleRoutes } from "../src/mas-pilot/operator-console.js";
 import { agentRevocationEvidence, revokeWithEvidence } from "../src/revocation-evidence.js";
 
@@ -50,15 +53,19 @@ let published: JWK[];
 let signer: Signer;
 let metadataIssuer: (own: string) => string;
 let metadataServed: boolean;
+let statusSupported: boolean;
 let loseDelete: boolean;
 let deletes: number;
+/** Each request the stand-in received, as `METHOD path`, and the endpoint token requests' `resource`. */
+let requests: string[];
+let tokenResources: string[];
 
 const metadata = () => ({
   issuer: metadataIssuer(issuer),
   jwks_uri: `${issuer}/jwks`,
-  mission_status_supported: true,
+  mission_status_supported: statusSupported,
   mission_record_endpoint: records,
-  token_endpoint: `${issuer}/token`,
+  token_endpoint: `${issuer}/oauth2/token`,
   mission_status_signing_alg_values_supported: advertised,
 });
 
@@ -93,12 +100,18 @@ const json = (res: ServerResponse, status: number, body: unknown) => {
 
 async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url ?? "/", issuer);
+  requests.push(`${req.method} ${url.pathname}`);
   if (req.method === "GET" && url.pathname === "/.well-known/openid-configuration") {
     return metadataServed ? json(res, 200, metadata()) : json(res, 404, { error: "not_found" });
   }
   if (req.method === "GET" && url.pathname === "/jwks") return json(res, 200, { keys: published });
-  if (req.method === "POST" && url.pathname === "/token") return json(res, 200, { access_token: "reader-token", token_type: "Bearer", expires_in: 300 });
-  const record = /^\/missions\/([^/]+)$/.exec(url.pathname);
+  if (req.method === "POST" && url.pathname === "/oauth2/token") {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk as Buffer);
+    tokenResources.push(String(new URLSearchParams(Buffer.concat(chunks).toString("utf8")).get("resource")));
+    return json(res, 200, { access_token: "reader-token", token_type: "Bearer", expires_in: 300 });
+  }
+  const record = /^\/mission-records\/([^/]+)$/.exec(url.pathname);
   if (record && req.method === "DELETE") {
     deletes += 1;
     if (loseDelete) {
@@ -133,7 +146,7 @@ beforeAll(async () => {
   server = createServer((req, res) => void handle(req, res));
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
   issuer = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  records = `${issuer}/missions`;
+  records = `${issuer}/mission-records`;
 });
 
 afterAll(async () => {
@@ -148,9 +161,15 @@ beforeEach(() => {
   signer = statusSigner;
   metadataIssuer = (own) => own;
   metadataServed = true;
+  statusSupported = true;
   loseDelete = false;
   deletes = 0;
+  requests = [];
+  tokenResources = [];
 });
+
+/** The requests other than metadata and key set reads, in order. */
+const endpointRequests = () => requests.filter((r) => r !== "GET /.well-known/openid-configuration" && r !== "GET /jwks");
 
 /** The stand-in's signed GET signed by the other published key under its own kid, or by it under the Status kid. */
 const UNAUTHORIZED: [string, () => Signer][] = [
@@ -225,8 +244,27 @@ describe("the MAS pilot operator console's revoke route reads evidence only unde
     expect(control?.body).toMatchObject({ evidence: "verified", ending: "confirmed", interpretation: "ending confirmed with signed evidence", state: "terminated" });
   });
 
-  it("still sends the DELETE and reports it confirmed where the issuer's metadata names another issuer: the evidence is unavailable", async () => {
+  it("revokes and reads at the record endpoint the MAS's validated metadata names, and obtains the reader's token at its token endpoint for that record endpoint (@spec mission-base#management, status#as-metadata, D1466 R5-C4)", async () => {
+    expect((await revoke("msn_console_relocated"))?.body).toMatchObject({ delete_status: 204, evidence: "verified", ending: "confirmed" });
+    expect(endpointRequests()).toEqual(["DELETE /mission-records/msn_console_relocated", "POST /oauth2/token", "GET /mission-records/msn_console_relocated"]);
+    expect(tokenResources).toEqual([records]);
+  });
+
+  it("sends no DELETE where the MAS's metadata names another issuer or cannot be read, answering 502 revocation not sent; metadata that declares no signed Mission Status still gives the record endpoint, so the DELETE is sent and confirmed and the evidence is unavailable (@spec mission-base#management, D1466 R5-C4)", async () => {
+    const notSent = (id: string, detail: string) => ({
+      status: 502,
+      body: { mission_id: id, detail, evidence: "not-read", ending: "unchanged", interpretation: "revocation not sent: no record endpoint from the issuer's metadata" },
+    });
     metadataIssuer = () => "https://impostor.example";
+    expect(await revoke("msn_console_metadata")).toEqual(
+      notSent("msn_console_metadata", `the issuer metadata at ${issuer} names https://impostor.example, not the expected issuer ${issuer}`),
+    );
+    metadataIssuer = (own) => own;
+    metadataServed = false;
+    expect(await revoke("msn_console_metadata")).toEqual(notSent("msn_console_metadata", `${issuer}/.well-known/openid-configuration answered 404`));
+    expect(deletes).toBe(0);
+    metadataServed = true;
+    statusSupported = false;
     expect(await revoke("msn_console_metadata")).toEqual(unavailable("msn_console_metadata"));
     expect(deletes).toBe(1);
   });
@@ -236,10 +274,10 @@ describe("the exhibit's evidence read, through the helper both consoles call, ve
   /** The exhibit's call: the record operator's DELETE, then ap-agent's evidence read, built by the shared helper. */
   const exhibitRevocation = async (id: string, algs?: readonly string[]) =>
     revokeWithEvidence({
-      records,
+      issuer,
       id,
       operator: OPERATOR,
-      evidence: await agentRevocationEvidence(issuer, records, agentClientJwk, algs ? { algs } : {}),
+      evidence: await agentRevocationEvidence(issuer, agentClientJwk, algs ? { algs } : {}),
     });
 
   it("verifies the ending under the Status key (the control)", async () => {
@@ -276,17 +314,66 @@ describe("the exhibit's evidence read, through the helper both consoles call, ve
     expect(control.evidence).toMatchObject({ kind: "verified", state: "terminated" });
   });
 
-  it("still sends the DELETE and reports it confirmed where the issuer's metadata cannot be read or names another issuer", async () => {
+  it("revokes and reads at the record endpoint the issuer's validated metadata names, and obtains the reader's token at its token endpoint for that record endpoint (@spec mission-base#management, status#as-metadata, D1466 R5-C4)", async () => {
+    const r = await exhibitRevocation("msn_exhibit_relocated");
+    expect(r.evidence).toMatchObject({ kind: "verified", state: "terminated" });
+    expect(endpointRequests()).toEqual(["DELETE /mission-records/msn_exhibit_relocated", "POST /oauth2/token", "GET /mission-records/msn_exhibit_relocated"]);
+    expect(tokenResources).toEqual([records]);
+  });
+
+  it("sends no DELETE where the issuer's metadata names another issuer or cannot be read; metadata that declares no signed Mission Status still gives the record endpoint, so the DELETE is sent and confirmed and the evidence is unavailable (@spec mission-base#management, D1466 R5-C4)", async () => {
     metadataIssuer = () => "https://impostor.example";
     const impostor = await exhibitRevocation("msn_exhibit_metadata");
-    expect(impostor.del).toEqual({ kind: "ended" });
-    expect(impostor.evidence.kind).toBe("unavailable");
+    expect(impostor.del.kind).toBe("not-sent");
+    expect(impostor.evidence).toEqual({ kind: "not-read" });
+    expect(impostor.interpretation.ending).toBe("unchanged");
     metadataIssuer = (own) => own;
     metadataServed = false;
     const unread = await exhibitRevocation("msn_exhibit_metadata");
-    expect(unread.del).toEqual({ kind: "ended" });
-    expect(unread.evidence.kind).toBe("unavailable");
-    expect(unread.interpretation.ending).toBe("confirmed");
-    expect(deletes).toBe(2);
+    expect(unread.del.kind).toBe("not-sent");
+    expect(deletes).toBe(0);
+    metadataServed = true;
+    statusSupported = false;
+    const noStatus = await exhibitRevocation("msn_exhibit_metadata");
+    expect(noStatus.del).toEqual({ kind: "ended" });
+    expect(noStatus.evidence.kind).toBe("unavailable");
+    expect(noStatus.interpretation).toEqual({ ending: "confirmed", message: "ending confirmed, signed evidence unavailable", next: "read the Mission again" });
+    expect(deletes).toBe(1);
+  });
+});
+
+describe("the shared demo console's revoke follows the endpoints the issuer's validated metadata names (@spec mission-base#management, status#as-metadata, D1466 R5-C4)", () => {
+  const consoleOps = () =>
+    protectedConsoleOperations({
+      issuer,
+      recordOperator: OPERATOR,
+      lifecycleConsole: {} as never,
+      evidence: () => agentRevocationEvidence(issuer, agentClientJwk),
+      trustedKids: [STATUS_KID],
+    });
+
+  it("revokes and reads at the advertised record endpoint, with the reader's token from the advertised token endpoint for it", async () => {
+    expect(await consoleOps().revoke("msn_shared_relocated")).toEqual({
+      id: "msn_shared_relocated",
+      operation: "revoke",
+      ok: true,
+      status: 204,
+      state: "terminated",
+      reason: "revoked",
+      detail: "ending confirmed with signed evidence",
+    });
+    expect(endpointRequests()).toEqual(["DELETE /mission-records/msn_shared_relocated", "POST /oauth2/token", "GET /mission-records/msn_shared_relocated"]);
+    expect(tokenResources).toEqual([records]);
+  });
+
+  it("sends no DELETE where the issuer's metadata names another issuer, reporting the revocation not sent", async () => {
+    metadataIssuer = () => "https://impostor.example";
+    expect(await consoleOps().revoke("msn_shared_metadata")).toEqual({
+      id: "msn_shared_metadata",
+      operation: "revoke",
+      ok: false,
+      detail: "revocation not sent: no record endpoint from the issuer's metadata; check the issuer's metadata",
+    });
+    expect(deletes).toBe(0);
   });
 });

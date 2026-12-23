@@ -828,7 +828,7 @@ describe("the separated AS-native configuration's AS under its record policy (@s
   it("record and Status access: the PDP reads another client's Mission only as the signed representation, committing authority_hash by its provenance privilege; the JSON record, an audience outside its record grant and an unknown Mission get 404, and its DELETE gets 403 insufficient_scope; ap-agent reads its own Mission as JSON", async () => {
     const missionId = missionIdOf(await issue([READ]));
     const pdp = await statusClient(CONFIG.pdp_client_id, pdpKey);
-    const token = await recordReadToken(AS_URL, RECORDS, pdp.assertion);
+    const token = await recordReadToken(`${AS_URL}/token`, RECORDS, pdp.assertion);
     const signed = await recordRead(token, missionId);
     expect(signed.status).toBe(200);
     const payload = decodeJwt(await signed.text()) as { sub: string; aud: string; mission: { id: string; authority_hash?: string } };
@@ -848,7 +848,7 @@ describe("the separated AS-native configuration's AS under its record policy (@s
     await ended.arrayBuffer();
     const agent = await clientAssertionSigner(AS_URL, agentClientJwk);
     const own = await fetch(`${RECORDS}/${encodeURIComponent(missionId)}`, {
-      headers: { authorization: `Bearer ${await recordReadToken(AS_URL, RECORDS, agent)}`, accept: "application/json" },
+      headers: { authorization: `Bearer ${await recordReadToken(`${AS_URL}/token`, RECORDS, agent)}`, accept: "application/json" },
     });
     expect(own.status).toBe(200);
     expect(await own.json()).toMatchObject({ id: missionId, state: "active" });

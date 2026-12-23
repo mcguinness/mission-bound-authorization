@@ -2,8 +2,9 @@
  * @spec mission-base#management, status#conditional-revocation,
  * status#mission-status-response (W2 route retirement, D1441 C): the
  * revocation helper's outcome table and its evidence validation, against a
- * stub record endpoint. The composed stack's own run is
- * shared-demo-record-policy.test.ts.
+ * stub record endpoint at a path other than the reference AS's, so every
+ * request follows the endpoints the issuer's metadata names (D1466 R5-C4).
+ * The composed stack's own run is shared-demo-record-policy.test.ts.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -16,6 +17,7 @@ import {
   type EvidenceOutcome,
   interpretRevocation,
   readSignedEvidence,
+  recordEndpoint,
   recordReadToken,
   revokeWithEvidence,
   statusEvidenceKeys,
@@ -35,6 +37,7 @@ describe("the D1441 C outcome table (@spec status#conditional-revocation, missio
     ["412, verified", { kind: "precondition-failed" }, verified("active"), { ending: "unchanged", message: "conditional revocation refused", next: "obtain fresh state" }],
     ["412, not read", { kind: "precondition-failed" }, { kind: "not-read" }, { ending: "unchanged", message: "conditional revocation refused", next: "obtain fresh state" }],
     ["response lost, verified terminated", { kind: "lost", detail: "socket hang up" }, verified("terminated", "revoked"), { ending: "established", message: "ending established, initiating request unconfirmed" }],
+    ["no DELETE sent, not read", { kind: "not-sent", detail: "no record endpoint" }, { kind: "not-read" }, { ending: "unchanged", message: "revocation not sent: no record endpoint from the issuer's metadata", next: "check the issuer's metadata" }],
   ];
   it.each(rows)("%s", (_, del, evidence, expected) => {
     expect(interpretRevocation(del, evidence)).toEqual(expected);
@@ -74,7 +77,7 @@ describe("the revocation helper against a stub record endpoint (@spec status#mis
     keys = createLocalJWKSet({ keys: [statusJwk] });
     server = createServer((req, res) => void handler(req, res));
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
-    records = `http://127.0.0.1:${(server.address() as AddressInfo).port}/missions`;
+    records = `http://127.0.0.1:${(server.address() as AddressInfo).port}/records`;
   });
   afterAll(async () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -109,6 +112,8 @@ describe("the revocation helper against a stub record endpoint (@spec status#mis
       fresh_until: new Date(Date.now() + 60_000).toISOString(),
     },
   });
+  /** The issuer's metadata, naming the stub's record endpoint. */
+  const metadata = async () => ({ issuer: ISSUER, mission_record_endpoint: records });
   const read = (nonce?: string) => readSignedEvidence({ records, id: ID, token: "t", issuer: ISSUER, reader: READER, keys, ...(nonce ? { nonce } : {}) });
 
   it("verifies a signed read with the issuer's key, typ, issuer, the reader as aud, the request's nonce and the Mission's identifier", async () => {
@@ -191,7 +196,7 @@ describe("the revocation helper against a stub record endpoint (@spec status#mis
       res.writeHead(200, { "content-type": "application/mission-status-response+jwt" });
       res.end(await signedBy(signer[0], signer[1], String(req.headers["mission-nonce"])));
     };
-    const base = records.replace(/\/missions$/, "");
+    const base = records.replace(/\/records$/, "");
     const metadata = {
       issuer: ISSUER,
       jwks_uri: `${base}/jwks`,
@@ -233,7 +238,7 @@ describe("the revocation helper against a stub record endpoint (@spec status#mis
     answer(204);
     await expect(deleteRecord(records, ID, OPERATOR, { ifMatch: '"v1"' })).resolves.toEqual({ kind: "ended" });
     expect(seen?.method).toBe("DELETE");
-    expect(seen?.url).toBe(`/missions/${ID}`);
+    expect(seen?.url).toBe(`/records/${ID}`);
     expect(seen?.headers.authorization).toBe(`Basic ${Buffer.from(`${OPERATOR.id}:${OPERATOR.secret}`).toString("base64")}`);
     expect(seen?.headers["if-match"]).toBe('"v1"');
     answer(412);
@@ -260,41 +265,105 @@ describe("the revocation helper against a stub record endpoint (@spec status#mis
       res.end(await signed(terminated(String(req.headers["mission-nonce"]))));
     };
     const evidence = { token: async () => "t", issuer: ISSUER, reader: READER, keys };
-    const lost = await revokeWithEvidence({ records, id: ID, operator: OPERATOR, evidence });
+    const lost = await revokeWithEvidence({ issuer: ISSUER, read: metadata, id: ID, operator: OPERATOR, evidence });
     expect(lost.del.kind).toBe("lost");
     expect(lost.interpretation).toEqual({ ending: "established", message: "ending established, initiating request unconfirmed" });
 
     handler = (req, res) => {
       res.writeHead(req.method === "DELETE" ? 204 : 404).end();
     };
-    const unauthorized = await revokeWithEvidence({ records, id: ID, operator: OPERATOR, evidence });
+    const unauthorized = await revokeWithEvidence({ issuer: ISSUER, read: metadata, id: ID, operator: OPERATOR, evidence });
     expect(unauthorized.evidence).toEqual({ kind: "unauthorized", status: 404 });
     expect(unauthorized.interpretation).toEqual({ ending: "confirmed", message: "ending confirmed, caller lacks evidence authorization" });
   });
 
   it("reports a reader the token endpoint refuses with an OAuth error as unauthorized and any other token failure as unavailable, the 204 confirmed either way", async () => {
     let tokenAnswer: { status: number; body: Record<string, unknown> } = { status: 400, body: { error: "invalid_target" } };
-    handler = (req, res) => {
-      if (req.method === "POST") {
+    const tokenEndpoint = records.replace(/\/records$/, "/oauth2/token");
+    let tokenRequest = new URLSearchParams();
+    handler = async (req, res) => {
+      if (req.method === "POST" && req.url === "/oauth2/token") {
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) chunks.push(chunk as Buffer);
+        tokenRequest = new URLSearchParams(Buffer.concat(chunks).toString("utf8"));
         res.writeHead(tokenAnswer.status, { "content-type": "application/json" }).end(JSON.stringify(tokenAnswer.body));
         return;
       }
       res.writeHead(req.method === "DELETE" ? 204 : 500).end();
     };
-    const issuer = records.replace(/\/missions$/, "");
     const assertion = async () => "assertion";
-    await expect(recordReadToken(issuer, records, assertion)).rejects.toBeInstanceOf(EvidenceTokenRefused);
-    const evidence = { issuer: ISSUER, reader: READER, keys, token: () => recordReadToken(issuer, records, assertion) };
-    const refused = await revokeWithEvidence({ records, id: ID, operator: OPERATOR, evidence });
+    await expect(recordReadToken(tokenEndpoint, records, assertion)).rejects.toBeInstanceOf(EvidenceTokenRefused);
+    expect(tokenRequest.get("resource")).toBe(records);
+    const evidence = { issuer: ISSUER, reader: READER, keys, token: () => recordReadToken(tokenEndpoint, records, assertion) };
+    const refused = await revokeWithEvidence({ issuer: ISSUER, read: metadata, id: ID, operator: OPERATOR, evidence });
     expect(refused.evidence).toEqual({ kind: "unauthorized", status: 400 });
     expect(refused.interpretation).toEqual({ ending: "confirmed", message: "ending confirmed, caller lacks evidence authorization" });
 
     tokenAnswer = { status: 503, body: { error: "temporarily_unavailable" } };
-    const failed = await revokeWithEvidence({ records, id: ID, operator: OPERATOR, evidence });
+    const failed = await revokeWithEvidence({ issuer: ISSUER, read: metadata, id: ID, operator: OPERATOR, evidence });
     expect(failed.evidence.kind).toBe("unavailable");
     expect(failed.interpretation).toMatchObject({ ending: "confirmed", message: "ending confirmed, signed evidence unavailable" });
 
     tokenAnswer = { status: 200, body: { access_token: "issued", token_type: "Bearer" } };
-    await expect(recordReadToken(issuer, records, assertion)).resolves.toBe("issued");
+    await expect(recordReadToken(tokenEndpoint, records, assertion)).resolves.toBe("issued");
+  });
+
+  it("revokes and reads at the record endpoint the expected issuer's metadata names, wherever it points, and sends no DELETE where that metadata names another issuer, gives no record endpoint, or cannot be read (@spec mission-base#management, mission-base#metadata, D1466 R5-C4)", async () => {
+    const seen: string[] = [];
+    handler = async (req, res) => {
+      seen.push(`${req.method} ${req.url}`);
+      if (req.method === "DELETE") {
+        res.writeHead(204).end();
+        return;
+      }
+      res.writeHead(200, { "content-type": "application/mission-status-response+jwt" });
+      res.end(await signed(terminated(String(req.headers["mission-nonce"]))));
+    };
+    const asked: string[] = [];
+    const evidence = { token: async () => "t", issuer: ISSUER, reader: READER, keys };
+    const at = (doc: unknown) => async (url: string) => {
+      asked.push(url);
+      return doc;
+    };
+    const ended = await revokeWithEvidence({ issuer: ISSUER, read: at({ issuer: ISSUER, mission_record_endpoint: records }), id: ID, operator: OPERATOR, evidence });
+    expect(asked).toEqual([`${ISSUER}/.well-known/openid-configuration`]);
+    expect(seen).toEqual([`DELETE /records/${ID}`, `GET /records/${ID}`]);
+    expect(ended.interpretation).toEqual({ ending: "confirmed", message: "ending confirmed with signed evidence" });
+
+    const refusals: [string, unknown][] = [
+      ["another issuer", { issuer: "https://other.example", mission_record_endpoint: records }],
+      ["no record endpoint", { issuer: ISSUER }],
+      ["a record endpoint that is not a URL", { issuer: ISSUER, mission_record_endpoint: "records" }],
+      ["no document", null],
+    ];
+    seen.length = 0;
+    for (const [name, doc] of refusals) {
+      const r = await revokeWithEvidence({ issuer: ISSUER, read: at(doc), id: ID, operator: OPERATOR, evidence });
+      expect(r.del.kind, name).toBe("not-sent");
+      expect(r.evidence, name).toEqual({ kind: "not-read" });
+      expect(r.interpretation, name).toEqual({ ending: "unchanged", message: "revocation not sent: no record endpoint from the issuer's metadata", next: "check the issuer's metadata" });
+    }
+    const origin = records.replace(/\/records$/, "");
+    handler = (req, res) => {
+      seen.push(`${req.method} ${req.url}`);
+      res.writeHead(404).end();
+    };
+    const unread = await revokeWithEvidence({ issuer: origin, id: ID, operator: OPERATOR, evidence });
+    expect(unread.del).toEqual({ kind: "not-sent", detail: `${origin}/.well-known/openid-configuration answered 404` });
+    expect(seen).toEqual(["GET /.well-known/openid-configuration"]);
+    await expect(recordEndpoint(origin, at({ issuer: origin, mission_record_endpoint: `${origin}/elsewhere` }))).resolves.toBe(`${origin}/elsewhere`);
+  });
+
+  it("sends no DELETE and reads nothing for an identifier no record URL carries as one segment", async () => {
+    const seen: string[] = [];
+    handler = (req, res) => {
+      seen.push(`${req.method} ${req.url}`);
+      res.writeHead(204).end();
+    };
+    for (const id of [".", ".."]) {
+      await expect(deleteRecord(records, id, OPERATOR), id).resolves.toEqual({ kind: "not-sent", detail: "no record URL carries this identifier" });
+      await expect(readSignedEvidence({ records, id, token: "t", issuer: ISSUER, reader: READER, keys }), id).resolves.toEqual({ kind: "unavailable", detail: "no record URL carries this identifier" });
+    }
+    expect(seen).toEqual([]);
   });
 });

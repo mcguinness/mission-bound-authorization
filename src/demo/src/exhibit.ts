@@ -40,7 +40,7 @@ import { resourcePolicyStoreFromEnv } from "./resource-policy-store.js";
 import { label as humanName } from "./labels.js";
 import { clientAssertionSigner, dpopProofFor, tokenGrantRequest } from "./oauth-client.js";
 import { discoverLifecycleEndpoint, requestLifecycle } from "./lifecycle-client.js";
-import { agentRevocationEvidence, isSignedStatusMediaType, revokeWithEvidence } from "./revocation-evidence.js";
+import { agentRevocationEvidence, isSignedStatusMediaType, recordEndpoint, revokeWithEvidence } from "./revocation-evidence.js";
 import { issueMissionToken } from "./approval-console.js";
 import { defaultMissionExpiry } from "./mission-expiry.js";
 
@@ -2067,19 +2067,22 @@ async function main() {
   // 10e. revoke the successor over the wire: the record operator's DELETE,
   // then evidence read under its own authorization (D1441 C). The DELETE
   // answers 204 with no body; the signed read observes the Mission's state,
-  // and is not a receipt for which request ended it.
+  // and is not a receipt for which request ended it. Both go to the record
+  // endpoint the AS's validated metadata advertises (D1466 R5-C4).
   const operator = as.recordOperator;
-  const records = `${asUrl}/missions`;
+  const records = await recordEndpoint(asUrl);
+  note(`mission_record_endpoint from the AS's validated metadata: ${records}`);
   hop("Operator", "AS", "DELETE /missions/{id} (revoke successor)", "HTTP Basic");
   httpReq("DELETE", `${records}/${expansion.successor.id}`, { headers: { authorization: "Basic <record operator>" } });
   const revocation = await revokeWithEvidence({
-    records,
+    issuer: asUrl,
     id: expansion.successor.id,
     operator,
-    evidence: await agentRevocationEvidence(asUrl, records, as.agentClientJwk),
+    evidence: await agentRevocationEvidence(asUrl, as.agentClientJwk),
   });
   const del = revocation.del;
   if (del.kind === "lost") console.log(`  ${C.dim}no response: ${del.detail}${C.reset}`);
+  else if (del.kind === "not-sent") console.log(`  ${C.dim}not sent: ${del.detail}${C.reset}`);
   else httpRes(del.kind === "ended" ? 204 : del.kind === "precondition-failed" ? 412 : del.status);
   hop("ap-agent", "AS", "GET /missions/{id} (signed evidence, its own endpoint token)", "HTTP");
   httpReq("GET", `${records}/${expansion.successor.id}`, {

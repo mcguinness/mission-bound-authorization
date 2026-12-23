@@ -257,7 +257,7 @@ describe("the MAS pilot's MAS under its record policy (@spec mission-base#manage
 
     const agent = await clientAssertionSigner(MAS_URL, mas.operator.agentClientJwk);
     const own = await fetch(`${RECORDS}/${encodeURIComponent(id)}`, {
-      headers: { authorization: `Bearer ${await recordReadToken(MAS_URL, RECORDS, agent)}`, accept: "application/json" },
+      headers: { authorization: `Bearer ${await recordReadToken(`${MAS_URL}/token`, RECORDS, agent)}`, accept: "application/json" },
     });
     expect(own.status).toBe(200);
     expect(await own.json()).toMatchObject({ id, state: "active" });

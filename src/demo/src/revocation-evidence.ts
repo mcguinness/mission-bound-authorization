@@ -10,12 +10,23 @@
  * separate outcomes, and a failed evidence read never turns a confirmed
  * ending into a reported failure.
  *
+ * Every endpoint comes from the expected issuer's validated metadata, never
+ * from the issuer identifier (D1466 R5-C4): the record endpoint the `DELETE`
+ * and the read go to, and the token endpoint the reader's endpoint token
+ * comes from.
+ *
  * @spec mission-base#management, status#conditional-revocation,
  *   status#mission-status-response
  */
 import type { IssuerKeysFetch } from "@mission/core";
 import { TOPOLOGY } from "@mission/demo-data";
-import { MISSION_STATUS_SKEW_SECONDS, missionStatusIssuer, verifyMissionStatusRead } from "@mission/pdp";
+import {
+  MISSION_STATUS_SKEW_SECONDS,
+  type MissionStatusIssuer,
+  missionRecordUrl,
+  missionStatusIssuer,
+  verifyMissionStatusRead,
+} from "@mission/pdp";
 import type { JWTPayload, JWTVerifyGetKey } from "jose";
 import { clientAssertionSigner } from "./oauth-client.js";
 
@@ -29,9 +40,11 @@ export function isSignedStatusMediaType(contentType: string | null | undefined):
   return (contentType ?? "").split(";")[0]?.trim().toLowerCase() === SIGNED_STATUS_MEDIA_TYPE;
 }
 
-/** What the `DELETE` established. */
+/** What the `DELETE` established, or why none was sent. */
 export type DeleteOutcome =
   | { kind: "ended" }
+  /** No `DELETE` was sent: no record endpoint, or no record URL for the identifier. */
+  | { kind: "not-sent"; detail: string }
   | { kind: "precondition-failed" }
   | { kind: "lost"; detail: string }
   | { kind: "refused"; status: number }
@@ -58,6 +71,9 @@ export interface RevocationInterpretation {
  * interpretation that never reports a confirmed ending as failed.
  */
 export function interpretRevocation(del: DeleteOutcome, evidence: EvidenceOutcome): RevocationInterpretation {
+  if (del.kind === "not-sent") {
+    return { ending: "unchanged", message: "revocation not sent: no record endpoint from the issuer's metadata", next: "check the issuer's metadata" };
+  }
   if (del.kind === "precondition-failed") {
     return { ending: "unchanged", message: "conditional revocation refused", next: "obtain fresh state" };
   }
@@ -95,16 +111,22 @@ export function operatorBasic(operator: { id: string; secret: string }): string 
   return `Basic ${Buffer.from([operator.id, operator.secret].map(encodeURIComponent).join(":")).toString("base64")}`;
 }
 
-/** Send the record `DELETE`, optionally conditional, and classify its answer. */
+/**
+ * Send the record `DELETE`, optionally conditional, and classify its answer.
+ * The Mission's URL is its identifier as one segment under `records`
+ * (`missionRecordUrl`); an identifier no URL carries sends nothing.
+ */
 export async function deleteRecord(
   records: string,
   id: string,
   operator: { id: string; secret: string },
   opts: { ifMatch?: string } = {},
 ): Promise<DeleteOutcome> {
+  const url = missionRecordUrl(records, id);
+  if (url === undefined) return { kind: "not-sent", detail: "no record URL carries this identifier" };
   let res: Response;
   try {
-    res = await fetch(`${records}/${encodeURIComponent(id)}`, {
+    res = await fetch(url, {
       method: "DELETE",
       headers: { authorization: operatorBasic(operator), ...(opts.ifMatch ? { "if-match": opts.ifMatch } : {}) },
       redirect: "error",
@@ -136,12 +158,14 @@ export class EvidenceTokenRefused extends Error {
 }
 
 /**
- * The reader's endpoint token: the client credentials grant for the record
- * endpoint with `mission:read`, authenticated by a client assertion, no DPoP
- * (the record endpoint accepts bearer tokens only).
+ * The reader's endpoint token: the client credentials grant at
+ * `tokenEndpoint` for `records` with `mission:read`, authenticated by a
+ * client assertion, no DPoP (the record endpoint accepts bearer tokens
+ * only). Both endpoints are those the issuer's validated metadata
+ * advertises.
  */
-export async function recordReadToken(issuer: string, records: string, assertion: () => Promise<string>): Promise<string> {
-  const res = await fetch(`${issuer}/token`, {
+export async function recordReadToken(tokenEndpoint: string, records: string, assertion: () => Promise<string>): Promise<string> {
+  const res = await fetch(tokenEndpoint, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
@@ -172,6 +196,57 @@ async function readIssuerMetadata(url: string): Promise<unknown> {
 }
 
 /**
+ * @spec mission-base#management, mission-base#metadata (RFC 8414, Section
+ * 3.3; D1447, D1466 R5-C4): the record endpoint a consumer revokes at, the
+ * `mission_record_endpoint` of the expected issuer's metadata. The document
+ * is read from the issuer's well-known location, as the PDP's resolver reads
+ * it (`missionStatusIssuer`), and refused unless its `issuer` equals the
+ * expected issuer. The `DELETE` is the base's operation, so this read needs
+ * no Status support.
+ */
+export async function recordEndpoint(issuer: string, read: (url: string) => Promise<unknown> = readIssuerMetadata): Promise<string> {
+  const at = issuer.replace(/\/$/, "");
+  const metadata = await read(`${at}/.well-known/openid-configuration`);
+  const doc = typeof metadata === "object" && metadata !== null && !Array.isArray(metadata) ? (metadata as Record<string, unknown>) : undefined;
+  if (doc?.issuer !== issuer) {
+    throw new Error(`the issuer metadata at ${at} names ${doc ? String(doc.issuer) : "nothing"}, not the expected issuer ${issuer}`);
+  }
+  const endpoint = doc.mission_record_endpoint;
+  if (typeof endpoint !== "string" || !URL.canParse(endpoint)) throw new Error(`the issuer at ${at} advertises no mission_record_endpoint`);
+  return endpoint;
+}
+
+/**
+ * The expected issuer's Status configuration (`missionStatusIssuer`), read at
+ * first use and held. A failure is not held: the next use reads again.
+ */
+function heldStatusIssuer(
+  issuer: string,
+  opts: { kid: string; algs: readonly string[]; read?: (url: string) => Promise<unknown>; fetch?: IssuerKeysFetch },
+): () => Promise<MissionStatusIssuer> {
+  let held: Promise<MissionStatusIssuer> | undefined;
+  return async () => {
+    held ??= missionStatusIssuer(issuer, {
+      read: opts.read ?? readIssuerMetadata,
+      kids: [opts.kid],
+      algs: opts.algs,
+      ...(opts.fetch ? { fetch: opts.fetch } : {}),
+    });
+    try {
+      return await held;
+    } catch (err) {
+      held = undefined;
+      throw err;
+    }
+  };
+}
+
+const keysOf =
+  (configured: () => Promise<MissionStatusIssuer>): JWTVerifyGetKey =>
+  async (header, token) =>
+    (await configured()).keys(header, token);
+
+/**
  * @spec status#mission-status-response consumer checks 2 and 3,
  * status#mission-status (D1458 review, D1460): the keys that verify
  * revocation evidence, obtained as the PDP's resolver obtains its own
@@ -190,23 +265,7 @@ export function statusEvidenceKeys(
   issuer: string,
   opts: { kid: string; algs: readonly string[]; read?: (url: string) => Promise<unknown>; fetch?: IssuerKeysFetch },
 ): JWTVerifyGetKey {
-  let held: Promise<JWTVerifyGetKey> | undefined;
-  return async (header, token) => {
-    held ??= missionStatusIssuer(issuer, {
-      read: opts.read ?? readIssuerMetadata,
-      kids: [opts.kid],
-      algs: opts.algs,
-      ...(opts.fetch ? { fetch: opts.fetch } : {}),
-    }).then((configured) => configured.keys);
-    let keys: JWTVerifyGetKey;
-    try {
-      keys = await held;
-    } catch (err) {
-      held = undefined;
-      throw err;
-    }
-    return keys(header, token);
-  };
+  return keysOf(heldStatusIssuer(issuer, opts));
 }
 
 /** The separately authorized evidence read: the reader's endpoint token, the expected issuer, the reader, and the Status keys. */
@@ -224,20 +283,26 @@ export interface EvidenceRead {
  * `ap-agent`, the Mission's own client, reads with its own endpoint token,
  * and the response verifies under {@link statusEvidenceKeys}: the issuer's
  * declared Status `kid`, and `algs` (by default the topology's Status
- * algorithm) as the issuer advertises them.
+ * algorithm) as the issuer advertises them. The token endpoint, the token's
+ * record endpoint and the keys come from one validated metadata document,
+ * read at the first token request or verification, after the `DELETE`
+ * (D1466 R5-C4).
  */
 export async function agentRevocationEvidence(
   issuer: string,
-  records: string,
   agentClientJwk: Record<string, unknown>,
   opts: { algs?: readonly string[] } = {},
 ): Promise<EvidenceRead> {
   const assertion = await clientAssertionSigner(issuer, agentClientJwk);
+  const configured = heldStatusIssuer(issuer, { kid: TOPOLOGY.keys.asStatus.kid, algs: opts.algs ?? [TOPOLOGY.keys.asStatus.alg] });
   return {
-    token: () => recordReadToken(issuer, records, assertion),
+    token: async () => {
+      const { transport } = await configured();
+      return recordReadToken(transport.tokenEndpoint, transport.recordEndpoint, assertion);
+    },
     issuer,
     reader: "ap-agent",
-    keys: statusEvidenceKeys(issuer, { kid: TOPOLOGY.keys.asStatus.kid, algs: opts.algs ?? [TOPOLOGY.keys.asStatus.alg] }),
+    keys: keysOf(configured),
   };
 }
 
@@ -260,9 +325,11 @@ export async function readSignedEvidence(opts: {
   nonce?: string;
 }): Promise<EvidenceOutcome> {
   const nonce = opts.nonce ?? freshMissionNonce();
+  const url = missionRecordUrl(opts.records, opts.id);
+  if (url === undefined) return { kind: "unavailable", detail: "no record URL carries this identifier" };
   let res: Response;
   try {
-    res = await fetch(`${opts.records}/${encodeURIComponent(opts.id)}`, {
+    res = await fetch(url, {
       headers: { authorization: `Bearer ${opts.token}`, accept: SIGNED_STATUS_MEDIA_TYPE, "mission-nonce": nonce },
       redirect: "error",
     });
@@ -291,23 +358,35 @@ export async function readSignedEvidence(opts: {
 }
 
 /**
- * Revoke, then read evidence where the ending is confirmed or the response
- * was lost. A reader the token endpoint refuses lacks evidence authorization;
- * a token that cannot be obtained otherwise leaves evidence unavailable.
+ * Revoke at the record endpoint of `issuer`'s validated metadata
+ * ({@link recordEndpoint}; `read` fetches the document), then read evidence
+ * there where the ending is confirmed or the response was lost. Metadata that
+ * gives no record endpoint sends no `DELETE`. A reader the token endpoint
+ * refuses lacks evidence authorization; a token that cannot be obtained
+ * otherwise leaves evidence unavailable.
  */
 export async function revokeWithEvidence(opts: {
-  records: string;
+  issuer: string;
   id: string;
   operator: { id: string; secret: string };
   ifMatch?: string;
   evidence?: EvidenceRead;
+  read?: (url: string) => Promise<unknown>;
 }): Promise<{ del: DeleteOutcome; evidence: EvidenceOutcome; interpretation: RevocationInterpretation }> {
-  const del = await deleteRecord(opts.records, opts.id, opts.operator, opts.ifMatch ? { ifMatch: opts.ifMatch } : {});
+  let records: string;
+  try {
+    records = await recordEndpoint(opts.issuer, opts.read);
+  } catch (err) {
+    const del: DeleteOutcome = { kind: "not-sent", detail: err instanceof Error ? err.message : String(err) };
+    const evidence: EvidenceOutcome = { kind: "not-read" };
+    return { del, evidence, interpretation: interpretRevocation(del, evidence) };
+  }
+  const del = await deleteRecord(records, opts.id, opts.operator, opts.ifMatch ? { ifMatch: opts.ifMatch } : {});
   let evidence: EvidenceOutcome = { kind: "not-read" };
   if (opts.evidence && (del.kind === "ended" || del.kind === "lost")) {
     const { token, ...read } = opts.evidence;
     try {
-      evidence = await readSignedEvidence({ records: opts.records, id: opts.id, token: await token(), ...read });
+      evidence = await readSignedEvidence({ records, id: opts.id, token: await token(), ...read });
     } catch (err) {
       evidence =
         err instanceof EvidenceTokenRefused

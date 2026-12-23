@@ -5,7 +5,8 @@
  * The shared demo console's protected lifecycle surfaces. `revoke` is the
  * record operator's `DELETE` with HTTP Basic, then the signed read the
  * Mission's own client is separately authorized for, interpreted by the
- * D1441 C table. `suspend`, `resume` and `complete` are requests to the
+ * D1441 C table, each at the record endpoint the issuer's validated metadata
+ * advertises, read for each revocation (D1466 R5-C4). `suspend`, `resume` and `complete` are requests to the
  * advertised Lifecycle endpoint under the lifecycle console's private-key JWT,
  * each verified by the Status consumer checks. The console holds neither the
  * kernel nor any in-process transition: each surface applies its own
@@ -44,17 +45,22 @@ function errorOf(text: string): string | undefined {
 }
 
 export function protectedConsoleOperations(opts: ProtectedConsoleOptions): ConsoleOperations {
-  const records = `${opts.issuer}/missions`;
   return {
     async revoke(missionId: string): Promise<ConsoleLifecycleOutcome> {
       const { del, evidence, interpretation } = await revokeWithEvidence({
-        records,
+        issuer: opts.issuer,
         id: missionId,
         operator: opts.recordOperator,
         evidence: await opts.evidence(),
       });
       const status =
-        del.kind === "ended" ? 204 : del.kind === "precondition-failed" ? 412 : del.kind === "lost" ? undefined : del.status;
+        del.kind === "ended"
+          ? 204
+          : del.kind === "precondition-failed"
+            ? 412
+            : del.kind === "refused" || del.kind === "not-confirmed"
+              ? del.status
+              : undefined;
       return {
         id: missionId,
         operation: "revoke",

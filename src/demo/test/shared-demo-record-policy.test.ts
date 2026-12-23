@@ -91,7 +91,7 @@ describe("the shared demo composition under its record policy (@spec mission-bas
     if (typeof id !== "string") throw new Error("the token response names the Mission");
     return id;
   };
-  const readerToken = async (): Promise<string> => recordReadToken(ISSUER, RECORDS, await clientAssertionSigner(ISSUER, authServer().agentClientJwk));
+  const readerToken = async (): Promise<string> => recordReadToken(`${ISSUER}/token`, RECORDS, await clientAssertionSigner(ISSUER, authServer().agentClientJwk));
   const evidenceAs = (token: () => Promise<string>) => ({
     token,
     issuer: ISSUER,
@@ -411,7 +411,7 @@ describe("the shared demo composition under its record policy (@spec mission-bas
     expect(operatorRead.status).toBe(401);
     expect(stack.kernel.get(id)?.state).toBe("active");
 
-    const result = await revokeWithEvidence({ records: RECORDS, id, operator: operator(), evidence: evidenceAs(readerToken) });
+    const result = await revokeWithEvidence({ issuer: ISSUER, id, operator: operator(), evidence: evidenceAs(readerToken) });
     expect(result.del).toEqual({ kind: "ended" });
     expect(result.evidence).toMatchObject({ kind: "verified", state: "terminated", reason: "revoked" });
     expect(result.interpretation).toEqual({ ending: "confirmed", message: "ending confirmed with signed evidence" });
@@ -430,7 +430,7 @@ describe("the shared demo composition under its record policy (@spec mission-bas
     const { privateKey } = await generateKeyPair("ES256", { extractable: true });
     const wrongKey = await clientAssertionSigner(ISSUER, { ...(await exportJWK(privateKey)) } as Record<string, unknown>);
     await expect(
-      revokeWithEvidence({ records: RECORDS, id: refusedId, operator: operator(), evidence: evidenceAs(() => recordReadToken(ISSUER, RECORDS, wrongKey)) }),
+      revokeWithEvidence({ issuer: ISSUER, id: refusedId, operator: operator(), evidence: evidenceAs(() => recordReadToken(`${ISSUER}/token`, RECORDS, wrongKey)) }),
     ).resolves.toMatchObject({
       del: { kind: "ended" },
       evidence: { kind: "unauthorized", status: 401 },
@@ -441,7 +441,7 @@ describe("the shared demo composition under its record policy (@spec mission-bas
     const unreachableId = missionOf(await issue());
     const sign = await clientAssertionSigner(ISSUER, authServer().agentClientJwk);
     await expect(
-      revokeWithEvidence({ records: RECORDS, id: unreachableId, operator: operator(), evidence: evidenceAs(() => recordReadToken("http://127.0.0.1:1", RECORDS, sign)) }),
+      revokeWithEvidence({ issuer: ISSUER, id: unreachableId, operator: operator(), evidence: evidenceAs(() => recordReadToken("http://127.0.0.1:1/token", RECORDS, sign)) }),
     ).resolves.toMatchObject({
       del: { kind: "ended" },
       evidence: { kind: "unavailable" },
@@ -455,7 +455,7 @@ describe("the shared demo composition under its record policy (@spec mission-bas
     const version = stack.kernel.get(id)?.version;
     let reads = 0;
     const result = await revokeWithEvidence({
-      records: RECORDS,
+      issuer: ISSUER,
       id,
       operator: operator(),
       ifMatch: '"stale"',
