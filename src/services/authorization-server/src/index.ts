@@ -1628,7 +1628,9 @@ export async function buildAuthorizationServer(opts: {
   /**
    * @spec discharge#discharge-authority — additional service-token principals and
    * their scopes, merged OVER the shipped dev token (which carries both
-   * `mission_lifecycle` and `mission_discharge`). A test registers a
+   * `mission_lifecycle` and `mission_discharge`) where the deployment sets no
+   * record policy; under the record policy only these are loaded (D1466), and
+   * the development Lifecycle route is not served (D1468). A test registers a
    * lifecycle-only token to prove the two grants do not imply one another.
    */
   serviceTokenPrincipals?: Record<string, ServiceTokenPrincipal>;

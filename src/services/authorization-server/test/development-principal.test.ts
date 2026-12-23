@@ -131,6 +131,8 @@ describe("the development Lifecycle route and the record policy (@spec status#mi
       const resumed = await lifecycleRequest(h.issuer, lifecycleConsole, { mission_id: suspended.id, operation: "resume", nonce: randomUUID() });
       expect(resumed.status, resumed.text).toBe(200);
       expect(h.as.kernel.get(suspended.id)?.state).toBe("active");
+      // The store comparison above sees an operation that takes effect.
+      expect(kernelStore(h)).not.toEqual(before);
       const completed = await lifecycleRequest(h.issuer, lifecycleConsole, { mission_id: suspended.id, operation: "complete", nonce: randomUUID() });
       expect(completed.status, completed.text).toBe(200);
       expect(h.as.kernel.get(suspended.id)).toMatchObject({ state: "terminated", termination: { reason: "completed" } });

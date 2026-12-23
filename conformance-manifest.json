@@ -24133,7 +24133,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/discharge.test.ts",
-     "name": "the discharge operation on the lifecycle endpoint > validates the discharge's own members before its authorization: a wrong type, a bad grammar and an invalid target-form combination each get one byte-identical invalid_request for a caller without the grant, a caller outside the target's mapping, an authorized caller on an existing Mission and an unknown Mission, and the refusal reads no Mission (@spec discharge#discharge-anti-oracle, status#lifecycle-processing, #1535)",
+     "name": "the discharge operation on the lifecycle endpoint > validates the discharge's own members before its authorization: a bad grammar and an invalid target-form combination each get one byte-identical invalid_request for a caller without the grant, a caller outside the target's mapping, an authorized caller on an existing Mission and an unknown Mission, and the refusal reads no Mission (@spec discharge#discharge-anti-oracle, status#lifecycle-processing, #1535)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
@@ -24142,9 +24142,15 @@
      "name": "Mission Lifecycle endpoint processing order (@spec status#lifecycle-processing, status#idempotency, #1535) > authenticates the caller before validating the request: an unauthenticated request is refused invalid_client whatever its operation, members or Mission",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/discharge.test.ts",
+     "name": "the development route outside the record policy: member shapes only a JSON body carries (@spec discharge#discharge-anti-oracle, status#lifecycle-processing, #1535, D1468) > refuses a discharge member of the wrong type with one byte-identical invalid_request for a caller without the grant, a caller outside the target's mapping, an authorized caller on an existing Mission and an unknown Mission, before its authorization, and the refusal reads no Mission",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1535 (#1544 review ruling). Proved by checking the grant before the members (the matrix gets 404 for the caller without the grant), by refusing an unknown Mission before the members (the unknown Mission's column gets 404), by refusing the caller outside the mapping not_found instead (its column gets 404), and by dropping each class's own check in turn, the event_type type, the event_id grammar and the one-target-form rule (the matrix gets 404 for that class)."
+   "notes": "#1535 (#1544 review ruling). Proved by checking the grant before the members (the matrix gets 404 for the caller without the grant), by refusing an unknown Mission before the members (the unknown Mission's column gets 404), by refusing the caller outside the mapping not_found instead (its column gets 404), and by dropping each class's own check in turn, the event_type type, the event_id grammar and the one-target-form rule (the matrix gets 404 for that class). D1468: at the advertised endpoint every member is a form string, so the wrong-type class is witnessed on the development route of a deployment without the record policy, by the same four callers; the form matrix covers grammar and target form."
   },
   {
    "id": "status.discharge.syntax-refusal-no-state",
@@ -24171,7 +24177,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/discharge.test.ts",
-     "name": "the discharge operation on the lifecycle endpoint > validates the discharge's own members before its authorization: a wrong type, a bad grammar and an invalid target-form combination each get one byte-identical invalid_request for a caller without the grant, a caller outside the target's mapping, an authorized caller on an existing Mission and an unknown Mission, and the refusal reads no Mission (@spec discharge#discharge-anti-oracle, status#lifecycle-processing, #1535)",
+     "name": "the discharge operation on the lifecycle endpoint > validates the discharge's own members before its authorization: a bad grammar and an invalid target-form combination each get one byte-identical invalid_request for a caller without the grant, a caller outside the target's mapping, an authorized caller on an existing Mission and an unknown Mission, and the refusal reads no Mission (@spec discharge#discharge-anti-oracle, status#lifecycle-processing, #1535)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
@@ -25051,7 +25057,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/discharge.test.ts",
-     "name": "the discharge operation on the lifecycle endpoint > validates the discharge's own members before its authorization: a wrong type, a bad grammar and an invalid target-form combination each get one byte-identical invalid_request for a caller without the grant, a caller outside the target's mapping, an authorized caller on an existing Mission and an unknown Mission, and the refusal reads no Mission (@spec discharge#discharge-anti-oracle, status#lifecycle-processing, #1535)",
+     "name": "the discharge operation on the lifecycle endpoint > validates the discharge's own members before its authorization: a bad grammar and an invalid target-form combination each get one byte-identical invalid_request for a caller without the grant, a caller outside the target's mapping, an authorized caller on an existing Mission and an unknown Mission, and the refusal reads no Mission (@spec discharge#discharge-anti-oracle, status#lifecycle-processing, #1535)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
@@ -27043,7 +27049,7 @@
     },
     {
      "file": "src/services/authorization-server/test/discharge.test.ts",
-     "name": "the discharge operation on the lifecycle endpoint > refuses malformed wire shapes as invalid_request, never a 500",
+     "name": "the development route outside the record policy: member shapes only a JSON body carries (@spec discharge#discharge-anti-oracle, status#lifecycle-processing, #1535, D1468) > refuses a JSON null nonce, and a valid-JSON body that is not an object, invalid_request, never a 500; the body that is not an object carries no operation and is refused before any Mission is read",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
@@ -27054,7 +27060,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1182 (D378). W2 slice 7 (D1441): the revoke-only deployment is gone with Lifecycle revoke. A deployment serving lifecycle-extended alone refuses discharge, contain and revoke, and one serving containment alone refuses suspend, resume and complete, each invalid_request alike for a known and an unknown Mission, which is unchanged. Mutant: suspend served by containment was killed by an assertion (200 for 400)."
+   "notes": "#1182 (D378). W2 slice 7 (D1441): the revoke-only deployment is gone with Lifecycle revoke. A deployment serving lifecycle-extended alone refuses discharge, contain and revoke, and one serving containment alone refuses suspend, resume and complete, each invalid_request alike for a known and an unknown Mission, which is unchanged. Mutant: suspend served by containment was killed by an assertion (200 for 400). D1468: the body that is not an object, a JSON-only shape, is witnessed on the development route of a deployment without the record policy, with no Mission read."
   },
   {
    "id": "child-delegation.carryover.status-correlation",

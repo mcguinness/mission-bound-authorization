@@ -151,11 +151,6 @@ export async function lifecycleRequest(
  * JSON-encoded, as a form carries it; `mission_id` is the body's, or
  * `missionId`. `client` signs a fresh assertion; `null` sends none.
  */
-/** A member `lifecycleAt` sends once per value: a repeated parameter. */
-export class Repeated {
-  constructor(readonly values: readonly string[]) {}
-}
-
 export async function lifecycleAt(
   issuer: string,
   client: LifecycleTestClient | null,
@@ -167,8 +162,7 @@ export async function lifecycleAt(
   if (members.mission_id === undefined) form.append("mission_id", missionId);
   for (const [name, value] of Object.entries(members)) {
     if (value === undefined) continue;
-    if (value instanceof Repeated) for (const v of value.values) form.append(name, v);
-    else form.append(name, typeof value === "string" ? value : JSON.stringify(value));
+    form.append(name, typeof value === "string" ? value : JSON.stringify(value));
   }
   if (client) {
     form.append("client_assertion_type", CLIENT_ASSERTION_TYPE);

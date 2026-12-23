@@ -7,7 +7,8 @@
  * The operation engine (the retransmission rule, operation dispatch, the
  * signed state-only response) lives with the routes in provider.ts. It serves
  * this endpoint and the dev-only path route alike, so the two differ only in
- * how a caller authenticates and how its members arrive.
+ * how a caller authenticates and how its members arrive. A deployment with the
+ * record policy serves no dev-only route (D1468).
  */
 
 import type { IncomingMessage } from "node:http";

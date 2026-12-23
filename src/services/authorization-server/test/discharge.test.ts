@@ -40,6 +40,7 @@ import { openStore } from "@mission/store";
 import { createRemoteJWKSet, decodeJwt, importJWK, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+  ALL_PROVIDER_CAPABILITIES,
   type AuthorityEntry,
   type BuiltAs,
   buildAuthorizationServer,
@@ -68,7 +69,8 @@ import { aiAgents } from "./actor-profiles.helper.js";
 import { testAuthoritySourceCatalog } from "./authority-source.helper.js";
 import { verifyStatusResponse } from "./discharge-consumer.helper.js";
 import { LIFECYCLE_ENDPOINT_PATH } from "../src/adapters/lifecycle-endpoint.js";
-import { type LifecycleTestClient, lifecycleAt, newLifecycleClient, Repeated } from "./lifecycle-endpoint.helper.js";
+import { type SwitchedAs, startAs } from "./capability-switch.helper.js";
+import { type LifecycleTestClient, lifecycleAt, newLifecycleClient } from "./lifecycle-endpoint.helper.js";
 import { FIXTURE_EXPIRES_AT, daysFromNow } from "./relative-expiry.helper.js";
 
 const ISS = "https://as.discharge.test";
@@ -1485,12 +1487,11 @@ describe("the discharge operation on the lifecycle endpoint", () => {
     ).toBe(0);
   });
 
-  it("validates the discharge's own members before its authorization: a wrong type, a bad grammar and an invalid target-form combination each get one byte-identical invalid_request for a caller without the grant, a caller outside the target's mapping, an authorized caller on an existing Mission and an unknown Mission, and the refusal reads no Mission (@spec discharge#discharge-anti-oracle, status#lifecycle-processing, #1535)", async () => {
+  it("validates the discharge's own members before its authorization: a bad grammar and an invalid target-form combination each get one byte-identical invalid_request for a caller without the grant, a caller outside the target's mapping, an authorized caller on an existing Mission and an unknown Mission, and the refusal reads no Mission (@spec discharge#discharge-anti-oracle, status#lifecycle-processing, #1535)", async () => {
     const record = approveOnAs();
     const before = as.kernel.get(record.id);
     const unknownId = "msn_unknown_0000000000000000000000";
     const malformed: Array<[string, Record<string, unknown>]> = [
-      ["repetition", { event_id: new Repeated(["close-a", "close-b"]) }],
       ["grammar", { event_id: "not a valid event id" }],
       // Beside the digest pair dischargeBody sends: both target forms at once.
       ["target-form combination", { condition_selector: "close-target" }],
@@ -1800,13 +1801,6 @@ describe("the discharge operation on the lifecycle endpoint", () => {
       expect(res.status, JSON.stringify(over)).toBe(400);
       expect(((await res.json()) as Record<string, unknown>).error).toBe("invalid_request");
     }
-    // A valid-JSON body that is not an object lands as an empty member set:
-    // no `operation` is present, so it is refused `invalid_request` before any
-    // Mission is looked up (@spec status#mission-lifecycle-endpoint,
-    // "Operations"): a refusal, never a member-access 500.
-    const nullBody = await lifecycle(record.id, null);
-    expect(nullBody.status).toBe(400);
-    expect(await nullBody.json()).toMatchObject({ error: "invalid_request" });
     expect(as.kernel.get(record.id)?.discharged).toBeUndefined();
   });
 
@@ -2087,6 +2081,100 @@ describe("the discharge operation on the lifecycle endpoint", () => {
         new_version: 2,
       });
     });
+  });
+});
+
+/**
+ * @spec discharge#discharge-anti-oracle, status#lifecycle-processing,
+ * status#mission-lifecycle-endpoint (D1468): at the advertised endpoint every
+ * member is a form string, so a discharge member of the wrong JSON type, a JSON
+ * null nonce and a body that is not an object reach the engine only on the
+ * development route, which a deployment without the record policy serves.
+ */
+describe("the development route outside the record policy: member shapes only a JSON body carries (@spec discharge#discharge-anti-oracle, status#lifecycle-processing, #1535, D1468)", () => {
+  let dev: SwitchedAs;
+  let devApprovals = 0;
+  beforeAll(async () => {
+    dev = await startAs(ALL_PROVIDER_CAPABILITIES, {
+      dischargeAuthority: ENDPOINT_AUTHORITY,
+      serviceTokenPrincipals: {
+        [LIFECYCLE_ONLY_TOKEN]: { principal_id: "svc:lifecycle-only", scopes: [MISSION_LIFECYCLE_SCOPE] },
+        [UNMAPPED_SOURCE_TOKEN]: { principal_id: "svc:unmapped-source", scopes: [MISSION_DISCHARGE_SCOPE] },
+      },
+    });
+  });
+  afterAll(async () => {
+    await dev?.close();
+  });
+  const approveDev = (): MissionRecord => {
+    devApprovals += 1;
+    return dev.as.kernel.approve({
+      intent: endpointIntent(),
+      proposedAuthority: endpointProposal(),
+      subject: { iss: dev.issuer, sub: "alice" },
+      approver: { iss: dev.issuer, sub: "bob" },
+      clientId: "ap-agent",
+      approvalEventId: `apev-dis-dev-${devApprovals}`,
+    });
+  };
+  const devPost = (missionId: string, body: unknown, token = DEV_SERVICE_TOKEN): Promise<Response> =>
+    fetch(`${dev.issuer}/missions/${missionId}/lifecycle`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-service-token": token },
+      body: JSON.stringify(body),
+    });
+
+  it("refuses a discharge member of the wrong type with one byte-identical invalid_request for a caller without the grant, a caller outside the target's mapping, an authorized caller on an existing Mission and an unknown Mission, before its authorization, and the refusal reads no Mission", async () => {
+    const record = approveDev();
+    const before = dev.as.kernel.get(record.id);
+    const unknownId = "msn_unknown_0000000000000000000000";
+    const nonce = freshNonce();
+    const callers: Array<[string, string]> = [
+      [LIFECYCLE_ONLY_TOKEN, record.id],
+      [UNMAPPED_SOURCE_TOKEN, record.id],
+      [DEV_SERVICE_TOKEN, record.id],
+      [DEV_SERVICE_TOKEN, unknownId],
+    ];
+    const read = vi.spyOn(dev.as.kernel, "get");
+    const authorize = vi.spyOn(dev.as.kernel, "authorizeDischarge");
+    try {
+      const answers: Array<Record<string, unknown>> = [];
+      for (const [token, missionId] of callers) {
+        const res = await devPost(missionId, dischargeBody(record, { mission_id: missionId, nonce, event_type: 42 }), token);
+        answers.push({
+          status: res.status,
+          contentType: res.headers.get("content-type"),
+          cacheControl: res.headers.get("cache-control"),
+          text: await res.text(),
+        });
+      }
+      expect(answers[0]?.status).toBe(400);
+      expect(JSON.parse(answers[0]?.text as string)).toMatchObject({ error: "invalid_request", nonce });
+      for (const answer of answers) expect(answer).toEqual(answers[0]);
+      expect(read.mock.calls.filter(([id]) => id === record.id || id === unknownId)).toEqual([]);
+      expect(authorize).not.toHaveBeenCalled();
+    } finally {
+      read.mockRestore();
+      authorize.mockRestore();
+    }
+    expect(dev.as.kernel.get(record.id)).toEqual(before);
+  });
+
+  it("refuses a JSON null nonce, and a valid-JSON body that is not an object, invalid_request, never a 500; the body that is not an object carries no operation and is refused before any Mission is read", async () => {
+    const record = approveDev();
+    const nullNonce = await devPost(record.id, dischargeBody(record, { nonce: null }));
+    expect(nullNonce.status).toBe(400);
+    expect(((await nullNonce.json()) as Record<string, unknown>).error).toBe("invalid_request");
+    const read = vi.spyOn(dev.as.kernel, "get");
+    try {
+      const nullBody = await devPost(record.id, null);
+      expect(nullBody.status).toBe(400);
+      expect(await nullBody.json()).toMatchObject({ error: "invalid_request" });
+      expect(read.mock.calls.filter(([id]) => id === record.id)).toEqual([]);
+    } finally {
+      read.mockRestore();
+    }
+    expect(dev.as.kernel.get(record.id)?.discharged).toBeUndefined();
   });
 });
 
