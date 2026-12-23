@@ -334,7 +334,7 @@ describe("the shared demo composition under its record policy (@spec mission-bas
         issuer: ISSUER,
         recordOperator: operator(),
         lifecycleConsole: lifecycleConsole(),
-        evidence: async () => ({ token: readerToken, issuer: ISSUER, reader: "ap-agent", keys: statusEvidenceKeys(ISSUER, { kid, algs: [status.alg] }) }),
+        evidence: async () => ({ token: readerToken, issuer: ISSUER, reader: "ap-agent", keys: statusEvidenceKeys(ISSUER, { kid, algs: [status.alg], allowLoopbackHttp: true }) }),
         trustedKids: [kid],
         allowLoopbackHttp: true,
       });
@@ -371,7 +371,7 @@ describe("the shared demo composition under its record policy (@spec mission-bas
         token: readerToken,
         issuer: ISSUER,
         reader: "ap-agent",
-        keys: statusEvidenceKeys(ISSUER, { kid: TOPOLOGY.keys.asStatus.kid, algs: [TOPOLOGY.keys.asStatus.alg] }),
+        keys: statusEvidenceKeys(ISSUER, { kid: TOPOLOGY.keys.asStatus.kid, algs: [TOPOLOGY.keys.asStatus.alg], allowLoopbackHttp: true }),
       }),
       trustedKids: [TOPOLOGY.keys.asStatus.kid],
       allowLoopbackHttp: true,

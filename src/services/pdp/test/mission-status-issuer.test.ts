@@ -42,7 +42,7 @@ describe("a consumer configures the Mission Status operation from the issuer it 
     };
     const direct = await missionStatusIssuer(ISSUER, { read, kids: [STATUS_KID], algs: ["ES256"] });
     expect(direct.transport).toEqual(SIGNED_GET);
-    const placed = await missionStatusIssuer(ISSUER, { read, location: "http://127.0.0.1:9/", kids: [STATUS_KID], algs: ["ES256"] });
+    const placed = await missionStatusIssuer(ISSUER, { read, location: "http://127.0.0.1:9/", kids: [STATUS_KID], algs: ["ES256"], allowLoopbackHttp: true });
     expect(placed.transport).toEqual(SIGNED_GET);
     expect(reads).toEqual([`${ISSUER}/.well-known/openid-configuration`, "http://127.0.0.1:9/.well-known/openid-configuration"]);
   });

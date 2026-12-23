@@ -103,7 +103,7 @@ export async function composeSeparatedMasPilot(opts: SeparatedMasPilotOptions): 
   // A launch's cancellation abandons these reads (#818 slice 5B review).
   const startup = opts.startup;
   const read = (url: string): Promise<unknown> => {
-    const answer = fetch(url, startup ? { signal: startup.signal } : {}).then((r) => r.json());
+    const answer = fetch(url, { redirect: "error", ...(startup ? { signal: startup.signal } : {}) }).then((r) => r.json());
     return startup ? startup.step(answer) : answer;
   };
   const resolverNow = opts.resolverNow ?? opts.now;
@@ -124,6 +124,8 @@ export async function composeSeparatedMasPilot(opts: SeparatedMasPilotOptions): 
     kids: trustedKids(TOPOLOGY.keys.asStatus),
     algs: [TOPOLOGY.keys.asStatus.alg],
     ...(resolverNow ? { now: () => resolverNow().getTime() } : {}),
+    // A development composition: its MAS listens on a loopback address (D1475).
+    allowLoopbackHttp: true,
   });
   const metadata = statusIssuer.metadata as {
     issuer: string;

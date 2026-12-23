@@ -220,6 +220,10 @@ export {
   type RegisteredAuthorityEntry,
 } from "./credential-authority.js";
 export {
+  type CredentialDestinationOptions,
+  credentialDestination,
+} from "./credential-destination.js";
+export {
   type ActorCredentialEntry,
   CHAIN_DIGEST_TYP,
   CHAIN_MEDIA_TYPE,

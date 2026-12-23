@@ -105,11 +105,13 @@ export async function composeSeparatedAsNative(opts: SeparatedAsNativeOptions): 
   // signed Mission Status; the record endpoint it advertises; and its Status
   // keys held through its jwks_uri, the trusted Status kids only.
   const statusIssuer = await missionStatusIssuer(issuer, {
-    read: async (url: string) => (await fetch(url)).json(),
+    read: async (url: string) => (await fetch(url, { redirect: "error" })).json(),
     location: issuer,
     kids: trustedKids(TOPOLOGY.keys.asStatus),
     algs: [TOPOLOGY.keys.asStatus.alg],
     ...(now ? { now: () => now().getTime() } : {}),
+    // A development composition: its AS listens on a loopback address (D1475).
+    allowLoopbackHttp: true,
   });
   const metadata = statusIssuer.metadata as { issuer: string; mission_max_stale_seconds: number };
   const pdpKey = opts.pdpKey;

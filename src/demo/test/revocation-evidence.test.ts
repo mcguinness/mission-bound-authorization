@@ -208,7 +208,7 @@ describe("the revocation helper against a stub record endpoint (@spec status#mis
       token_endpoint: `${base}/token`,
       mission_status_signing_alg_values_supported: ["ES256"],
     };
-    const statusKeys = statusEvidenceKeys(ISSUER, { kid: "k1", algs: ["ES256"], read: async () => metadata });
+    const statusKeys = statusEvidenceKeys(ISSUER, { kid: "k1", algs: ["ES256"], read: async () => metadata, allowLoopbackHttp: true });
     const readUnder = () => readSignedEvidence({ records, id: ID, token: "t", issuer: ISSUER, reader: READER, keys: statusKeys });
     await expect(readUnder()).resolves.toMatchObject({ kind: "verified", state: "terminated" });
     signer = [other.privateKey, "token-key"];
@@ -488,5 +488,68 @@ describe("the revocation helper against a stub record endpoint (@spec status#mis
     expect(seen).toContain("POST /lifecycle");
 
     expect(seen.filter((r) => r.endsWith("/elsewhere"))).toEqual([]);
+  });
+
+  it("verifies no evidence under key metadata the consumer refuses: a jwks_uri or mission_historical_jwks_uri at plain http, carrying userinfo, or retrieved through a redirect leaves a 204 confirmed with signed evidence unavailable, and the redirect's target is never requested (@spec status#signing-keys, status#historical-key-set, D1475)", async () => {
+    const origin = records.replace(/\/records$/, "");
+    const seen: string[] = [];
+    handler = async (req, res) => {
+      seen.push(String(req.url));
+      if (req.method === "DELETE") {
+        res.writeHead(204).end();
+      } else if (req.url === "/keys" || req.url === "/moved-keys") {
+        res.writeHead(200, { "content-type": "application/json", "cache-control": "max-age=300" });
+        res.end(JSON.stringify({ keys: [statusJwk] }));
+      } else if (req.url === "/jwks" || req.url === "/historical") {
+        res.writeHead(307, { location: `${origin}/moved${String(req.url).replace("/jwks", "-keys").replace("/historical", "-historical")}` }).end();
+      } else {
+        res.writeHead(200, { "content-type": "application/mission-status-response+jwt" });
+        res.end(await signed(terminated(String(req.headers["mission-nonce"]))));
+      }
+    };
+    const statusMetadata = (extra: Record<string, unknown>) => ({
+      issuer: ISSUER,
+      mission_status_supported: true,
+      mission_record_endpoint: records,
+      token_endpoint: `${origin}/token`,
+      mission_status_signing_alg_values_supported: ["ES256"],
+      jwks_uri: `${origin}/keys`,
+      ...extra,
+    });
+    const revokeUnder = (extra: Record<string, unknown>, allowLoopbackHttp = true) =>
+      revokeWithEvidence({
+        allowLoopbackHttp: true,
+        issuer: ISSUER,
+        read: metadata,
+        id: ID,
+        operator: OPERATOR,
+        evidence: {
+          token: async () => "t",
+          issuer: ISSUER,
+          reader: READER,
+          keys: statusEvidenceKeys(ISSUER, { kid: "k1", algs: ["ES256"], read: async () => statusMetadata(extra), allowLoopbackHttp }),
+        },
+      });
+    const unavailable = { ending: "confirmed", message: "ending confirmed, signed evidence unavailable", next: "read the Mission again" };
+    const verified = { ending: "confirmed", message: "ending confirmed with signed evidence" };
+
+    expect((await revokeUnder({})).interpretation).toEqual(verified);
+    expect((await revokeUnder({ jwks_uri: `${origin}/moved-keys` })).interpretation).toEqual(verified);
+    expect((await revokeUnder({}, false)).interpretation).toEqual(unavailable);
+    for (const jwks of [`${origin}/jwks`, "http://keys.as.example/keys", `http://reader:secret@${origin.replace("http://", "")}/keys`]) {
+      seen.length = 0;
+      const outcome = await revokeUnder({ jwks_uri: jwks });
+      expect(outcome.del, jwks).toEqual({ kind: "ended" });
+      expect(outcome.interpretation, jwks).toEqual(unavailable);
+      expect(seen.filter((r) => r === "/keys" || r === "/moved-keys"), jwks).toEqual([]);
+    }
+    seen.length = 0;
+    const refusedSet = await revokeUnder({ mission_historical_jwks_uri: "http://keys.as.example/historical" });
+    expect(refusedSet.interpretation).toEqual(unavailable);
+    expect(seen.filter((r) => r === "/keys")).toEqual([]);
+    seen.length = 0;
+    await revokeUnder({ mission_historical_jwks_uri: `${origin}/historical` });
+    expect(seen).toContain("/historical");
+    expect(seen).not.toContain("/moved-historical");
   });
 });

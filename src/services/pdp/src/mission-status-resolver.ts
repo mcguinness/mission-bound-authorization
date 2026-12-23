@@ -65,7 +65,7 @@
  * then carries neither.
  */
 
-import { IssuerKeys, type IssuerKeysFetch } from "@mission/core";
+import { credentialDestination, IssuerKeys, type IssuerKeysFetch } from "@mission/core";
 import { type KeyObject, randomBytes, randomUUID } from "node:crypto";
 import { createLocalJWKSet, type JSONWebKeySet, type JWTVerifyGetKey, SignJWT } from "jose";
 import { deriveJoinDelegation, type KernelDelegationPolicy } from "./mas-join.js";
@@ -200,13 +200,24 @@ export function refreshingStatusKeys(
      * for audit verification.
      */
     historical?: { uri: string; issuer: string };
+    /** Development only: also accept `http` at a literal loopback host for both key sets (D1475). */
+    allowLoopbackHttp?: boolean;
   },
 ): { keys: JWTVerifyGetKey; trust: (kids: readonly string[]) => void; historical?: HistoricalKeySetHolder } {
+  // @spec status#signing-keys, status#historical-key-set (D1475): the current
+  // and the historical keys are retrieved only from a destination the
+  // consumer accepts (`credentialDestination`), and no retrieval follows a
+  // redirect, whichever fetch the caller supplies.
+  const destination = { allowLoopbackHttp: opts.allowLoopbackHttp === true };
+  credentialDestination(jwksUri, "the jwks_uri", destination);
+  if (opts.historical) credentialDestination(opts.historical.uri, "the mission_historical_jwks_uri", destination);
+  const retrieve = opts.fetch ?? ((url, init) => fetch(url, init));
+  const fetchKeys: IssuerKeysFetch = (url, init) => retrieve(url, { ...init, redirect: "error" });
   const held = new IssuerKeys({
     jwksUri,
     roles: { status: { kids, algs: opts.algs } },
     ...(opts.now ? { now: opts.now } : {}),
-    ...(opts.fetch ? { fetch: opts.fetch } : {}),
+    fetch: fetchKeys,
   });
   const current = held.resolver("status") as unknown as JWTVerifyGetKey;
   const trust = (next: readonly string[]) => held.setRoles({ status: { kids: next, algs: opts.algs } });
@@ -219,7 +230,7 @@ export function refreshingStatusKeys(
     statusKeys: current,
     algs: opts.algs,
     ...(opts.now ? { now: opts.now } : {}),
-    ...(opts.fetch ? { fetch: opts.fetch } : {}),
+    fetch: fetchKeys,
   });
   return { keys: excludingCompromised(current, historical), trust, historical };
 }
@@ -345,6 +356,14 @@ export interface MissionStatusIssuer {
  * metadata advertises `mission_historical_jwks_uri`, `keys` refuses a key the
  * set it holds lists, though the cached `jwks_uri` still carries it; a member
  * that is present but not a URL is refused rather than ignored.
+ *
+ * @spec status#signing-keys (D1475): the `jwks_uri` and any
+ * `mission_historical_jwks_uri` are refused unless each is `https` (or
+ * `http` at a literal loopback host where `allowLoopbackHttp` is set, for
+ * local development) and carries no embedded credentials; neither key
+ * retrieval follows a redirect ({@link refreshingStatusKeys}). The metadata
+ * URL is held to the same destinations; `read` is the caller's, and follows
+ * no redirect either.
  */
 export async function missionStatusIssuer(
   expected: string,
@@ -355,10 +374,15 @@ export async function missionStatusIssuer(
     algs: readonly string[];
     now?: () => number;
     fetch?: IssuerKeysFetch;
+    /** Development only: also accept `http` at a literal loopback host for the key sets (D1475). */
+    allowLoopbackHttp?: boolean;
   },
 ): Promise<MissionStatusIssuer> {
   const at = (opts.location ?? expected).replace(/\/$/, "");
-  const metadata = await opts.read(`${at}/.well-known/openid-configuration`);
+  const discovery = credentialDestination(`${at}/.well-known/openid-configuration`, "the issuer's metadata URL", {
+    allowLoopbackHttp: opts.allowLoopbackHttp === true,
+  });
+  const metadata = await opts.read(discovery);
   if (!isRecord(metadata) || metadata.issuer !== expected) {
     const named = isRecord(metadata) ? String(metadata.issuer) : "nothing";
     throw new Error(`the issuer metadata at ${at} names ${named}, not the expected issuer ${expected}`);
@@ -378,12 +402,19 @@ export async function missionStatusIssuer(
   if (verifying.length === 0) {
     throw new Error(`the issuer at ${at} advertises no mission_status_signing_alg_values_supported value this consumer verifies`);
   }
-  const { keys, trust, historical } = refreshingStatusKeys(metadata.jwks_uri, opts.kids, {
-    algs: verifying,
-    ...(opts.now ? { now: opts.now } : {}),
-    ...(opts.fetch ? { fetch: opts.fetch } : {}),
-    ...(historicalUri !== undefined ? { historical: { uri: historicalUri, issuer: expected } } : {}),
-  });
+  let held: ReturnType<typeof refreshingStatusKeys>;
+  try {
+    held = refreshingStatusKeys(metadata.jwks_uri, opts.kids, {
+      algs: verifying,
+      ...(opts.now ? { now: opts.now } : {}),
+      ...(opts.fetch ? { fetch: opts.fetch } : {}),
+      ...(historicalUri !== undefined ? { historical: { uri: historicalUri, issuer: expected } } : {}),
+      allowLoopbackHttp: opts.allowLoopbackHttp === true,
+    });
+  } catch (e) {
+    throw new Error(`the issuer at ${at} advertises key metadata this consumer refuses: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  const { keys, trust, historical } = held;
   return {
     metadata,
     transport,

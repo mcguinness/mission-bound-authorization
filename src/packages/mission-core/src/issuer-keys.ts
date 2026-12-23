@@ -62,7 +62,7 @@ export interface IssuerKeyRole {
 
 export type IssuerKeysFetch = (
   url: string,
-  init: { headers: Record<string, string>; signal: AbortSignal },
+  init: { headers: Record<string, string>; signal: AbortSignal; redirect?: RequestRedirect },
 ) => Promise<Response>;
 
 export interface IssuerKeysOptions {

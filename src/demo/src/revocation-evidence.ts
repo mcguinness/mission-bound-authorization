@@ -20,7 +20,7 @@
  * @spec mission-base#management, status#conditional-revocation,
  *   status#mission-status-response
  */
-import type { IssuerKeysFetch } from "@mission/core";
+import { type CredentialDestinationOptions, credentialDestination, type IssuerKeysFetch } from "@mission/core";
 import { TOPOLOGY } from "@mission/demo-data";
 import {
   MISSION_STATUS_SKEW_SECONDS,
@@ -110,35 +110,8 @@ export function interpretRevocation(del: DeleteOutcome, evidence: EvidenceOutcom
   return { ending: "unknown", message: `revocation not confirmed (${del.status})`, next: "repeat the DELETE" };
 }
 
-/** Where a consumer may send a credential (D1468). */
-export interface CredentialDestinationOptions {
-  /**
-   * Development only: also accept `http` at a literal loopback host
-   * (`localhost`, an address in `127.0.0.0/8`, or `[::1]`). Absent, only
-   * `https` is accepted.
-   */
-  allowLoopbackHttp?: boolean;
-}
-
-const isLoopbackHost = (host: string): boolean =>
-  host === "localhost" || host === "[::1]" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
-
-/**
- * @spec mission-base#management, status#mission-status-authentication
- * (D1468 safeguard 1): a URL a consumer sends a credential to (the operator's
- * Basic credential, an endpoint token, a client assertion). It is `https`, or
- * `http` at a literal loopback host where the caller allows that for local
- * development, and it carries no embedded credentials. Returns the URL, or
- * throws naming why.
- */
-export function credentialDestination(url: unknown, what: string, opts: CredentialDestinationOptions = {}): string {
-  if (typeof url !== "string" || !URL.canParse(url)) throw new Error(`${what} is not a URL`);
-  const parsed = new URL(url);
-  if (parsed.username !== "" || parsed.password !== "") throw new Error(`${what} carries embedded credentials`);
-  if (parsed.protocol === "https:") return url;
-  if (parsed.protocol === "http:" && opts.allowLoopbackHttp === true && isLoopbackHost(parsed.hostname)) return url;
-  throw new Error(`${what} is not an https URL${opts.allowLoopbackHttp === true ? " or an http URL at a loopback host" : ""}`);
-}
+/** Where a consumer may send a credential (D1468), shared with the Status key retrieval (D1475). */
+export { type CredentialDestinationOptions, credentialDestination };
 
 /** HTTP Basic for a record operator, each part form-encoded (RFC 6749, Section 2.3.1). */
 export function operatorBasic(operator: { id: string; secret: string }): string {
@@ -262,7 +235,12 @@ export async function recordEndpoint(
  */
 function heldStatusIssuer(
   issuer: string,
-  opts: { kid: string; algs: readonly string[]; read?: (url: string) => Promise<unknown>; fetch?: IssuerKeysFetch },
+  opts: {
+    kid: string;
+    algs: readonly string[];
+    read?: (url: string) => Promise<unknown>;
+    fetch?: IssuerKeysFetch;
+  } & CredentialDestinationOptions,
 ): () => Promise<MissionStatusIssuer> {
   let held: Promise<MissionStatusIssuer> | undefined;
   return async () => {
@@ -271,6 +249,7 @@ function heldStatusIssuer(
       kids: [opts.kid],
       algs: opts.algs,
       ...(opts.fetch ? { fetch: opts.fetch } : {}),
+      allowLoopbackHttp: opts.allowLoopbackHttp === true,
     });
     try {
       return await held;
@@ -304,7 +283,12 @@ const keysOf =
  */
 export function statusEvidenceKeys(
   issuer: string,
-  opts: { kid: string; algs: readonly string[]; read?: (url: string) => Promise<unknown>; fetch?: IssuerKeysFetch },
+  opts: {
+    kid: string;
+    algs: readonly string[];
+    read?: (url: string) => Promise<unknown>;
+    fetch?: IssuerKeysFetch;
+  } & CredentialDestinationOptions,
 ): JWTVerifyGetKey {
   return keysOf(heldStatusIssuer(issuer, opts));
 }
@@ -340,7 +324,11 @@ export async function agentRevocationEvidence(
   opts: { algs?: readonly string[] } & CredentialDestinationOptions = {},
 ): Promise<EvidenceRead> {
   const assertion = await clientAssertionSigner(issuer, agentClientJwk);
-  const configured = heldStatusIssuer(issuer, { kid: TOPOLOGY.keys.asStatus.kid, algs: opts.algs ?? [TOPOLOGY.keys.asStatus.alg] });
+  const configured = heldStatusIssuer(issuer, {
+    kid: TOPOLOGY.keys.asStatus.kid,
+    algs: opts.algs ?? [TOPOLOGY.keys.asStatus.alg],
+    allowLoopbackHttp: opts.allowLoopbackHttp === true,
+  });
   return {
     token: async (records) => {
       const { transport } = await configured();
