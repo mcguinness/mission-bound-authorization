@@ -482,7 +482,10 @@ describe("the revocation helper against a stub record endpoint (@spec status#mis
 
     redirecting = "POST /lifecycle";
     const { credentials } = await newLifecycleConsole();
-    await expect(requestLifecycle(origin, credentials, { mission_id: ID, operation: "suspend", nonce: "n-1" })).rejects.toThrow();
+    await expect(
+      requestLifecycle(origin, credentials, { mission_id: ID, operation: "suspend", nonce: "n-1" }, { allowLoopbackHttp: true }),
+    ).rejects.toThrow();
+    expect(seen).toContain("POST /lifecycle");
 
     expect(seen.filter((r) => r.endsWith("/elsewhere"))).toEqual([]);
   });

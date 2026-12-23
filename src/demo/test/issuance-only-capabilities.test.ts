@@ -661,7 +661,7 @@ describe("the record operator and the separate lifecycle console", () => {
       });
       const refused = await requestLifecycle(service.issuer, consoleClient.credentials, {
         mission_id: m.id, operation: "revoke", nonce: randomUUID(),
-      });
+      }, { allowLoopbackHttp: true });
       expect(refused.status).toBe(400);
       expect(JSON.parse(refused.text)).toMatchObject({ error: "invalid_request" });
       const unauthorized = await fetch(`${service.issuer}/mission/lifecycle`, {
@@ -686,7 +686,7 @@ describe("the record operator and the separate lifecycle console", () => {
           mission_id: m.id,
           operation: "suspend",
           nonce: randomUUID(),
-        });
+        }, { allowLoopbackHttp: true });
       } finally {
         spy.mockRestore();
       }
@@ -737,7 +737,7 @@ describe("the record operator and the separate lifecycle console", () => {
       expect(service.as.kernel.get(m.id)?.state).toBe("active");
       const suspended = await requestLifecycle(service.issuer, consoleClient.credentials, {
         mission_id: m.id, operation: "suspend", nonce: randomUUID(),
-      });
+      }, { allowLoopbackHttp: true });
       expect(suspended.status, suspended.text).toBe(200);
       expect(service.as.kernel.get(m.id)?.state).toBe("suspended");
       // The record policy's DELETE is the one revocation surface; this
@@ -746,7 +746,7 @@ describe("the record operator and the separate lifecycle console", () => {
       expect(await asOwnClient(m.id, "revoke")).toEqual(unsupported);
       const consoleRevoke = await requestLifecycle(service.issuer, consoleClient.credentials, {
         mission_id: m.id, operation: "revoke", nonce: randomUUID(),
-      });
+      }, { allowLoopbackHttp: true });
       expect(consoleRevoke.status, consoleRevoke.text).toBe(400);
       expect(JSON.parse(consoleRevoke.text)).toMatchObject({ error: "invalid_request", error_description: "operation revoke is not supported" });
       expect(service.as.kernel.get(m.id)).toMatchObject({ state: "suspended", version: 2 });

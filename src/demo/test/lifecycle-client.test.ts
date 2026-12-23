@@ -14,7 +14,7 @@
  * started again with its retained responses intact.
  */
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import type { Server } from "node:http";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -26,14 +26,16 @@ import {
   validateMissionIntent,
 } from "@mission/authorization-server";
 import { CANONICAL_RESOURCE, TOPOLOGY } from "@mission/demo-data";
-import { decodeJwt, decodeProtectedHeader, importJWK, type JWK, SignJWT } from "jose";
+import { decodeJwt, decodeProtectedHeader, generateKeyPair, importJWK, type JWK, SignJWT } from "jose";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+  discoverLifecycleEndpoint,
   discoverLifecycleIssuer,
   type LifecycleConsoleCredentials,
   type LifecycleRequestRecord,
   newLifecycleConsole,
   newLifecycleRequest,
+  requestLifecycle,
   transmitLifecycle,
   verifyLifecycleResponse,
 } from "../src/lifecycle-client.js";
@@ -41,6 +43,8 @@ import { LATER_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const PORT = 15411;
 const ISSUER = `http://localhost:${PORT}`;
+/** The reference AS listens over http at a loopback host, which the client accepts only when told to. */
+const LOOPBACK = { allowLoopbackHttp: true } as const;
 const ROLES = {
   asToken: TOPOLOGY.keys.asToken,
   asStatus: TOPOLOGY.keys.asStatus,
@@ -137,19 +141,19 @@ describe("the reference Lifecycle client's nonces (@spec status#lifecycle-operat
     const m = approve();
     const fetches = vi.spyOn(globalThis, "fetch");
     const suspend: LifecycleRequestRecord = newLifecycleRequest(m.id, { operation: "suspend" });
-    const first = await transmitLifecycle(ISSUER, console1, suspend);
+    const first = await transmitLifecycle(ISSUER, console1, suspend, LOOPBACK);
     expect(first.status, first.text).toBe(200);
     // A second new operation on the same Mission: a reused nonce with other
     // members would be refused invalid_request, never performed.
     const resume = newLifecycleRequest(m.id, { operation: "resume" });
     expect(resume.nonce).not.toBe(suspend.nonce);
-    const second = await transmitLifecycle(ISSUER, console1, resume);
+    const second = await transmitLifecycle(ISSUER, console1, resume, LOOPBACK);
     expect(second.status, second.text).toBe(200);
     const resumed = versionOf(m.id);
     expect(running().kernel.get(m.id)?.state).toBe("active");
     // The retransmit of the first request: its members and nonce, so the AS
     // replays the original suspend and does not suspend the resumed Mission.
-    const retransmit = await transmitLifecycle(ISSUER, console1, suspend);
+    const retransmit = await transmitLifecycle(ISSUER, console1, suspend, LOOPBACK);
     expect(retransmit.status).toBe(200);
     expect(retransmit.text).toBe(first.text);
     expect(versionOf(m.id)).toBe(resumed);
@@ -170,6 +174,7 @@ const verifying = (request: LifecycleRequestRecord, extra: { now?: () => Date; t
   client: console1,
   request,
   trustedKids: [ROLES.asStatus.kid],
+  allowLoopbackHttp: true,
   ...extra,
 });
 
@@ -180,7 +185,7 @@ const afterExpiry = (jws: string) => () => new Date(((decodeJwt(jws).exp as numb
 async function suspended(): Promise<{ m: MissionRecord; request: LifecycleRequestRecord; jws: string }> {
   const m = approve();
   const request = newLifecycleRequest(m.id, { operation: "suspend" });
-  const answer = await transmitLifecycle(ISSUER, console1, request);
+  const answer = await transmitLifecycle(ISSUER, console1, request, LOOPBACK);
   expect(answer.status, answer.text).toBe(200);
   return { m, request, jws: answer.text };
 }
@@ -192,7 +197,7 @@ describe("the reference Lifecycle client's verification of an expired replay (@s
       kind: "observation",
       mission: { id: m.id, state: "suspended" },
     });
-    const replay = await transmitLifecycle(ISSUER, console1, request);
+    const replay = await transmitLifecycle(ISSUER, console1, request, LOOPBACK);
     expect(replay.text).toBe(jws);
     // Exactly the confirmation: no payload, no Mission object, nothing to cache or rely on.
     expect(await verifyLifecycleResponse(replay.text, verifying(request, { now: afterExpiry(jws) }))).toEqual({
@@ -270,7 +275,7 @@ describe("the reference Lifecycle client's verification of an expired replay (@s
       kind: "observation",
       mission: { id: m.id, state: "suspended" },
     });
-    const { jwksUri } = await discoverLifecycleIssuer(ISSUER);
+    const { jwksUri } = await discoverLifecycleIssuer(ISSUER, LOOPBACK);
     const metadataUri = `${ISSUER}/.well-known/openid-configuration`;
     // The bodies a successful fetch would carry, served under a failure status.
     const publishedKeys = await (await fetch(jwksUri)).text();
@@ -301,7 +306,7 @@ describe("the reference Lifecycle client's verification of an expired replay (@s
     const { replacement } = await compromiseSigningKeyGeneration(ring, ISSUER, ROLES, "asStatus", ROLES.asStatus.kid);
     await start();
     // The AS replays the original response unchanged, signed under the withdrawn key.
-    const replay = await transmitLifecycle(ISSUER, console1, request);
+    const replay = await transmitLifecycle(ISSUER, console1, request, LOOPBACK);
     expect(replay.status).toBe(200);
     expect(replay.text).toBe(jws);
     // Trusted by configuration, but no longer published at the jwks_uri: refused, never even a confirmation.
@@ -311,11 +316,155 @@ describe("the reference Lifecycle client's verification of an expired replay (@s
     expect(await verifyLifecycleResponse(replay.text, verifying(request, { trustedKids, now: afterExpiry(jws) }))).toEqual(refused);
     // A new operation is signed under the replacement, which verifies.
     const resume = newLifecycleRequest(m.id, { operation: "resume" });
-    const resumed = await transmitLifecycle(ISSUER, console1, resume);
+    const resumed = await transmitLifecycle(ISSUER, console1, resume, LOOPBACK);
     expect(decodeProtectedHeader(resumed.text).kid).toBe(replacement);
     expect(await verifyLifecycleResponse(resumed.text, verifying(resume, { trustedKids }))).toMatchObject({
       kind: "observation",
       mission: { id: m.id, state: "active" },
     });
+  });
+});
+
+describe("the Lifecycle client sends its assertion, and reads the issuer's metadata and keys, only at a credential destination and never through a redirect (@spec status#mission-status-authentication, status#as-metadata, RFC 8414 Section 2, D1470)", () => {
+  const HTTPS_ISSUER = "https://as.example";
+  const request = newLifecycleRequest("msn-destination", { operation: "suspend" });
+
+  /** Answers the discovery URL with `meta` and every other URL with an empty key set, recording each request the client makes. */
+  function serving(meta: Record<string, unknown>): string[] {
+    const sent: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      sent.push(`${init?.method ?? "GET"} ${url}`);
+      if (url === `${HTTPS_ISSUER}/.well-known/openid-configuration`) return Response.json(meta);
+      return Response.json({ keys: [] });
+    });
+    return sent;
+  }
+
+  const metadata = (edit: Record<string, unknown>) => ({
+    issuer: HTTPS_ISSUER,
+    mission_lifecycle_endpoint: `${HTTPS_ISSUER}/mission/lifecycle`,
+    jwks_uri: `${HTTPS_ISSUER}/jwks`,
+    mission_status_signing_alg_values_supported: ["ES256"],
+    ...edit,
+  });
+
+  it("reads no metadata from an issuer whose discovery URL is no credential destination: http without the development allowance, http at another host, or a URL carrying userinfo", async () => {
+    const sent = serving(metadata({}));
+    const cases: [string, string, { allowLoopbackHttp?: boolean }, string][] = [
+      ["loopback http, not allowed", "http://localhost:4400", {}, "is not an https URL"],
+      ["http at another host", "http://as.example", LOOPBACK, "is not an https URL or an http URL at a loopback host"],
+      ["userinfo", "https://operator:secret@as.example", {}, "carries embedded credentials"],
+      ["userinfo at loopback", "http://operator@localhost:4400", LOOPBACK, "carries embedded credentials"],
+    ];
+    for (const [name, issuer, opts, why] of cases) {
+      await expect(discoverLifecycleIssuer(issuer, opts), name).rejects.toThrow(`${issuer}'s metadata URL ${why}`);
+      await expect(requestLifecycle(issuer, console1, { mission_id: "m", operation: "suspend", nonce: "n" }, opts), name).rejects.toThrow(why);
+      await expect(
+        verifyLifecycleResponse("a.b.c", { issuer, client: console1, request, trustedKids: [], ...opts }),
+        name,
+      ).rejects.toThrow(why);
+    }
+    expect(sent).toEqual([]);
+  });
+
+  it("sends no client assertion where the advertised mission_lifecycle_endpoint is no credential destination: http at a loopback host without the allowance, http at another host, a URL carrying userinfo, or no URL", async () => {
+    const what = `${HTTPS_ISSUER}'s mission_lifecycle_endpoint`;
+    const cases: [string, unknown, string][] = [
+      ["loopback http, not allowed", "http://localhost:4400/mission/lifecycle", `${what} is not an https URL`],
+      ["http at another host", "http://as.example/mission/lifecycle", `${what} is not an https URL`],
+      ["userinfo", "https://console:secret@as.example/mission/lifecycle", `${what} carries embedded credentials`],
+      ["not a string", 42, `${what} is not a URL`],
+      ["absent", undefined, `${HTTPS_ISSUER} advertises no mission_lifecycle_endpoint`],
+    ];
+    for (const [name, endpoint, why] of cases) {
+      vi.restoreAllMocks();
+      const sent = serving(metadata({ mission_lifecycle_endpoint: endpoint }));
+      await expect(transmitLifecycle(HTTPS_ISSUER, console1, request), name).rejects.toThrow(why);
+      // The issuer's metadata is read; nothing is sent to the endpoint it names.
+      expect(sent, name).toEqual([`GET ${HTTPS_ISSUER}/.well-known/openid-configuration`]);
+    }
+    vi.restoreAllMocks();
+    const sent = serving(metadata({}));
+    const answer = await transmitLifecycle(HTTPS_ISSUER, console1, request);
+    expect(answer.status).toBe(200);
+    expect(sent).toEqual([`GET ${HTTPS_ISSUER}/.well-known/openid-configuration`, `POST ${HTTPS_ISSUER}/mission/lifecycle`]);
+  });
+
+  it("fetches no keys, and sends nothing, where the advertised jwks_uri is no https URL: http at a loopback host without the allowance, http at another host, a URL carrying userinfo, or no URL", async () => {
+    const what = `${HTTPS_ISSUER}'s jwks_uri`;
+    const { privateKey } = await generateKeyPair("ES256");
+    const jws = await new SignJWT({}).setProtectedHeader({ alg: "ES256" }).sign(privateKey);
+    const cases: [string, unknown, string][] = [
+      ["loopback http, not allowed", "http://localhost:4400/jwks", `${what} is not an https URL`],
+      ["http at another host", "http://as.example/jwks", `${what} is not an https URL`],
+      ["userinfo", "https://reader:secret@as.example/jwks", `${what} carries embedded credentials`],
+      ["absent", undefined, `${HTTPS_ISSUER} advertises no jwks_uri`],
+    ];
+    for (const [name, jwksUri, why] of cases) {
+      vi.restoreAllMocks();
+      const sent = serving(metadata({ jwks_uri: jwksUri }));
+      await expect(verifyLifecycleResponse(jws, { issuer: HTTPS_ISSUER, client: console1, request, trustedKids: [] }), name).rejects.toThrow(why);
+      await expect(transmitLifecycle(HTTPS_ISSUER, console1, request), name).rejects.toThrow(why);
+      expect(sent, name).toEqual([
+        `GET ${HTTPS_ISSUER}/.well-known/openid-configuration`,
+        `GET ${HTTPS_ISSUER}/.well-known/openid-configuration`,
+      ]);
+    }
+    vi.restoreAllMocks();
+    const sent = serving(metadata({}));
+    // An https jwks_uri is fetched; the empty set it answers verifies nothing.
+    expect(await verifyLifecycleResponse(jws, { issuer: HTTPS_ISSUER, client: console1, request, trustedKids: [] })).toEqual({
+      kind: "refused",
+      reason: "signature or claims",
+    });
+    expect(sent).toEqual([`GET ${HTTPS_ISSUER}/.well-known/openid-configuration`, `GET ${HTTPS_ISSUER}/jwks`]);
+  });
+
+  it("follows no redirect: a discovery URL, a Lifecycle endpoint or a jwks_uri answered 307 sends nothing to the redirect's target", async () => {
+    const seen: string[] = [];
+    let redirecting = "";
+    let origin = "";
+    const fake = createServer((req: IncomingMessage, res: ServerResponse) => {
+      seen.push(`${req.method} ${req.url}`);
+      if (req.url === "/elsewhere") {
+        res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ issuer: origin, keys: [] }));
+        return;
+      }
+      if (`${req.method} ${req.url}` === redirecting) {
+        res.writeHead(307, { location: `${origin}/elsewhere` }).end();
+        return;
+      }
+      if (req.url === "/.well-known/openid-configuration") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ issuer: origin, mission_lifecycle_endpoint: `${origin}/mission/lifecycle`, jwks_uri: `${origin}/jwks`, mission_status_signing_alg_values_supported: ["ES256"] }));
+        return;
+      }
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ keys: [] }));
+    });
+    await new Promise<void>((r) => fake.listen(0, "127.0.0.1", () => r()));
+    try {
+      const address = fake.address();
+      if (address === null || typeof address === "string") throw new Error("no port");
+      origin = `http://127.0.0.1:${address.port}`;
+      const { privateKey } = await generateKeyPair("ES256");
+      const jws = await new SignJWT({}).setProtectedHeader({ alg: "ES256" }).sign(privateKey);
+      const verify = () => verifyLifecycleResponse(jws, { issuer: origin, client: console1, request, trustedKids: [], allowLoopbackHttp: true });
+
+      // Without a redirect, each request reaches its own URL.
+      expect(await verify()).toEqual({ kind: "refused", reason: "signature or claims" });
+      expect(seen).toEqual(["GET /.well-known/openid-configuration", "GET /jwks"]);
+
+      for (const target of ["GET /.well-known/openid-configuration", "POST /mission/lifecycle", "GET /jwks"]) {
+        seen.length = 0;
+        redirecting = target;
+        if (target.startsWith("POST")) await expect(transmitLifecycle(origin, console1, request, LOOPBACK), target).rejects.toThrow();
+        else await expect(verify(), target).rejects.toThrow();
+        expect(seen, target).toContain(target);
+        expect(seen.filter((r) => r.endsWith("/elsewhere")), target).toEqual([]);
+      }
+    } finally {
+      await new Promise<void>((r) => fake.close(() => r()));
+    }
   });
 });

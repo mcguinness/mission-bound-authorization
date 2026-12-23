@@ -1883,7 +1883,7 @@ async function main() {
   // Response, shown here decoded.
   const lifecycleConsole = as.lifecycleConsole;
   if (!lifecycleConsole) throw new Error("the shared composition registers the Lifecycle console");
-  const lifecycleEndpoint = await discoverLifecycleEndpoint(asUrl);
+  const lifecycleEndpoint = await discoverLifecycleEndpoint(asUrl, { allowLoopbackHttp: true });
   const lifecycleHop = `POST ${new URL(lifecycleEndpoint).pathname}`;
   const showLifecycle = (members: Record<string, unknown>) =>
     httpReq("POST", lifecycleEndpoint, {
@@ -1901,7 +1901,12 @@ async function main() {
     id: string,
     members: Record<string, string> = {},
   ): Promise<{ status: number; body: unknown }> => {
-    const res = await requestLifecycle(asUrl, lifecycleConsole, { ...members, mission_id: id, operation, nonce: crypto.randomUUID() });
+    const res = await requestLifecycle(
+      asUrl,
+      lifecycleConsole,
+      { ...members, mission_id: id, operation, nonce: crypto.randomUUID() },
+      { allowLoopbackHttp: true },
+    );
     return { status: res.status, body: isSignedStatusMediaType(res.contentType) ? decodeJwt(res.text) : JSON.parse(res.text) };
   };
 

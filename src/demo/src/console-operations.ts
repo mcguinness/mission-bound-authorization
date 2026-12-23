@@ -32,7 +32,7 @@ export interface ProtectedConsoleOptions {
   evidence: () => Promise<EvidenceRead>;
   /** The Status signing keys the console trusts for Lifecycle responses. */
   trustedKids: readonly string[];
-  /** Development only: revoke and read over `http` at a loopback host (D1468). */
+  /** Development only: revoke, read and send Lifecycle requests over `http` at a loopback host (D1468, D1470). */
   allowLoopbackHttp?: boolean;
 }
 
@@ -76,7 +76,7 @@ export function protectedConsoleOperations(opts: ProtectedConsoleOptions): Conso
 
     async transition(missionId, operation): Promise<ConsoleLifecycleOutcome> {
       const request = newLifecycleRequest(missionId, { operation });
-      const res = await transmitLifecycle(opts.issuer, opts.lifecycleConsole, request);
+      const res = await transmitLifecycle(opts.issuer, opts.lifecycleConsole, request, { allowLoopbackHttp: opts.allowLoopbackHttp === true });
       if (res.status !== 200) {
         const error = errorOf(res.text);
         return { id: missionId, operation, ok: false, status: res.status, detail: `${operation} refused (${res.status}${error ? ` ${error}` : ""})` };
@@ -89,6 +89,7 @@ export function protectedConsoleOperations(opts: ProtectedConsoleOptions): Conso
         client: opts.lifecycleConsole,
         request,
         trustedKids: opts.trustedKids,
+        allowLoopbackHttp: opts.allowLoopbackHttp === true,
       });
       if (verdict.kind !== "observation") {
         const why = verdict.kind === "refused" ? verdict.reason : "an expired replay";

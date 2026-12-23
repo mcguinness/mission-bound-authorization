@@ -85,7 +85,8 @@ const stringArray = (v: unknown): string[] | undefined =>
  * route's evidence reader verifies, of those the MAS advertises (D1460);
  * absent, the topology's Status algorithm. `allowLoopbackHttp`: development
  * only, the revoke route sends the operator's credential and the reader's
- * token over `http` at a loopback host (D1468).
+ * token, and the contain route its client assertion, over `http` at a
+ * loopback host (D1468, D1470).
  */
 export function masConsoleRoutes(
   mas: Pick<PilotMas, "issuer" | "operator" | "built">,
@@ -206,7 +207,9 @@ export function masConsoleRoutes(
       });
       members.remove = JSON.stringify([{ resource: CANONICAL_RESOURCE, actions }]);
       // @spec status#lifecycle-operations: a new operation, under a fresh nonce.
-      const res = await transmitLifecycle(issuer, operator.lifecycle, newLifecycleRequest(missionId, members));
+      const res = await transmitLifecycle(issuer, operator.lifecycle, newLifecycleRequest(missionId, members), {
+        allowLoopbackHttp: opts.allowLoopbackHttp === true,
+      });
       // A containment answers with the Mission's state as JSON.
       const answered = res.contentType.includes("jwt") ? (decodePayload(res.text).mission as Json | undefined) : parseJson(res.text);
       if (res.status !== 200 || answered === undefined) return { status: res.status, body: { lifecycle_response: res.text } };

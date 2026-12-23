@@ -215,7 +215,7 @@ describe("the shared demo composition under its record policy (@spec mission-bas
     expect(devGet.status).toBe(404);
 
     const consoleCreds = lifecycleConsole();
-    const revoke = await requestLifecycle(ISSUER, consoleCreds, { mission_id: id, operation: "revoke", nonce: crypto.randomUUID() });
+    const revoke = await requestLifecycle(ISSUER, consoleCreds, { mission_id: id, operation: "revoke", nonce: crypto.randomUUID() }, { allowLoopbackHttp: true });
     expect(revoke.status).toBe(400);
     expect(JSON.parse(revoke.text)).toMatchObject({ error: "invalid_request" });
     const devRevoke = await fetch(`${ISSUER}/missions/${encodeURIComponent(id)}/lifecycle`, {
@@ -227,17 +227,17 @@ describe("the shared demo composition under its record policy (@spec mission-bas
     expect(devRevoke.status).toBe(404);
     expect(await devRevoke.text()).toBe("Not Found");
     expect(stack.kernel.get(id)?.state).toBe("active");
-    const suspend = await requestLifecycle(ISSUER, consoleCreds, { mission_id: id, operation: "suspend", nonce: crypto.randomUUID() });
+    const suspend = await requestLifecycle(ISSUER, consoleCreds, { mission_id: id, operation: "suspend", nonce: crypto.randomUUID() }, { allowLoopbackHttp: true });
     expect(suspend.status).toBe(200);
     expect(stack.kernel.get(id)?.state).toBe("suspended");
-    const resume = await requestLifecycle(ISSUER, consoleCreds, { mission_id: id, operation: "resume", nonce: crypto.randomUUID() });
+    const resume = await requestLifecycle(ISSUER, consoleCreds, { mission_id: id, operation: "resume", nonce: crypto.randomUUID() }, { allowLoopbackHttp: true });
     expect(resume.status).toBe(200);
     expect(stack.kernel.get(id)?.state).toBe("active");
     const json = await fetch(`${RECORDS}/${encodeURIComponent(id)}`, { headers: { authorization: `Bearer ${await readerToken()}`, accept: "application/json" } });
     expect(json.status).toBe(200);
     expect(json.headers.get("content-type")).toContain("application/json");
     expect(await json.json()).toMatchObject({ id, state: "active" });
-    const complete = await requestLifecycle(ISSUER, consoleCreds, { mission_id: id, operation: "complete", nonce: crypto.randomUUID() });
+    const complete = await requestLifecycle(ISSUER, consoleCreds, { mission_id: id, operation: "complete", nonce: crypto.randomUUID() }, { allowLoopbackHttp: true });
     expect(complete.status).toBe(200);
     expect(stack.kernel.get(id)).toMatchObject({ state: "terminated", termination: { reason: "completed" } });
   });
@@ -246,7 +246,7 @@ describe("the shared demo composition under its record policy (@spec mission-bas
     const id = missionOf(await issue());
     const suspended = missionOf(await issue());
     const consoleCreds = lifecycleConsole();
-    const suspend = await requestLifecycle(ISSUER, consoleCreds, { mission_id: suspended, operation: "suspend", nonce: crypto.randomUUID() });
+    const suspend = await requestLifecycle(ISSUER, consoleCreds, { mission_id: suspended, operation: "suspend", nonce: crypto.randomUUID() }, { allowLoopbackHttp: true });
     expect(suspend.status).toBe(200);
     const attempts: Array<[string, Record<string, unknown>]> = [
       [id, { operation: "suspend" }],
@@ -276,7 +276,7 @@ describe("the shared demo composition under its record policy (@spec mission-bas
     expect(stack.kernel.get(id)?.state).toBe("active");
     expect(stack.kernel.get(suspended)?.state).toBe("suspended");
     const before = structuredClone(stack.kernel.get(id));
-    const advertised = await fetch(await discoverLifecycleEndpoint(ISSUER), {
+    const advertised = await fetch(await discoverLifecycleEndpoint(ISSUER, { allowLoopbackHttp: true }), {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", "x-service-token": DEV_SERVICE_TOKEN },
       body: new URLSearchParams({ mission_id: id, operation: "complete", nonce: crypto.randomUUID() }).toString(),

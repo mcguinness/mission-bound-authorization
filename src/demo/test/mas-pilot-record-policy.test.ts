@@ -294,7 +294,7 @@ describe("the MAS pilot's MAS under its record policy (@spec mission-base#manage
     expect(contain?.body).toMatchObject({ mission_id: contained, state: "active" });
 
     const id = await approve();
-    const lifecycleRevoke = await transmitLifecycle(MAS_URL, mas.operator.lifecycle, newLifecycleRequest(id, { operation: "revoke" }));
+    const lifecycleRevoke = await transmitLifecycle(MAS_URL, mas.operator.lifecycle, newLifecycleRequest(id, { operation: "revoke" }), { allowLoopbackHttp: true });
     expect(lifecycleRevoke.status).toBe(400);
     expect(JSON.parse(lifecycleRevoke.text)).toMatchObject({ error: "invalid_request" });
     const operatorRead = await fetch(`${RECORDS}/${encodeURIComponent(id)}`, {
