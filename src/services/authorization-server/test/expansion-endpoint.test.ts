@@ -3258,20 +3258,25 @@ describe("the release fence on the expansion deferral's deferred grant and its r
 
 describe("a DPoP nonce challenge at the token endpoint takes nothing, and the retry with its nonce succeeds (@spec RFC 9449 Section 8, mission-base#gating, mission#error-mapping, child-delegation#request-processing, expansion#verification-order, D1470)", () => {
   onNonceAssembly();
+  const sendProof = async (params: Record<string, string>, proof: string): Promise<Response> =>
+    tokenRequestOnce(ISSUER, params, await clientAssertion(), proof);
   const send = async (params: Record<string, string>, extra: Record<string, unknown>): Promise<Response> =>
-    tokenRequestOnce(ISSUER, params, await clientAssertion(), await dpopProof(`${ISSUER}/token`, "POST", extra));
+    sendProof(params, await dpopProof(`${ISSUER}/token`, "POST", extra));
+  const nowS = (): number => Math.floor(Date.now() / 1000);
   /**
-   * A proof with no nonce, then one with a nonce that is not current: each is
-   * answered HTTP 400 use_dpop_nonce, with no Mission member, and a DPoP-Nonce
-   * header naming a nonce the AS accepts. Returns the last nonce supplied.
+   * A proof with no nonce, one with no nonce and an iat ten minutes old, and
+   * one with a nonce that is not current: each is answered HTTP 400
+   * use_dpop_nonce, with no Mission member, and a DPoP-Nonce header naming a
+   * nonce the AS accepts. Returns the last nonce supplied.
    */
   const expectChallenges = async (params: Record<string, string>): Promise<string> => {
     let supplied = "";
-    for (const [label, extra] of [
-      ["no nonce", {}],
-      ["a nonce that is not current", { nonce: "not-a-current-nonce" }],
+    for (const [label, proof] of [
+      ["no nonce", () => dpopProof(`${ISSUER}/token`, "POST")],
+      ["no nonce and an iat outside the acceptance window", () => rawProof({ iat: nowS() - 600 })],
+      ["a nonce that is not current", () => dpopProof(`${ISSUER}/token`, "POST", { nonce: "not-a-current-nonce" })],
     ] as const) {
-      const res = await send(params, extra);
+      const res = await sendProof(params, await proof());
       const body = (await res.json()) as Record<string, unknown>;
       expect(res.status, `${label}: ${JSON.stringify(body)}`).toBe(400);
       expect(body.error, label).toBe("use_dpop_nonce");
@@ -3284,7 +3289,7 @@ describe("a DPoP nonce challenge at the token endpoint takes nothing, and the re
     return supplied;
   };
 
-  it("a Mission authorization code is left unconsumed by both challenges, and the retry with the supplied nonce redeems it, once", async () => {
+  it("a Mission authorization code is left unconsumed by every challenge, and the retry with the supplied nonce redeems it, once", async () => {
     const { code, verifier } = await approvedCode(["payments:invoice.read"]);
     const params = { grant_type: "authorization_code", code, redirect_uri: REDIRECT_URI, code_verifier: verifier, resource: RESOURCE };
     const nonce = await expectChallenges(params);
@@ -3301,7 +3306,7 @@ describe("a DPoP nonce challenge at the token endpoint takes nothing, and the re
     expect(((await again.json()) as { error?: string }).error).toBe("invalid_grant");
   });
 
-  it("a refresh is neither rotated nor revoked by either challenge, and the retry with the supplied nonce refreshes", async () => {
+  it("a refresh is neither rotated nor revoked by any challenge, and the retry with the supplied nonce refreshes", async () => {
     const pred = await issuePredecessor(["payments:invoice.read"]);
     const params = { grant_type: "refresh_token", refresh_token: pred.refreshToken };
     const nonce = await expectChallenges(params);

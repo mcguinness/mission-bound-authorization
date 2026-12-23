@@ -126692,7 +126692,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
-     "name": "a DPoP nonce challenge at the token endpoint takes nothing, and the retry with its nonce succeeds (@spec RFC 9449 Section 8, mission-base#gating, mission#error-mapping, child-delegation#request-processing, expansion#verification-order, D1470) > a Mission authorization code is left unconsumed by both challenges, and the retry with the supplied nonce redeems it, once",
+     "name": "a DPoP nonce challenge at the token endpoint takes nothing, and the retry with its nonce succeeds (@spec RFC 9449 Section 8, mission-base#gating, mission#error-mapping, child-delegation#request-processing, expansion#verification-order, D1470) > a Mission authorization code is left unconsumed by every challenge, and the retry with the supplied nonce redeems it, once",
      "level": "endpoint",
      "surface": "token-endpoint"
     }

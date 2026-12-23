@@ -444,12 +444,10 @@ export async function verifyTokenEndpointDpop(
     return { ok: false, description: "invalid DPoP proof" };
   }
   if (typeof payload.iat !== "number") return { ok: false, description: "DPoP proof has no iat" };
-  if (!dpopProofIatAcceptableAt(payload.iat, Date.now())) {
-    return { ok: false, description: "DPoP proof iat is outside the acceptance window" };
-  }
   // @spec RFC 9449 Section 8 (D1470): where the AS requires a DPoP nonce, a
-  // proof without a current one is challenged with a fresh nonce, as
-  // oidc-provider's own grants challenge it, before its jti is admitted.
+  // proof without a current one is challenged with a fresh nonce whatever its
+  // iat, as oidc-provider's own grants challenge it, before the acceptance
+  // window and before its jti is admitted.
   const nonces = opts.dpopNonces;
   if (nonces) {
     if (payload.nonce !== undefined && typeof payload.nonce !== "string") {
@@ -459,6 +457,9 @@ export async function verifyTokenEndpointDpop(
     if (!nonces.checkChallenge(payload.nonce)) {
       return { ok: false, description: "invalid nonce in DPoP proof", nonce: nonces.nextChallenge() };
     }
+  }
+  if (!dpopProofIatAcceptableAt(payload.iat, Date.now())) {
+    return { ok: false, description: "DPoP proof iat is outside the acceptance window" };
   }
   // @spec RFC 9449 Section 11.1, #1173 (D375): the jti is single-use; at the
   // cache's bound a NEW jti is refused retryably and no live entry is evicted.
