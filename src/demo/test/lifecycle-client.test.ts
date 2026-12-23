@@ -39,6 +39,7 @@ import {
   transmitLifecycle,
   verifyLifecycleResponse,
 } from "../src/lifecycle-client.js";
+import { protectedConsoleOperations } from "../src/console-operations.js";
 import { LATER_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const PORT = 15411;
@@ -419,6 +420,56 @@ describe("the Lifecycle client sends its assertion, and reads the issuer's metad
       reason: "signature or claims",
     });
     expect(sent).toEqual([`GET ${HTTPS_ISSUER}/.well-known/openid-configuration`, `GET ${HTTPS_ISSUER}/jwks`]);
+  });
+
+  it("holds the operator console to its own allowance: built without it, the console sends no Lifecycle request to a loopback http endpoint, and fetches no keys from a loopback http jwks_uri the metadata names when it verifies", async () => {
+    const { privateKey } = await generateKeyPair("ES256");
+    const jws = await new SignJWT({}).setProtectedHeader({ alg: "ES256" }).sign(privateKey);
+    const discovery = `GET ${HTTPS_ISSUER}/.well-known/openid-configuration`;
+    /** The console's transition, with each discovery answered by the next of `metas` (the last repeating). */
+    const transition = async (metas: Record<string, unknown>[], allowLoopbackHttp: boolean) => {
+      vi.restoreAllMocks();
+      const sent: string[] = [];
+      let discoveries = 0;
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        const url = String(input);
+        sent.push(`${init?.method ?? "GET"} ${url}`);
+        if (url === `${HTTPS_ISSUER}/.well-known/openid-configuration`) return Response.json(metas[Math.min(discoveries++, metas.length - 1)]);
+        if (url.endsWith("/mission/lifecycle")) return new Response(jws, { headers: { "content-type": "application/mission-status-response+jwt" } });
+        return Response.json({ keys: [] });
+      });
+      const consoleOps = protectedConsoleOperations({
+        issuer: HTTPS_ISSUER,
+        recordOperator: { id: "operator", secret: "secret" },
+        lifecycleConsole: console1,
+        evidence: async () => {
+          throw new Error("no evidence read");
+        },
+        trustedKids: [],
+        allowLoopbackHttp,
+      });
+      const outcome = await consoleOps.transition("msn-destination", "suspend").catch((e: unknown) => e);
+      return { sent, outcome };
+    };
+    const unverified = { ok: true, status: 200, detail: "suspend answered 200; its response did not verify as a current observation (signature or claims)" };
+
+    // The advertised endpoint is http at a loopback host.
+    const loopbackEndpoint = [metadata({ mission_lifecycle_endpoint: "http://localhost:4400/mission/lifecycle" })];
+    const strictSend = await transition(loopbackEndpoint, false);
+    expect(String(strictSend.outcome)).toContain(`${HTTPS_ISSUER}'s mission_lifecycle_endpoint is not an https URL`);
+    expect(strictSend.sent).toEqual([discovery]);
+    const allowedSend = await transition(loopbackEndpoint, true);
+    expect(allowedSend.outcome).toMatchObject(unverified);
+    expect(allowedSend.sent).toEqual([discovery, "POST http://localhost:4400/mission/lifecycle", discovery, `GET ${HTTPS_ISSUER}/jwks`]);
+
+    // The request goes to an https endpoint; by the time the console verifies, the metadata names a loopback http jwks_uri.
+    const movedKeys = [metadata({}), metadata({ jwks_uri: "http://localhost:4400/jwks" })];
+    const strictVerify = await transition(movedKeys, false);
+    expect(String(strictVerify.outcome)).toContain(`${HTTPS_ISSUER}'s jwks_uri is not an https URL`);
+    expect(strictVerify.sent).toEqual([discovery, `POST ${HTTPS_ISSUER}/mission/lifecycle`, discovery]);
+    const allowedVerify = await transition(movedKeys, true);
+    expect(allowedVerify.outcome).toMatchObject(unverified);
+    expect(allowedVerify.sent).toEqual([discovery, `POST ${HTTPS_ISSUER}/mission/lifecycle`, discovery, "GET http://localhost:4400/jwks"]);
   });
 
   it("follows no redirect: a discovery URL, a Lifecycle endpoint or a jwks_uri answered 307 sends nothing to the redirect's target", async () => {

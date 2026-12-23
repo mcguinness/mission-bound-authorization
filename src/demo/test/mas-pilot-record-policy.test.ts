@@ -325,6 +325,26 @@ describe("the MAS pilot's MAS under its record policy (@spec mission-base#manage
     expect(after.payload?.mission).toMatchObject({ id, state: "terminated", termination: { reason: "revoked" } });
   });
 
+  it("the console built without the development allowance sends its contain request nowhere over http: the route fails, nothing is fetched, and the Mission is unchanged (D1470)", async () => {
+    const id = await approve();
+    const before = structuredClone(mas.built.kernel.get(id));
+    const strict = masConsoleRoutes(mas);
+    const spy = vi.spyOn(globalThis, "fetch");
+    try {
+      await expect(strict("POST", `/missions/${id}/contain`, { actions: ["payments:vendor.read"] })).rejects.toThrow(
+        `${mas.issuer}'s metadata URL is not an https URL`,
+      );
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
+    expect(mas.built.kernel.get(id)).toEqual(before);
+    // The same route with the allowance contains.
+    const allowed = await consoleRoutes("POST", `/missions/${id}/contain`, { actions: ["payments:vendor.read"] });
+    expect(allowed?.status, JSON.stringify(allowed?.body)).toBe(200);
+    expect(mas.built.kernel.get(id)).not.toEqual(before);
+  });
+
   it("a failed evidence read never reports the console's revocation as failed: with an evidence reader the token endpoint refuses, the console answers 200, ending confirmed, caller lacks evidence authorization, and the Mission is terminated revoked", async () => {
     const id = await approve();
     const { privateKey } = await generateKeyPair("ES256", { extractable: true });
