@@ -46,11 +46,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { AUTHORITY_SOURCES, TOPOLOGY } from "@mission/demo-data";
-import { decodeJwt, exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
+import { calculateJwkThumbprint, decodeJwt, exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
 import MemoryAdapter, { setStorage } from "oidc-provider/lib/adapters/memory_adapter.js";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs, type ProviderCapability } from "../src/index.js";
-import { credentialDigest } from "../src/kernel/credential-associations.js";
+import { EndedMissionCredentials } from "../src/adapters/ended-mission-credentials.js";
+import { type CredentialAssociationStore, credentialDigest } from "../src/kernel/credential-associations.js";
 import { browserApprovalHeaders, renderedRevision } from "./approval-fixture.js";
 
 const PORT = 15967;
@@ -836,15 +837,20 @@ async function endedReuseAfterLoss(loss: Loss): Promise<void> {
  * nothing; with its own, the code is refused bare as reuse, the Mission ends
  * revoked, and the refresh token it issued is refused mission_error revoked.
  */
-async function codeReuseAfterLoss(loss: "eviction" | "restart" | "grant-eviction"): Promise<void> {
+async function codeReuseAfterLoss(loss: "eviction" | "restart" | "grant-eviction" | "code-eviction"): Promise<void> {
   const { code, missionId } = await approve();
   const keys = await newKeys();
   const redeemed = await redeem(code, keys);
   expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
   const refreshToken = redeemed.body.refresh_token as string;
   expect(as.kernel.credentialAssociations.find(credentialDigest(code))?.spent).toBe(true);
-  if (loss === "grant-eviction") {
-    const grantId = as.kernel.get(missionId)?.grant_id as string;
+  const grantId = as.kernel.get(missionId)?.grant_id as string;
+  if (loss === "code-eviction") {
+    await new MemoryAdapter("AuthorizationCode").destroy(code);
+    expect(await as.provider.AuthorizationCode.find(code, { ignoreExpiration: true })).toBeUndefined();
+    expect(await as.provider.Grant.find(grantId)).toBeDefined();
+    expect(await as.provider.RefreshToken.find(refreshToken)).toBeDefined();
+  } else if (loss === "grant-eviction") {
     await new MemoryAdapter("Grant").destroy(grantId);
     expect(await as.provider.Grant.find(grantId)).toBeUndefined();
     expect(((await as.provider.AuthorizationCode.find(code, { ignoreExpiration: true })) as { consumed?: unknown } | undefined)?.consumed).toBeTruthy();
@@ -857,6 +863,10 @@ async function codeReuseAfterLoss(loss: "eviction" | "restart" | "grant-eviction
   expect(standing(missionId)).toEqual(before);
   expectBare(await redeem(code, keys));
   expect([as.kernel.get(missionId)?.state, as.kernel.get(missionId)?.termination?.reason]).toEqual(["terminated", "revoked"]);
+  if (loss === "code-eviction") {
+    expect(await as.provider.Grant.find(grantId)).toBeUndefined();
+    expect(await as.provider.RefreshToken.find(refreshToken)).toBeUndefined();
+  }
   expectEnded(await refresh(refreshToken, keys), "revoked");
 }
 
@@ -1220,6 +1230,10 @@ describe("under a Mission that has not ended, a replaced refresh token or redeem
   it("eviction of the Grant alone: a redeemed code still held and marked consumed, presented with a wrong code_verifier, is refused bare and revokes nothing; with its own it is refused bare as reuse, the Mission ends revoked, and the refresh token it issued is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
     await codeReuseAfterLoss("grant-eviction");
   });
+
+  it("eviction of the code alone: a redeemed code the provider no longer holds while its Grant and refresh token stay, presented with a wrong code_verifier, is refused bare and revokes nothing; with its own it is refused bare as reuse, the Mission ends revoked, the provider's Grant and refresh token are removed, and the refresh token is refused mission_error revoked (@spec mission-base#gating, #2095)", async () => {
+    await codeReuseAfterLoss("code-eviction");
+  });
 });
 
 describe("under a Mission that has not ended, a replaced refresh token or redeemed code a restart lost from the provider's memory is reuse, decided from the retained association (@spec mission-base#gating, #2095)", () => {
@@ -1298,5 +1312,40 @@ describe("an RFC 7009 revocation of a refresh token a restart lost from the prov
 
   it("restart: a revocation the kernel cannot record is refused 500 and ends nothing; the retry ends the Mission revoked", async () => {
     await unrecordedRevocationAfterLoss("restart");
+  });
+});
+
+describe("an attested client's RFC 7009 revocation of a refresh token the provider no longer holds is checked against the attestation key its association retains, as the provider checks a held token (@spec mission-base#lifecycle, #2095, R5-T2)", () => {
+  const encode = (part: unknown) => Buffer.from(JSON.stringify(part)).toString("base64url");
+  const attestation = (jwk: unknown) => `${encode({ alg: "ES256", typ: "oauth-client-attestation+jwt" })}.${encode({ cnf: { jwk } })}.signature`;
+
+  it("presented with the attestation key the association retains, the lineage is revoked; with another key, nothing is revoked (@spec mission-base#lifecycle, #2095, R5-T2)", async () => {
+    const bound = await exportJWK((await generateKeyPair("ES256", { extractable: true })).publicKey);
+    const other = await exportJWK((await generateKeyPair("ES256", { extractable: true })).publicKey);
+    const value = "a-refresh-token-the-provider-no-longer-holds";
+    const held = { kind: "refresh_token", grantId: "grant-attested", clientId: "attested-client", attestationJkt: await calculateJwkThumbprint(bound) };
+    const store = { find: (digest: string) => (digest === credentialDigest(value) ? held : undefined) } as unknown as CredentialAssociationStore;
+    const revoked: string[] = [];
+    const fallback = new EndedMissionCredentials({ store, missionBound: () => true }).revocation(async (grantId) => {
+      revoked.push(grantId);
+    });
+    const revoke = (jwk: unknown) =>
+      fallback(
+        {
+          status: 200,
+          oidc: {
+            route: "revocation",
+            entities: {},
+            params: { token: value, token_type_hint: "refresh_token" },
+            client: { clientId: "attested-client", clientAuthMethod: "attest_jwt_client_auth" },
+          },
+          get: (header: string) => (header.toLowerCase() === "oauth-client-attestation" ? attestation(jwk) : ""),
+        } as never,
+        async () => {},
+      );
+    await revoke(other);
+    expect(revoked).toEqual([]);
+    await revoke(bound);
+    expect(revoked).toEqual(["grant-attested"]);
   });
 });
