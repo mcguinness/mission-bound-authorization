@@ -394,7 +394,7 @@ describe("a prefix request is never within an exact grant naming the same resour
   });
 });
 
-describe("containment beside a configured prefix ceiling, through the lifecycle endpoint (@spec containment#selector-matching, #1463)", () => {
+describe("containment beside a configured prefix ceiling, through the development Lifecycle route outside the record policy (@spec containment#selector-matching, #1463)", () => {
   const LIST = "payments:invoice.list";
   const READ = "payments:invoice.read";
   const both = (resource: string): AuthorityEntry =>

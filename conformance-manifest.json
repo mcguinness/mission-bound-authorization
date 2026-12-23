@@ -5238,7 +5238,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Single-process fault coverage: conditional state/version and counter writes admitted from the stored row, rollback-safe nested publication, child fanout admission in the creation transaction, expansion deferral retirement with successor and supersession, and lifecycle state/version with durable publication work and the terminal tombstone in one transaction. The counter now carries a durable operation and artifact identity: the increment and its reservation commit together, a recorded operation identity replays its artifact instead of counting again, an unreleased reservation is never refunded because a missing local acknowledgement is not evidence that no artifact was accepted, and only an authoritative non-acceptance returns a count. A refunded operation identity is terminal and refuses a retry, so nothing issues against a count that was returned; and a pending reservation is exclusive on this instance, so two overlapping callers under one operation identity receive one artifact rather than two against one count. The lifecycle nonce claim and its committed outcome now commit with the transition, with the exact response finalized and recovered outside that transaction, and finalization is guarded on the request digest the claim was made under so a divergent retry can neither overwrite a committed success nor be retained in its place. The expiry clock commits in its own transaction ahead of the requested transition, so refusing that transition never rolls back the expiry it discovered or the expiry's publication. A request's `expected_version` is compared with the version that expiry left, so a caller's earlier version is refused `stale_version` while the expiry stays committed and published once (#250). That claim store's additive schema migration is exercised on a file-backed database carrying the pre-migration shape: every retained outcome keeps its replay identity, and a reopen is a no-op. The continuation anchors and handles are kernel tables written in the committing transaction: the activating commit roots a Mission's lineage with its record, the terminal commit terminates its lineages beside the tombstone, an activation replayed after the Mission terminated roots nothing, and on the file-backed kernel they survive a restart (#250). This does not reach tested in this slice: the artifact itself is still issued outside the kernel transaction (the provider access-token hook is synchronous and has no acceptance boundary), so authoritative issuance state and artifact material are not recorded transactionally before delivery. No multi-process claim."
+   "notes": "Single-process fault coverage: conditional state/version and counter writes admitted from the stored row, rollback-safe nested publication, child fanout admission in the creation transaction, expansion deferral retirement with successor and supersession, and lifecycle state/version with durable publication work and the terminal tombstone in one transaction. The counter now carries a durable operation and artifact identity: the increment and its reservation commit together, a recorded operation identity replays its artifact instead of counting again, an unreleased reservation is never refunded because a missing local acknowledgement is not evidence that no artifact was accepted, and only an authoritative non-acceptance returns a count. A refunded operation identity is terminal and refuses a retry, so nothing issues against a count that was returned; and a pending reservation is exclusive on this instance, so two overlapping callers under one operation identity receive one artifact rather than two against one count. The lifecycle nonce claim and its committed outcome now commit with the transition, with the exact response finalized and recovered outside that transaction, and finalization is guarded on the request digest the claim was made under so a divergent retry can neither overwrite a committed success nor be retained in its place. The expiry clock commits in its own transaction ahead of the requested transition, so refusing that transition never rolls back the expiry it discovered or the expiry's publication. A request's `expected_version` is compared with the version that expiry left, so a caller's earlier version is refused `stale_version` while the expiry stays committed and published once (#250). That claim store's additive schema migration is exercised on a file-backed database carrying the pre-migration shape: every retained outcome keeps its replay identity, and a reopen is a no-op. The continuation anchors and handles are kernel tables written in the committing transaction: the activating commit roots a Mission's lineage with its record, the terminal commit terminates its lineages beside the tombstone, an activation replayed after the Mission terminated roots nothing, and on the file-backed kernel they survive a restart (#250). This does not reach tested in this slice: the artifact itself is still issued outside the kernel transaction (the provider access-token hook is synchronous and has no acceptance boundary), so authoritative issuance state and artifact material are not recorded transactionally before delivery. No multi-process claim. D1470: the two `control-plane lifecycle expiry under a refused operation` witnesses send their operations on the development Lifecycle route of a deployment without the record policy."
   },
   {
    "id": "control-plane.consistency.fresh-observation",
@@ -24075,7 +24075,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "All six cases raise the kernel's DischargeNotFoundError (whose `reason` is issuer-audit only) and the endpoint renders ONE body. The test drives every case, including the unauthorized-target arm (a second AS whose mapping admits a different principal), and asserts the responses are identical apart from each request's own echoed nonce, which cannot be shared: two requests differing only in nonce would trip the divergent-retry rule. Response TIMING is not equalized (the profile's SHOULD on timing side channels is not claimed by this row)."
+   "notes": "All six cases raise the kernel's DischargeNotFoundError (whose `reason` is issuer-audit only) and the endpoint renders ONE body. The test drives every case, including the unauthorized-target arm (a second AS whose mapping admits a different principal), and asserts the responses are identical apart from each request's own echoed nonce, which cannot be shared: two requests differing only in nonce would trip the divergent-retry rule. Response TIMING is not equalized (the profile's SHOULD on timing side channels is not claimed by this row). D1470: in the six-case witness, the unauthorized-target arm goes to a second AS's development Lifecycle route; the other five go to the advertised form-encoded endpoint."
   },
   {
    "id": "status.discharge.auth-failure-outcome",
@@ -24269,7 +24269,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1535 (#1544 review ruling): the well-formed half of the syntax-versus-resolution boundary. The not-found collapse itself is status.discharge.anti-oracle-collapse; its being decided before deduplication is status.discharge.processing-order (proved by dropping the pre-deduplication target authorization: the mapping test gets 400 on the changed event_id)."
+   "notes": "#1535 (#1544 review ruling): the well-formed half of the syntax-versus-resolution boundary. The not-found collapse itself is status.discharge.anti-oracle-collapse; its being decided before deduplication is status.discharge.processing-order (proved by dropping the pre-deduplication target authorization: the mapping test gets 400 on the changed event_id). D1470: in the six-case witness, the unauthorized-target arm goes to a second AS's development Lifecycle route; the other five go to the advertised form-encoded endpoint."
   },
   {
    "id": "status.discharge.selector-mismatch-refusal",
@@ -24300,7 +24300,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "The event_type/condition_digest mismatch is case 5 of the same six-case collapse test, so its indistinguishability from the other five is asserted directly rather than in isolation."
+   "notes": "The event_type/condition_digest mismatch is case 5 of the same six-case collapse test, so its indistinguishability from the other five is asserted directly rather than in isolation. D1470: in the six-case witness, the unauthorized-target arm goes to a second AS's development Lifecycle route; the other five go to the advertised form-encoded endpoint."
   },
   {
    "id": "status.discharge.duplicate-entry-equivalence",
@@ -29488,7 +29488,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1194. Proved by answering the unauthorized caller 403 forbidden instead of the not-found response (provider.ts): step 7 fails. #1535: a client refused by its deployment policy for the Mission gets the unknown Mission's status, body and headers, byte for byte."
+   "notes": "#1194. Proved by answering the unauthorized caller 403 forbidden instead of the not-found response (provider.ts): step 7 fails. #1535: a client refused by its deployment policy for the Mission gets the unknown Mission's status, body and headers, byte for byte. D1470: the workload-principal witness (step 7) sends its suspend on the development Lifecycle route of a deployment without the record policy; the other witnesses use the advertised form-encoded endpoint."
   },
   {
    "id": "status.lifecycle.direct-client-grant",
@@ -89975,7 +89975,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/prefix-ceiling-endpoint.test.ts",
-     "name": "containment beside a configured prefix ceiling, through the lifecycle endpoint (@spec containment#selector-matching, #1463) > an exact service-root selector leaves an entry approved beneath the prefix ceiling untouched, and a declared prefix selector contains it",
+     "name": "containment beside a configured prefix ceiling, through the development Lifecycle route outside the record policy (@spec containment#selector-matching, #1463) > an exact service-root selector leaves an entry approved beneath the prefix ceiling untouched, and a declared prefix selector contains it",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
@@ -89992,7 +89992,7 @@
      "surface": "derivation"
     }
    ],
-   "notes": "#1463, D606. Mutations: a raw string-prefix comparison in selectorOverlapsEntry fails the kernel witness (the exact service root reaches the finer entry); string-equality pairing in effectiveEntriesWithOrigin fails the endpoint witness (the declared prefix selector reaches nothing); dropping the loader's resource_match fails the loader witness. Under the shipped declaration, which permits narrowing every entry the reference admits. Where the declared narrowing does not permit narrowing an entry (undeclared, or outside the declared domain), the effective set still keeps its uncontained remainder, as Visibility requires, and issuance does not carry the modified entry (#1377, D1025; #1891 review, second round)."
+   "notes": "#1463, D606. Mutations: a raw string-prefix comparison in selectorOverlapsEntry fails the kernel witness (the exact service root reaches the finer entry); string-equality pairing in effectiveEntriesWithOrigin fails the endpoint witness (the declared prefix selector reaches nothing); dropping the loader's resource_match fails the loader witness. Under the shipped declaration, which permits narrowing every entry the reference admits. Where the declared narrowing does not permit narrowing an entry (undeclared, or outside the declared domain), the effective set still keeps its uncontained remainder, as Visibility requires, and issuance does not carry the modified entry (#1377, D1025; #1891 review, second round). D1470: the prefix-ceiling endpoint witness sends its contain operations on the development Lifecycle route (JSON, a development service token) of a deployment without the record policy, not the advertised form-encoded endpoint."
   },
   {
    "id": "containment.selector-matching.overlap-applies",
@@ -90017,7 +90017,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/prefix-ceiling-endpoint.test.ts",
-     "name": "containment beside a configured prefix ceiling, through the lifecycle endpoint (@spec containment#selector-matching, #1463) > an exact service-root selector leaves an entry approved beneath the prefix ceiling untouched, and a declared prefix selector contains it",
+     "name": "containment beside a configured prefix ceiling, through the development Lifecycle route outside the record policy (@spec containment#selector-matching, #1463) > an exact service-root selector leaves an entry approved beneath the prefix ceiling untouched, and a declared prefix selector contains it",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
@@ -90046,7 +90046,7 @@
      "surface": "derivation"
     }
    ],
-   "notes": "#1463, D606. The matcher is selectorOverlapsEntry (mission-core containment-selector.ts): resourceWithin in both directions, not the audience helper entryOverlapsResource. Mutations: dropping the entry-within-selector direction fails the broad-selector witness; dropping the selector-within-entry direction fails the fine-selector witness; a raw string-prefix comparison fails the sibling witness; string-equality pairing fails the endpoint witness; removing the shipped rule's prefix fails the shipped-rule witness."
+   "notes": "#1463, D606. The matcher is selectorOverlapsEntry (mission-core containment-selector.ts): resourceWithin in both directions, not the audience helper entryOverlapsResource. Mutations: dropping the entry-within-selector direction fails the broad-selector witness; dropping the selector-within-entry direction fails the fine-selector witness; a raw string-prefix comparison fails the sibling witness; string-equality pairing fails the endpoint witness; removing the shipped rule's prefix fails the shipped-rule witness. D1470: the prefix-ceiling endpoint witness sends its contain operations on the development Lifecycle route (JSON, a development service token) of a deployment without the record policy, not the advertised form-encoded endpoint."
   },
   {
    "id": "containment.selector-matching.undecidable-refused",
@@ -90071,7 +90071,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/prefix-ceiling-endpoint.test.ts",
-     "name": "containment beside a configured prefix ceiling, through the lifecycle endpoint (@spec containment#selector-matching, #1463) > refuses a selector the matcher cannot decide with invalid_request, committing nothing",
+     "name": "containment beside a configured prefix ceiling, through the development Lifecycle route outside the record policy (@spec containment#selector-matching, #1463) > refuses a selector the matcher cannot decide with invalid_request, committing nothing",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
@@ -90088,7 +90088,7 @@
      "surface": "derivation"
     }
    ],
-   "notes": "#1463. Mutations: removing the endpoint check fails the endpoint witness (the kernel's refusal then surfaces as 503); removing the kernel check fails the kernel witness; removing the loader check fails the loader witness. The error code is this implementation's choice, not pinned by the draft."
+   "notes": "#1463. Mutations: removing the endpoint check fails the endpoint witness (the kernel's refusal then surfaces as 503); removing the kernel check fails the kernel witness; removing the loader check fails the loader witness. The error code is this implementation's choice, not pinned by the draft. D1470: the prefix-ceiling endpoint witness sends its contain operations on the development Lifecycle route (JSON, a development service token) of a deployment without the record policy, not the advertised form-encoded endpoint."
   },
   {
    "id": "containment.selector-matching.action-removal",
@@ -90118,7 +90118,7 @@
     },
     {
      "file": "src/services/authorization-server/test/prefix-ceiling-endpoint.test.ts",
-     "name": "containment beside a configured prefix ceiling, through the lifecycle endpoint (@spec containment#selector-matching, #1463) > an exact service-root selector leaves an entry approved beneath the prefix ceiling untouched, and a declared prefix selector contains it",
+     "name": "containment beside a configured prefix ceiling, through the development Lifecycle route outside the record policy (@spec containment#selector-matching, #1463) > an exact service-root selector leaves an entry approved beneath the prefix ceiling untouched, and a declared prefix selector contains it",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
@@ -90129,7 +90129,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1463. Mutation: treating every removal as whole fails the kernel witness. Under the shipped declaration, which permits narrowing every entry the reference admits. Where the declared narrowing does not permit narrowing an entry (undeclared, or outside the declared domain), the effective set still keeps its uncontained remainder, as Visibility requires, and issuance does not carry the modified entry (#1377, D1025; #1891 review, second round). #2095: the narrowing exchange witnesses a Mission left with no effective authority (its whole resource contained) refusing derivation as contained, at issuance gating; removing the authority_contained refusal fails it (gp mutant 1)."
+   "notes": "#1463. Mutation: treating every removal as whole fails the kernel witness. Under the shipped declaration, which permits narrowing every entry the reference admits. Where the declared narrowing does not permit narrowing an entry (undeclared, or outside the declared domain), the effective set still keeps its uncontained remainder, as Visibility requires, and issuance does not carry the modified entry (#1377, D1025; #1891 review, second round). #2095: the narrowing exchange witnesses a Mission left with no effective authority (its whole resource contained) refusing derivation as contained, at issuance gating; removing the authority_contained refusal fails it (gp mutant 1). D1470: the prefix-ceiling endpoint witness sends its contain operations on the development Lifecycle route (JSON, a development service token) of a deployment without the record policy, not the advertised form-encoded endpoint."
   },
   {
    "id": "containment.selector-matching.union",
