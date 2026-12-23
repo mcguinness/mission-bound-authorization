@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS lifecycle_responses (
   state TEXT NOT NULL DEFAULT 'final',
   material_json TEXT,
   response_valid_until INTEGER,
+  disclosure_json TEXT,
   PRIMARY KEY (endpoint, principal, mission_id, nonce)
 ) STRICT;
 CREATE TABLE IF NOT EXISTS discharge_events (
@@ -160,6 +161,28 @@ export type LifecycleResponseMaterial =
   // @spec discharge#discharge-receipt — a forwarded discharge's receipt.
   | { kind: "discharge-receipt"; receipt: Record<string, unknown> };
 
+/**
+ * @spec status#idempotency, status#lifecycle-processing (D1466): what a
+ * retained response discloses beyond the operation's own authorization, as
+ * decided for the exchange that produced it. A replay is that response
+ * unchanged, so its caller must be authorized now for the same disclosure:
+ * the Status read covering each Mission in `statusRead` (the replacement a
+ * forwarded discharge answers with its envelope), and the provenance
+ * privilege for each Mission in `provenance` (an envelope carrying
+ * `authority_hash`). The request digest is not changed by it: the idempotency
+ * comparison excludes authentication.
+ */
+export interface LifecycleDisclosure {
+  statusRead: string[];
+  provenance: string[];
+}
+
+/** A response that discloses nothing beyond the operation's own authorization. */
+export const NO_LIFECYCLE_DISCLOSURE: LifecycleDisclosure = Object.freeze({
+  statusRead: [],
+  provenance: [],
+}) as LifecycleDisclosure;
+
 /** A retained response: claimed and reproducible, or finalized and verbatim. */
 export interface RetainedLifecycleResponse {
   state: LifecycleResponseState;
@@ -170,6 +193,12 @@ export interface RetainedLifecycleResponse {
   body?: string;
   /** The material a `committed` row is finalized from. */
   material?: LifecycleResponseMaterial;
+  /**
+   * The disclosure recorded with the claim. Absent where none was recorded (a
+   * row retained before the column, or an unclaimed response): the replay
+   * then reads it from the retained response itself.
+   */
+  disclosure?: LifecycleDisclosure;
 }
 
 export class LifecycleResponseStore {
@@ -232,6 +261,12 @@ export class LifecycleResponseStore {
        * Recorded with the row, and honoured below.
        */
       responseValidUntil?: number;
+      /**
+       * What the response discloses beyond the operation's own authorization
+       * (D1466). Absent, none is recorded, and a replay reads it from the
+       * retained response.
+       */
+      disclosure?: LifecycleDisclosure;
     },
   ): RetainedLifecycleResponse {
     const nowMs = this.options.now().getTime();
@@ -248,8 +283,9 @@ export class LifecycleResponseStore {
     this.db
       .prepare(
         `INSERT INTO lifecycle_responses (endpoint, principal, mission_id, nonce, request_digest,
-         status, content_type, body, created_at, expires_at, state, material_json, response_valid_until)
-         VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, ?, 'committed', ?, ?)
+         status, content_type, body, created_at, expires_at, state, material_json, response_valid_until,
+         disclosure_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, ?, 'committed', ?, ?, ?)
          ON CONFLICT DO NOTHING`,
       )
       .run(
@@ -264,6 +300,7 @@ export class LifecycleResponseStore {
         expiresAt,
         JSON.stringify(claim.material),
         claim.responseValidUntil ?? null,
+        claim.disclosure ? JSON.stringify(claim.disclosure) : null,
       );
     const row = this.row(key);
     if (!row) throw new Error("lifecycle response claim vanished");
@@ -377,6 +414,9 @@ function toRetained(row: Record<string, unknown>): RetainedLifecycleResponse {
   const material = row.material_json
     ? (JSON.parse(row.material_json as string) as LifecycleResponseMaterial)
     : undefined;
+  const disclosure = row.disclosure_json
+    ? (JSON.parse(row.disclosure_json as string) as LifecycleDisclosure)
+    : undefined;
   return {
     state,
     requestDigest: row.request_digest as string,
@@ -384,6 +424,7 @@ function toRetained(row: Record<string, unknown>): RetainedLifecycleResponse {
     contentType: row.content_type as string,
     ...(state === "final" ? { body: row.body as string } : {}),
     ...(material ? { material } : {}),
+    ...(disclosure ? { disclosure } : {}),
   };
 }
 
@@ -407,6 +448,11 @@ function migrateLifecycleResponses(db: Database): void {
   }
   if (!columns.has("response_valid_until")) {
     db.exec("ALTER TABLE lifecycle_responses ADD COLUMN response_valid_until INTEGER");
+  }
+  // D1466: a row retained before this column records no disclosure, and its
+  // replay reads the disclosure from the retained response instead.
+  if (!columns.has("disclosure_json")) {
+    db.exec("ALTER TABLE lifecycle_responses ADD COLUMN disclosure_json TEXT");
   }
 }
 

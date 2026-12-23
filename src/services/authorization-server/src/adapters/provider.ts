@@ -922,9 +922,11 @@ import {
 import { CONDITION_SELECTOR_RE } from "../kernel/discharge-selector-store.js";
 import {
   LIFECYCLE_ENDPOINT_KEY,
+  type LifecycleDisclosure,
   type LifecycleNonceKey,
   type LifecycleResponseMaterial,
   LifecycleResponseStore,
+  NO_LIFECYCLE_DISCLOSURE,
   type RetainedLifecycleResponse,
 } from "../kernel/lifecycle-idempotency.js";
 import {
@@ -5690,6 +5692,28 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
     mayReadStatus(principal) && readCovers(principal, missionId) && discloseProvenance(principal);
 
   /**
+   * @spec status#idempotency, status#lifecycle-processing (D1466): whether the
+   * caller retransmitting a Lifecycle request may receive the response
+   * retained for it. A replay is the original response unchanged, never
+   * re-executed or re-disclosed, so the caller's CURRENT authorization must
+   * cover everything that response discloses beyond the operation's own
+   * authorization (decided before deduplication): the Status read of each
+   * Mission whose signed state it reports under that grant (the replacement a
+   * forwarded discharge answers with its envelope), its coverage of that
+   * Mission included, and the provenance privilege for each Mission whose
+   * `authority_hash` it carries. A broader caller receives exactly the
+   * original disclosure. A disclosure that cannot be read is not authorized.
+   */
+  const replayDisclosable = (principal: ServiceTokenPrincipal, stored: RetainedLifecycleResponse): boolean => {
+    const disclosure = stored.disclosure ?? retainedDisclosure(stored);
+    if (disclosure === undefined) return false;
+    return (
+      disclosure.statusRead.every((id) => mayReadStatus(principal) && readCovers(principal, id)) &&
+      disclosure.provenance.every((id) => provenanceDisclosed(principal, id))
+    );
+  };
+
+  /**
    * @spec authority-server#join-disclosure (#818; #1591, D708): whether the
    * authenticated caller is enrolled in the PDP role for the requested
    * enforcement scope, read from the deployment's enrollment configuration
@@ -6906,6 +6930,16 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           return;
         }
         if (stored) {
+          // @spec status#idempotency, status#lifecycle-processing (D1466): the
+          // caller's authorization is checked before every replay, the
+          // disclosure the original response carries included. A caller who
+          // cannot receive it now is refused with the not-found response,
+          // delivered WITHOUT retention, so the original response and the
+          // nonce's reservation stay as they were.
+          if (!replayDisclosable(principal, stored)) {
+            refuseNotFound();
+            return;
+          }
           // @spec status#idempotency — a FINAL row replays its exact retained
           // bytes: the profile says the ORIGINAL response, and re-signing an
           // ECDSA envelope would produce different bytes every time.
@@ -6966,13 +7000,14 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           // @spec control-plane#serialization — the discharge latch, the nonce
           // claim and the OBSERVATION (or receipt) the response reports commit
           // together; only the signature happens after.
-          claimResponse: (material, contentType, validUntilMs) => {
+          claimResponse: (material, contentType, validUntilMs, disclosure) => {
             lifecycleResponses.claimInCallerTx(nonceKey, {
               requestDigest: digest,
               status: 200,
               contentType,
               material,
               responseValidUntil: validUntilMs,
+              disclosure,
             });
           },
           sendSigned: (contentType, jws) => send(200, contentType, jws),
@@ -7018,6 +7053,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
               status: 200,
               contentType: "application/json",
               material: { kind: "json", body: outcome },
+              disclosure: NO_LIFECYCLE_DISCLOSURE,
             });
             return { evidence, outcome };
           });
@@ -7073,11 +7109,12 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           // carries `authorization_details`; `sub` is the acting party
           // (status#lifecycle-authorization); `nonce` is the request's. An
           // idempotent success reports the current state.
+          const disclosesProvenance = provenanceDisclosed(principal, missionId);
           const observation = kernel.observeInCallerTx(missionId, {
             requester: principal.principal_id,
             actingParty: principal.principal_id,
             nonce,
-            ...(provenanceDisclosed(principal, missionId) ? { discloseProvenance: true } : {}),
+            ...(disclosesProvenance ? { discloseProvenance: true } : {}),
           });
           lifecycleResponses.claimInCallerTx(nonceKey, {
             requestDigest: digest,
@@ -7085,6 +7122,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
             contentType: MISSION_STATUS_RESPONSE_MEDIA_TYPE,
             material: { kind: "status-observation", observation: observation as unknown as Record<string, unknown> },
             responseValidUntil: observation.exp * 1000,
+            disclosure: { statusRead: [], provenance: disclosesProvenance ? [missionId] : [] },
           });
           return { record, observation };
         });
@@ -10807,6 +10845,39 @@ const RFC3339_RE = /^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-
  * and the first bytes retained for a claim are the ones every exchange
  * delivers ({@link LifecycleResponseStore.record}).
  */
+/**
+ * @spec status#idempotency (D1466): the disclosure a retained response makes,
+ * read from the response itself, for a row that recorded none (retained
+ * before the record existed, or unclaimed). A JSON response or a Discharge
+ * Receipt discloses nothing beyond the operation's authorization. A signed
+ * Mission Status Response discloses the Status read of the Mission it
+ * describes when it reports a forwarded discharge, and the provenance
+ * privilege for it when it carries `authority_hash`. Undefined when the
+ * response cannot be read, so the replay is refused.
+ */
+function retainedDisclosure(stored: RetainedLifecycleResponse): LifecycleDisclosure | undefined {
+  if (stored.contentType !== MISSION_STATUS_RESPONSE_MEDIA_TYPE) return NO_LIFECYCLE_DISCLOSURE;
+  let payload: Record<string, unknown> | undefined;
+  try {
+    payload =
+      stored.state === "final"
+        ? (decodeJwt(stored.body ?? "") as Record<string, unknown>)
+        : stored.material?.kind === "status-observation"
+          ? ((stored.material.observation as { payload?: Record<string, unknown> }).payload ?? undefined)
+          : undefined;
+  } catch {
+    return undefined;
+  }
+  const mission = payload?.mission as Record<string, unknown> | undefined;
+  const id = mission?.id;
+  if (typeof id !== "string") return undefined;
+  const forwarded = (payload?.discharge_result as { forwarded_from?: unknown } | undefined)?.forwarded_from !== undefined;
+  return {
+    statusRead: forwarded ? [id] : [],
+    provenance: mission?.authority_hash !== undefined ? [id] : [],
+  };
+}
+
 async function finalizeRetainedResponse(
   kernel: MissionKernel,
   stored: RetainedLifecycleResponse,
@@ -10848,7 +10919,13 @@ async function handleDischarge(input: {
    * or a Discharge Receipt), so the committed outcome and its replayable
    * material are durable before anything is signed.
    */
-  claimResponse?: (material: LifecycleResponseMaterial, contentType: string, validUntilMs: number) => void;
+  claimResponse?: (
+    material: LifecycleResponseMaterial,
+    contentType: string,
+    validUntilMs: number,
+    /** What the response discloses beyond the discharge's own authorization (D1466). */
+    disclosure: LifecycleDisclosure,
+  ) => void;
   sendSigned: (contentType: string, jws: string) => void;
   sendJson: (status: number, json: Record<string, unknown>) => void;
   sendNotFound: () => void;
@@ -10919,6 +10996,7 @@ async function handleDischarge(input: {
           { kind: "discharge-receipt", receipt: receipt as unknown as Record<string, unknown> },
           DISCHARGE_RECEIPT_MEDIA_TYPE,
           receipt.exp * 1000,
+          NO_LIFECYCLE_DISCLOSURE,
         );
         return { kind: "receipt" as const, receipt };
       }
@@ -10928,12 +11006,13 @@ async function handleDischarge(input: {
       // `sub` is the acting party (status#lifecycle-authorization), for the
       // targeted Mission and a forwarded replacement alike: the envelope is
       // the Status Response, never signed for the Mission's own client.
+      const disclosesProvenance = input.provenanceDisclosed(described.id);
       const captured = kernel.observeInCallerTx(described.id, {
         requester: principal.principal_id,
         actingParty: principal.principal_id,
         nonce,
         dischargeResult: result,
-        ...(input.provenanceDisclosed(described.id) ? { discloseProvenance: true } : {}),
+        ...(disclosesProvenance ? { discloseProvenance: true } : {}),
       });
       input.claimResponse?.(
         {
@@ -10942,6 +11021,12 @@ async function handleDischarge(input: {
         },
         MISSION_STATUS_RESPONSE_MEDIA_TYPE,
         captured.exp * 1000,
+        // A forwarded discharge's envelope reports the replacement under the
+        // Status read grant; the targeted Mission's is the discharge's own.
+        {
+          statusRead: result.forwarded_from ? [described.id] : [],
+          provenance: disclosesProvenance ? [described.id] : [],
+        },
       );
       return { kind: "status" as const, observation: captured };
     });
