@@ -126979,9 +126979,51 @@
      "name": "a lineage revocation whose commit failed holds across a restart (@spec mission-base#lifecycle, mission-base#gating, #2095, D1383 P0) > the Agent revokes the lineage while the revoke commit fails; after a restart on the same kernel file the instance reads revoked, and the Dispatcher's delivered token, of its own delivery grant, is refused a handoff with mission_error revoked",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "an RFC 7009 revocation of a refresh token that load evicted from the provider's memory store ends its lineage through the retained association (@spec mission-base#lifecycle, #2095, R5-T2) > eviction: an active Mission's evicted refresh token keeps its association; an unknown value, a code and the token from another client change nothing; its own client's revocation ends that Mission revoked alone, and the public client's its own",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "an RFC 7009 revocation of a refresh token that load evicted from the provider's memory store ends its lineage through the retained association (@spec mission-base#lifecycle, #2095, R5-T2) > eviction of the token alone: its own client's revocation ends the Mission revoked and removes the Grant the provider still held",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "an RFC 7009 revocation of a refresh token that load evicted from the provider's memory store ends its lineage through the retained association (@spec mission-base#lifecycle, #2095, R5-T2) > eviction: a replaced refresh token, revoked by its own client, ends the Mission revoked",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "an RFC 7009 revocation of a refresh token that load evicted from the provider's memory store ends its lineage through the retained association (@spec mission-base#lifecycle, #2095, R5-T2) > eviction of the replaced token alone: its revocation ends the Mission revoked and removes the Grant and successor the provider still held",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "an RFC 7009 revocation of a refresh token that load evicted from the provider's memory store ends its lineage through the retained association (@spec mission-base#lifecycle, #2095, R5-T2) > eviction of the Grant alone: the replaced token the provider still holds, revoked, ends the Mission revoked and removes the successor",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "an RFC 7009 revocation of a refresh token a restart lost from the provider's memory ends its lineage through the retained association (@spec mission-base#lifecycle, #2095, R5-T2) > restart: an active Mission's lost refresh token keeps its association; an unknown value, a code and the token from another client change nothing; its own client's revocation ends that Mission revoked alone, and the public client's its own",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "an RFC 7009 revocation of a refresh token a restart lost from the provider's memory ends its lineage through the retained association (@spec mission-base#lifecycle, #2095, R5-T2) > restart: a replaced refresh token, revoked by its own client, ends the Mission revoked",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Reference AS (#2095): the endpoint is served wherever the token-revocation capability is configured, which it is by default, or the Mission Record policy is, which serves it though the capability is off (`capabilityServed`, D1460 T-F2). Proved by removing the termination on the revoked grant. The Template instance's lineage (#2095 C4f, D1379): N-Q1 revokes the Agent's refresh token from the handoff redemption at the advertised endpoint and the instance ends revoked; a refresh token on the per-redemption Grant instead leaves the instance active (mutant killed). Durable under failure (D1383 P0): the AS records the accepted revocation (`lineage_revocations`) before the `revoked` transition, so a revoke commit that fails still ends the Mission at every later read, under every grant bound to it and through its descendants, and across a restart; mutation: dropping the recorded request lets the child refresh and the second handoff issue."
+   "notes": "Reference AS (#2095): the endpoint is served wherever the token-revocation capability is configured, which it is by default, or the Mission Record policy is, which serves it though the capability is off (`capabilityServed`, D1460 T-F2). Proved by removing the termination on the revoked grant. The Template instance's lineage (#2095 C4f, D1379): N-Q1 revokes the Agent's refresh token from the handoff redemption at the advertised endpoint and the instance ends revoked; a refresh token on the per-redemption Grant instead leaves the instance active (mutant killed). Durable under failure (D1383 P0): the AS records the accepted revocation (`lineage_revocations`) before the `revoked` transition, so a revoke commit that fails still ends the Mission at every later read, under every grant bound to it and through its descendants, and across a restart; mutation: dropping the recorded request lets the child refresh and the second handoff issue. R5-T2 (D1466, D1470): the token is accepted, and its revocation ends the Mission, also once load has evicted it (with every entry written before it, alone while its Grant stays, or its Grant alone) or a restart has lost it: a refresh token the revocation route finds no token for resolves through its retained credential association (EndedMissionCredentials.revocation), replaced or not, and its lineage is revoked as reuse revokes it. Another client's presentation, confidential or public, a code and an unknown value keep the 200 and change nothing; a Mission already completed keeps its termination and version, and an expired one stays expired; a revocation the kernel cannot record answers 500. Proved by mutation: the fallback removed, the client check dropped, the kind check dropped, the provider's Grant left in place, the kernel failure swallowed, and a replaced token skipped were each caught. The provider-found and status guards are equivalent here: every provider decline answered 200 also fails the client check, save an attested client's binding, which no harness registers."
   },
   {
    "id": "base.lifecycle.ending-authorization-recorded",
