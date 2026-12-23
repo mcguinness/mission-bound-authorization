@@ -91468,7 +91468,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1178 (#1249 review): preserves RFC 9449 Section 8's challenge under the invalid_dpop_proof mapping. D1470: the reference requires a DPoP nonce only on the TEST-ONLY testDpopNonces assembly, where oidc-provider's nonce source serves its own grants and the custom grants' proof verifier alike; the witness sends no nonce, then one that is not current, and asserts each challenge carries only error and error_description and a DPoP-Nonce header the AS accepts. Proved by mutation: the challenge mapped to invalid_dpop_proof, the header dropped or naming a nonce the AS does not accept, a missing or mismatched nonce accepted, and the nonce source left unwired from the custom grants were each caught."
+   "notes": "#1178 (#1249 review): preserves RFC 9449 Section 8's challenge under the invalid_dpop_proof mapping. D1470: the reference requires a DPoP nonce only on the TEST-ONLY testDpopNonces assembly, where oidc-provider's nonce source serves its own grants and the custom grants' proof verifier alike; the witness sends no nonce, no nonce with an iat ten minutes old, and a nonce that is not current, and asserts each challenge carries only error and error_description and a DPoP-Nonce header the AS accepts. Proved by mutation: the challenge mapped to invalid_dpop_proof, the header dropped or naming a nonce the AS does not accept, a missing or mismatched nonce accepted, the nonce checked after the iat acceptance window, and the nonce source left unwired from the custom grants were each caught."
   },
   {
    "id": "child-delegation.child-actor-eligibility.absence-defers-to-policy",
@@ -97441,7 +97441,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1178 (#1249 review): preserves RFC 9449 Section 8's challenge under the invalid_dpop_proof mapping. D1470: the reference requires a DPoP nonce only on the TEST-ONLY testDpopNonces assembly, where oidc-provider's nonce source serves its own grants and the custom grants' proof verifier alike; the witness sends no nonce, then one that is not current, and asserts each challenge carries only error and error_description and a DPoP-Nonce header the AS accepts. Proved by mutation: the challenge mapped to invalid_dpop_proof, the header dropped or naming a nonce the AS does not accept, a missing or mismatched nonce accepted, and the nonce source left unwired from the custom grants were each caught."
+   "notes": "#1178 (#1249 review): preserves RFC 9449 Section 8's challenge under the invalid_dpop_proof mapping. D1470: the reference requires a DPoP nonce only on the TEST-ONLY testDpopNonces assembly, where oidc-provider's nonce source serves its own grants and the custom grants' proof verifier alike; the witness sends no nonce, no nonce with an iat ten minutes old, and a nonce that is not current, and asserts each challenge carries only error and error_description and a DPoP-Nonce header the AS accepts. Proved by mutation: the challenge mapped to invalid_dpop_proof, the header dropped or naming a nonce the AS does not accept, a missing or mismatched nonce accepted, the nonce checked after the iat acceptance window, and the nonce source left unwired from the custom grants were each caught."
   },
   {
    "id": "core.error-mapping.token-exchange-dpop-proof",
@@ -104733,7 +104733,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1178 (#1249 review): preserves RFC 9449 Section 8's challenge under the invalid_dpop_proof mapping. D1470: the reference requires a DPoP nonce only on the TEST-ONLY testDpopNonces assembly, where oidc-provider's nonce source serves its own grants and the custom grants' proof verifier alike; the witness sends no nonce, then one that is not current, and asserts each challenge carries only error and error_description and a DPoP-Nonce header the AS accepts. Proved by mutation: the challenge mapped to invalid_dpop_proof, the header dropped or naming a nonce the AS does not accept, a missing or mismatched nonce accepted, and the nonce source left unwired from the custom grants were each caught."
+   "notes": "#1178 (#1249 review): preserves RFC 9449 Section 8's challenge under the invalid_dpop_proof mapping. D1470: the reference requires a DPoP nonce only on the TEST-ONLY testDpopNonces assembly, where oidc-provider's nonce source serves its own grants and the custom grants' proof verifier alike; the witness sends no nonce, no nonce with an iat ten minutes old, and a nonce that is not current, and asserts each challenge carries only error and error_description and a DPoP-Nonce header the AS accepts. Proved by mutation: the challenge mapped to invalid_dpop_proof, the header dropped or naming a nonce the AS does not accept, a missing or mismatched nonce accepted, the nonce checked after the iat acceptance window, and the nonce source left unwired from the custom grants were each caught."
   },
   {
    "id": "expansion.completion.deferred-opt-in",
@@ -126697,7 +126697,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "D1470: the reference requires a DPoP nonce only on the TEST-ONLY testDpopNonces assembly, where oidc-provider's nonce source serves its own grants and the custom grants' proof verifier alike; the witness sends no nonce, then one that is not current, and asserts each challenge carries only error and error_description and a DPoP-Nonce header the AS accepts. The code is read unconsumed after both challenges, the retry with the supplied nonce redeems it, and a second presentation is invalid_grant. Two layers keep it: oidc-provider checks the proof before it finds the code, and the hold returns a code consumed before the gate (leavesGrantUsable). Proved by mutation: a code consumed on the challenge with the hold's exemption removed was caught; consumed with the exemption kept, the hold returned it."
+   "notes": "D1470: the reference requires a DPoP nonce only on the TEST-ONLY testDpopNonces assembly, where oidc-provider's nonce source serves its own grants and the custom grants' proof verifier alike; the witness sends no nonce, no nonce with an iat ten minutes old, and a nonce that is not current, and asserts each challenge carries only error and error_description and a DPoP-Nonce header the AS accepts. The code is read unconsumed after both challenges, the retry with the supplied nonce redeems it, and a second presentation is invalid_grant. Two layers keep it: oidc-provider checks the proof before it finds the code, and the hold returns a code consumed before the gate (leavesGrantUsable). Proved by mutation: a code consumed on the challenge with the hold's exemption removed was caught; consumed with the exemption kept, the hold returned it."
   },
   {
    "id": "base.gating.pre-gate-preserves-code",
