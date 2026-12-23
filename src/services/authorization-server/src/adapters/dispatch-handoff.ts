@@ -519,7 +519,12 @@ export async function handleDispatchHandoffRedemption(
   // proof failure is invalid_dpop_proof (@spec RFC 9449 Section 4.3, #1163
   // review), a stale or incomplete proof included.
   const proofJws = ctx.get("DPoP");
-  if (!proofJws) throw new errors.InvalidRequest("DPoP proof JWT required");
+  if (!proofJws) {
+    // D1419 (5): a missing required proof is a failed proof, as the
+    // exchange leg answers it.
+    refuseTokenEndpointProof(ctx, { description: "DPoP proof JWT required" });
+    return;
+  }
   const verified = await verifyTokenEndpointDpop(opts, proofJws);
   if (!verified.ok) {
     refuseTokenEndpointProof(ctx, verified);

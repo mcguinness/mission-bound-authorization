@@ -73,6 +73,7 @@ import Provider, {
   type ResourceServer,
 } from "oidc-provider";
 import revokeGrant from "oidc-provider/lib/helpers/revoke.js";
+import instance from "oidc-provider/lib/helpers/weak_cache.js";
 import { loadReusableGrant, missionInteractionPolicy, ORDINARY_REQUEST_REFUSAL } from "./interaction-policy.js";
 import { acceptsBaseOnly, implementsLayers, layersOf, type MissionLayers, missionRequested } from "./mission-layers.js";
 import { type GovernedResourcePolicy, governedResourceRefusal, isMissionGovernedResource } from "./governed-resources.js";
@@ -864,7 +865,7 @@ import {
   HISTORICAL_KEY_SET_MEDIA_TYPE,
 } from "../kernel/historical-key-set.js";
 import { JWKS_MAX_AGE_SECONDS } from "../kernel/signing-key-ring.js";
-import { type DpopProofReplay, newDpopProofReplay, refuseTokenEndpointProof } from "./dpop-replay.js";
+import { type DpopNonceSource, type DpopProofReplay, newDpopProofReplay, refuseTokenEndpointProof } from "./dpop-replay.js";
 import {
   handleTransactionAuthorization,
   newTxnWorkflows,
@@ -1597,6 +1598,18 @@ export interface AdapterOptions {
    * invalid_dpop_proof.
    */
   dpopProofReplay?: DpopProofReplay;
+  /**
+   * TEST-ONLY (D1470): require a DPoP nonce (RFC 9449 Section 8) at the
+   * token endpoint, from a secret drawn at boot, so a test can exercise the
+   * `use_dpop_nonce` challenge on every grant. Production callers MUST omit
+   * this.
+   */
+  testDpopNonces?: boolean;
+  /**
+   * Set by buildProvider when `testDpopNonces` is on: oidc-provider's nonce
+   * source, which the custom grants' proof verifier checks too.
+   */
+  dpopNonces?: DpopNonceSource;
   /**
    * @spec status#security-considerations (#1686): the per-consumer limit on
    * the Mission Status operation, both routes. Defaults to
@@ -3239,7 +3252,11 @@ export function buildProvider(opts: AdapterOptions): Provider {
           ...deploymentRarTypes,
         },
       },
-      dPoP: { enabled: true },
+      // TEST-ONLY (D1470): a nonce required at the token endpoint alone.
+      dPoP:
+        opts.testDpopNonces === true
+          ? { enabled: true, nonceSecret: randomBytes(32), requireNonce: (ctx: KoaContextWithOIDC) => ctx.oidc?.route === "token" }
+          : { enabled: true },
       // TEST-ONLY (#1531, D741): the reference implements no client
       // credentials issuance; a test enables the grant to exercise the
       // governed-resource rule on it.
@@ -3831,6 +3848,11 @@ export function buildProvider(opts: AdapterOptions): Provider {
 
   const provider = new Provider(opts.issuer, configuration);
   built = provider;
+  if (opts.testDpopNonces === true) {
+    const nonces = instance(provider).DPoPNonces;
+    if (!nonces) throw new Error("testDpopNonces: oidc-provider holds no DPoP nonce source");
+    opts.dpopNonces = nonces;
+  }
   registerApprovalHolds(provider, approvalHolds);
   const resumes = new ResumeTracker();
   registerResumeTracker(provider, resumes);

@@ -54,6 +54,8 @@ declare module "oidc-provider/lib/helpers/weak_cache.js" {
         dPoP: { allowReplay: boolean };
       };
     };
+    /** Present when `features.dPoP.nonceSecret` is configured (lib/provider.js). */
+    DPoPNonces?: { nextChallenge(): string; checkChallenge(challenge: string): boolean };
   }
   export default function instance(provider: unknown): ProviderInternals;
 }

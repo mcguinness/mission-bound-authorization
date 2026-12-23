@@ -1733,7 +1733,7 @@ describe("Dispatch Handoff: redemption refusals (@spec mission-template#dispatch
     expect((await err(await redeem(whole))).error).toBe("invalid_grant");
   });
 
-  it("a redemption without a DPoP proof is refused", async () => {
+  it("a redemption without a DPoP proof is refused invalid_dpop_proof with neither Mission member, taking nothing, and the same grant then redeems (D1419 (5))", async () => {
     const instance = await dispatchInstance();
     const grant = await grantFor(instance);
     const res = await fetch(TOKEN_ENDPOINT, {
@@ -1747,9 +1747,10 @@ describe("Dispatch Handoff: redemption refusals (@spec mission-template#dispatch
       }).toString(),
     });
     expect(res.status).toBe(400);
-    const body = (await res.json()) as { error?: string; error_description?: string };
-    expect(body.error).toBe("invalid_request");
-    expect(body.error_description).toBe("DPoP proof JWT required");
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body).toEqual({ error: "invalid_dpop_proof", error_description: "DPoP proof JWT required" });
+    const redeemed = await redeem(grant);
+    expect(redeemed.status, await redeemed.clone().text()).toBe(200);
   });
 });
 

@@ -66214,7 +66214,7 @@
     },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: redemption refusals (@spec mission-template#dispatch-handoff redemption) > a redemption without a DPoP proof is refused",
+     "name": "Dispatch Handoff: redemption refusals (@spec mission-template#dispatch-handoff redemption) > a redemption without a DPoP proof is refused invalid_dpop_proof with neither Mission member, taking nothing, and the same grant then redeems (D1419 (5))",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
@@ -66616,7 +66616,7 @@
    "surface": "token-endpoint",
    "assertion": "refusal",
    "observation": {
-    "normative": "the redemption refuses invalid_dpop_proof a proof without iat, a stale or future-dated one, and one whose header key carries private or symmetric (oct) members, taking nothing, after which the same grant redeems; a redemption without a proof is refused invalid_request"
+    "normative": "the redemption refuses invalid_dpop_proof a proof without iat, a stale or future-dated one, and one whose header key carries private or symmetric (oct) members, and a redemption without a proof, each taking nothing, after which the same grant redeems"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -66629,12 +66629,12 @@
     },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: redemption refusals (@spec mission-template#dispatch-handoff redemption) > a redemption without a DPoP proof is refused",
+     "name": "Dispatch Handoff: redemption refusals (@spec mission-template#dispatch-handoff redemption) > a redemption without a DPoP proof is refused invalid_dpop_proof with neither Mission member, taking nothing, and the same grant then redeems (D1419 (5))",
      "level": "endpoint",
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1163 review P1 (RFC 9449 Section 4.3); the same verifyTokenEndpointDpop as the exchange. Every proof failure at redemption is invalid_dpop_proof (the child redemption, whose block this was copied from, answers invalid_request for an invalid proof). A private `d` is also refused by jose itself; the symmetric case (an HS256 proof under an oct key, which jose would verify) is the check's own witness. Proved by disabling the check (dispatch-handoff mutation harnesses, #1158 and the #1163 review)."
+   "notes": "#1163 review P1 (RFC 9449 Section 4.3); the same verifyTokenEndpointDpop as the exchange. Every proof failure at redemption is invalid_dpop_proof (the child redemption, whose block this was copied from, answers invalid_request for an invalid proof). A private `d` is also refused by jose itself; the symmetric case (an HS256 proof under an oct key, which jose would verify) is the check's own witness. Proved by disabling the check (dispatch-handoff mutation harnesses, #1158 and the #1163 review). D1419 (5), D1470: a redemption without a proof is invalid_dpop_proof, as at the exchange leg, where it was invalid_request; the witness asserts the same grant then redeems."
   },
   {
    "id": "template.handoff.self-dispatch-skips",
@@ -124705,7 +124705,7 @@
     },
     {
      "file": "src/services/authorization-server/test/dispatch-handoff.test.ts",
-     "name": "Dispatch Handoff: redemption refusals (@spec mission-template#dispatch-handoff redemption) > a redemption without a DPoP proof is refused",
+     "name": "Dispatch Handoff: redemption refusals (@spec mission-template#dispatch-handoff redemption) > a redemption without a DPoP proof is refused invalid_dpop_proof with neither Mission member, taking nothing, and the same grant then redeems (D1419 (5))",
      "level": "endpoint",
      "surface": "token-endpoint"
     }

@@ -1576,6 +1576,12 @@ export async function buildAuthorizationServer(opts: {
    * no client-credentials issuance; production callers MUST omit this.
    */
   testClientCredentials?: boolean;
+  /**
+   * TEST-ONLY (D1470): require a DPoP nonce (RFC 9449 Section 8) at the token
+   * endpoint, so a test can exercise the `use_dpop_nonce` challenge on every
+   * grant. Production callers MUST omit this.
+   */
+  testDpopNonces?: boolean;
   /** Enable the base record endpoint and require bounded Mission requests at PAR. */
   missionRecords?: import("./adapters/mission-record.js").RecordPolicy;
   /**
@@ -2501,6 +2507,7 @@ export async function buildAuthorizationServer(opts: {
     ...(opts.bearerTokenExchange === true ? { bearerTokenExchange: true } : {}),
     ...(dependency ? { authorityDependencyDeclared: true } : {}),
     ...(opts.testClientCredentials === true ? { testClientCredentials: true } : {}),
+    ...(opts.testDpopNonces === true ? { testDpopNonces: true } : {}),
     // @spec mission#delegation-constraints (#869): the issuance index, which
     // is also the delegation accounting, exposed on BuiltAs.
     tokenIssuanceStore,

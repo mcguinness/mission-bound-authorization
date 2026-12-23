@@ -27,11 +27,22 @@ export {
   newDpopProofReplay,
 } from "@mission/core";
 
+/**
+ * @spec RFC 9449 Section 8: the authorization server's DPoP nonce source,
+ * oidc-provider's own, so its grants and the custom grants accept one nonce.
+ */
+export interface DpopNonceSource {
+  nextChallenge(): string;
+  checkChallenge(challenge: string): boolean;
+}
+
 /** A token-endpoint proof the shared verifier did not accept. */
 export interface TokenEndpointProofFailure {
   description: string;
   /** Set when the replay cache is at its bound: the refusal is retryable. */
   retryAfterS?: number;
+  /** Set when the proof lacks the nonce the AS requires: the nonce to retry with. */
+  nonce?: string;
 }
 
 /**
@@ -39,9 +50,18 @@ export interface TokenEndpointProofFailure {
  * proof the shared verifier did not accept. A proof that fails a check is
  * `invalid_dpop_proof`. A new proof refused only because the replay cache is
  * at its bound is `temporarily_unavailable` (HTTP 503) with `Retry-After`: a
- * retry with a fresh proof may succeed once capacity frees.
+ * retry with a fresh proof may succeed once capacity frees. A proof without
+ * the nonce the AS requires is `use_dpop_nonce` with a fresh `DPoP-Nonce`
+ * (RFC 9449 Section 8), never `invalid_dpop_proof`.
  */
 export function refuseTokenEndpointProof(ctx: KoaContextWithOIDC, failure: TokenEndpointProofFailure): void {
+  if (failure.nonce !== undefined) {
+    ctx.status = 400;
+    ctx.body = { error: "use_dpop_nonce", error_description: failure.description };
+    ctx.set("cache-control", "no-store");
+    ctx.set("DPoP-Nonce", failure.nonce);
+    return;
+  }
   const unavailable = failure.retryAfterS !== undefined;
   ctx.status = unavailable ? 503 : 400;
   ctx.body = {

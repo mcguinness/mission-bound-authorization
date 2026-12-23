@@ -78,6 +78,7 @@ import {
   validateMissionIntent,
 } from "../src/index.js";
 import { actorClients } from "./actor-profiles.helper.js";
+import instance from "oidc-provider/lib/helpers/weak_cache.js";
 
 const PORT = 14485;
 /** Rebound while a describe runs on the record-policy assembly ({@link onRecordPolicyAssembly}). */
@@ -216,6 +217,22 @@ const intentJson = (goal: string, _actions: string[], expiresAt: string = FAR_EX
  * as non-widening.
  */
 async function issuePredecessor(actions: string[]): Promise<{ missionId: string; accessToken: string; refreshToken: string }> {
+  const { code, verifier } = await approvedCode(actions);
+  const tok = await tokenRequest({
+    grant_type: "authorization_code",
+    code,
+    redirect_uri: REDIRECT_URI,
+    code_verifier: verifier,
+    resource: RESOURCE,
+  });
+  const body = (await tok.json()) as { access_token: string; refresh_token: string };
+  expect(tok.status, JSON.stringify(body)).toBe(200);
+  const claims = decodeJwt(body.access_token) as { mission: { id: string } };
+  return { missionId: claims.mission.id, accessToken: body.access_token, refreshToken: body.refresh_token };
+}
+
+/** The PAR and interactive approval of `issuePredecessor`, stopping at the Mission authorization code. */
+async function approvedCode(actions: string[]): Promise<{ code: string; verifier: string }> {
   const jar = new Map<string, string>();
   const verifier = "expansion-endpoint-verifier-0123456789-0123456789";
   const challenge = Buffer.from(
@@ -264,19 +281,7 @@ async function issuePredecessor(actions: string[]): Promise<{ missionId: string;
     storeCookies(res, jar);
     location = res.headers.get("location") as string;
   }
-  const code = new URL(location).searchParams.get("code") as string;
-
-  const tok = await tokenRequest({
-    grant_type: "authorization_code",
-    code,
-    redirect_uri: REDIRECT_URI,
-    code_verifier: verifier,
-    resource: RESOURCE,
-  });
-  const body = (await tok.json()) as { access_token: string; refresh_token: string };
-  expect(tok.status, JSON.stringify(body)).toBe(200);
-  const claims = decodeJwt(body.access_token) as { mission: { id: string } };
-  return { missionId: claims.mission.id, accessToken: body.access_token, refreshToken: body.refresh_token };
+  return { code: new URL(location).searchParams.get("code") as string, verifier };
 }
 
 /** A refresh of a Mission's grant lineage as ap-agent, under dpopKeys. */
@@ -385,6 +390,37 @@ function onRecordPolicyAssembly(): void {
   afterAll(() => {
     listening?.close();
     recordPolicyLifetime = {};
+    if (saved) {
+      as = saved.as;
+      ISSUER = saved.issuer;
+      clientKey = saved.clientKey;
+      remoteJwks = saved.remoteJwks;
+    }
+  });
+}
+
+const NONCE_PORT = 14486;
+
+/**
+ * @spec RFC 9449 Section 8 (D1470): run the enclosing describe on a second
+ * assembly that requires a DPoP nonce at the token endpoint, the TEST-ONLY
+ * `testDpopNonces` seam. Rebinds the module's assembly, issuer, client key and
+ * key set for the describe and restores them after; `tokenRequest` answers
+ * each challenge with the nonce it supplies.
+ */
+function onNonceAssembly(): void {
+  let saved: { as: BuiltAs; issuer: string; clientKey: CryptoKey; remoteJwks: ReturnType<typeof createRemoteJWKSet> } | undefined;
+  let listening: Server | undefined;
+  beforeAll(async () => {
+    saved = { as, issuer: ISSUER, clientKey, remoteJwks };
+    ISSUER = `http://localhost:${NONCE_PORT}`;
+    as = await buildAuthorizationServer(assemblyOptions(ISSUER, { testDpopNonces: true }));
+    listening = as.provider.listen(NONCE_PORT);
+    clientKey = (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey;
+    remoteJwks = createRemoteJWKSet(new URL(`${ISSUER}/jwks`));
+  });
+  afterAll(() => {
+    listening?.close();
     if (saved) {
       as = saved.as;
       ISSUER = saved.issuer;
@@ -3217,5 +3253,129 @@ describe("the release fence on the expansion deferral's deferred grant and its r
     expect(committed.missionId()).toBe(successorId);
     expect(as.kernel.get(successorId)?.termination?.reason).toBe("revoked");
     expectFenceRefusal(res, "invalid_request");
+  });
+});
+
+describe("a DPoP nonce challenge at the token endpoint takes nothing, and the retry with its nonce succeeds (@spec RFC 9449 Section 8, mission-base#gating, mission#error-mapping, child-delegation#request-processing, expansion#verification-order, D1470)", () => {
+  onNonceAssembly();
+  const send = async (params: Record<string, string>, extra: Record<string, unknown>): Promise<Response> =>
+    tokenRequestOnce(ISSUER, params, await clientAssertion(), await dpopProof(`${ISSUER}/token`, "POST", extra));
+  /**
+   * A proof with no nonce, then one with a nonce that is not current: each is
+   * answered HTTP 400 use_dpop_nonce, with no Mission member, and a DPoP-Nonce
+   * header naming a nonce the AS accepts. Returns the last nonce supplied.
+   */
+  const expectChallenges = async (params: Record<string, string>): Promise<string> => {
+    let supplied = "";
+    for (const [label, extra] of [
+      ["no nonce", {}],
+      ["a nonce that is not current", { nonce: "not-a-current-nonce" }],
+    ] as const) {
+      const res = await send(params, extra);
+      const body = (await res.json()) as Record<string, unknown>;
+      expect(res.status, `${label}: ${JSON.stringify(body)}`).toBe(400);
+      expect(body.error, label).toBe("use_dpop_nonce");
+      expect(Object.keys(body).sort(), label).toEqual([...BARE_REFUSAL_MEMBERS]);
+      const nonce = res.headers.get("dpop-nonce");
+      expect(nonce, label).toBeTruthy();
+      expect(instance(as.provider).DPoPNonces?.checkChallenge(nonce as string), label).toBe(true);
+      supplied = nonce as string;
+    }
+    return supplied;
+  };
+
+  it("a Mission authorization code is left unconsumed by both challenges, and the retry with the supplied nonce redeems it, once", async () => {
+    const { code, verifier } = await approvedCode(["payments:invoice.read"]);
+    const params = { grant_type: "authorization_code", code, redirect_uri: REDIRECT_URI, code_verifier: verifier, resource: RESOURCE };
+    const nonce = await expectChallenges(params);
+    const stored = (await as.provider.AuthorizationCode.find(code, { ignoreExpiration: true })) as { consumed?: unknown } | undefined;
+    expect(stored).toBeDefined();
+    expect(stored?.consumed).toBeFalsy();
+    const ok = await send(params, { nonce });
+    const body = (await ok.json()) as { access_token?: string; error?: string };
+    expect(ok.status, JSON.stringify(body)).toBe(200);
+    const missionId = (decodeJwt(body.access_token as string) as { mission: { id: string } }).mission.id;
+    expect(as.kernel.get(missionId)?.state).toBe("active");
+    const again = await send(params, { nonce });
+    expect(again.status).toBe(400);
+    expect(((await again.json()) as { error?: string }).error).toBe("invalid_grant");
+  });
+
+  it("a refresh is neither rotated nor revoked by either challenge, and the retry with the supplied nonce refreshes", async () => {
+    const pred = await issuePredecessor(["payments:invoice.read"]);
+    const params = { grant_type: "refresh_token", refresh_token: pred.refreshToken };
+    const nonce = await expectChallenges(params);
+    const stored = (await as.provider.RefreshToken.find(pred.refreshToken)) as { consumed?: unknown } | undefined;
+    expect(stored).toBeDefined();
+    expect(stored?.consumed).toBeFalsy();
+    expect(as.kernel.get(pred.missionId)?.state).toBe("active");
+    const ok = await send(params, { nonce });
+    const body = (await ok.json()) as { access_token?: string };
+    expect(ok.status, JSON.stringify(body)).toBe(200);
+    expect(body.access_token).toBeTruthy();
+  });
+
+  it("a same-Mission Token Exchange is challenged with use_dpop_nonce, not invalid_dpop_proof, and the retry with the supplied nonce is issued", async () => {
+    const pred = await issuePredecessor(["payments:invoice.read"]);
+    const params = {
+      grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+      subject_token: pred.accessToken,
+      subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      resource: RESOURCE,
+    };
+    const nonce = await expectChallenges(params);
+    const ok = await send(params, { nonce });
+    const body = (await ok.json()) as { access_token?: string };
+    expect(ok.status, JSON.stringify(body)).toBe(200);
+    expect((decodeJwt(body.access_token as string) as { mission: { id: string } }).mission.id).toBe(pred.missionId);
+  });
+
+  it("a child-creation exchange is challenged with use_dpop_nonce, not invalid_dpop_proof, creating no child, and the retry with the supplied nonce creates one", async () => {
+    const pred = await issuePredecessor(["payments:invoice.read"]);
+    const params = {
+      grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+      subject_token: pred.accessToken,
+      subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: JWT_TOKEN_TYPE,
+      creation_request_id: crypto.randomUUID(),
+      login_hint: "alice",
+      mission_intent: JSON.stringify({ intent: { goal: "Extract Acme invoices", target_resources: [RESOURCE], expires_at: FAR_EXP } }),
+      authorization_details: JSON.stringify(authority(["payments:invoice.read"])),
+      child_actor: JSON.stringify({ sub: "subagent-extractor", sub_profile: "ai_agent" }),
+    };
+    const missions = as.kernel.allMissions().length;
+    const nonce = await expectChallenges(params);
+    expect(as.kernel.allMissions().length).toBe(missions);
+    const ok = await send(params, { nonce });
+    const body = (await ok.json()) as { mission_id?: string };
+    expect(ok.status, JSON.stringify(body)).toBe(200);
+    expect(as.kernel.get(body.mission_id as string)?.parent?.id).toBe(pred.missionId);
+  });
+
+  it("an expansion exchange is challenged with use_dpop_nonce, not invalid_dpop_proof, opening no deferral and counting no derivation, and the retry with the supplied nonce defers", async () => {
+    const pred = await issuePredecessor(["payments:invoice.read"]);
+    const WIDE = ["payments:invoice.read", "payments:remittance.send"];
+    const params = {
+      grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+      subject_token: pred.accessToken,
+      subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      login_hint: "alice",
+      mission_intent: intentJson("Widen to add remittance", WIDE),
+      authorization_details: JSON.stringify(authority(WIDE)),
+      creation_request_id: crypto.randomUUID(),
+      completion_mode: "deferred",
+    };
+    const count = as.kernel.get(pred.missionId)?.derivation_count;
+    const missions = as.kernel.allMissions().length;
+    const nonce = await expectChallenges(params);
+    expect(as.kernel.get(pred.missionId)?.derivation_count).toBe(count);
+    expect(as.kernel.allMissions().length).toBe(missions);
+    const ok = await send(params, { nonce });
+    const body = (await ok.json()) as { error?: string; deferral_code?: string };
+    expect(ok.status, JSON.stringify(body)).toBe(400);
+    expect(body.error).toBe("authorization_pending");
+    expect(body.deferral_code).toBeTruthy();
   });
 });
