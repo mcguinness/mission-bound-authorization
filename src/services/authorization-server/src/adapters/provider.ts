@@ -5635,13 +5635,16 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
 
   /**
    * @spec status#mission-status-authentication — the Mission Status operation's
-   * authorization check, in ONE place: the deployment serves the operation and
+   * authorization check, in ONE place: the deployment SERVES the operation
+   * (the signed read at the Mission Record endpoint, so the `status`
+   * capability beside the record policy, capabilityServed; D1466 R5-R2) and
    * the authenticated caller carries the `mission_status` grant. The record
-   * endpoint's signed read and the forwarded-discharge response choice both
-   * call this, so they can never disagree about who may inspect a Mission.
+   * endpoint's signed read, the forwarded-discharge response choice and the
+   * provenance disclosure on Lifecycle and discharge envelopes all call this,
+   * so none of them discloses under a read the deployment does not serve.
    */
   const mayReadStatus = (principal: ServiceTokenPrincipal): boolean =>
-    enabled("status") && principal.scopes.includes(MISSION_STATUS_SCOPE);
+    capabilityServed(opts, "status") && principal.scopes.includes(MISSION_STATUS_SCOPE);
 
   /**
    * @spec status#mission-status-authentication (#1724 D1, D847): the Missions

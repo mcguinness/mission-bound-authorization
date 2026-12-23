@@ -9,10 +9,18 @@
  * only where their configuration is supplied. Everywhere else the served set
  * is the configured set.
  */
-import { importJWK, SignJWT } from "jose";
+import { decodeJwt, importJWK, SignJWT } from "jose";
 import { afterAll, describe, expect, it } from "vitest";
-import { ALL_PROVIDER_CAPABILITIES, buildAuthorizationServer, capabilityEnabled, type ProviderCapability } from "../src/index.js";
+import {
+  ALL_PROVIDER_CAPABILITIES,
+  buildAuthorizationServer,
+  capabilityEnabled,
+  MISSION_LIFECYCLE_SCOPE,
+  MISSION_STATUS_SCOPE,
+  type ProviderCapability,
+} from "../src/index.js";
 import { TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
+import { AUDIENCE, startAs } from "./capability-switch.helper.js";
 
 /** The issuance-only capability set (src/demo/src/issuance-only.ts). */
 const ISSUANCE_ONLY: ProviderCapability[] = ["introspection", "revocation-propagation", "derivation-limits"];
@@ -121,5 +129,54 @@ describe("the served-capability report beside the configured set (@spec mission-
     expect(underPolicy.as.servedCapabilities).toEqual(new Set(["status", "dev-token", "token-revocation", ...ISSUANCE_ONLY]));
     expect(underPolicy.meta.mission_status_supported).toBe(true);
     expect(underPolicy.as.devOrdinaryIssuance).toBe(true);
+  });
+});
+
+describe("the Status read grant takes effect only where the signed read is served (@spec status#mission-status-authentication, status#mission-status-response, D1466 R5-R2)", { timeout: 30_000 }, () => {
+  it("a Lifecycle confirmation to a holder of the Status read grant and the provenance privilege carries authority_hash under the record policy, and none where the configured status capability serves no signed read", async () => {
+    const TOKEN = "served-reading-token";
+    const PRINCIPAL = "svc:served-reader";
+    for (const records of [true, false]) {
+      const label = records ? "with the record policy" : "without the record policy";
+      const h = await startAs(["lifecycle-extended", "status"], {
+        ...(records
+          ? {
+              missionRecords: {
+                clients: [{ id: "ap-agent", scopes: ["mission:read"] }],
+                operators: [{ id: "stop", secret: crypto.randomUUID(), owners: ["ap-agent"] }],
+              },
+            }
+          : {}),
+        serviceTokenPrincipals: { [TOKEN]: { principal_id: PRINCIPAL, scopes: [MISSION_LIFECYCLE_SCOPE, MISSION_STATUS_SCOPE] } },
+        lifecycleClientGrants: { [PRINCIPAL]: { grants: [MISSION_STATUS_SCOPE], disclose: ["provenance"] } } as never,
+      });
+      try {
+        expect(h.as.capabilities?.has("status"), label).toBe(true);
+        expect(h.as.servedCapabilities.has("status"), label).toBe(records);
+        const m = h.as.kernel.approve({
+          intent: {
+            goal: "Read the quarterly reports",
+            target_resources: [AUDIENCE],
+            expires_at: new Date(Date.now() + 3_600_000).toISOString().replace(/\.\d{3}Z$/, "Z"),
+          },
+          subject: { iss: h.issuer, sub: "alice" },
+          approver: { iss: h.issuer, sub: "bob" },
+          clientId: "ap-agent",
+          approvalEventId: `apev-served-${crypto.randomUUID()}`,
+        });
+        const res = await fetch(`${h.issuer}/missions/${encodeURIComponent(m.id)}/lifecycle`, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-service-token": TOKEN },
+          body: JSON.stringify({ operation: "suspend", nonce: crypto.randomUUID() }),
+        });
+        const text = await res.text();
+        expect(res.status, `${label}: ${text}`).toBe(200);
+        const mission = decodeJwt(text).mission as Record<string, unknown>;
+        expect(mission.state, label).toBe("suspended");
+        expect(Object.hasOwn(mission, "authority_hash"), label).toBe(records);
+      } finally {
+        await h.close();
+      }
+    }
   });
 });
