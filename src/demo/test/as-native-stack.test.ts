@@ -380,17 +380,21 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
   /** The record operator's bodyless DELETE at the Mission Record endpoint (W2 slice 6). */
   const operatorDelete = (id: string): Promise<Response> =>
     fetch(`${asUrl}/missions/${encodeURIComponent(id)}`, { method: "DELETE", headers: { authorization: operatorBasic(authServer().recordOperator) } });
-  /** A lifecycle-endpoint request under the shipped dev service token (`mission_lifecycle`). */
+  /**
+   * A request at the dev lifecycle route under the composition's operator
+   * token, registered explicitly with no operational grant (D1466): it
+   * reaches the engine, whose served-operation check precedes authorization.
+   */
   const lifecycleOn = (id: string, body: Json): Promise<Answer> =>
     send(`/missions/${id}/lifecycle`, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
+      headers: { "content-type": "application/json", "x-service-token": authServer().operatorServiceToken },
       body: JSON.stringify({ nonce: randomUUID(), ...body }),
     });
   const devRoute = (jkt: string): Promise<Answer> =>
     send("/dev/ordinary-token", {
       method: "POST",
-      headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
+      headers: { "content-type": "application/json", "x-service-token": authServer().operatorServiceToken },
       body: JSON.stringify({ sub: "alice", client_id: "ap-agent", scope: "payments.read", jkt }),
     });
   const expectUnsupportedGrant = (r: Answer) => {
@@ -489,7 +493,7 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
         expectUnavailable(
           await send(path, {
             method: "POST",
-            headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
+            headers: { "content-type": "application/json", "x-service-token": authServer().operatorServiceToken },
             body: JSON.stringify({}),
           }),
         );
@@ -552,7 +556,7 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
     },
     status: async (meta) => {
       expectUnservedRoute(
-        await send(`/missions/${missionId}/status`, { headers: { "x-service-token": DEV_SERVICE_TOKEN } }),
+        await send(`/missions/${missionId}/status`, { headers: { "x-service-token": authServer().operatorServiceToken } }),
       );
       expectAbsent(meta, "mission_status_endpoint", "mission_status_supported");
     },
@@ -1031,7 +1035,7 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
       const lifecycle = (operation: string) =>
         fetch(`${asUrl}/missions/${spareId}/lifecycle`, {
           method: "POST",
-          headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
+          headers: { "content-type": "application/json", "x-service-token": authServer().operatorServiceToken },
           body: JSON.stringify({ operation, nonce: randomUUID() }),
         });
       // No token-exchange profile is enabled, so the exchange grant is not registered.
@@ -1126,10 +1130,11 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
       expect(authServer().devOrdinaryIssuance).toBe(true);
       const keys: DpopKeys = await generateKeyPair("ES256", { extractable: true });
       const jkt = await calculateJwkThumbprint(await exportJWK(keys.publicKey));
-      // Minted by the test-only fixture's dev route, which the target does not serve.
+      // Minted by the test-only fixture's dev route, which the target does not
+      // serve, under the composition's operator token (D1466).
       const minted = await fetch(`${asUrl}/dev/ordinary-token`, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
+        headers: { "content-type": "application/json", "x-service-token": authServer().operatorServiceToken },
         body: JSON.stringify({ sub: "alice", client_id: "ap-agent", scope: "payments.read", jkt }),
       });
       expect(minted.status, await minted.clone().text()).toBe(200);
@@ -2737,7 +2742,9 @@ describe("the as-native launcher process, the entry pnpm as-native runs, against
         `POST /stores/${FAKE_STORE_ID}/write Bearer launch-test-key`,
       ]);
       expect(run.stdout()).toContain(`development Resource-policy store ${FAKE_STORE_ID} model ${FAKE_MODEL_ID}`);
-      // The AS it serves is the D332 surface under the record policy, with no dev route.
+      // The AS it serves is the D332 surface under the record policy, with no
+      // dev route, and it loads no shipped development principal (D1466): the
+      // published token is refused before any route handler.
       const meta = (await (await fetch(`${asUrl}/.well-known/openid-configuration`)).json()) as Json;
       expect(meta.grant_types_supported).toEqual(["implicit", "authorization_code", "refresh_token", "client_credentials"]);
       expect(meta.transaction_authorization_endpoint).toBe(`${asUrl}/transaction`);
@@ -2746,7 +2753,8 @@ describe("the as-native launcher process, the entry pnpm as-native runs, against
         headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
         body: JSON.stringify({ sub: "alice", client_id: "ap-agent", scope: "payments.read", jkt: "x" }),
       });
-      expect(dev.status).toBe(501);
+      expect(dev.status).toBe(401);
+      expect(await dev.json()).toEqual({ error: "unauthorized" });
       // The endpoint at the declared audience demands DPoP.
       const gate = await fetch(CANONICAL_RESOURCE, {
         method: "POST",

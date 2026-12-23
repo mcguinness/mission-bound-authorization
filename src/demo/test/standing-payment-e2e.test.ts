@@ -28,7 +28,6 @@ import { join } from "node:path";
 import { generateKeyPair } from "jose";
 import { afterAll, beforeAll, describe, expect, it, type MockInstance, vi } from "vitest";
 import { createExpansion, mintActivationPolicyRef } from "@mission/authorization-server";
-import { DEV_SERVICE_TOKEN } from "@mission/demo-data";
 import {
   CANONICAL_RESOURCE,
   credentialAuthorityFrom,
@@ -188,7 +187,7 @@ async function consentTemplate(stack: DemoStack, subject = "bob", agent = "subag
   const as = authServer(stack);
   const proposed = await fetch(`${as.asUrl}/templates/proposals`, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
+    headers: { "content-type": "application/json", "x-service-token": as.operatorServiceToken },
     body: JSON.stringify({
       template_version: `sp-e2e-${randomUUID()}`,
       ceiling: [
@@ -744,7 +743,7 @@ describe("standing-payment dispatch metered end to end through the composed stac
       const as = authServer(stack);
       const proposed = await fetch(`${as.asUrl}/templates/proposals`, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
+        headers: { "content-type": "application/json", "x-service-token": as.operatorServiceToken },
         body: JSON.stringify({
           template_version: `sp-e2e-${randomUUID()}`,
           ceiling: [

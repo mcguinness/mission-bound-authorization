@@ -39,7 +39,7 @@ import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapt
 import { DISPATCH_HANDOFF_TOKEN_TYPE } from "../src/adapters/dispatch-handoff.js";
 import { MISSION_DISPATCH_GRANT_TYPE } from "../src/adapters/provider.js";
 import { DEFERRED_GRANT_TYPE } from "../src/kernel/deferred.js";
-import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs, CHILD_JWT_BEARER_GRANT_TYPE } from "../src/index.js";
+import { DEFAULT_SERVICE_TOKEN_PRINCIPALS, ApprovalSessionStore, buildAuthorizationServer, type BuiltAs, CHILD_JWT_BEARER_GRANT_TYPE } from "../src/index.js";
 import { FIXTURE_BROWSER_LOGIN, floorApprovalHeaders, renderedRevision } from "./approval-fixture.js";
 
 const RESOURCE = CANONICAL_RESOURCE;
@@ -104,6 +104,10 @@ beforeAll(async () => {
     issuer,
     allowHeadlessAdjudication: true,
     approvalSessions: SESSIONS,
+    // The development principal svc:console, registered explicitly for the
+    // template routes: a deployment with the record policy loads none by
+    // default (D1466).
+    serviceTokenPrincipals: { ...DEFAULT_SERVICE_TOKEN_PRINCIPALS },
     capabilities: new Set([...ALL_PROVIDER_CAPABILITIES, "deferred-approval"]),
     authoritySources: {
       ...AUTHORITY_SOURCES,

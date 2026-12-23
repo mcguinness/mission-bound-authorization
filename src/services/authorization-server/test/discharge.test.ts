@@ -40,6 +40,7 @@ import { openStore } from "@mission/store";
 import { createRemoteJWKSet, decodeJwt, importJWK, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+  DEFAULT_SERVICE_TOKEN_PRINCIPALS,
   type AuthorityEntry,
   type BuiltAs,
   buildAuthorizationServer,
@@ -993,6 +994,9 @@ describe("the discharge operation on the lifecycle endpoint", () => {
       allowHeadlessAdjudication: true,
       dischargeAuthority: ENDPOINT_AUTHORITY,
       serviceTokenPrincipals: {
+        // The development principal svc:console, registered explicitly: a
+        // deployment with the record policy loads none by default (D1466).
+        ...DEFAULT_SERVICE_TOKEN_PRINCIPALS,
         [LIFECYCLE_ONLY_TOKEN]: {
           principal_id: "svc:lifecycle-only",
           scopes: [MISSION_LIFECYCLE_SCOPE],

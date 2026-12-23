@@ -1250,9 +1250,13 @@ export interface ServiceTokenPrincipal {
 }
 
 /**
- * The shipped dev token carries every grant (lifecycle, resume, discharge,
- * status read), so every existing operational caller keeps working; a deployment (or a test proving non-implication)
- * registers additional tokens, which are merged OVER this default.
+ * The shipped development principal: a public constant (`config/topology.json`)
+ * carrying every operational grant (lifecycle, resume, discharge, status read).
+ * A deployment without the record policy loads it by default, beneath the
+ * tokens it registers. A deployment with the record policy never loads it
+ * (D1466): its service-token principals are exactly those it registers, so no
+ * publicly known credential authorizes a Lifecycle operation there unless the
+ * deployment names it.
  */
 export const DEFAULT_SERVICE_TOKEN_PRINCIPALS: Readonly<Record<string, ServiceTokenPrincipal>> = {
   [DEV_SERVICE_TOKEN]: {
@@ -1266,7 +1270,8 @@ export interface AdapterOptions {
   kernel: MissionKernel;
   /**
    * @spec discharge#discharge-authority — service-token principals and their
-   * scopes, merged OVER {@link DEFAULT_SERVICE_TOKEN_PRINCIPALS}. A caller
+   * scopes, merged OVER {@link DEFAULT_SERVICE_TOKEN_PRINCIPALS} where the
+   * deployment sets no record policy, and alone where it does (D1466). A caller
    * holding `mission_lifecycle` alone is refused `discharge` with the
    * endpoint's `not_found` (an authorization failure never distinguishes
    * itself, @spec discharge#discharge-anti-oracle).
@@ -5392,9 +5397,14 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
   // must NEVER authenticate through an inherited Object.prototype name
   // (`__proto__`, `constructor`, `toString`, ...), which a plain object
   // lookup would resolve for an unregistered token.
+  //
+  // @spec status#mission-status-authentication, mission-base#management
+  // (D1466): the shipped development principal is a public constant, so a
+  // deployment with the record policy never loads it; there the registry is
+  // exactly the principals the deployment registers.
   const serviceTokenPrincipals: Record<string, ServiceTokenPrincipal> = Object.assign(
     Object.create(null) as Record<string, ServiceTokenPrincipal>,
-    DEFAULT_SERVICE_TOKEN_PRINCIPALS,
+    opts.missionRecords === undefined ? DEFAULT_SERVICE_TOKEN_PRINCIPALS : {},
     opts.serviceTokenPrincipals ?? {},
   );
 

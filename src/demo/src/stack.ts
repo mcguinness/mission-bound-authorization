@@ -132,6 +132,15 @@ export interface AuthServerExtras {
   /** Trusted console/driver only. Never included in agent dependencies or tool results. */
   approverServiceToken: string;
   /**
+   * @spec status#mission-status-authentication (D1466): the operator's service
+   * token for the AS's administrative routes (Mission Templates, the dev
+   * ordinary-token route), generated at this boot and registered explicitly
+   * with no operational grant: it authorizes no Lifecycle operation, no
+   * discharge and no Status read. The record policy loads no shipped
+   * development principal. Trusted console/driver only.
+   */
+  operatorServiceToken: string;
+  /**
    * @spec mission#approval-authentication (#826, D425) — the trusted
    * console's Approver on the browser approval surface: Bob. A high-risk
    * approval needs it, because the published approval-authentication floor
@@ -780,6 +789,7 @@ export async function composeStack(opts: {
       ],
     ]);
     const approverServiceToken = crypto.randomUUID();
+    const operatorServiceToken = crypto.randomUUID();
     const approvalSessions = new ApprovalSessionStore();
     // @spec mission#approval-authentication (#1320, D496): the as-native
     // target's Approver logs in through an upstream OpenID Provider, a party
@@ -881,6 +891,7 @@ export async function composeStack(opts: {
       ...(lifecycleConsole ? { lifecycleClients: [lifecycleConsole.registration] } : {}),
       missionRecords: { clients: [{ id: "ap-agent", scopes: ["mission:read"] }], operators: [{ ...recordOperator, owners: ["ap-agent"] }] },
       serviceTokenPrincipals: {
+        [operatorServiceToken]: { principal_id: "svc:operator-console", scopes: [] },
         [approverServiceToken]: { principal_id: "svc:approver-console", scopes: [MISSION_APPROVAL_SCOPE],
           approver: { sub: "bob", acr: "mfa", auth_time: Math.floor(Date.now() / 1000) } },
       },
@@ -1073,6 +1084,7 @@ export async function composeStack(opts: {
       agentClientJwk: as.agentClientJwk,
       childClientJwk: as.childClientJwk,
       approverServiceToken,
+      operatorServiceToken,
       approverConsole: approverAccount
         ? { upstream: { account: approverAccount, secondFactor: "code" } }
         : { sessions: approvalSessions, login: approverLogin },

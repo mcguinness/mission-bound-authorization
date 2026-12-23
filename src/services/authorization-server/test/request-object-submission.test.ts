@@ -15,7 +15,7 @@ import { intentHash, proposalHash } from "@mission/core";
 import { DERIVATION_POLICY, DEV_SERVICE_TOKEN } from "@mission/demo-data";
 import { createLocalJWKSet, decodeJwt, jwtVerify, CompactSign, exportJWK, generateKeyPair, importJWK, SignJWT, UnsecuredJWT, type CryptoKey } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs, MISSION_STATUS_SCOPE } from "../src/index.js";
+import { DEFAULT_SERVICE_TOKEN_PRINCIPALS, ApprovalSessionStore, buildAuthorizationServer, type BuiltAs, MISSION_STATUS_SCOPE } from "../src/index.js";
 import { floorApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
 
 const OPERATOR_SECRET = crypto.randomUUID();
@@ -58,7 +58,9 @@ beforeAll(async () => {
     lifecycleClientGrants: { [CLIENT]: [MISSION_STATUS_SCOPE] },
     issuer: ISSUER,
     allowHeadlessAdjudication: true,
-    serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
+    // The development principal svc:console, registered explicitly: a
+    // deployment with the record policy loads none by default (D1466).
+    serviceTokenPrincipals: { ...DEFAULT_SERVICE_TOKEN_PRINCIPALS, ...TEST_APPROVAL_PRINCIPALS },
     approvalSessions: SESSIONS,
   });
   server = as.provider.listen(PORT);

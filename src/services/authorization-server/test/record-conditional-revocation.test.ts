@@ -39,7 +39,7 @@ import type { AddressInfo } from "node:net";
 import { DERIVATION_POLICY, DEV_SERVICE_TOKEN } from "@mission/demo-data";
 import { importJWK, SignJWT, type CryptoKey } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { buildAuthorizationServer, type BuiltAs } from "../src/index.js";
+import { DEFAULT_SERVICE_TOKEN_PRINCIPALS, buildAuthorizationServer, type BuiltAs } from "../src/index.js";
 import type { MissionRecord } from "../src/kernel/types.js";
 import { TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
 import { lifecycleRequest, newLifecycleClient, type LifecycleTestClient } from "./lifecycle-endpoint.helper.js";
@@ -93,7 +93,9 @@ beforeAll(async () => {
     lifecycleClientGrants: { [lifecycleConsole.clientId]: ["mission_lifecycle"] },
     issuer,
     allowHeadlessAdjudication: true,
-    serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
+    // The development principal svc:console, registered explicitly: a
+    // deployment with the record policy loads none by default (D1466).
+    serviceTokenPrincipals: { ...DEFAULT_SERVICE_TOKEN_PRINCIPALS, ...TEST_APPROVAL_PRINCIPALS },
   });
   server.on("request", as.provider.callback());
   agentKey = (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey;

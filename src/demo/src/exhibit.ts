@@ -23,7 +23,6 @@ import {
   aamReconciliationCeiling,
   aamReconciliationTemplate,
   CANONICAL_RESOURCE,
-  DEV_SERVICE_TOKEN,
   TOPOLOGY,
 } from "@mission/demo-data";
 import { SAAS_RESOURCE } from "@mission/mcp-saas";
@@ -40,7 +39,8 @@ import {
 import { resourcePolicyStoreFromEnv } from "./resource-policy-store.js";
 import { label as humanName } from "./labels.js";
 import { clientAssertionSigner, dpopProofFor, tokenGrantRequest } from "./oauth-client.js";
-import { agentRevocationEvidence, revokeWithEvidence } from "./revocation-evidence.js";
+import { discoverLifecycleEndpoint, requestLifecycle } from "./lifecycle-client.js";
+import { agentRevocationEvidence, isSignedStatusMediaType, revokeWithEvidence } from "./revocation-evidence.js";
 import { issueMissionToken } from "./approval-console.js";
 import { defaultMissionExpiry } from "./mission-expiry.js";
 
@@ -595,12 +595,14 @@ async function runAamSection(stack: DemoStack, as: AuthServerExtras, asUrl: stri
   hop("Operator (Bob)", "AS", "POST /templates (consent once)", "HTTP");
   const templateBody = aamReconciliationTemplate(asUrl, `aam-tmpl-evt-${seq++}`);
   httpReq("POST", `${asUrl}/templates`, {
-    headers: { "content-type": "application/json", "x-service-token": "<service token>" },
+    headers: { "content-type": "application/json", "x-service-token": "<operator service token>" },
     body: templateBody,
   });
+  // The operator's token, registered explicitly with no operational grant:
+  // the record policy loads no shipped development principal (D1466).
   const tmplRes = await fetch(`${asUrl}/templates`, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
+    headers: { "content-type": "application/json", "x-service-token": as.operatorServiceToken },
     body: JSON.stringify(templateBody),
   });
   const tmplJson = (await tmplRes.json()) as { template_id?: string; template_version?: string; template_hash?: string };
@@ -1874,26 +1876,38 @@ async function main() {
     "The operator drives the mission through its lifecycle: suspend, resume, contain a tainted capability, expand via a fresh approval, supersede, and revoke.",
     "each transition gates what follows: suspended and superseded tokens are denied, containment removes one capability while others still permit, and the successor restores it.",
   );
-  // Every Lifecycle request carries the REQUIRED nonce; a state-changing
-  // operation is answered with the signed Mission Status Response, shown here
-  // decoded.
-  const lifecycle = async (operation: string, id: string): Promise<{ status: number; body: unknown }> => {
-    const res = await fetch(`${asUrl}/missions/${id}/lifecycle`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
-      body: JSON.stringify({ operation, nonce: crypto.randomUUID() }),
+  // Every Lifecycle request goes to the advertised Mission Lifecycle endpoint
+  // under the operator's registered Lifecycle console, authenticated by
+  // private-key JWT (D1466), and carries the REQUIRED nonce; a
+  // state-changing operation is answered with the signed Mission Status
+  // Response, shown here decoded.
+  const lifecycleConsole = as.lifecycleConsole;
+  if (!lifecycleConsole) throw new Error("the shared composition registers the Lifecycle console");
+  const lifecycleEndpoint = await discoverLifecycleEndpoint(asUrl);
+  const lifecycleHop = `POST ${new URL(lifecycleEndpoint).pathname}`;
+  const showLifecycle = (members: Record<string, unknown>) =>
+    httpReq("POST", lifecycleEndpoint, {
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: {
+        mission_id: missionId,
+        ...members,
+        nonce: "<nonce>",
+        client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+        client_assertion: "<the Lifecycle console's private-key JWT>",
+      },
     });
-    const text = await res.text();
-    const signed = (res.headers.get("content-type") ?? "").startsWith("application/mission-status-response+jwt");
-    return { status: res.status, body: signed ? decodeJwt(text) : JSON.parse(text) };
+  const lifecycle = async (
+    operation: string,
+    id: string,
+    members: Record<string, string> = {},
+  ): Promise<{ status: number; body: unknown }> => {
+    const res = await requestLifecycle(asUrl, lifecycleConsole, { ...members, mission_id: id, operation, nonce: crypto.randomUUID() });
+    return { status: res.status, body: isSignedStatusMediaType(res.contentType) ? decodeJwt(res.text) : JSON.parse(res.text) };
   };
 
   // 10a. suspend -> the next action is denied (mission not active).
-  hop("Operator", "AS", "POST /missions/{id}/lifecycle (suspend)", "HTTP");
-  httpReq("POST", `${asUrl}/missions/${missionId}/lifecycle`, {
-    headers: { "content-type": "application/json", "x-service-token": "<service token>" },
-    body: { operation: "suspend", nonce: "<nonce>" },
-  });
+  hop("Operator", "AS", `${lifecycleHop} (suspend)`, "HTTP");
+  showLifecycle({ operation: "suspend" });
   const suspendRes = await lifecycle("suspend", missionId);
   httpRes(suspendRes.status, suspendRes.body);
   rail(stack);
@@ -1909,11 +1923,8 @@ async function main() {
   });
 
   // 10b. resume -> the action is permitted again.
-  hop("Operator", "AS", "POST /missions/{id}/lifecycle (resume)", "HTTP");
-  httpReq("POST", `${asUrl}/missions/${missionId}/lifecycle`, {
-    headers: { "content-type": "application/json", "x-service-token": "<service token>" },
-    body: { operation: "resume", nonce: "<nonce>" },
-  });
+  hop("Operator", "AS", `${lifecycleHop} (resume)`, "HTTP");
+  showLifecycle({ operation: "resume" });
   const resumeRes = await lifecycle("resume", missionId);
   httpRes(resumeRes.status, resumeRes.body);
   rail(stack);
@@ -1936,28 +1947,20 @@ async function main() {
   // removes payments:remittance.send. The PDP now denies exactly that action
   // authority_contained (approved, then narrowed — distinct from
   // out_of_authority, never approved) while other actions still permit.
-  const containBody = {
-    operation: "contain",
-    nonce: crypto.randomUUID(),
-    event: {
+  // On the form-encoded endpoint `event` and `remove` each travel JSON-encoded.
+  const containMembers = {
+    event: JSON.stringify({
       type: "tainted_read",
       source: "https://siem.example/detections",
       observed_at: new Date().toISOString(),
       event_id: "taint-exhibit-1",
-    },
-    remove: [{ resource: CANONICAL_RESOURCE, actions: ["payments:remittance.send"] }],
+    }),
+    remove: JSON.stringify([{ resource: CANONICAL_RESOURCE, actions: ["payments:remittance.send"] }]),
   };
-  hop("SIEM / Operator", "AS", "POST /missions/{id}/lifecycle (contain: tainted read)", "HTTP");
-  httpReq("POST", `${asUrl}/missions/${missionId}/lifecycle`, {
-    headers: { "content-type": "application/json", "x-service-token": "<service token>" },
-    body: containBody,
-  });
-  const containRes = await fetch(`${asUrl}/missions/${missionId}/lifecycle`, {
-    method: "POST",
-    headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
-    body: JSON.stringify(containBody),
-  });
-  httpRes(containRes.status, await containRes.json());
+  hop("SIEM / Operator", "AS", `${lifecycleHop} (contain: tainted read)`, "HTTP");
+  showLifecycle({ operation: "contain", ...containMembers });
+  const containRes = await lifecycle("contain", missionId, containMembers);
+  httpRes(containRes.status, containRes.body);
   rail(stack);
   hop("Agent", "Payments RS", "tools/call send_remittance_email (contained capability)", "in-process MCP · O-33");
   freshCapture(); // only this call's decision is printed below

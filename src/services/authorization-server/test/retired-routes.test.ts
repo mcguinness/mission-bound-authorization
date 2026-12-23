@@ -25,7 +25,7 @@ const controlledClock = await vi.hoisted(async () => {
 import { randomUUID } from "node:crypto";
 import { DEV_SERVICE_TOKEN } from "@mission/demo-data";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { MISSION_LIFECYCLE_SCOPE, type MissionRecord, type ProviderCapability } from "../src/index.js";
+import { DEFAULT_SERVICE_TOKEN_PRINCIPALS, MISSION_LIFECYCLE_SCOPE, type MissionRecord, type ProviderCapability } from "../src/index.js";
 import { AUDIENCE, type Json, metadata, type SwitchedAs, startAs } from "./capability-switch.helper.js";
 import { lifecycleRequest, newLifecycleClient } from "./lifecycle-endpoint.helper.js";
 
@@ -112,8 +112,10 @@ describe("revoke is not a Mission Lifecycle operation (@spec status#mission-life
     for (const records of [false, true]) {
       const label = records ? "with the record policy" : "without the record policy";
       const lifecycleConsole = await newLifecycleClient(`retired-console-${records ? "records" : "plain"}`);
+      // With the record policy the development principal is registered
+      // explicitly, since such a deployment loads none by default (D1466).
       const h = await startAs(["lifecycle-extended"], {
-        ...(records ? RECORDS : {}),
+        ...(records ? { ...RECORDS, serviceTokenPrincipals: { ...DEFAULT_SERVICE_TOKEN_PRINCIPALS } } : {}),
         testClients: [lifecycleConsole.metadata],
         lifecycleClientGrants: { [lifecycleConsole.clientId]: [MISSION_LIFECYCLE_SCOPE] },
       });

@@ -227,7 +227,7 @@ async function issueBase(): Promise<{ accessToken: string; refreshToken: string;
 async function lifecycle(missionId: string, body: Json): Promise<{ status: number; body: Json }> {
   const res = await fetch(`${asUrl}/missions/${missionId}/lifecycle`, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-service-token": deployment.credentials.lifecycleServiceToken },
+    headers: { "content-type": "application/json", "x-service-token": deployment.credentials.operatorServiceToken },
     body: JSON.stringify({ nonce: randomUUID(), ...body }),
   });
   return { status: res.status, body: await readJson(res) };
@@ -436,7 +436,7 @@ describe("the issuance-only launcher refuses every excluded path (#873)", () => 
     for (const path of ["/templates", "/templates/proposals", "/templates/x/lifecycle"]) {
       const res = await fetch(`${asUrl}${path}`, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-service-token": deployment.credentials.lifecycleServiceToken },
+        headers: { "content-type": "application/json", "x-service-token": deployment.credentials.operatorServiceToken },
         body: JSON.stringify({}),
       });
       expect(res.status, path).toBe(501);
@@ -484,7 +484,7 @@ describe("the issuance-only launcher refuses every excluded path (#873)", () => 
 
   it("the Mission Status operation is not served (404)", async () => {
     const res = await fetch(`${asUrl}/missions/${base.missionId}/status`, {
-      headers: { "x-service-token": deployment.credentials.lifecycleServiceToken },
+      headers: { "x-service-token": deployment.credentials.operatorServiceToken },
     });
     expectUnservedRoute({ status: res.status, body: await readJson(res) });
   });
@@ -508,7 +508,7 @@ describe("the issuance-only launcher refuses every excluded path (#873)", () => 
   it("the dev ordinary-token route answers 501 temporarily_unavailable", async () => {
     const res = await fetch(`${asUrl}/dev/ordinary-token`, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-service-token": deployment.credentials.lifecycleServiceToken },
+      headers: { "content-type": "application/json", "x-service-token": deployment.credentials.operatorServiceToken },
       body: JSON.stringify({ sub: "alice", scope: "reports.read" }),
     });
     expect(res.status).toBe(501);

@@ -24,7 +24,7 @@ import {
   SignJWT,
 } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { buildAuthorizationServer, type AuthorityEntry, type BuiltAs, MISSION_STATUS_SCOPE } from "../src/index.js";
+import { DEFAULT_SERVICE_TOKEN_PRINCIPALS, buildAuthorizationServer, type AuthorityEntry, type BuiltAs, MISSION_STATUS_SCOPE } from "../src/index.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const PORT = 14400;
@@ -146,7 +146,9 @@ beforeAll(async () => {
   as = await buildAuthorizationServer({
     issuer: ISSUER,
     allowHeadlessAdjudication: true,
-    serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
+    // The development principal svc:console, registered explicitly: a
+    // deployment with the record policy loads none by default (D1466).
+    serviceTokenPrincipals: { ...DEFAULT_SERVICE_TOKEN_PRINCIPALS, ...TEST_APPROVAL_PRINCIPALS },
     missionRecords: {
       clients: [{ id: "ap-agent", scopes: ["mission:read"], audiences: [CANONICAL_RESOURCE] }],
       operators: [{ ...STOP, owners: ["ap-agent"] }],

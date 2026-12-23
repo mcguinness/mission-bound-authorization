@@ -202,15 +202,27 @@ function approveAtMas(sub: string, label: string, actions: string[] = READ_ACTIO
   });
 }
 
-/** A Lifecycle operation at the MAS, as its operator's tooling sends it. */
-async function lifecycle(missionId: string, body: Record<string, unknown>): Promise<void> {
-  const res = await fetch(`${MAS_URL}/missions/${missionId}/lifecycle`, {
+/**
+ * A containment at the MAS, as its operator's tooling sends it: the MAS's
+ * operator console, which sends `contain` to the advertised Lifecycle endpoint
+ * under the registered Lifecycle console's credential (D1466).
+ */
+async function containAtMas(missionId: string, actions: string[]): Promise<void> {
+  const operatorConsole = mas.console;
+  if (!operatorConsole) throw new Error("the MAS serves its operator console");
+  const res = await fetch(`${operatorConsole.url}/missions/${encodeURIComponent(missionId)}/contain`, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
-    body: JSON.stringify({ nonce: crypto.randomUUID(), ...body }),
+    headers: { "content-type": "application/json", authorization: `Bearer ${operatorConsole.token}` },
+    body: JSON.stringify({ actions }),
   });
   expect(res.status, await res.clone().text()).toBe(200);
   await res.arrayBuffer();
+}
+
+/** The Mission as the MAS's signed Status read reports it to the PDP: state, version and Authority Set. */
+async function signedMissionAtMas(missionId: string): Promise<Record<string, unknown>> {
+  const mission = decodeJwt(await statusAsPdp(missionId)).mission as Record<string, unknown>;
+  return { state: mission.state, version: mission.version, authority_set: mission.authority_set };
 }
 
 const decisions = (p: SeparatedMasPilot, missionId: string) =>
@@ -251,6 +263,7 @@ beforeAll(async () => {
     kernelStore,
     kernelWitness: kernelWitnessFor(kernelStore, join(dir, "witness", "kernel.witness")),
     cookieKeys: cookieKeysFile(dir),
+    operatorConsole: true,
   };
   mas = await startMasProcess(masOptions);
   pilot = await composeSeparatedMasPilot({
@@ -304,11 +317,7 @@ d("the separated MAS pilot: the PDP reads Missions through the MAS's signed Miss
     const missionId = await approveAtMas("alice", "contained");
     const credential = await estateToken(pilot, "estate-ap-bot-7f3", "u-1001", `${INVOICES_READ} ${VENDORS_READ}`);
     expect((await call(pilot, credential, missionId, "get_invoice", { invoice_id: "inv-1" })).ok).toBe(true);
-    await lifecycle(missionId, {
-      operation: "contain",
-      event: { type: "anomaly.detected", source: "svc:soc", observed_at: now().toISOString(), event_id: `evt-${crypto.randomUUID()}` },
-      remove: [{ resource: CANONICAL_RESOURCE, actions: ["payments:invoice.read"] }],
-    });
+    await containAtMas(missionId, ["payments:invoice.read"]);
     await advance(61_000);
     const after = await call(pilot, credential, missionId, "get_invoice", { invoice_id: "inv-1" });
     // The PDP decides it: the Status view no longer carries the action, so it
@@ -322,6 +331,33 @@ d("the separated MAS pilot: the PDP reads Missions through the MAS's signed Miss
     );
     const vendor = await call(pilot, credential, missionId, "lookup_vendor", { vendor_id: "acme" });
     expect(vendor.ok, JSON.stringify(vendor)).toBe(true);
+  });
+
+  it("loads no shipped development principal: the published development token is refused 401 unauthorized at the development Lifecycle route for suspend, resume, complete, contain and discharge, and the Mission's signed state is unchanged (@spec status#mission-status-authentication, mission-base#management, D1466)", async () => {
+    const missionId = await approveAtMas("alice", "dev-token");
+    const attempts: Record<string, unknown>[] = [
+      { operation: "suspend" },
+      { operation: "resume" },
+      { operation: "complete", reason: "work done" },
+      {
+        operation: "contain",
+        event: { type: "anomaly.detected", source: "svc:soc", observed_at: now().toISOString(), event_id: `evt-${crypto.randomUUID()}` },
+        remove: [{ resource: CANONICAL_RESOURCE, actions: ["payments:invoice.read"] }],
+      },
+      { operation: "discharge", entry_digest: "entry", condition_digest: "condition", event_id: "dev-token-discharge", event_type: "approval" },
+    ];
+    const before = await signedMissionAtMas(missionId);
+    expect(before.state).toBe("active");
+    for (const members of attempts) {
+      const res = await fetch(`${MAS_URL}/missions/${encodeURIComponent(missionId)}/lifecycle`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
+        body: JSON.stringify({ ...members, nonce: crypto.randomUUID() }),
+      });
+      expect(res.status, String(members.operation)).toBe(401);
+      expect(await res.json()).toEqual({ error: "unauthorized" });
+      expect(await signedMissionAtMas(missionId), String(members.operation)).toEqual(before);
+    }
   });
 
   it("proposes a never-granted action back on a Status view that proves it holds the committed set", async () => {

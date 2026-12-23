@@ -38,6 +38,7 @@ import { CANONICAL_RESOURCE, DERIVATION_POLICY, DEV_SERVICE_TOKEN } from "@missi
 import { type CryptoKey, decodeJwt, generateKeyPair } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  DEFAULT_SERVICE_TOKEN_PRINCIPALS,
   type AuthorityEntry,
   type BuiltAs,
   buildAuthorizationServer,
@@ -147,6 +148,9 @@ describe("control-plane lifecycle response boundary", () => {
       allowHeadlessAdjudication: true,
       // W2 (D1441): a revocation is the record policy's operator DELETE.
       missionRecords: { clients: [], operators: [{ ...STOP, owners: ["ap-agent"] }] },
+      // The development principal svc:console, registered explicitly: a
+      // deployment with the record policy loads none by default (D1466).
+      serviceTokenPrincipals: { ...DEFAULT_SERVICE_TOKEN_PRINCIPALS },
     });
     server = as.provider.listen(PORT);
   });

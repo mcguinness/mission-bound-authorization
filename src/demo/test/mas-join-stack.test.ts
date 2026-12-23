@@ -25,7 +25,7 @@ import { join } from "node:path";
 import { calculateJwkThumbprint, exportJWK, generateKeyPair } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isMissionGovernedResource, validateMissionIntent } from "@mission/authorization-server";
-import { CANONICAL_RESOURCE, DERIVATION_POLICY, DEV_SERVICE_TOKEN, GOVERNED_RESOURCES, MAS_JOIN, TOPOLOGY } from "@mission/demo-data";
+import { CANONICAL_RESOURCE, DERIVATION_POLICY, GOVERNED_RESOURCES, MAS_JOIN, TOPOLOGY } from "@mission/demo-data";
 import { createHttpMediatedClient, type DpopKeys } from "@mission/mcp-payments";
 import { composeStack, type DemoStack } from "../src/stack.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
@@ -107,12 +107,15 @@ d("composed stack: the MAS-governed channel joins an ordinary credential (#557)"
 
     // The credential: minted by the AS's own dev ordinary-issuance route, so
     // it verifies on the published jwks_uri exactly as a Mission-bound token
-    // does. It carries a scope and NO mission claim.
+    // does. It carries a scope and NO mission claim. The route is the
+    // operator's, under the token the composition registers (D1466).
     dpopKeys = await generateKeyPair("ES256", { extractable: true });
     const jkt = await calculateJwkThumbprint(await exportJWK(dpopKeys.publicKey));
+    const operatorToken = stack.authServer?.operatorServiceToken;
+    if (!operatorToken) throw new Error("the stack runs the AS");
     const res = await fetch(`http://localhost:${AS_PORT}/dev/ordinary-token`, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
+      headers: { "content-type": "application/json", "x-service-token": operatorToken },
       body: JSON.stringify({ sub: "alice", client_id: "ap-agent", scope: PAYMENTS_READ, jkt }),
     });
     expect(res.status, await res.clone().text()).toBe(200);

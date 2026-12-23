@@ -113,7 +113,7 @@ const walkthrough = () =>
     agentClientJwk,
     approverServiceToken: "unused",
     operator: { id: "unused", secret: "unused" },
-    lifecycleServiceToken: "unused",
+    operatorServiceToken: "unused",
   });
 
 /** The walkthrough's run against `metadata`: it discovers first, and pushes at most once. */

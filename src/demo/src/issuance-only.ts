@@ -28,7 +28,7 @@ import {
   startupRemediationNotices,
 } from "@mission/authorization-server";
 import { IssuerKeys } from "@mission/core";
-import { DEV_SERVICE_TOKEN, INTROSPECTION_PRINCIPALS, readTopologyKeys, TOPOLOGY, type Topology, trustedKids } from "@mission/demo-data";
+import { INTROSPECTION_PRINCIPALS, readTopologyKeys, TOPOLOGY, type Topology, trustedKids } from "@mission/demo-data";
 import { startPlainResourceServer } from "@mission/plain-rs";
 import { renderApproval } from "./approval-console.js";
 import { confirmBaseMission, confirmMission, deleteMission, discoverMissionRequest } from "./mission-confirmation.js";
@@ -101,9 +101,11 @@ export interface IssuanceOnlyOptions {
  * What a client of this deployment needs: the two URLs and the dev credentials
  * the boot generated. `agentClientJwk` is the `ap-agent` client's private key
  * (generated per boot, D25); `approverServiceToken` is the approver console's
- * credential. The operator has a separate secret for bodyless DELETE.
- * The dev-only path uses its own service token.
- * In a real deployment these three are held by three different parties.
+ * credential. The operator has a separate secret for bodyless DELETE, and a
+ * service token for the administrative routes, registered explicitly with no
+ * operational grant: the record policy loads no shipped development
+ * principal (D1466), so no publicly known token authorizes anything here.
+ * In a real deployment these are held by different parties.
  */
 export interface IssuanceOnlyCredentials {
   configuration: "jwt-only" | "jwt+introspection";
@@ -113,7 +115,8 @@ export interface IssuanceOnlyCredentials {
   agentClientJwk: Record<string, unknown>;
   approverServiceToken: string;
   operator: { id: string; secret: string };
-  lifecycleServiceToken: string;
+  /** The operator's service token for the administrative routes; no Lifecycle, discharge or Status read grant. */
+  operatorServiceToken: string;
 }
 
 export interface IssuanceOnlyDeployment {
@@ -149,6 +152,7 @@ export async function startIssuanceOnly(opts: IssuanceOnlyOptions): Promise<Issu
   const asUrl = `http://localhost:${asPort}`;
   const rsUrl = `http://localhost:${rsPort}`;
   const approverServiceToken = crypto.randomUUID();
+  const operatorServiceToken = crypto.randomUUID();
   const approver: ServiceTokenPrincipal = {
     principal_id: "svc:approver-console",
     scopes: [MISSION_APPROVAL_SCOPE],
@@ -159,7 +163,10 @@ export async function startIssuanceOnly(opts: IssuanceOnlyOptions): Promise<Issu
   const as = await buildAuthorizationServer({
     issuer: asUrl,
     allowHeadlessAdjudication: true,
-    serviceTokenPrincipals: { [approverServiceToken]: approver },
+    serviceTokenPrincipals: {
+      [approverServiceToken]: approver,
+      [operatorServiceToken]: { principal_id: "svc:operator-console", scopes: [] },
+    },
     capabilities: ISSUANCE_ONLY_CAPABILITIES,
     missionRecords: {
       // @spec commitments#confirming (#2095): the demo client may read its
@@ -213,7 +220,7 @@ export async function startIssuanceOnly(opts: IssuanceOnlyOptions): Promise<Issu
       agentClientJwk: as.agentClientJwk,
       approverServiceToken,
       operator,
-      lifecycleServiceToken: DEV_SERVICE_TOKEN,
+      operatorServiceToken,
     },
     reloadTrust: () => plainRsKeys.setRoles(plainRsRoles(readTopologyKeys())),
     close: async () => {
