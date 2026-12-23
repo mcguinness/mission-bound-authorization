@@ -37,7 +37,8 @@ describe("the D1441 C outcome table (@spec status#conditional-revocation, missio
     ["412, verified", { kind: "precondition-failed" }, verified("active"), { ending: "unchanged", message: "conditional revocation refused", next: "obtain fresh state" }],
     ["412, not read", { kind: "precondition-failed" }, { kind: "not-read" }, { ending: "unchanged", message: "conditional revocation refused", next: "obtain fresh state" }],
     ["response lost, verified terminated", { kind: "lost", detail: "socket hang up" }, verified("terminated", "revoked"), { ending: "established", message: "ending established, initiating request unconfirmed" }],
-    ["no DELETE sent, not read", { kind: "not-sent", detail: "no record endpoint" }, { kind: "not-read" }, { ending: "unchanged", message: "revocation not sent: no record endpoint from the issuer's metadata", next: "check the issuer's metadata" }],
+    ["no record endpoint, no DELETE sent", { kind: "not-sent", cause: "no-record-endpoint", detail: "x" }, { kind: "not-read" }, { ending: "unchanged", message: "revocation not sent: no record endpoint from the issuer's metadata", next: "check the issuer's metadata" }],
+    ["no record URL for the identifier, no DELETE sent", { kind: "not-sent", cause: "no-record-url", detail: "x" }, { kind: "not-read" }, { ending: "unchanged", message: "revocation not sent: no record URL carries this identifier" }],
   ];
   it.each(rows)("%s", (_, del, evidence, expected) => {
     expect(interpretRevocation(del, evidence)).toEqual(expected);
@@ -349,19 +350,25 @@ describe("the revocation helper against a stub record endpoint (@spec status#mis
       res.writeHead(404).end();
     };
     const unread = await revokeWithEvidence({ issuer: origin, id: ID, operator: OPERATOR, evidence });
-    expect(unread.del).toEqual({ kind: "not-sent", detail: `${origin}/.well-known/openid-configuration answered 404` });
+    expect(unread.del).toEqual({ kind: "not-sent", cause: "no-record-endpoint", detail: `${origin}/.well-known/openid-configuration answered 404` });
     expect(seen).toEqual(["GET /.well-known/openid-configuration"]);
     await expect(recordEndpoint(origin, at({ issuer: origin, mission_record_endpoint: `${origin}/elsewhere` }))).resolves.toBe(`${origin}/elsewhere`);
   });
 
-  it("sends no DELETE and reads nothing for an identifier no record URL carries as one segment", async () => {
+  it("sends no DELETE and reads nothing for an identifier no record URL carries as one segment, reporting that cause and not the issuer's metadata", async () => {
     const seen: string[] = [];
     handler = (req, res) => {
       seen.push(`${req.method} ${req.url}`);
       res.writeHead(204).end();
     };
+    const evidence = { token: async () => "t", issuer: ISSUER, reader: READER, keys };
     for (const id of [".", ".."]) {
-      await expect(deleteRecord(records, id, OPERATOR), id).resolves.toEqual({ kind: "not-sent", detail: "no record URL carries this identifier" });
+      await expect(deleteRecord(records, id, OPERATOR), id).resolves.toEqual({ kind: "not-sent", cause: "no-record-url", detail: "no record URL carries this identifier" });
+      await expect(revokeWithEvidence({ issuer: ISSUER, read: metadata, id, operator: OPERATOR, evidence }), id).resolves.toEqual({
+        del: { kind: "not-sent", cause: "no-record-url", detail: "no record URL carries this identifier" },
+        evidence: { kind: "not-read" },
+        interpretation: { ending: "unchanged", message: "revocation not sent: no record URL carries this identifier" },
+      });
       await expect(readSignedEvidence({ records, id, token: "t", issuer: ISSUER, reader: READER, keys }), id).resolves.toEqual({ kind: "unavailable", detail: "no record URL carries this identifier" });
     }
     expect(seen).toEqual([]);

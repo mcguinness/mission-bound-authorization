@@ -25113,15 +25113,9 @@
      "name": "Mission Lifecycle authorization for the acting party, operation and Mission (@spec status#lifecycle-authorization, #1535) > answers a client holding the lifecycle grant for another tenant exactly as it answers an unknown Mission: complete, resume on a completed Mission and a stale expected_version alike, leaving the Mission unchanged; a client whose policy names the Mission's tenant acts on it",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/discharge-carryover.test.ts",
-     "name": "a forwarded discharge's retransmit replays its original response only to a caller authorized now for what it discloses (@spec status#idempotency, status#lifecycle-processing, discharge#discharge-carryover, D1466) > re-evaluates the Status read's coverage of the replacement before a replay: with the coverage naming another Subject the reading token's retransmit is refused not_found, and with it restored the original envelope replays",
-     "level": "endpoint",
-     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1535 finding 3 (D649). Proved by letting a retained row skip authorization (the retransmit test fails) and by skipping the Mission scope for suspend only and for complete only (the tenant test fails with stale_version and with conflict). W2 route retirement (D1441): the tenant test refuses `complete`, a stale `suspend`, and `resume` on a completed Mission, one operation each; skipping the Mission scope for one operation at a time fails it alone: `complete` with a signed 200, `suspend` with 409 stale_version, and `resume` with 409 conflict, each for 404. D1466 R5-R5: the Status read's coverage of a forwarded discharge's replacement is checked before its replay; dropping that check fails the carryover coverage test alone."
+   "notes": "#1535 finding 3 (D649). Proved by letting a retained row skip authorization (the retransmit test fails) and by skipping the Mission scope for suspend only and for complete only (the tenant test fails with stale_version and with conflict). W2 route retirement (D1441): the tenant test refuses `complete`, a stale `suspend`, and `resume` on a completed Mission, one operation each; skipping the Mission scope for one operation at a time fails it alone: `complete` with a signed 200, `suspend` with 409 stale_version, and `resume` with 409 conflict, each for 404."
   },
   {
    "id": "status.discharge.same-nonce-verbatim-replay",

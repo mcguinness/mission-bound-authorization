@@ -43,8 +43,8 @@ export function isSignedStatusMediaType(contentType: string | null | undefined):
 /** What the `DELETE` established, or why none was sent. */
 export type DeleteOutcome =
   | { kind: "ended" }
-  /** No `DELETE` was sent: no record endpoint, or no record URL for the identifier. */
-  | { kind: "not-sent"; detail: string }
+  /** No `DELETE` was sent: the issuer's metadata gave no record endpoint, or no record URL carries the identifier. */
+  | { kind: "not-sent"; cause: "no-record-endpoint" | "no-record-url"; detail: string }
   | { kind: "precondition-failed" }
   | { kind: "lost"; detail: string }
   | { kind: "refused"; status: number }
@@ -72,7 +72,9 @@ export interface RevocationInterpretation {
  */
 export function interpretRevocation(del: DeleteOutcome, evidence: EvidenceOutcome): RevocationInterpretation {
   if (del.kind === "not-sent") {
-    return { ending: "unchanged", message: "revocation not sent: no record endpoint from the issuer's metadata", next: "check the issuer's metadata" };
+    return del.cause === "no-record-endpoint"
+      ? { ending: "unchanged", message: "revocation not sent: no record endpoint from the issuer's metadata", next: "check the issuer's metadata" }
+      : { ending: "unchanged", message: "revocation not sent: no record URL carries this identifier" };
   }
   if (del.kind === "precondition-failed") {
     return { ending: "unchanged", message: "conditional revocation refused", next: "obtain fresh state" };
@@ -123,7 +125,7 @@ export async function deleteRecord(
   opts: { ifMatch?: string } = {},
 ): Promise<DeleteOutcome> {
   const url = missionRecordUrl(records, id);
-  if (url === undefined) return { kind: "not-sent", detail: "no record URL carries this identifier" };
+  if (url === undefined) return { kind: "not-sent", cause: "no-record-url", detail: "no record URL carries this identifier" };
   let res: Response;
   try {
     res = await fetch(url, {
@@ -257,9 +259,10 @@ const keysOf =
  * for another role, or an algorithm it does not list, never verifies a
  * Status response.
  *
- * Obtained at the first verification, never before. A metadata failure
- * leaves the evidence unavailable and never reaches the `DELETE`. A failure
- * is not held: the next verification reads the metadata again.
+ * Obtained at the first verification, never before. A failure of this Status
+ * configuration leaves the evidence unavailable; it is read after the
+ * `DELETE`, which needs only the record endpoint ({@link recordEndpoint}). A
+ * failure is not held: the next verification reads the metadata again.
  */
 export function statusEvidenceKeys(
   issuer: string,
@@ -377,7 +380,7 @@ export async function revokeWithEvidence(opts: {
   try {
     records = await recordEndpoint(opts.issuer, opts.read);
   } catch (err) {
-    const del: DeleteOutcome = { kind: "not-sent", detail: err instanceof Error ? err.message : String(err) };
+    const del: DeleteOutcome = { kind: "not-sent", cause: "no-record-endpoint", detail: err instanceof Error ? err.message : String(err) };
     const evidence: EvidenceOutcome = { kind: "not-read" };
     return { del, evidence, interpretation: interpretRevocation(del, evidence) };
   }
