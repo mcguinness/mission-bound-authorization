@@ -66634,7 +66634,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1163 review P1 (RFC 9449 Section 4.3); the same verifyTokenEndpointDpop as the exchange. Every proof failure at redemption is invalid_dpop_proof (the child redemption, whose block this was copied from, answers invalid_request for an invalid proof). A private `d` is also refused by jose itself; the symmetric case (an HS256 proof under an oct key, which jose would verify) is the check's own witness. Proved by disabling the check (dispatch-handoff mutation harnesses, #1158 and the #1163 review). D1419 (5), D1470: a redemption without a proof is invalid_dpop_proof, as at the exchange leg, where it was invalid_request; the witness asserts the same grant then redeems."
+   "notes": "#1163 review P1 (RFC 9449 Section 4.3); the same verifyTokenEndpointDpop as the exchange. Every proof failure at redemption is invalid_dpop_proof (the child redemption, whose block this was copied from, answers invalid_request for an invalid proof). A private `d` is also refused by jose itself; the symmetric case (an HS256 proof under an oct key, which jose would verify) is the check's own witness. Proved by disabling the check (dispatch-handoff mutation harnesses, #1158 and the #1163 review). D1419 (5), D1470: a redemption without a proof is invalid_dpop_proof, as at the exchange leg, where it was invalid_request; the witness asserts the same grant then redeems. Proved by mutation: the missing proof answered invalid_request again was caught."
   },
   {
    "id": "template.handoff.self-dispatch-skips",
@@ -91421,7 +91421,7 @@
    "assertion": "refusal",
    "observation": {
     "normative": "a child-creation exchange whose required DPoP proof is missing, or whose DPoP proof is replayed, is refused invalid_dpop_proof",
-    "local": "the reference AS requires no authorization-server DPoP nonce, so the use_dpop_nonce exception never arises (see the dpop-nonce row)"
+    "local": "the reference AS requires a DPoP nonce only on its TEST-ONLY testDpopNonces assembly, where the use_dpop_nonce exception is witnessed (see the dpop-nonce row)"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -91459,9 +91459,16 @@
     "normative": "an AS that requires a DPoP nonce answers a child-creation exchange whose DPoP proof omits or mismatches its current nonce with HTTP 400, use_dpop_nonce and a fresh DPoP-Nonce header, not invalid_dpop_proof"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#1178 (#1249 review): preserves RFC 9449 Section 8's challenge under the invalid_dpop_proof mapping. The reference AS requires no authorization-server DPoP nonce, so nothing witnesses it."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "a DPoP nonce challenge at the token endpoint takes nothing, and the retry with its nonce succeeds (@spec RFC 9449 Section 8, mission-base#gating, mission#error-mapping, child-delegation#request-processing, expansion#verification-order, D1470) > a child-creation exchange is challenged with use_dpop_nonce, not invalid_dpop_proof, creating no child, and the retry with the supplied nonce creates one",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#1178 (#1249 review): preserves RFC 9449 Section 8's challenge under the invalid_dpop_proof mapping. D1470: the reference requires a DPoP nonce only on the TEST-ONLY testDpopNonces assembly, where oidc-provider's nonce source serves its own grants and the custom grants' proof verifier alike; the witness sends no nonce, then one that is not current, and asserts each challenge carries only error and error_description and a DPoP-Nonce header the AS accepts. Proved by mutation: the challenge mapped to invalid_dpop_proof, the header dropped or naming a nonce the AS does not accept, a missing or mismatched nonce accepted, and the nonce source left unwired from the custom grants were each caught."
   },
   {
    "id": "child-delegation.child-actor-eligibility.absence-defers-to-policy",
@@ -97425,9 +97432,16 @@
     "normative": "an AS that requires a DPoP nonce answers a Token Exchange whose DPoP proof omits or mismatches its current nonce with HTTP 400, use_dpop_nonce and a fresh DPoP-Nonce header, not invalid_dpop_proof"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#1178 (#1249 review): preserves RFC 9449 Section 8's challenge under the invalid_dpop_proof mapping. The reference AS requires no authorization-server DPoP nonce, so nothing witnesses it."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "a DPoP nonce challenge at the token endpoint takes nothing, and the retry with its nonce succeeds (@spec RFC 9449 Section 8, mission-base#gating, mission#error-mapping, child-delegation#request-processing, expansion#verification-order, D1470) > a same-Mission Token Exchange is challenged with use_dpop_nonce, not invalid_dpop_proof, and the retry with the supplied nonce is issued",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#1178 (#1249 review): preserves RFC 9449 Section 8's challenge under the invalid_dpop_proof mapping. D1470: the reference requires a DPoP nonce only on the TEST-ONLY testDpopNonces assembly, where oidc-provider's nonce source serves its own grants and the custom grants' proof verifier alike; the witness sends no nonce, then one that is not current, and asserts each challenge carries only error and error_description and a DPoP-Nonce header the AS accepts. Proved by mutation: the challenge mapped to invalid_dpop_proof, the header dropped or naming a nonce the AS does not accept, a missing or mismatched nonce accepted, and the nonce source left unwired from the custom grants were each caught."
   },
   {
    "id": "core.error-mapping.token-exchange-dpop-proof",
@@ -97446,7 +97460,7 @@
    "assertion": "refusal",
    "observation": {
     "normative": "a Token Exchange whose required DPoP proof is missing, or whose DPoP proof is replayed, lacks iat, or is stale or future-dated, is refused invalid_dpop_proof, not invalid_request",
-    "local": "the reference AS requires no authorization-server DPoP nonce, so the use_dpop_nonce exception never arises (see the dpop-nonce row)"
+    "local": "the reference AS requires a DPoP nonce only on its TEST-ONLY testDpopNonces assembly, where the use_dpop_nonce exception is witnessed (see the dpop-nonce row)"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -104678,7 +104692,7 @@
    "assertion": "refusal",
    "observation": {
     "normative": "an expansion exchange with a replayed DPoP proof is refused invalid_dpop_proof",
-    "local": "the reference AS requires no authorization-server DPoP nonce, so the use_dpop_nonce exception never arises (see the dpop-nonce row)"
+    "local": "the reference AS requires a DPoP nonce only on its TEST-ONLY testDpopNonces assembly, where the use_dpop_nonce exception is witnessed (see the dpop-nonce row)"
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -104710,9 +104724,16 @@
     "normative": "an AS that requires a DPoP nonce answers an expansion exchange whose DPoP proof omits or mismatches its current nonce with HTTP 400, use_dpop_nonce and a fresh DPoP-Nonce header, not invalid_dpop_proof"
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "#1178 (#1249 review): preserves RFC 9449 Section 8's challenge under the invalid_dpop_proof mapping. The reference AS requires no authorization-server DPoP nonce, so nothing witnesses it."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "a DPoP nonce challenge at the token endpoint takes nothing, and the retry with its nonce succeeds (@spec RFC 9449 Section 8, mission-base#gating, mission#error-mapping, child-delegation#request-processing, expansion#verification-order, D1470) > an expansion exchange is challenged with use_dpop_nonce, not invalid_dpop_proof, opening no deferral and counting no derivation, and the retry with the supplied nonce defers",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "#1178 (#1249 review): preserves RFC 9449 Section 8's challenge under the invalid_dpop_proof mapping. D1470: the reference requires a DPoP nonce only on the TEST-ONLY testDpopNonces assembly, where oidc-provider's nonce source serves its own grants and the custom grants' proof verifier alike; the witness sends no nonce, then one that is not current, and asserts each challenge carries only error and error_description and a DPoP-Nonce header the AS accepts. Proved by mutation: the challenge mapped to invalid_dpop_proof, the header dropped or naming a nonce the AS does not accept, a missing or mismatched nonce accepted, and the nonce source left unwired from the custom grants were each caught."
   },
   {
    "id": "expansion.completion.deferred-opt-in",
@@ -126667,8 +126688,16 @@
     "normative": "After a `use_dpop_nonce` challenge, a retry with the supplied nonce can redeem the same Mission authorization code."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": []
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "a DPoP nonce challenge at the token endpoint takes nothing, and the retry with its nonce succeeds (@spec RFC 9449 Section 8, mission-base#gating, mission#error-mapping, child-delegation#request-processing, expansion#verification-order, D1470) > a Mission authorization code is left unconsumed by both challenges, and the retry with the supplied nonce redeems it, once",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "D1470: the reference requires a DPoP nonce only on the TEST-ONLY testDpopNonces assembly, where oidc-provider's nonce source serves its own grants and the custom grants' proof verifier alike; the witness sends no nonce, then one that is not current, and asserts each challenge carries only error and error_description and a DPoP-Nonce header the AS accepts. The code is read unconsumed after both challenges, the retry with the supplied nonce redeems it, and a second presentation is invalid_grant. Two layers keep it: oidc-provider checks the proof before it finds the code, and the hold returns a code consumed before the gate (leavesGrantUsable). Proved by mutation: a code consumed on the challenge with the hold's exemption removed was caught; consumed with the exemption kept, the hold returned it."
   },
   {
    "id": "base.gating.pre-gate-preserves-code",
