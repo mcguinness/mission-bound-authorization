@@ -3708,7 +3708,7 @@
      "surface": "verification"
     }
    ],
-   "notes": "Missing or combined nonces and query parameters fail. The independent fixture is one witness. D1463 step 5 (checklist gap 1): the reference AS is now the other (record-status-processing). A repeated Mission-Nonce or Mission-Audience reaches the AS joined into one value by the HTTP stack, which the syntax check refuses as well: dropping the explicit repeated-field check for those two fields survives every test, an equivalent mutant at the wire, kept as defense in depth."
+   "notes": "Missing or combined nonces and query parameters fail. The independent fixture is one witness. D1463 step 5 (checklist gap 1): the reference AS is now the other (record-status-processing). A repeated Mission-Nonce or Mission-Audience reaches the AS joined into one value by the HTTP stack, which the syntax check refuses as well: dropping the explicit repeated-field check for those two fields survives every test, an equivalent mutant at the wire, kept as defense in depth. D1466 accepts this equivalence under the current HTTP stack; the explicit check and its regression test stay."
   },
   {
    "id": "status.auth.duplicate-auth-fields-refused",
@@ -25113,9 +25113,15 @@
      "name": "Mission Lifecycle authorization for the acting party, operation and Mission (@spec status#lifecycle-authorization, #1535) > answers a client holding the lifecycle grant for another tenant exactly as it answers an unknown Mission: complete, resume on a completed Mission and a stale expected_version alike, leaving the Mission unchanged; a client whose policy names the Mission's tenant acts on it",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/discharge-carryover.test.ts",
+     "name": "a forwarded discharge's retransmit replays its original response only to a caller authorized now for what it discloses (@spec status#idempotency, status#lifecycle-processing, discharge#discharge-carryover, D1466) > re-evaluates the Status read's coverage of the replacement before a replay: with the coverage naming another Subject the reading token's retransmit is refused not_found, and with it restored the original envelope replays",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1535 finding 3 (D649). Proved by letting a retained row skip authorization (the retransmit test fails) and by skipping the Mission scope for suspend only and for complete only (the tenant test fails with stale_version and with conflict). W2 route retirement (D1441): the tenant test refuses `complete`, a stale `suspend`, and `resume` on a completed Mission, one operation each; skipping the Mission scope for one operation at a time fails it alone: `complete` with a signed 200, `suspend` with 409 stale_version, and `resume` with 409 conflict, each for 404."
+   "notes": "#1535 finding 3 (D649). Proved by letting a retained row skip authorization (the retransmit test fails) and by skipping the Mission scope for suspend only and for complete only (the tenant test fails with stale_version and with conflict). W2 route retirement (D1441): the tenant test refuses `complete`, a stale `suspend`, and `resume` on a completed Mission, one operation each; skipping the Mission scope for one operation at a time fails it alone: `complete` with a signed 200, `suspend` with 409 stale_version, and `resume` with 409 conflict, each for 404. D1466 R5-R5: the Status read's coverage of a forwarded discharge's replacement is checked before its replay; dropping that check fails the carryover coverage test alone."
   },
   {
    "id": "status.discharge.same-nonce-verbatim-replay",
@@ -26098,7 +26104,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "a forwarded discharge answers with the replacement's signed Mission Status Response, carrying forwarded_from, only to a caller authorized for the Mission Status operation on the replacement, and with a Discharge Receipt to any other caller",
-    "local": "Authorized for the replacement means the mission_status grant and that grant's missions coverage of the replacement (mayReadStatus and readCovers in adapters/provider.ts, D1460). The reference's coverage selects by Subject and client, which a replacement shares with the Mission it replaces."
+    "local": "Authorized for the replacement means the mission_status grant and that grant's missions coverage of the replacement (mayReadStatus and readCovers in adapters/provider.ts, D1460). The reference's coverage selects by Subject and client, which a replacement shares with the Mission it replaces.; a retransmit replays the original response: the envelope only to a caller authorized now for the Status operation on the replacement, the not-found response to any other, and a Discharge Receipt unchanged to every caller (D1466 R5-R5)"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -26114,9 +26120,27 @@
      "name": "the Discharge Receipt (@spec discharge#discharge-receipt, #898 fix 3) > answers a caller without Status read rights with a signed receipt bound to its aud and nonce, and replays it",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/discharge-carryover.test.ts",
+     "name": "a forwarded discharge's retransmit replays its original response only to a caller authorized now for what it discloses (@spec status#idempotency, status#lifecycle-processing, discharge#discharge-carryover, D1466) > replays the replacement's Status envelope byte for byte to the reading token, another of the same grants and a broader one, and refuses it not_found to the source's token without the Status read, retaining nothing; the discharge latches once",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/discharge-carryover.test.ts",
+     "name": "a forwarded discharge's retransmit replays its original response only to a caller authorized now for what it discloses (@spec status#idempotency, status#lifecycle-processing, discharge#discharge-carryover, D1466) > re-evaluates the Status read's coverage of the replacement before a replay: with the coverage naming another Subject the reading token's retransmit is refused not_found, and with it restored the original envelope replays",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/discharge-carryover.test.ts",
+     "name": "a forwarded discharge's retransmit replays its original response only to a caller authorized now for what it discloses (@spec status#idempotency, status#lifecycle-processing, discharge#discharge-carryover, D1466) > replays a Discharge Receipt, obtained by the source's token without the Status read, unchanged to the reading and broader tokens: a receipt stays a receipt",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "D1460 item 1. A caller holding the read grant whose coverage names another Subject receives the Receipt, and the envelope once its coverage names the replacement's Subject; a caller without the read grant receives the Receipt. Mutant: deciding on the read grant alone fails the coverage test. Checking coverage of the targeted Mission in place of the replacement survives as equivalent: a replacement's subject is the old child's and its client_id is the old child's client (kernel/carryover.ts), and the reference's coverage selects by those two only. D1463: accepted as equivalent on condition; revisit if coverage gains Mission-identifier restrictions or carryover permits a different client or Subject."
+   "notes": "D1460 item 1. A caller holding the read grant whose coverage names another Subject receives the Receipt, and the envelope once its coverage names the replacement's Subject; a caller without the read grant receives the Receipt. Mutant: deciding on the read grant alone fails the coverage test. Checking coverage of the targeted Mission in place of the replacement survives as equivalent: a replacement's subject is the old child's and its client_id is the old child's client (kernel/carryover.ts), and the reference's coverage selects by those two only. D1463: accepted as equivalent on condition; revisit if coverage gains Mission-identifier restrictions or carryover permits a different client or Subject. D1466 R5-R5: the replay check is proved by four mutants, each killed by these tests: no replay check, the replacement's coverage not re-evaluated, no Status read recorded for a forwarded envelope, and the refusal retained under the nonce."
   },
   {
    "id": "status.discharge.forward-replay",
@@ -27812,7 +27836,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "a Mission Status Response, a Status read or a lifecycle confirmation, carries mission.authority_hash only for a caller the AS authorizes for audit or correlation use: a caller holding only the Status-read grant, the Status-read and lifecycle grants, or Join Disclosure enrollment receives none, an authorized caller receives the Mission's committed anchor, and a retransmitted confirmation replays the bytes first sent",
-    "local": "provenanceDisclosed (adapters/provider.ts) is this reference deployment's disclosure policy: the caller's Status read grant, its coverage of the described Mission and the configured provenance privilege (D1463); observeInCallerTx (kernel.ts) includes the member only when that option is set; the signed GET at the Mission Record endpoint, the lifecycle confirmation and the non-forwarded discharge envelope all decide it with that one predicate, for the Mission's own client too (D1460 R-F1), and each operation keeps its own authorization"
+    "local": "provenanceDisclosed (adapters/provider.ts) is this reference deployment's disclosure policy: the caller's Status read grant, its coverage of the described Mission and the configured provenance privilege (D1463); observeInCallerTx (kernel.ts) includes the member only when that option is set; the signed GET at the Mission Record endpoint, the lifecycle confirmation and the non-forwarded discharge envelope all decide it with that one predicate, for the Mission's own client too (D1460 R-F1), and each operation keeps its own authorization; the Status read grant counts only where the signed read is served (D1466 R5-R2); a retransmitted confirmation replays its first bytes only to a caller that passes this predicate now, and any other caller receives the not-found response (D1466 R5-R5)"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -27894,9 +27918,27 @@
      "name": "ownership bypasses no disclosure restriction at the signed read (@spec status#mission-status-authentication, mission-base#management, D1460 R-F1) > scenario B: the Mission's own client holding the provenance privilege and a PDP enrollment but no Status read grant reads its Mission's signed state without authority_hash or the join members, and gets the unknown-identifier 404 for an audience's projection; the read grant serves both",
      "level": "endpoint",
      "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/lifecycle-replay-disclosure.test.ts",
+     "name": "a Lifecycle retransmit replays the original response only to a caller authorized now for its disclosure (@spec status#idempotency, status#lifecycle-processing, D1466) > replays a confirmation carrying authority_hash byte for byte to the token that obtained it, another of the same grants and a broader one, and refuses it not_found to a token of the same principal without the Status read, retaining nothing; the Mission transitions once",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/lifecycle-replay-disclosure.test.ts",
+     "name": "a Lifecycle retransmit replays the original response only to a caller authorized now for its disclosure (@spec status#idempotency, status#lifecycle-processing, D1466) > reads the disclosure of a row that recorded none from its own retained response: the token without the Status read is refused, and the token that obtained it replays",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/served-capabilities.test.ts",
+     "name": "the Status read grant takes effect only where the signed read is served (@spec status#mission-status-authentication, status#mission-status-response, D1466 R5-R2) > a Lifecycle confirmation to a holder of the Status read grant and the provenance privilege carries authority_hash under the record policy, and none where the configured status capability serves no signed read",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1682 (D795): the reference disclosed authority_hash on every Mission Status Response; it now honors a per-client provenance disclosure privilege and nothing else. Mutations: always disclosing fails the three omission tests and the discharge envelope's; never disclosing fails both carry tests; deriving it from the Status-read grant fails the omission tests; deriving it from the lifecycle grant fails the two tests whose caller holds that grant without the privilege; adding Join Disclosure enrollment fails only the enrolled-PDP test; dropping it at the lifecycle confirmation fails the lifecycle carry test. W2 slice 1 (D1441 A): at the signed GET the provenance holder receives the recorded anchor and no other reader does. D1460 R-F1: for the Mission's own client too, the privilege discloses only under the Status read grant covering the Mission; an owner holding the privilege without the grant (scenario B), or with a grant whose coverage excludes the Mission (scenario A), receives none. W2 slice 7 (D1441): the Status POST is deleted. The three Status-read witnesses read by the signed GET under a record policy, their titles unchanged, and the owner case pins each disclosure only where the owner holds its grant, in place of the comparison with the POST. Mutant: authority_hash disclosed to every reader was killed by assertions in both files. D1463: the lifecycle confirmation and the non-forwarded discharge envelope apply the signed read's predicate. A lifecycle client holding the privilege without the Status read grant gets a confirmation without the member; of three discharge callers the mapping admits, only the one whose Status read covers the Mission receives the anchor, and the caller without the read grant and the caller whose coverage excludes the Mission receive none, each discharge succeeding. Mutants, each killed by an assertion: the predicate without the read grant (both new tests), without the coverage (the discharge test), the lifecycle site and the discharge site each reverted to the privilege alone. The read grant's capability clause (the `status` capability enabled) became reachable there, since a deployment serves the Lifecycle endpoint without a record policy; dropping it survived until the status-off confirmation case, which kills it."
+   "notes": "#1682 (D795): the reference disclosed authority_hash on every Mission Status Response; it now honors a per-client provenance disclosure privilege and nothing else. Mutations: always disclosing fails the three omission tests and the discharge envelope's; never disclosing fails both carry tests; deriving it from the Status-read grant fails the omission tests; deriving it from the lifecycle grant fails the two tests whose caller holds that grant without the privilege; adding Join Disclosure enrollment fails only the enrolled-PDP test; dropping it at the lifecycle confirmation fails the lifecycle carry test. W2 slice 1 (D1441 A): at the signed GET the provenance holder receives the recorded anchor and no other reader does. D1460 R-F1: for the Mission's own client too, the privilege discloses only under the Status read grant covering the Mission; an owner holding the privilege without the grant (scenario B), or with a grant whose coverage excludes the Mission (scenario A), receives none. W2 slice 7 (D1441): the Status POST is deleted. The three Status-read witnesses read by the signed GET under a record policy, their titles unchanged, and the owner case pins each disclosure only where the owner holds its grant, in place of the comparison with the POST. Mutant: authority_hash disclosed to every reader was killed by assertions in both files. D1463: the lifecycle confirmation and the non-forwarded discharge envelope apply the signed read's predicate. A lifecycle client holding the privilege without the Status read grant gets a confirmation without the member; of three discharge callers the mapping admits, only the one whose Status read covers the Mission receives the anchor, and the caller without the read grant and the caller whose coverage excludes the Mission receive none, each discharge succeeding. Mutants, each killed by an assertion: the predicate without the read grant (both new tests), without the coverage (the discharge test), the lifecycle site and the discharge site each reverted to the privilege alone. The read grant's capability clause (the `status` capability enabled) became reachable there, since a deployment serves the Lifecycle endpoint without a record policy; dropping it survived until the status-off confirmation case, which kills it. D1466: reading the grant where the status capability is enabled rather than served fails the served-capabilities test (R5-R2). Dropping the provenance check from the replay, recording no provenance for a transition, or treating a row that recorded none as disclosing nothing each fails the lifecycle-replay-disclosure tests (R5-R5)."
   },
   {
    "id": "status.response.served-audience-aud",
@@ -120665,7 +120707,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "a consumer takes the expected issuer from its own trust or configuration, validates the issuer's metadata (its issuer equal to the identifier used to retrieve it), and verifies with that issuer's jwks_uri keys",
-    "local": "the separated MAS pilot configures its resolver through missionStatusIssuer (@mission/pdp): the configured Mission issuer's metadata, read at the MAS's configured URL and refused unless its issuer is that identifier (RFC 8414 Section 3.3 applied to the configured identifier), the advertised mission_record_endpoint and token_endpoint, and the declared Status keys at its jwks_uri; the PDP's Mission Status resolver verifies iss and mission.issuer against its configured issuer"
+    "local": "the separated MAS pilot configures its resolver through missionStatusIssuer (@mission/pdp): the configured Mission issuer's metadata, read at the MAS's configured URL and refused unless its issuer is that identifier (RFC 8414 Section 3.3 applied to the configured identifier), the advertised mission_record_endpoint and token_endpoint, and the declared Status keys at its jwks_uri; the PDP's Mission Status resolver verifies iss and mission.issuer against its configured issuer; the operator consoles' revocation (demo revocation-evidence.ts) takes the record endpoint from the expected issuer's validated metadata, sending no DELETE where that metadata names another issuer, and the reader's token endpoint, its resource and the Status keys from one missionStatusIssuer configuration (D1466 R5-C4)"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -120693,9 +120735,51 @@
      "name": "a consumer configures the Mission Status operation from the issuer it expects (@spec status#mission-status, #1724 D5) > verifies only under the declared Status keys at the validated metadata's jwks_uri, never a key served elsewhere",
      "level": "unit",
      "surface": "verification"
+    },
+    {
+     "file": "src/demo/test/revocation-evidence.test.ts",
+     "name": "the revocation helper against a stub record endpoint (@spec status#mission-status-response, mission-base#management) > revokes and reads at the record endpoint the expected issuer's metadata names, wherever it points, and sends no DELETE where that metadata names another issuer, gives no record endpoint, or cannot be read (@spec mission-base#management, mission-base#metadata, D1466 R5-C4)",
+     "level": "unit",
+     "surface": "verification"
+    },
+    {
+     "file": "src/demo/test/revocation-evidence-signing-key.test.ts",
+     "name": "the MAS pilot operator console's revoke route reads evidence only under the declared Status key and an advertised algorithm (@spec status#mission-status-response consumer checks 2 and 3, status#conditional-revocation, D1460) > revokes and reads at the record endpoint the MAS's validated metadata names, and obtains the reader's token at its token endpoint for that record endpoint (@spec mission-base#management, status#as-metadata, D1466 R5-C4)",
+     "level": "endpoint",
+     "surface": "verification"
+    },
+    {
+     "file": "src/demo/test/revocation-evidence-signing-key.test.ts",
+     "name": "the MAS pilot operator console's revoke route reads evidence only under the declared Status key and an advertised algorithm (@spec status#mission-status-response consumer checks 2 and 3, status#conditional-revocation, D1460) > sends no DELETE where the MAS's metadata names another issuer or cannot be read, answering 502 revocation not sent; metadata that declares no signed Mission Status still gives the record endpoint, so the DELETE is sent and confirmed and the evidence is unavailable (@spec mission-base#management, D1466 R5-C4)",
+     "level": "endpoint",
+     "surface": "verification"
+    },
+    {
+     "file": "src/demo/test/revocation-evidence-signing-key.test.ts",
+     "name": "the exhibit's evidence read, through the helper both consoles call, verifies only under the declared Status key and an advertised algorithm (@spec status#mission-status-response consumer checks 2 and 3, status#conditional-revocation, D1460) > revokes and reads at the record endpoint the issuer's validated metadata names, and obtains the reader's token at its token endpoint for that record endpoint (@spec mission-base#management, status#as-metadata, D1466 R5-C4)",
+     "level": "unit",
+     "surface": "verification"
+    },
+    {
+     "file": "src/demo/test/revocation-evidence-signing-key.test.ts",
+     "name": "the exhibit's evidence read, through the helper both consoles call, verifies only under the declared Status key and an advertised algorithm (@spec status#mission-status-response consumer checks 2 and 3, status#conditional-revocation, D1460) > sends no DELETE where the issuer's metadata names another issuer or cannot be read; metadata that declares no signed Mission Status still gives the record endpoint, so the DELETE is sent and confirmed and the evidence is unavailable (@spec mission-base#management, D1466 R5-C4)",
+     "level": "unit",
+     "surface": "verification"
+    },
+    {
+     "file": "src/demo/test/revocation-evidence-signing-key.test.ts",
+     "name": "the shared demo console's revoke follows the endpoints the issuer's validated metadata names (@spec mission-base#management, status#as-metadata, D1466 R5-C4) > revokes and reads at the advertised record endpoint, with the reader's token from the advertised token endpoint for it",
+     "level": "unit",
+     "surface": "verification"
+    },
+    {
+     "file": "src/demo/test/revocation-evidence-signing-key.test.ts",
+     "name": "the shared demo console's revoke follows the endpoints the issuer's validated metadata names (@spec mission-base#management, status#as-metadata, D1466 R5-C4) > sends no DELETE where the issuer's metadata names another issuer, reporting the revocation not sent",
+     "level": "unit",
+     "surface": "verification"
     }
    ],
-   "notes": "#1724 D5 (D847). Proved by five defects: the resolver's expected issuer taken from the response (only the throughout-impostor witness fails; the existing iss-only test is caught by check 4 regardless); metadata naming another issuer accepted; keys from a fixed path at the issuer instead of the metadata's jwks_uri; the Status endpoint guessed from where the metadata was read. The launcher's own issuer check (mas-pilot-launcher.test.ts) is not cited: without it the helper still refuses, so its test fails only on the message."
+   "notes": "#1724 D5 (D847). Proved by five defects: the resolver's expected issuer taken from the response (only the throughout-impostor witness fails; the existing iss-only test is caught by check 4 regardless); metadata naming another issuer accepted; keys from a fixed path at the issuer instead of the metadata's jwks_uri; the Status endpoint guessed from where the metadata was read. The launcher's own issuer check (mas-pilot-launcher.test.ts) is not cited: without it the helper still refuses, so its test fails only on the message. D1466 R5-C4: the stand-in issuer serves its record and token endpoints at non-default paths. Building the DELETE, read or token endpoint, or the token's resource, from the issuer identifier, or accepting metadata that names another issuer, each fails these tests. Dropping the record endpoint's URL check fails only by a TypeError that still sends nothing."
   },
   {
    "id": "status.conditional.strong-etag",
