@@ -1269,8 +1269,10 @@ export async function composeStack(opts: {
           issuer: consoleAs.asUrl,
           recordOperator: consoleAs.recordOperator,
           lifecycleConsole: consoleLifecycle,
-          evidence: () => agentRevocationEvidence(consoleAs.asUrl, consoleAs.agentClientJwk),
+          evidence: () => agentRevocationEvidence(consoleAs.asUrl, consoleAs.agentClientJwk, { allowLoopbackHttp: true }),
           trustedKids: [TOPOLOGY.keys.asStatus.kid],
+          // The shared demo runs on loopback: a development deployment (D1468).
+          allowLoopbackHttp: true,
         })
       : undefined;
   const bff = new ConsoleBff({

@@ -13,7 +13,9 @@
  * Every endpoint comes from the expected issuer's validated metadata, never
  * from the issuer identifier (D1466 R5-C4): the record endpoint the `DELETE`
  * and the read go to, and the token endpoint the reader's endpoint token
- * comes from.
+ * comes from. A credential goes only to a destination
+ * {@link credentialDestination} accepts, never by a redirect, and the reader's
+ * token is requested for the record endpoint the read goes to (D1468).
  *
  * @spec mission-base#management, status#conditional-revocation,
  *   status#mission-status-response
@@ -108,6 +110,36 @@ export function interpretRevocation(del: DeleteOutcome, evidence: EvidenceOutcom
   return { ending: "unknown", message: `revocation not confirmed (${del.status})`, next: "repeat the DELETE" };
 }
 
+/** Where a consumer may send a credential (D1468). */
+export interface CredentialDestinationOptions {
+  /**
+   * Development only: also accept `http` at a literal loopback host
+   * (`localhost`, an address in `127.0.0.0/8`, or `[::1]`). Absent, only
+   * `https` is accepted.
+   */
+  allowLoopbackHttp?: boolean;
+}
+
+const isLoopbackHost = (host: string): boolean =>
+  host === "localhost" || host === "[::1]" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
+
+/**
+ * @spec mission-base#management, status#mission-status-authentication
+ * (D1468 safeguard 1): a URL a consumer sends a credential to (the operator's
+ * Basic credential, an endpoint token, a client assertion). It is `https`, or
+ * `http` at a literal loopback host where the caller allows that for local
+ * development, and it carries no embedded credentials. Returns the URL, or
+ * throws naming why.
+ */
+export function credentialDestination(url: unknown, what: string, opts: CredentialDestinationOptions = {}): string {
+  if (typeof url !== "string" || !URL.canParse(url)) throw new Error(`${what} is not a URL`);
+  const parsed = new URL(url);
+  if (parsed.username !== "" || parsed.password !== "") throw new Error(`${what} carries embedded credentials`);
+  if (parsed.protocol === "https:") return url;
+  if (parsed.protocol === "http:" && opts.allowLoopbackHttp === true && isLoopbackHost(parsed.hostname)) return url;
+  throw new Error(`${what} is not an https URL${opts.allowLoopbackHttp === true ? " or an http URL at a loopback host" : ""}`);
+}
+
 /** HTTP Basic for a record operator, each part form-encoded (RFC 6749, Section 2.3.1). */
 export function operatorBasic(operator: { id: string; secret: string }): string {
   return `Basic ${Buffer.from([operator.id, operator.secret].map(encodeURIComponent).join(":")).toString("base64")}`;
@@ -116,7 +148,9 @@ export function operatorBasic(operator: { id: string; secret: string }): string 
 /**
  * Send the record `DELETE`, optionally conditional, and classify its answer.
  * The Mission's URL is its identifier as one segment under `records`
- * (`missionRecordUrl`); an identifier no URL carries sends nothing.
+ * (`missionRecordUrl`); an identifier no URL carries sends nothing. A redirect
+ * is never followed, so the operator's credential goes nowhere else: the
+ * revocation is refused with the redirect's status (D1468).
  */
 export async function deleteRecord(
   records: string,
@@ -131,7 +165,7 @@ export async function deleteRecord(
     res = await fetch(url, {
       method: "DELETE",
       headers: { authorization: operatorBasic(operator), ...(opts.ifMatch ? { "if-match": opts.ifMatch } : {}) },
-      redirect: "error",
+      redirect: "manual",
     });
   } catch (err) {
     return { kind: "lost", detail: err instanceof Error ? err.message : String(err) };
@@ -139,7 +173,7 @@ export async function deleteRecord(
   await res.arrayBuffer().catch(() => undefined);
   if (res.status === 204) return { kind: "ended" };
   if (res.status === 412) return { kind: "precondition-failed" };
-  if (res.status === 400 || res.status === 401 || res.status === 403 || res.status === 404) {
+  if (res.status === 400 || res.status === 401 || res.status === 403 || res.status === 404 || (res.status >= 300 && res.status < 400)) {
     return { kind: "refused", status: res.status };
   }
   return { kind: "not-confirmed", status: res.status };
@@ -204,18 +238,22 @@ async function readIssuerMetadata(url: string): Promise<unknown> {
  * is read from the issuer's well-known location, as the PDP's resolver reads
  * it (`missionStatusIssuer`), and refused unless its `issuer` equals the
  * expected issuer. The `DELETE` is the base's operation, so this read needs
- * no Status support.
+ * no Status support. The endpoint receives the operator's credential, so it
+ * must be a {@link credentialDestination}.
  */
-export async function recordEndpoint(issuer: string, read: (url: string) => Promise<unknown> = readIssuerMetadata): Promise<string> {
+export async function recordEndpoint(
+  issuer: string,
+  read: (url: string) => Promise<unknown> = readIssuerMetadata,
+  opts: CredentialDestinationOptions = {},
+): Promise<string> {
   const at = issuer.replace(/\/$/, "");
   const metadata = await read(`${at}/.well-known/openid-configuration`);
   const doc = typeof metadata === "object" && metadata !== null && !Array.isArray(metadata) ? (metadata as Record<string, unknown>) : undefined;
   if (doc?.issuer !== issuer) {
     throw new Error(`the issuer metadata at ${at} names ${doc ? String(doc.issuer) : "nothing"}, not the expected issuer ${issuer}`);
   }
-  const endpoint = doc.mission_record_endpoint;
-  if (typeof endpoint !== "string" || !URL.canParse(endpoint)) throw new Error(`the issuer at ${at} advertises no mission_record_endpoint`);
-  return endpoint;
+  if (doc.mission_record_endpoint === undefined) throw new Error(`the issuer at ${at} advertises no mission_record_endpoint`);
+  return credentialDestination(doc.mission_record_endpoint, `the mission_record_endpoint at ${at}`, opts);
 }
 
 /**
@@ -273,7 +311,8 @@ export function statusEvidenceKeys(
 
 /** The separately authorized evidence read: the reader's endpoint token, the expected issuer, the reader, and the Status keys. */
 export interface EvidenceRead {
-  token: () => Promise<string>;
+  /** An endpoint token for `records`, the record endpoint the read goes to (D1468). */
+  token: (records: string) => Promise<string>;
   issuer: string;
   reader: string;
   keys: JWTVerifyGetKey;
@@ -286,22 +325,30 @@ export interface EvidenceRead {
  * `ap-agent`, the Mission's own client, reads with its own endpoint token,
  * and the response verifies under {@link statusEvidenceKeys}: the issuer's
  * declared Status `kid`, and `algs` (by default the topology's Status
- * algorithm) as the issuer advertises them. The token endpoint, the token's
- * record endpoint and the keys come from one validated metadata document,
- * read at the first token request or verification, after the `DELETE`
- * (D1466 R5-C4).
+ * algorithm) as the issuer advertises them. The token endpoint and the keys
+ * come from one validated metadata document, read at the first token request
+ * or verification, after the `DELETE` (D1466 R5-C4). The token is requested
+ * for the record endpoint the read goes to; where that document names
+ * another record endpoint (the metadata changed after the `DELETE`'s read), no
+ * token is requested and the evidence is unavailable. The token endpoint
+ * receives the client assertion, so it must be a {@link credentialDestination}
+ * (D1468).
  */
 export async function agentRevocationEvidence(
   issuer: string,
   agentClientJwk: Record<string, unknown>,
-  opts: { algs?: readonly string[] } = {},
+  opts: { algs?: readonly string[] } & CredentialDestinationOptions = {},
 ): Promise<EvidenceRead> {
   const assertion = await clientAssertionSigner(issuer, agentClientJwk);
   const configured = heldStatusIssuer(issuer, { kid: TOPOLOGY.keys.asStatus.kid, algs: opts.algs ?? [TOPOLOGY.keys.asStatus.alg] });
   return {
-    token: async () => {
+    token: async (records) => {
       const { transport } = await configured();
-      return recordReadToken(transport.tokenEndpoint, transport.recordEndpoint, assertion);
+      if (transport.recordEndpoint !== records) {
+        throw new Error(`the issuer's metadata now names the record endpoint ${transport.recordEndpoint}, not ${records}`);
+      }
+      const tokenEndpoint = credentialDestination(transport.tokenEndpoint, "the token_endpoint", opts);
+      return recordReadToken(tokenEndpoint, records, assertion);
     },
     issuer,
     reader: "ap-agent",
@@ -363,22 +410,25 @@ export async function readSignedEvidence(opts: {
 /**
  * Revoke at the record endpoint of `issuer`'s validated metadata
  * ({@link recordEndpoint}; `read` fetches the document), then read evidence
- * there where the ending is confirmed or the response was lost. Metadata that
- * gives no record endpoint sends no `DELETE`. A reader the token endpoint
- * refuses lacks evidence authorization; a token that cannot be obtained
- * otherwise leaves evidence unavailable.
+ * there where the ending is confirmed or the response was lost, with a token
+ * requested for that same endpoint (D1468). Metadata that gives no record
+ * endpoint, or one no credential may go to, sends no `DELETE`. A reader the
+ * token endpoint refuses lacks evidence authorization; a token that cannot be
+ * obtained otherwise leaves evidence unavailable.
  */
-export async function revokeWithEvidence(opts: {
-  issuer: string;
-  id: string;
-  operator: { id: string; secret: string };
-  ifMatch?: string;
-  evidence?: EvidenceRead;
-  read?: (url: string) => Promise<unknown>;
-}): Promise<{ del: DeleteOutcome; evidence: EvidenceOutcome; interpretation: RevocationInterpretation }> {
+export async function revokeWithEvidence(
+  opts: {
+    issuer: string;
+    id: string;
+    operator: { id: string; secret: string };
+    ifMatch?: string;
+    evidence?: EvidenceRead;
+    read?: (url: string) => Promise<unknown>;
+  } & CredentialDestinationOptions,
+): Promise<{ del: DeleteOutcome; evidence: EvidenceOutcome; interpretation: RevocationInterpretation }> {
   let records: string;
   try {
-    records = await recordEndpoint(opts.issuer, opts.read);
+    records = await recordEndpoint(opts.issuer, opts.read, { allowLoopbackHttp: opts.allowLoopbackHttp === true });
   } catch (err) {
     const del: DeleteOutcome = { kind: "not-sent", cause: "no-record-endpoint", detail: err instanceof Error ? err.message : String(err) };
     const evidence: EvidenceOutcome = { kind: "not-read" };
@@ -389,7 +439,7 @@ export async function revokeWithEvidence(opts: {
   if (opts.evidence && (del.kind === "ended" || del.kind === "lost")) {
     const { token, ...read } = opts.evidence;
     try {
-      evidence = await readSignedEvidence({ records, id: opts.id, token: await token(), ...read });
+      evidence = await readSignedEvidence({ records, id: opts.id, token: await token(records), ...read });
     } catch (err) {
       evidence =
         err instanceof EvidenceTokenRefused

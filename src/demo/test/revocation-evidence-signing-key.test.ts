@@ -59,13 +59,17 @@ let deletes: number;
 /** Each request the stand-in received, as `METHOD path`, and the endpoint token requests' `resource`. */
 let requests: string[];
 let tokenResources: string[];
+/** The metadata documents served so far, and what the later ones name where a test changes them (D1468). */
+let metadataReads: number;
+let laterRecords: string | undefined;
+let tokenEndpointOverride: string | undefined;
 
 const metadata = () => ({
   issuer: metadataIssuer(issuer),
   jwks_uri: `${issuer}/jwks`,
   mission_status_supported: statusSupported,
-  mission_record_endpoint: records,
-  token_endpoint: `${issuer}/oauth2/token`,
+  mission_record_endpoint: metadataReads > 1 && laterRecords !== undefined ? laterRecords : records,
+  token_endpoint: tokenEndpointOverride ?? `${issuer}/oauth2/token`,
   mission_status_signing_alg_values_supported: advertised,
 });
 
@@ -102,6 +106,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   const url = new URL(req.url ?? "/", issuer);
   requests.push(`${req.method} ${url.pathname}`);
   if (req.method === "GET" && url.pathname === "/.well-known/openid-configuration") {
+    metadataReads += 1;
     return metadataServed ? json(res, 200, metadata()) : json(res, 404, { error: "not_found" });
   }
   if (req.method === "GET" && url.pathname === "/jwks") return json(res, 200, { keys: published });
@@ -166,6 +171,9 @@ beforeEach(() => {
   deletes = 0;
   requests = [];
   tokenResources = [];
+  metadataReads = 0;
+  laterRecords = undefined;
+  tokenEndpointOverride = undefined;
 });
 
 /** The requests other than metadata and key set reads, in order. */
@@ -185,7 +193,7 @@ describe("the MAS pilot operator console's revoke route reads evidence only unde
         operator: { agentClientJwk, approvalToken: "unused", lifecycle: {} as never, recordOperator: OPERATOR },
         built: {} as never,
       } as Pick<PilotMas, "issuer" | "operator" | "built">,
-      evidenceAlgs ? { evidenceAlgs } : {},
+      { allowLoopbackHttp: true, ...(evidenceAlgs ? { evidenceAlgs } : {}) },
     );
   const revoke = (id: string, evidenceAlgs?: readonly string[]) => routes(evidenceAlgs)("POST", `/missions/${id}/revoke`, {});
   const unavailable = (id: string) => ({
@@ -277,7 +285,8 @@ describe("the exhibit's evidence read, through the helper both consoles call, ve
       issuer,
       id,
       operator: OPERATOR,
-      evidence: await agentRevocationEvidence(issuer, agentClientJwk, algs ? { algs } : {}),
+      evidence: await agentRevocationEvidence(issuer, agentClientJwk, { allowLoopbackHttp: true, ...(algs ? { algs } : {}) }),
+      allowLoopbackHttp: true,
     });
 
   it("verifies the ending under the Status key (the control)", async () => {
@@ -342,14 +351,52 @@ describe("the exhibit's evidence read, through the helper both consoles call, ve
   });
 });
 
+describe("the evidence token is requested for the record endpoint the revocation used, and only from a credential destination (@spec mission-base#management, status#mission-status-request, D1468)", () => {
+  const revocation = async (id: string) =>
+    revokeWithEvidence({
+      issuer,
+      id,
+      operator: OPERATOR,
+      evidence: await agentRevocationEvidence(issuer, agentClientJwk, { allowLoopbackHttp: true }),
+      allowLoopbackHttp: true,
+    });
+
+  it("requests no token and reads nothing where the issuer's metadata names another record endpoint by the evidence read: the ending is confirmed and the evidence unavailable", async () => {
+    laterRecords = `${issuer}/moved-records`;
+    const r = await revocation("msn_moved");
+    expect(r.del).toEqual({ kind: "ended" });
+    expect(r.evidence).toEqual({
+      kind: "unavailable",
+      detail: `the issuer's metadata now names the record endpoint ${issuer}/moved-records, not ${records}`,
+    });
+    expect(r.interpretation).toEqual({ ending: "confirmed", message: "ending confirmed, signed evidence unavailable", next: "read the Mission again" });
+    expect(endpointRequests()).toEqual(["DELETE /mission-records/msn_moved"]);
+    expect(tokenResources).toEqual([]);
+    // The control: unchanged metadata gives a token for the record endpoint the DELETE used.
+    laterRecords = undefined;
+    requests = [];
+    expect((await revocation("msn_unmoved")).evidence.kind).toBe("verified");
+    expect(tokenResources).toEqual([records]);
+  });
+
+  it("requests no token from a token endpoint that is no credential destination: the ending is confirmed and the evidence unavailable", async () => {
+    tokenEndpointOverride = "http://token.example/oauth2/token";
+    const r = await revocation("msn_plain_token");
+    expect(r.del).toEqual({ kind: "ended" });
+    expect(r.evidence).toEqual({ kind: "unavailable", detail: "the token_endpoint is not an https URL or an http URL at a loopback host" });
+    expect(endpointRequests()).toEqual(["DELETE /mission-records/msn_plain_token"]);
+  });
+});
+
 describe("the shared demo console's revoke follows the endpoints the issuer's validated metadata names (@spec mission-base#management, status#as-metadata, D1466 R5-C4)", () => {
   const consoleOps = () =>
     protectedConsoleOperations({
       issuer,
       recordOperator: OPERATOR,
       lifecycleConsole: {} as never,
-      evidence: () => agentRevocationEvidence(issuer, agentClientJwk),
+      evidence: () => agentRevocationEvidence(issuer, agentClientJwk, { allowLoopbackHttp: true }),
       trustedKids: [STATUS_KID],
+      allowLoopbackHttp: true,
     });
 
   it("revokes and reads at the advertised record endpoint, with the reader's token from the advertised token endpoint for it", async () => {

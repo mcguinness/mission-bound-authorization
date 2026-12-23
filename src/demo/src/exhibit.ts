@@ -2070,7 +2070,7 @@ async function main() {
   // and is not a receipt for which request ended it. Both go to the record
   // endpoint the AS's validated metadata advertises (D1466 R5-C4).
   const operator = as.recordOperator;
-  const records = await recordEndpoint(asUrl);
+  const records = await recordEndpoint(asUrl, undefined, { allowLoopbackHttp: true });
   note(`mission_record_endpoint from the AS's validated metadata: ${records}`);
   hop("Operator", "AS", "DELETE /missions/{id} (revoke successor)", "HTTP Basic");
   httpReq("DELETE", `${records}/${expansion.successor.id}`, { headers: { authorization: "Basic <record operator>" } });
@@ -2078,7 +2078,9 @@ async function main() {
     issuer: asUrl,
     id: expansion.successor.id,
     operator,
-    evidence: await agentRevocationEvidence(asUrl, as.agentClientJwk),
+    evidence: await agentRevocationEvidence(asUrl, as.agentClientJwk, { allowLoopbackHttp: true }),
+    // The exhibit runs on loopback: a development deployment (D1468).
+    allowLoopbackHttp: true,
   });
   const del = revocation.del;
   if (del.kind === "lost") console.log(`  ${C.dim}no response: ${del.detail}${C.reset}`);

@@ -360,7 +360,7 @@ export async function launchMasPilot(options: MasPilotLaunchOptions, control: Ma
       );
       await scope.acquire(listen(createServer(mas.built.provider.callback()), config.separated_mas.port, config.separated_mas.host, issuer), closeServer);
       pilot = await scope.step(composeMasPilot({ ...common, kernel: mas.built.kernel }));
-      pilotConsole = await scope.acquire(startOperatorConsole([masConsoleRoutes(mas), pilotConsoleRoutes(pilot)], { port: 0, token }), (c) =>
+      pilotConsole = await scope.acquire(startOperatorConsole([masConsoleRoutes(mas, { allowLoopbackHttp: true }), pilotConsoleRoutes(pilot)], { port: 0, token }), (c) =>
         c.close(),
       );
     } else {

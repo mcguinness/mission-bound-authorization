@@ -170,9 +170,10 @@ if (consoleToken !== undefined && consolePort !== undefined) {
   try {
     // @spec authority-server#join-assertion-request (#1561): where this MAS
     // runs the Join Assertion path, its console records delegate edges in the
-    // actor records that path reads.
+    // actor records that path reads. The pilot MAS runs on loopback, a
+    // development deployment, so its console may revoke over http (D1468).
     operatorConsole = await startOperatorConsole(
-      [masConsoleRoutes(built, joinIntrospectionSecret !== undefined ? { actorRecords } : {})],
+      [masConsoleRoutes(built, { allowLoopbackHttp: true, ...(joinIntrospectionSecret !== undefined ? { actorRecords } : {}) })],
       { port: Number(consolePort), token: consoleToken },
     );
   } catch (e) {

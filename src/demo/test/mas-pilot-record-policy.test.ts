@@ -72,7 +72,7 @@ describe("the MAS pilot's MAS under its record policy (@spec mission-base#manage
     });
     server = createServer(mas.built.provider.callback());
     await new Promise<void>((resolve) => server.listen(PORT, "127.0.0.1", resolve));
-    consoleRoutes = masConsoleRoutes(mas);
+    consoleRoutes = masConsoleRoutes(mas, { allowLoopbackHttp: true });
     pdp = await credential(pdpClientId, pdpKey.privateJwk);
     reader = await credential(READER, readerKey.privateJwk);
     ungranted = await credential(UNGRANTED, ungrantedKey.privateJwk);
@@ -328,7 +328,7 @@ describe("the MAS pilot's MAS under its record policy (@spec mission-base#manage
     const id = await approve();
     const { privateKey } = await generateKeyPair("ES256", { extractable: true });
     // The console's evidence reader signs with a key the MAS does not hold for ap-agent.
-    const unknownReader = masConsoleRoutes({ ...mas, operator: { ...mas.operator, agentClientJwk: { ...(await exportJWK(privateKey)) } } });
+    const unknownReader = masConsoleRoutes({ ...mas, operator: { ...mas.operator, agentClientJwk: { ...(await exportJWK(privateKey)) } } }, { allowLoopbackHttp: true });
     expect(await unknownReader("POST", `/missions/${id}/revoke`, {})).toEqual({
       status: 200,
       body: {

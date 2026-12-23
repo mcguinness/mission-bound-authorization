@@ -83,11 +83,13 @@ const stringArray = (v: unknown): string[] | undefined =>
  * join evidence (#1560); and, where the MAS keeps actor records (#1561),
  * record a delegate edge in them. `evidenceAlgs`: the algorithms the revoke
  * route's evidence reader verifies, of those the MAS advertises (D1460);
- * absent, the topology's Status algorithm.
+ * absent, the topology's Status algorithm. `allowLoopbackHttp`: development
+ * only, the revoke route sends the operator's credential and the reader's
+ * token over `http` at a loopback host (D1468).
  */
 export function masConsoleRoutes(
   mas: Pick<PilotMas, "issuer" | "operator" | "built">,
-  opts: { actorRecords?: ActorRecords; evidenceAlgs?: readonly string[] } = {},
+  opts: { actorRecords?: ActorRecords; evidenceAlgs?: readonly string[]; allowLoopbackHttp?: boolean } = {},
 ): ConsoleRoutes {
   const { issuer, operator } = mas;
   return async (method, path, body) => {
@@ -169,7 +171,11 @@ export function masConsoleRoutes(
         issuer,
         id: missionId,
         operator: operator.recordOperator,
-        evidence: await agentRevocationEvidence(issuer, operator.agentClientJwk, opts.evidenceAlgs ? { algs: opts.evidenceAlgs } : {}),
+        evidence: await agentRevocationEvidence(issuer, operator.agentClientJwk, {
+          ...(opts.evidenceAlgs ? { algs: opts.evidenceAlgs } : {}),
+          allowLoopbackHttp: opts.allowLoopbackHttp === true,
+        }),
+        allowLoopbackHttp: opts.allowLoopbackHttp === true,
       });
       const observed = evidence.kind === "verified" ? (evidence.payload.mission as Json | undefined) : undefined;
       const summary = {

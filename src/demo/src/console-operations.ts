@@ -32,6 +32,8 @@ export interface ProtectedConsoleOptions {
   evidence: () => Promise<EvidenceRead>;
   /** The Status signing keys the console trusts for Lifecycle responses. */
   trustedKids: readonly string[];
+  /** Development only: revoke and read over `http` at a loopback host (D1468). */
+  allowLoopbackHttp?: boolean;
 }
 
 /** The error code of a refused Lifecycle request, where its body names one. */
@@ -52,6 +54,7 @@ export function protectedConsoleOperations(opts: ProtectedConsoleOptions): Conso
         id: missionId,
         operator: opts.recordOperator,
         evidence: await opts.evidence(),
+        allowLoopbackHttp: opts.allowLoopbackHttp === true,
       });
       const status =
         del.kind === "ended"

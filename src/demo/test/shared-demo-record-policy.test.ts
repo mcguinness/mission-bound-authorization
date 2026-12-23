@@ -336,6 +336,7 @@ describe("the shared demo composition under its record policy (@spec mission-bas
         lifecycleConsole: lifecycleConsole(),
         evidence: async () => ({ token: readerToken, issuer: ISSUER, reader: "ap-agent", keys: statusEvidenceKeys(ISSUER, { kid, algs: [status.alg] }) }),
         trustedKids: [kid],
+        allowLoopbackHttp: true,
       });
     const untrusted = consoleTrusting(`${status.kid}-not-trusted`);
     const trusted = consoleTrusting(status.kid);
@@ -373,6 +374,7 @@ describe("the shared demo composition under its record policy (@spec mission-bas
         keys: statusEvidenceKeys(ISSUER, { kid: TOPOLOGY.keys.asStatus.kid, algs: [TOPOLOGY.keys.asStatus.alg] }),
       }),
       trustedKids: [TOPOLOGY.keys.asStatus.kid],
+      allowLoopbackHttp: true,
     });
     const id = missionOf(await issue());
     const realFetch = globalThis.fetch;
@@ -411,7 +413,7 @@ describe("the shared demo composition under its record policy (@spec mission-bas
     expect(operatorRead.status).toBe(401);
     expect(stack.kernel.get(id)?.state).toBe("active");
 
-    const result = await revokeWithEvidence({ issuer: ISSUER, id, operator: operator(), evidence: evidenceAs(readerToken) });
+    const result = await revokeWithEvidence({ allowLoopbackHttp: true, issuer: ISSUER, id, operator: operator(), evidence: evidenceAs(readerToken) });
     expect(result.del).toEqual({ kind: "ended" });
     expect(result.evidence).toMatchObject({ kind: "verified", state: "terminated", reason: "revoked" });
     expect(result.interpretation).toEqual({ ending: "confirmed", message: "ending confirmed with signed evidence" });
@@ -430,7 +432,7 @@ describe("the shared demo composition under its record policy (@spec mission-bas
     const { privateKey } = await generateKeyPair("ES256", { extractable: true });
     const wrongKey = await clientAssertionSigner(ISSUER, { ...(await exportJWK(privateKey)) } as Record<string, unknown>);
     await expect(
-      revokeWithEvidence({ issuer: ISSUER, id: refusedId, operator: operator(), evidence: evidenceAs(() => recordReadToken(`${ISSUER}/token`, RECORDS, wrongKey)) }),
+      revokeWithEvidence({ allowLoopbackHttp: true, issuer: ISSUER, id: refusedId, operator: operator(), evidence: evidenceAs(() => recordReadToken(`${ISSUER}/token`, RECORDS, wrongKey)) }),
     ).resolves.toMatchObject({
       del: { kind: "ended" },
       evidence: { kind: "unauthorized", status: 401 },
@@ -441,7 +443,7 @@ describe("the shared demo composition under its record policy (@spec mission-bas
     const unreachableId = missionOf(await issue());
     const sign = await clientAssertionSigner(ISSUER, authServer().agentClientJwk);
     await expect(
-      revokeWithEvidence({ issuer: ISSUER, id: unreachableId, operator: operator(), evidence: evidenceAs(() => recordReadToken("http://127.0.0.1:1/token", RECORDS, sign)) }),
+      revokeWithEvidence({ allowLoopbackHttp: true, issuer: ISSUER, id: unreachableId, operator: operator(), evidence: evidenceAs(() => recordReadToken("http://127.0.0.1:1/token", RECORDS, sign)) }),
     ).resolves.toMatchObject({
       del: { kind: "ended" },
       evidence: { kind: "unavailable" },
@@ -455,6 +457,7 @@ describe("the shared demo composition under its record policy (@spec mission-bas
     const version = stack.kernel.get(id)?.version;
     let reads = 0;
     const result = await revokeWithEvidence({
+      allowLoopbackHttp: true,
       issuer: ISSUER,
       id,
       operator: operator(),

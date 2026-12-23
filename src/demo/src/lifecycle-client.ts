@@ -94,7 +94,7 @@ export interface LifecycleIssuerMetadata {
 export async function discoverLifecycleIssuer(issuer: string): Promise<LifecycleIssuerMetadata> {
   // @spec #1977 review: only a successful response is the issuer's metadata,
   // whatever its body holds.
-  const discovered = await fetch(`${issuer}/.well-known/openid-configuration`);
+  const discovered = await fetch(`${issuer}/.well-known/openid-configuration`, { redirect: "error" });
   if (!discovered.ok) throw new Error(`${issuer} metadata fetch failed: ${discovered.status}`);
   const meta = (await discovered.json()) as Record<string, unknown>;
   if (meta.issuer !== issuer) throw new Error(`${issuer} serves metadata for issuer ${String(meta.issuer)}`);
@@ -125,8 +125,10 @@ export async function requestLifecycle(
   client: LifecycleConsoleCredentials,
   members: Record<string, string>,
 ): Promise<{ status: number; contentType: string; text: string }> {
+  // D1468: the client assertion never follows a redirect to another endpoint.
   const res = await fetch(await discoverLifecycleEndpoint(issuer), {
     method: "POST",
+    redirect: "error",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
       ...members,

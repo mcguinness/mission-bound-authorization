@@ -10,7 +10,9 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { newLifecycleConsole, requestLifecycle } from "../src/lifecycle-client.js";
 import {
+  credentialDestination,
   type DeleteOutcome,
   deleteRecord,
   EvidenceTokenRefused,
@@ -266,14 +268,14 @@ describe("the revocation helper against a stub record endpoint (@spec status#mis
       res.end(await signed(terminated(String(req.headers["mission-nonce"]))));
     };
     const evidence = { token: async () => "t", issuer: ISSUER, reader: READER, keys };
-    const lost = await revokeWithEvidence({ issuer: ISSUER, read: metadata, id: ID, operator: OPERATOR, evidence });
+    const lost = await revokeWithEvidence({ allowLoopbackHttp: true, issuer: ISSUER, read: metadata, id: ID, operator: OPERATOR, evidence });
     expect(lost.del.kind).toBe("lost");
     expect(lost.interpretation).toEqual({ ending: "established", message: "ending established, initiating request unconfirmed" });
 
     handler = (req, res) => {
       res.writeHead(req.method === "DELETE" ? 204 : 404).end();
     };
-    const unauthorized = await revokeWithEvidence({ issuer: ISSUER, read: metadata, id: ID, operator: OPERATOR, evidence });
+    const unauthorized = await revokeWithEvidence({ allowLoopbackHttp: true, issuer: ISSUER, read: metadata, id: ID, operator: OPERATOR, evidence });
     expect(unauthorized.evidence).toEqual({ kind: "unauthorized", status: 404 });
     expect(unauthorized.interpretation).toEqual({ ending: "confirmed", message: "ending confirmed, caller lacks evidence authorization" });
   });
@@ -296,12 +298,12 @@ describe("the revocation helper against a stub record endpoint (@spec status#mis
     await expect(recordReadToken(tokenEndpoint, records, assertion)).rejects.toBeInstanceOf(EvidenceTokenRefused);
     expect(tokenRequest.get("resource")).toBe(records);
     const evidence = { issuer: ISSUER, reader: READER, keys, token: () => recordReadToken(tokenEndpoint, records, assertion) };
-    const refused = await revokeWithEvidence({ issuer: ISSUER, read: metadata, id: ID, operator: OPERATOR, evidence });
+    const refused = await revokeWithEvidence({ allowLoopbackHttp: true, issuer: ISSUER, read: metadata, id: ID, operator: OPERATOR, evidence });
     expect(refused.evidence).toEqual({ kind: "unauthorized", status: 400 });
     expect(refused.interpretation).toEqual({ ending: "confirmed", message: "ending confirmed, caller lacks evidence authorization" });
 
     tokenAnswer = { status: 503, body: { error: "temporarily_unavailable" } };
-    const failed = await revokeWithEvidence({ issuer: ISSUER, read: metadata, id: ID, operator: OPERATOR, evidence });
+    const failed = await revokeWithEvidence({ allowLoopbackHttp: true, issuer: ISSUER, read: metadata, id: ID, operator: OPERATOR, evidence });
     expect(failed.evidence.kind).toBe("unavailable");
     expect(failed.interpretation).toMatchObject({ ending: "confirmed", message: "ending confirmed, signed evidence unavailable" });
 
@@ -326,7 +328,7 @@ describe("the revocation helper against a stub record endpoint (@spec status#mis
       asked.push(url);
       return doc;
     };
-    const ended = await revokeWithEvidence({ issuer: ISSUER, read: at({ issuer: ISSUER, mission_record_endpoint: records }), id: ID, operator: OPERATOR, evidence });
+    const ended = await revokeWithEvidence({ allowLoopbackHttp: true, issuer: ISSUER, read: at({ issuer: ISSUER, mission_record_endpoint: records }), id: ID, operator: OPERATOR, evidence });
     expect(asked).toEqual([`${ISSUER}/.well-known/openid-configuration`]);
     expect(seen).toEqual([`DELETE /records/${ID}`, `GET /records/${ID}`]);
     expect(ended.interpretation).toEqual({ ending: "confirmed", message: "ending confirmed with signed evidence" });
@@ -339,7 +341,7 @@ describe("the revocation helper against a stub record endpoint (@spec status#mis
     ];
     seen.length = 0;
     for (const [name, doc] of refusals) {
-      const r = await revokeWithEvidence({ issuer: ISSUER, read: at(doc), id: ID, operator: OPERATOR, evidence });
+      const r = await revokeWithEvidence({ allowLoopbackHttp: true, issuer: ISSUER, read: at(doc), id: ID, operator: OPERATOR, evidence });
       expect(r.del.kind, name).toBe("not-sent");
       expect(r.evidence, name).toEqual({ kind: "not-read" });
       expect(r.interpretation, name).toEqual({ ending: "unchanged", message: "revocation not sent: no record endpoint from the issuer's metadata", next: "check the issuer's metadata" });
@@ -349,10 +351,10 @@ describe("the revocation helper against a stub record endpoint (@spec status#mis
       seen.push(`${req.method} ${req.url}`);
       res.writeHead(404).end();
     };
-    const unread = await revokeWithEvidence({ issuer: origin, id: ID, operator: OPERATOR, evidence });
+    const unread = await revokeWithEvidence({ allowLoopbackHttp: true, issuer: origin, id: ID, operator: OPERATOR, evidence });
     expect(unread.del).toEqual({ kind: "not-sent", cause: "no-record-endpoint", detail: `${origin}/.well-known/openid-configuration answered 404` });
     expect(seen).toEqual(["GET /.well-known/openid-configuration"]);
-    await expect(recordEndpoint(origin, at({ issuer: origin, mission_record_endpoint: `${origin}/elsewhere` }))).resolves.toBe(`${origin}/elsewhere`);
+    await expect(recordEndpoint(origin, at({ issuer: origin, mission_record_endpoint: `${origin}/elsewhere` }), { allowLoopbackHttp: true })).resolves.toBe(`${origin}/elsewhere`);
   });
 
   it("sends no DELETE and reads nothing for an identifier no record URL carries as one segment, reporting that cause and not the issuer's metadata", async () => {
@@ -364,7 +366,7 @@ describe("the revocation helper against a stub record endpoint (@spec status#mis
     const evidence = { token: async () => "t", issuer: ISSUER, reader: READER, keys };
     for (const id of [".", ".."]) {
       await expect(deleteRecord(records, id, OPERATOR), id).resolves.toEqual({ kind: "not-sent", cause: "no-record-url", detail: "no record URL carries this identifier" });
-      await expect(revokeWithEvidence({ issuer: ISSUER, read: metadata, id, operator: OPERATOR, evidence }), id).resolves.toEqual({
+      await expect(revokeWithEvidence({ allowLoopbackHttp: true, issuer: ISSUER, read: metadata, id, operator: OPERATOR, evidence }), id).resolves.toEqual({
         del: { kind: "not-sent", cause: "no-record-url", detail: "no record URL carries this identifier" },
         evidence: { kind: "not-read" },
         interpretation: { ending: "unchanged", message: "revocation not sent: no record URL carries this identifier" },
@@ -372,5 +374,116 @@ describe("the revocation helper against a stub record endpoint (@spec status#mis
       await expect(readSignedEvidence({ records, id, token: "t", issuer: ISSUER, reader: READER, keys }), id).resolves.toEqual({ kind: "unavailable", detail: "no record URL carries this identifier" });
     }
     expect(seen).toEqual([]);
+  });
+
+  it("takes as a credential destination only https, or http at a literal loopback host where the caller allows it for development, and never a URL carrying userinfo (@spec mission-base#management, D1468)", () => {
+    const loopback = { allowLoopbackHttp: true };
+    const accepted: [string, typeof loopback | undefined][] = [
+      ["https://as.example/records", undefined],
+      ["https://as.example/records", loopback],
+      ["http://127.0.0.1:4400/records", loopback],
+      ["http://127.8.9.10/records", loopback],
+      ["http://localhost:4400/records", loopback],
+      ["http://LOCALHOST:4400/records", loopback],
+      ["http://[::1]:4400/records", loopback],
+    ];
+    for (const [url, opts] of accepted) expect(credentialDestination(url, "it", opts), url).toBe(url);
+    const refused: [string, typeof loopback | undefined, string][] = [
+      ["http://127.0.0.1:4400/records", undefined, "it is not an https URL"],
+      ["http://localhost:4400/records", undefined, "it is not an https URL"],
+      ["http://as.example/records", loopback, "it is not an https URL or an http URL at a loopback host"],
+      ["http://localhost.evil.test/records", loopback, "it is not an https URL or an http URL at a loopback host"],
+      ["http://127.0.0.1.evil.test/records", loopback, "it is not an https URL or an http URL at a loopback host"],
+      ["http://[::2]/records", loopback, "it is not an https URL or an http URL at a loopback host"],
+      ["ftp://as.example/records", loopback, "it is not an https URL or an http URL at a loopback host"],
+      ["https://operator:secret@as.example/records", undefined, "it carries embedded credentials"],
+      ["https://operator@as.example/records", undefined, "it carries embedded credentials"],
+      ["http://operator@127.0.0.1/records", loopback, "it carries embedded credentials"],
+      ["records", loopback, "it is not a URL"],
+    ];
+    for (const [url, opts, why] of refused) expect(() => credentialDestination(url, "it", opts), url).toThrow(why);
+    expect(() => credentialDestination(42, "it", loopback)).toThrow("it is not a URL");
+  });
+
+  it("sends no DELETE where the metadata's record endpoint is no credential destination: http without the development allowance, http at another host, or a URL carrying userinfo (@spec mission-base#management, D1468)", async () => {
+    const seen: string[] = [];
+    handler = (req, res) => {
+      seen.push(`${req.method} ${req.url}`);
+      res.writeHead(204).end();
+    };
+    const evidence = { token: async () => "t", issuer: ISSUER, reader: READER, keys };
+    const at = (endpoint: string) => async () => ({ issuer: ISSUER, mission_record_endpoint: endpoint });
+    const withUserinfo = records.replace("http://", "http://operator:secret@");
+    const cases: [string, Parameters<typeof revokeWithEvidence>[0]][] = [
+      ["loopback http, not allowed", { issuer: ISSUER, read: at(records), id: ID, operator: OPERATOR, evidence }],
+      ["http at another host", { allowLoopbackHttp: true, issuer: ISSUER, read: at("http://records.example/records"), id: ID, operator: OPERATOR, evidence }],
+      ["userinfo", { allowLoopbackHttp: true, issuer: ISSUER, read: at(withUserinfo), id: ID, operator: OPERATOR, evidence }],
+    ];
+    for (const [name, opts] of cases) {
+      const r = await revokeWithEvidence(opts);
+      expect(r.del, name).toMatchObject({ kind: "not-sent", cause: "no-record-endpoint" });
+      expect(r.interpretation.message, name).toBe("revocation not sent: no record endpoint from the issuer's metadata");
+    }
+    expect(seen).toEqual([]);
+    const allowed = await revokeWithEvidence({ allowLoopbackHttp: true, issuer: ISSUER, read: at(records), id: ID, operator: OPERATOR });
+    expect(allowed.del).toEqual({ kind: "ended" });
+    expect(seen).toEqual([`DELETE /records/${ID}`]);
+  });
+
+  it("follows no redirect with a credential: a DELETE answered 307 is refused 307 with no evidence read; a metadata read, a signed read, an endpoint token request or a Lifecycle request answered 307 sends nothing to the redirect's target (@spec mission-base#management, status#mission-status-request, D1468)", async () => {
+    const origin = records.replace(/\/records$/, "");
+    const seen: string[] = [];
+    let redirecting = "";
+    handler = (req, res) => {
+      seen.push(`${req.method} ${req.url}`);
+      if (req.url === "/elsewhere") {
+        res.writeHead(204).end();
+        return;
+      }
+      if (`${req.method} ${req.url}`.startsWith(redirecting)) {
+        res.writeHead(307, { location: `${origin}/elsewhere` }).end();
+        return;
+      }
+      if (req.url === "/.well-known/openid-configuration") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ issuer: origin, mission_record_endpoint: records, mission_lifecycle_endpoint: `${origin}/lifecycle`, jwks_uri: `${origin}/jwks` }));
+        return;
+      }
+      res.writeHead(req.method === "DELETE" ? 204 : 500).end();
+    };
+    const evidence = { token: async () => "t", issuer: ISSUER, reader: READER, keys };
+
+    redirecting = "DELETE /records/";
+    const del = await revokeWithEvidence({ allowLoopbackHttp: true, issuer: origin, id: ID, operator: OPERATOR, evidence });
+    expect(del.del).toEqual({ kind: "refused", status: 307 });
+    expect(del.evidence).toEqual({ kind: "not-read" });
+    expect(del.interpretation).toEqual({ ending: "refused", message: "revocation refused (307)" });
+
+    redirecting = "GET /.well-known/openid-configuration";
+    const meta = await revokeWithEvidence({ allowLoopbackHttp: true, issuer: origin, id: ID, operator: OPERATOR, evidence });
+    expect(meta.del).toMatchObject({ kind: "not-sent", cause: "no-record-endpoint" });
+
+    redirecting = "GET /records/";
+    await expect(read()).resolves.toMatchObject({ kind: "unavailable" });
+
+    redirecting = "POST /oauth2/token";
+    const tokenEndpoint = `${origin}/oauth2/token`;
+    await expect(recordReadToken(tokenEndpoint, records, async () => "assertion")).rejects.not.toBeInstanceOf(EvidenceTokenRefused);
+    const viaToken = await revokeWithEvidence({
+      allowLoopbackHttp: true,
+      issuer: origin,
+      id: ID,
+      operator: OPERATOR,
+      evidence: { ...evidence, token: (r: string) => recordReadToken(tokenEndpoint, r, async () => "assertion") },
+    });
+    expect(viaToken.del).toEqual({ kind: "ended" });
+    expect(viaToken.evidence.kind).toBe("unavailable");
+    expect(viaToken.interpretation.ending).toBe("confirmed");
+
+    redirecting = "POST /lifecycle";
+    const { credentials } = await newLifecycleConsole();
+    await expect(requestLifecycle(origin, credentials, { mission_id: ID, operation: "suspend", nonce: "n-1" })).rejects.toThrow();
+
+    expect(seen.filter((r) => r.endsWith("/elsewhere"))).toEqual([]);
   });
 });
