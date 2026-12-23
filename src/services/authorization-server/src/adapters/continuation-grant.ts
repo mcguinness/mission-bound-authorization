@@ -458,6 +458,10 @@ export async function verifyTokenEndpointDpop(
       return { ok: false, description: "invalid nonce in DPoP proof", nonce: nonces.nextChallenge() };
     }
   }
+  // @spec RFC 9449 Section 4.3 check 11 (D1475): the proof's creation time
+  // is "determined by either the iat claim or a server managed timestamp via
+  // the nonce claim". These grants keep the iat window even under a valid
+  // nonce, stricter than oidc-provider's own grants, which skip it then.
   if (!dpopProofIatAcceptableAt(payload.iat, Date.now())) {
     return { ok: false, description: "DPoP proof iat is outside the acceptance window" };
   }

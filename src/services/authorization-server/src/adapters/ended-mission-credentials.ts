@@ -222,6 +222,12 @@ export class EndedMissionCredentials {
   revocation(revoke: LineageReuse): (ctx: KoaContextWithOIDC, next: () => Promise<void>) => Promise<void> {
     return async (ctx, next) => {
       await next();
+      // The two guards below are redundant under oidc-provider 9.10.0's
+      // revocation action and retained (D1475): it answers 200 for a token
+      // it found and declined only when the client differs or an attested
+      // client's binding fails, and this fallback makes both checks itself.
+      // A provider that declined a found token on other grounds would rely on
+      // them.
       if (ctx.oidc?.route !== "revocation" || ctx.status !== 200) return;
       const found = ctx.oidc.entities as Record<string, unknown>;
       if (found.RefreshToken || found.AccessToken || found.ClientCredentials) return;
