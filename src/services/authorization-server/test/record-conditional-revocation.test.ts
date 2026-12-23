@@ -36,10 +36,10 @@ const controlledClock = await vi.hoisted(async () => {
 import { createHash } from "node:crypto";
 import { createServer, request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { DERIVATION_POLICY, DEV_SERVICE_TOKEN } from "@mission/demo-data";
+import { DERIVATION_POLICY } from "@mission/demo-data";
 import { importJWK, SignJWT, type CryptoKey } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { DEFAULT_SERVICE_TOKEN_PRINCIPALS, buildAuthorizationServer, type BuiltAs } from "../src/index.js";
+import { buildAuthorizationServer, type BuiltAs } from "../src/index.js";
 import type { MissionRecord } from "../src/kernel/types.js";
 import { TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
 import { lifecycleRequest, newLifecycleClient, type LifecycleTestClient } from "./lifecycle-endpoint.helper.js";
@@ -93,9 +93,7 @@ beforeAll(async () => {
     lifecycleClientGrants: { [lifecycleConsole.clientId]: ["mission_lifecycle"] },
     issuer,
     allowHeadlessAdjudication: true,
-    // The development principal svc:console, registered explicitly: a
-    // deployment with the record policy loads none by default (D1466).
-    serviceTokenPrincipals: { ...DEFAULT_SERVICE_TOKEN_PRINCIPALS, ...TEST_APPROVAL_PRINCIPALS },
+    serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
   });
   server.on("request", as.provider.callback());
   agentKey = (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey;
@@ -606,20 +604,13 @@ describe("mixed authentication at the Mission Record endpoint (@spec status#miss
 });
 
 describe("the Lifecycle endpoint in the Mission Record configuration (@spec status#mission-lifecycle-endpoint)", () => {
-  it("refuses operation=revoke with invalid_request and leaves the Mission unchanged, on the advertised endpoint from a client its suspend serves and on the development route (@spec status#lifecycle-operations, status#mission-lifecycle-endpoint)", async () => {
+  it("refuses operation=revoke with invalid_request and leaves the Mission unchanged, on the advertised endpoint from a client its suspend serves (@spec status#lifecycle-operations, status#mission-lifecycle-endpoint)", async () => {
     const record = mission();
     const before = stored(record.id);
     const eventCount = events(record.id).length;
     const refused = await lifecycleRequest(issuer, lifecycleConsole, { mission_id: record.id, operation: "revoke", nonce: crypto.randomUUID() });
     expect(refused.status, refused.text).toBe(400);
     expect(refused.json).toMatchObject({ error: "invalid_request" });
-    const dev = await fetch(`${records}/${record.id}/lifecycle`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
-      body: JSON.stringify({ operation: "revoke", nonce: crypto.randomUUID() }),
-    });
-    expect(dev.status).toBe(400);
-    expect(await dev.json()).toMatchObject({ error: "invalid_request" });
     expect(stored(record.id)).toEqual(before);
     expect(events(record.id).length).toBe(eventCount);
     // The same client is authorized for the operations the endpoint serves.

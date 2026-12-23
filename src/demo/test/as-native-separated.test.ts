@@ -895,7 +895,7 @@ describe("the separated AS-native configuration's AS under its record policy (@s
     );
   }, 90_000);
 
-  it("legacy routes: the Status POST answers 404, to the PDP's own request included; the development Status GET answers 404 to the published development token; that token authenticates nothing at the development Lifecycle route, since the record policy loads no development principal (D1466), and the Mission stays active", async () => {
+  it("legacy routes: the Status POST answers 404, to the PDP's own request included; the development Status GET answers 404 to the published development token, and so does the development Lifecycle route, which the record policy does not serve (D1468); the Mission stays active", async () => {
     const missionId = missionIdOf(await issue([READ]));
     const pdp = await statusClient(CONFIG.pdp_client_id, pdpKey);
     const res = await fetch(`${AS_URL}/mission/status`, {
@@ -918,15 +918,14 @@ describe("the separated AS-native configuration's AS under its record policy (@s
     });
     expect(devGet.status).toBe(404);
     await devGet.arrayBuffer();
-    // The record policy loads no shipped development principal (D1466), so
-    // the published token authenticates nothing at the dev lifecycle route.
+    // The record policy serves no development Lifecycle route (D1468).
     const devRevoke = await fetch(`${AS_URL}/missions/${encodeURIComponent(missionId)}/lifecycle`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
       body: JSON.stringify({ operation: "revoke", nonce: crypto.randomUUID() }),
     });
-    expect(devRevoke.status).toBe(401);
-    expect(await devRevoke.json()).toEqual({ error: "unauthorized" });
+    expect(devRevoke.status).toBe(404);
+    expect(await devRevoke.text()).toBe("Not Found");
     expect(((await statusAsPdp(missionId)) as unknown as { mission: { state: string } }).mission.state).toBe("active");
   });
 

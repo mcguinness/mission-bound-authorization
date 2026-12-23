@@ -382,14 +382,27 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
     fetch(`${asUrl}/missions/${encodeURIComponent(id)}`, { method: "DELETE", headers: { authorization: operatorBasic(authServer().recordOperator) } });
   /**
    * A request at the dev lifecycle route under the composition's operator
-   * token, registered explicitly with no operational grant (D1466): it
-   * reaches the engine, whose served-operation check precedes authorization.
+   * token, registered explicitly (D1466): a deployment with the record policy
+   * does not serve that route (D1468).
    */
   const lifecycleOn = (id: string, body: Json): Promise<Answer> =>
     send(`/missions/${id}/lifecycle`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-service-token": authServer().operatorServiceToken },
       body: JSON.stringify({ nonce: randomUUID(), ...body }),
+    });
+  /**
+   * A request at the advertised Lifecycle endpoint, each member a form value
+   * (a structured one JSON-encoded): served only where a Lifecycle operation
+   * is enabled, so the probe of each operation's capability.
+   */
+  const advertisedLifecycle = (id: string, body: Json): Promise<Answer> =>
+    send("/mission/lifecycle", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams(
+        Object.entries({ mission_id: id, nonce: randomUUID(), ...body }).map(([k, v]) => [k, typeof v === "string" ? v : JSON.stringify(v)]),
+      ).toString(),
     });
   const devRoute = (jkt: string): Promise<Answer> =>
     send("/dev/ordinary-token", {
@@ -400,11 +413,6 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
   const expectUnsupportedGrant = (r: Answer) => {
     expect(r.status, JSON.stringify(r.body)).toBe(400);
     expect(r.body.error).toBe("unsupported_grant_type");
-  };
-  const expectOperationDisabled = (r: Answer, operation: string) => {
-    expect(r.status, JSON.stringify(r.body)).toBe(400);
-    expect(r.body.error).toBe("invalid_request");
-    expect(r.body.error_description).toBe(`operation ${operation} is not enabled on this deployment`);
   };
   /** A route nothing serves: Koa's plain-text 404, not a JSON refusal from a handler. */
   const expectUnservedRoute = (r: Answer) => {
@@ -500,8 +508,8 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
       }
     },
     containment: async () => {
-      expectOperationDisabled(
-        await lifecycleOn(missionId, {
+      expectUnservedRoute(
+        await advertisedLifecycle(missionId, {
           operation: "contain",
           event: {
             type: "credential_compromise",
@@ -511,7 +519,6 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
           },
           remove: [{ resource: CANONICAL_RESOURCE, actions: ["payments:invoice.read"] }],
         }),
-        "contain",
       );
       // Protected-event ingestion is the capability's second surface.
       expectUnavailable(
@@ -523,9 +530,8 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
       );
     },
     discharge: async () => {
-      expectOperationDisabled(
-        await lifecycleOn(missionId, { operation: "discharge", entry: "e1", condition: "c1", event_id: randomUUID() }),
-        "discharge",
+      expectUnservedRoute(
+        await advertisedLifecycle(missionId, { operation: "discharge", entry: "e1", condition: "c1", event_id: randomUUID() }),
       );
     },
     // With no Lifecycle operation enabled, no Lifecycle endpoint is served or
@@ -533,12 +539,11 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
     // no Lifecycle operation (W2 slice 7): the record `DELETE` revokes.
     "lifecycle-extended": async (meta) => {
       for (const operation of ["suspend", "resume", "complete"]) {
-        expectOperationDisabled(await lifecycleOn(missionId, { operation }), operation);
+        expectUnservedRoute(await advertisedLifecycle(missionId, { operation }));
       }
-      const dev = await lifecycleOn(missionId, { operation: "revoke" });
-      expect(dev.status, JSON.stringify(dev.body)).toBe(400);
-      expect(dev.body.error).toBe("invalid_request");
-      expect(dev.body.error_description).toBe("operation revoke is not supported");
+      // The record policy serves no development route (D1468), its registered
+      // operator token notwithstanding.
+      expectUnservedRoute(await lifecycleOn(missionId, { operation: "suspend" }));
       expectUnservedRoute(
         await send("/mission/lifecycle", {
           method: "POST",
@@ -1032,12 +1037,6 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
       // A Mission of its own, so revoking it leaves the other tests' Missions active.
       const spare = await issueRead();
       const spareId = missionIdOf(spare.accessToken);
-      const lifecycle = (operation: string) =>
-        fetch(`${asUrl}/missions/${spareId}/lifecycle`, {
-          method: "POST",
-          headers: { "content-type": "application/json", "x-service-token": authServer().operatorServiceToken },
-          body: JSON.stringify({ operation, nonce: randomUUID() }),
-        });
       // No token-exchange profile is enabled, so the exchange grant is not registered.
       const exchanged = await tokenGrantRequest(asUrl, authServer().agentClientJwk, spare.dpopKeys, {
         grant_type: TOKEN_EXCHANGE,
@@ -1048,12 +1047,12 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
       });
       expect(exchanged.status, JSON.stringify(exchanged.body)).toBe(400);
       expect(exchanged.body.error).toBe("unsupported_grant_type");
-      // `lifecycle-extended` is off: suspend is refused and the Mission stays active.
-      const suspend = await lifecycle("suspend");
-      const suspendBody = (await suspend.json()) as Record<string, unknown>;
-      expect(suspend.status, JSON.stringify(suspendBody)).toBe(400);
-      expect(suspendBody.error).toBe("invalid_request");
-      expect(suspendBody.error_description).toBe("operation suspend is not enabled on this deployment");
+      // `lifecycle-extended` is off, and no other Lifecycle operation is on:
+      // no Lifecycle endpoint is served, and under the record policy no
+      // development route either (D1468). Suspend reaches nothing and the
+      // Mission stays active.
+      expectUnservedRoute(await advertisedLifecycle(spareId, { operation: "suspend" }));
+      expectUnservedRoute(await lifecycleOn(spareId, { operation: "suspend" }));
       expect(stack.kernel.get(spareId)?.state).toBe("active");
       // Revocation is the record endpoint's (W2 slices 6 and 7): the record
       // operator revokes with the bodyless DELETE, by HTTP Basic.

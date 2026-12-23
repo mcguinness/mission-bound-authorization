@@ -200,7 +200,7 @@ describe("the shared demo composition under its record policy (@spec mission-bas
     expect(stack.kernel.get(missionOf(issued))?.state).toBe("active");
   });
 
-  it("legacy routes and record access: the Status POST and the development Status GET are not served, the Lifecycle revoke is refused at the Lifecycle endpoint, and the published development token authenticates nothing at the development route (D1466); suspend, resume and complete at the Lifecycle endpoint are served; ap-agent reads its Mission as JSON", async () => {
+  it("legacy routes and record access: the Status POST and the development Status GET are not served, the Lifecycle revoke is refused at the Lifecycle endpoint, and the development Lifecycle route is not served (D1468); suspend, resume and complete at the Lifecycle endpoint are served; ap-agent reads its Mission as JSON", async () => {
     const id = missionOf(await issue());
     // Served, the POST answers an unauthenticated request invalid_client, never 404.
     const statusPost = await fetch(`${ISSUER}/mission/status`, {
@@ -223,9 +223,9 @@ describe("the shared demo composition under its record policy (@spec mission-bas
       headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
       body: JSON.stringify({ operation: "revoke", nonce: crypto.randomUUID() }),
     });
-    // The record policy loads no shipped development principal (D1466).
-    expect(devRevoke.status).toBe(401);
-    expect(await devRevoke.json()).toEqual({ error: "unauthorized" });
+    // The record policy serves no development Lifecycle route (D1468).
+    expect(devRevoke.status).toBe(404);
+    expect(await devRevoke.text()).toBe("Not Found");
     expect(stack.kernel.get(id)?.state).toBe("active");
     const suspend = await requestLifecycle(ISSUER, consoleCreds, { mission_id: id, operation: "suspend", nonce: crypto.randomUUID() });
     expect(suspend.status).toBe(200);
@@ -242,7 +242,7 @@ describe("the shared demo composition under its record policy (@spec mission-bas
     expect(stack.kernel.get(id)).toMatchObject({ state: "terminated", termination: { reason: "completed" } });
   });
 
-  it("the published development token performs no Lifecycle operation: suspend, resume (on a Mission the Lifecycle console suspended), complete, contain and discharge at the development route are each refused 401 unauthorized with the Mission record unchanged, and at the Lifecycle endpoint the token is no client authentication, refused invalid_client (@spec status#mission-status-authentication, mission-base#management, D1466)", async () => {
+  it("the published development token performs no Lifecycle operation: suspend, resume (on a Mission the Lifecycle console suspended), complete, contain and discharge at the development route, which the record policy does not serve, are each answered 404 Not Found with the Mission record unchanged, and at the Lifecycle endpoint the token is no client authentication, refused invalid_client (@spec status#mission-status-authentication, mission-base#management, D1466, D1468)", async () => {
     const id = missionOf(await issue());
     const suspended = missionOf(await issue());
     const consoleCreds = lifecycleConsole();
@@ -269,8 +269,8 @@ describe("the shared demo composition under its record policy (@spec mission-bas
         headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
         body: JSON.stringify({ ...members, nonce: crypto.randomUUID() }),
       });
-      expect(res.status, String(members.operation)).toBe(401);
-      expect(await res.json()).toEqual({ error: "unauthorized" });
+      expect(res.status, String(members.operation)).toBe(404);
+      expect(await res.text()).toBe("Not Found");
       expect(stack.kernel.get(missionId), String(members.operation)).toEqual(before);
     }
     expect(stack.kernel.get(id)?.state).toBe("active");

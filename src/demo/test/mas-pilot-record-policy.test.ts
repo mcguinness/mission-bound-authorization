@@ -214,7 +214,7 @@ describe("the MAS pilot's MAS under its record policy (@spec mission-base#manage
     expect(selectStatusTransport(meta, ["ES256"])).toEqual({ kind: "signed-get", recordEndpoint: RECORDS, tokenEndpoint: `${MAS_URL}/token` });
   });
 
-  it("record and Status access: the PDP reads another client's Mission only as the signed representation, with join disclosure and provenance for its enforcement scope and neither without one; an unenrolled reader without the provenance privilege reads it with neither; an audience outside the grant, the JSON record, an unknown Mission and a DELETE are each refused; ap-agent reads its own Mission as JSON; the Status POST is not served, and the development Lifecycle revoke is refused", async () => {
+  it("record and Status access: the PDP reads another client's Mission only as the signed representation, with join disclosure and provenance for its enforcement scope and neither without one; an unenrolled reader without the provenance privilege reads it with neither; an audience outside the grant, the JSON record, an unknown Mission and a DELETE are each refused; ap-agent reads its own Mission as JSON; neither the Status POST nor the development Lifecycle route is served", async () => {
     const id = await approve();
     const record = mas.built.kernel.get(id);
     const pdpToken = await tokenFor(pdp);
@@ -275,14 +275,15 @@ describe("the MAS pilot's MAS under its record policy (@spec mission-base#manage
       }),
     });
     expect(statusPost.status).toBe(404);
-    // The development Lifecycle route, to the pilot's only service-token principal (the approval service).
+    // The development Lifecycle route, to the pilot's only service-token
+    // principal (the approval service): not served under the record policy (D1468).
     const devRevoke = await fetch(`${MAS_URL}/missions/${encodeURIComponent(id)}/lifecycle`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-service-token": mas.operator.approvalToken },
       body: JSON.stringify({ operation: "revoke", nonce: crypto.randomUUID() }),
     });
-    expect(devRevoke.status).toBe(400);
-    expect(await devRevoke.json()).toMatchObject({ error: "invalid_request", error_description: "operation revoke is not supported" });
+    expect(devRevoke.status).toBe(404);
+    expect(await devRevoke.text()).toBe("Not Found");
     expect(mas.built.kernel.get(id)?.state).toBe("active");
   });
 

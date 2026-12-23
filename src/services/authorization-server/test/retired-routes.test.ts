@@ -107,13 +107,13 @@ describe("the retired Mission Status routes are neither served nor advertised, w
 });
 
 describe("revoke is not a Mission Lifecycle operation (@spec status#mission-lifecycle-endpoint, mission-base#management, W2 slice 7, D1441)", () => {
-  it("is refused invalid_request as an unsupported operation on the form route and the development route, with or without the record policy, alike for a known and an unknown Mission, which stays unchanged", async () => {
+  it("is refused invalid_request as an unsupported operation on the form route with or without the record policy, and on the development route where it is served, without the record policy, alike for a known and an unknown Mission, which stays unchanged", async () => {
     const unsupported = { error: "invalid_request", error_description: "operation revoke is not supported" };
     for (const records of [false, true]) {
       const label = records ? "with the record policy" : "without the record policy";
       const lifecycleConsole = await newLifecycleClient(`retired-console-${records ? "records" : "plain"}`);
-      // With the record policy the development principal is registered
-      // explicitly, since such a deployment loads none by default (D1466).
+      // With the record policy the development token is registered
+      // explicitly, and the development route is still not served (D1468).
       const h = await startAs(["lifecycle-extended"], {
         ...(records ? { ...RECORDS, serviceTokenPrincipals: { ...DEFAULT_SERVICE_TOKEN_PRINCIPALS } } : {}),
         testClients: [lifecycleConsole.metadata],
@@ -135,11 +135,15 @@ describe("revoke is not a Mission Lifecycle operation (@spec status#mission-life
             headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
             body: JSON.stringify({ operation: "revoke", nonce }),
           });
-          return { status: res.status, body: (await res.json()) as Json };
+          return { status: res.status, text: await res.text() };
         };
         const devKnown = await dev(m.id);
-        expect(devKnown.status, `${label}: ${JSON.stringify(devKnown.body)}`).toBe(400);
-        expect(devKnown.body, label).toMatchObject(unsupported);
+        if (records) {
+          expect(devKnown, label).toEqual({ status: 404, text: "Not Found" });
+        } else {
+          expect(devKnown.status, `${label}: ${devKnown.text}`).toBe(400);
+          expect(JSON.parse(devKnown.text), label).toMatchObject(unsupported);
+        }
         expect(await dev(UNKNOWN), label).toEqual(devKnown);
         expect(h.as.kernel.get(m.id), label).toEqual(before);
       } finally {

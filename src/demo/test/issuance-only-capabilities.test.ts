@@ -224,7 +224,23 @@ async function issueBase(): Promise<{ accessToken: string; refreshToken: string;
   return { accessToken, refreshToken: String(exchanged.body.refresh_token), missionId, keys };
 }
 
+/**
+ * A request at the advertised Lifecycle endpoint, each member a form value (a
+ * structured one JSON-encoded): served only where a Lifecycle operation is
+ * enabled.
+ */
 async function lifecycle(missionId: string, body: Json): Promise<{ status: number; body: Json }> {
+  const members = Object.entries({ mission_id: missionId, nonce: randomUUID(), ...body });
+  const res = await fetch(`${asUrl}/mission/lifecycle`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(members.map(([k, v]) => [k, typeof v === "string" ? v : JSON.stringify(v)])).toString(),
+  });
+  return { status: res.status, body: await readJson(res) };
+}
+
+/** A request at the development Lifecycle route under the operator's token: the record policy serves no such route (D1468). */
+async function devLifecycle(missionId: string, body: Json): Promise<{ status: number; body: Json }> {
   const res = await fetch(`${asUrl}/missions/${missionId}/lifecycle`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-service-token": deployment.credentials.operatorServiceToken },
@@ -259,11 +275,6 @@ async function expectRefreshes(m: { refreshToken: string; missionId: string; key
   expect(deployment.as.kernel.get(m.missionId)?.state).toBe("active");
 }
 
-function expectOperationDisabled(r: { status: number; body: Json }, operation: string) {
-  expect(r.status, JSON.stringify(r.body)).toBe(400);
-  expect(r.body.error).toBe("invalid_request");
-  expect(r.body.error_description).toBe(`operation ${operation} is not enabled on this deployment`);
-}
 
 beforeAll(async () => {
   VERIFIER_CHALLENGE = Buffer.from(
@@ -444,13 +455,13 @@ describe("the issuance-only launcher refuses every excluded path (#873)", () => 
     }
   });
 
-  it("the lifecycle contain operation is refused invalid_request and the Mission stays active", async () => {
+  it("the lifecycle contain operation reaches no served Lifecycle endpoint (404) and the Mission stays active", async () => {
     const r = await lifecycle(base.missionId, {
       operation: "contain",
       event: { type: "credential_compromise", source: "test", observed_at: new Date().toISOString(), event_id: randomUUID() },
       remove: [{ resource: PLAIN_RS_AUDIENCE, actions: ["reports:report.read"] }],
     });
-    expectOperationDisabled(r, "contain");
+    expectUnservedRoute(r);
     expect(deployment.as.kernel.get(base.missionId)?.state).toBe("active");
     expect(deployment.as.kernel.get(base.missionId)?.version).toBe(1);
   });
@@ -465,19 +476,20 @@ describe("the issuance-only launcher refuses every excluded path (#873)", () => 
     expect((await readJson(res)).error).toBe("temporarily_unavailable");
   });
 
-  it("the lifecycle discharge operation is refused invalid_request", async () => {
+  it("the lifecycle discharge operation reaches no served Lifecycle endpoint (404)", async () => {
     const r = await lifecycle(base.missionId, {
       operation: "discharge",
       entry: "e1",
       condition: "c1",
       event_id: randomUUID(),
     });
-    expectOperationDisabled(r, "discharge");
+    expectUnservedRoute(r);
   });
 
-  it("the lifecycle suspend, resume and complete operations are refused invalid_request and the Mission stays active", async () => {
+  it("the lifecycle suspend, resume and complete operations reach no served Lifecycle endpoint and no development route (404), and the Mission stays active", async () => {
     for (const operation of ["suspend", "resume", "complete"]) {
-      expectOperationDisabled(await lifecycle(base.missionId, { operation }), operation);
+      expectUnservedRoute(await lifecycle(base.missionId, { operation }));
+      expectUnservedRoute(await devLifecycle(base.missionId, { operation }));
     }
     expect(deployment.as.kernel.get(base.missionId)?.state).toBe("active");
   });

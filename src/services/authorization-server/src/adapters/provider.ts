@@ -6618,7 +6618,13 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
     // convenience over the shipped service-token stand-in. It takes the
     // Mission from the path and a JSON (or form) body, then runs the same
     // engine as the advertised endpoint.
-    const lifecycleMatch = ctx.path.match(/^\/missions\/([^/]+)\/lifecycle$/);
+    // @spec status#mission-status-authentication, mission-base#management
+    // (D1468): a deployment with the record policy does not serve it, whatever
+    // service tokens it registers. The path is left unmatched before any
+    // authentication, so every caller gets the not-served answer and nothing
+    // is read or changed; the advertised endpoint and the record `DELETE`
+    // remain the Lifecycle and revocation surfaces.
+    const lifecycleMatch = opts.missionRecords === undefined ? ctx.path.match(/^\/missions\/([^/]+)\/lifecycle$/) : null;
     if (lifecycleMatch && ctx.method === "POST") {
       const principal = authenticateService(ctx);
       if (!principal) return;

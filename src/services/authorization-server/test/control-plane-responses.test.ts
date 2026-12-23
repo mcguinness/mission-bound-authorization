@@ -38,18 +38,22 @@ import { CANONICAL_RESOURCE, DERIVATION_POLICY, DEV_SERVICE_TOKEN } from "@missi
 import { type CryptoKey, decodeJwt, generateKeyPair } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  DEFAULT_SERVICE_TOKEN_PRINCIPALS,
   type AuthorityEntry,
   type BuiltAs,
   buildAuthorizationServer,
   type LifecycleCommit,
   LIFECYCLE_ENDPOINT_KEY,
   LifecycleResponseStore,
+  MISSION_DISCHARGE_SCOPE,
+  MISSION_LIFECYCLE_SCOPE,
+  MISSION_RESUME_SCOPE,
+  MISSION_STATUS_SCOPE,
   MissionKernel,
   type MissionRecord,
   validateMissionIntent,
 } from "../src/index.js";
 import { testAuthoritySourceCatalog } from "./authority-source.helper.js";
+import { type LifecycleTestClient, lifecycleAt, newLifecycleClient } from "./lifecycle-endpoint.helper.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const PORT = 14561;
@@ -105,8 +109,15 @@ const lifecycleOn = (issuer: string, missionId: string, body: unknown): Promise<
     body: JSON.stringify(body),
   });
 
+/** The console's registered Lifecycle client at the record-policy deployment. */
+let consoleClient: LifecycleTestClient;
+
+/**
+ * A Lifecycle request at the advertised endpoint: a deployment with the record
+ * policy serves no development route (D1468).
+ */
 const lifecycle = (missionId: string, body: unknown): Promise<Response> =>
-  lifecycleOn(ISSUER, missionId, body);
+  lifecycleAt(ISSUER, consoleClient, missionId, body);
 
 /**
  * The payload of a signed Lifecycle response. A response recovered after its
@@ -143,14 +154,18 @@ const loseTheResponseBytes = (missionId: string, nonce: string): void => {
 
 describe("control-plane lifecycle response boundary", () => {
   beforeAll(async () => {
+    consoleClient = await newLifecycleClient("svc:console");
     as = await buildAuthorizationServer({
       issuer: ISSUER,
       allowHeadlessAdjudication: true,
       // W2 (D1441): a revocation is the record policy's operator DELETE.
       missionRecords: { clients: [], operators: [{ ...STOP, owners: ["ap-agent"] }] },
-      // The development principal svc:console, registered explicitly: a
-      // deployment with the record policy loads none by default (D1466).
-      serviceTokenPrincipals: { ...DEFAULT_SERVICE_TOKEN_PRINCIPALS },
+      // The console, a registered Lifecycle client: a deployment with the
+      // record policy serves no development route (D1468).
+      testClients: [consoleClient.metadata],
+      lifecycleClientGrants: {
+        "svc:console": [MISSION_LIFECYCLE_SCOPE, MISSION_RESUME_SCOPE, MISSION_DISCHARGE_SCOPE, MISSION_STATUS_SCOPE],
+      },
     });
     server = as.provider.listen(PORT);
   });
@@ -283,25 +298,15 @@ describe("control-plane lifecycle response boundary", () => {
   it("compares a retransmit on its operation members: a regenerated client assertion and another member order still replay (@spec status#idempotency)", async () => {
     const record = approveOnAs();
     const nonce = freshNonce();
-    const assertionType = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
-    const first = await lifecycle(record.id, {
-      operation: "suspend",
-      nonce,
-      client_assertion_type: assertionType,
-      client_assertion: "assertion-one",
-    });
+    const first = await lifecycle(record.id, { operation: "suspend", nonce });
     expect(first.status).toBe(200);
     const original = await first.text();
     expect((await lifecycle(record.id, { operation: "resume", nonce: freshNonce() })).status).toBe(200);
-    // The delayed retry regenerates its client assertion and orders its
-    // members differently. Its operation members are the original's, so it
-    // replays the original `suspend` response and does not re-suspend.
-    const retry = await lifecycle(record.id, {
-      client_assertion: "assertion-two",
-      nonce,
-      client_assertion_type: assertionType,
-      operation: "suspend",
-    });
+    // The delayed retry carries a client assertion of its own (every request
+    // here is authenticated by a fresh one) and orders its members
+    // differently. Its operation members are the original's, so it replays
+    // the original `suspend` response and does not re-suspend.
+    const retry = await lifecycle(record.id, { nonce, operation: "suspend" });
     expect(retry.status).toBe(200);
     expect(await retry.text()).toBe(original);
     expect(as.kernel.get(record.id)?.state).toBe("active");

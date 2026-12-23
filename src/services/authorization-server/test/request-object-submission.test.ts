@@ -540,8 +540,10 @@ describe("Mission requests and the Mission Record endpoint", () => {
       method: "POST", headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
       body: JSON.stringify({ operation: "revoke", nonce: crypto.randomUUID() }),
     });
-    expect(old.status).toBe(400);
-    expect(await old.json()).toMatchObject({ error: "invalid_request" });
+    // A record-policy deployment serves no development Lifecycle route, its
+    // registered development token notwithstanding (D1468).
+    expect(old.status).toBe(404);
+    expect(await old.text()).toBe("Not Found");
     expect(as.kernel.get(record!.id)?.state).toBe("active");
     expect((await del(stop)).status).toBe(204);
     expect(await (await get(read)).json()).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });

@@ -21,6 +21,7 @@ import {
 } from "../src/index.js";
 import { TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
 import { AUDIENCE, startAs } from "./capability-switch.helper.js";
+import { lifecycleAt, newLifecycleClient } from "./lifecycle-endpoint.helper.js";
 
 /** The issuance-only capability set (src/demo/src/issuance-only.ts). */
 const ISSUANCE_ONLY: ProviderCapability[] = ["introspection", "revocation-propagation", "derivation-limits"];
@@ -134,8 +135,8 @@ describe("the served-capability report beside the configured set (@spec mission-
 
 describe("the Status read grant takes effect only where the signed read is served (@spec status#mission-status-authentication, status#mission-status-response, D1466 R5-R2)", { timeout: 30_000 }, () => {
   it("a Lifecycle confirmation to a holder of the Status read grant and the provenance privilege carries authority_hash under the record policy, and none where the configured status capability serves no signed read", async () => {
-    const TOKEN = "served-reading-token";
     const PRINCIPAL = "svc:served-reader";
+    const reader = await newLifecycleClient(PRINCIPAL);
     for (const records of [true, false]) {
       const label = records ? "with the record policy" : "without the record policy";
       const h = await startAs(["lifecycle-extended", "status"], {
@@ -147,8 +148,12 @@ describe("the Status read grant takes effect only where the signed read is serve
               },
             }
           : {}),
-        serviceTokenPrincipals: { [TOKEN]: { principal_id: PRINCIPAL, scopes: [MISSION_LIFECYCLE_SCOPE, MISSION_STATUS_SCOPE] } },
-        lifecycleClientGrants: { [PRINCIPAL]: { grants: [MISSION_STATUS_SCOPE], disclose: ["provenance"] } } as never,
+        // A registered Lifecycle client at the advertised endpoint, served by
+        // both deployments.
+        testClients: [reader.metadata],
+        lifecycleClientGrants: {
+          [PRINCIPAL]: { grants: [MISSION_LIFECYCLE_SCOPE, MISSION_STATUS_SCOPE], disclose: ["provenance"] },
+        } as never,
       });
       try {
         expect(h.as.capabilities?.has("status"), label).toBe(true);
@@ -164,11 +169,7 @@ describe("the Status read grant takes effect only where the signed read is serve
           clientId: "ap-agent",
           approvalEventId: `apev-served-${crypto.randomUUID()}`,
         });
-        const res = await fetch(`${h.issuer}/missions/${encodeURIComponent(m.id)}/lifecycle`, {
-          method: "POST",
-          headers: { "content-type": "application/json", "x-service-token": TOKEN },
-          body: JSON.stringify({ operation: "suspend", nonce: crypto.randomUUID() }),
-        });
+        const res = await lifecycleAt(h.issuer, reader, m.id, { operation: "suspend", nonce: crypto.randomUUID() });
         const text = await res.text();
         expect(res.status, `${label}: ${text}`).toBe(200);
         const mission = decodeJwt(text).mission as Record<string, unknown>;

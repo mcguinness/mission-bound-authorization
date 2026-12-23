@@ -333,7 +333,7 @@ d("the separated MAS pilot: the PDP reads Missions through the MAS's signed Miss
     expect(vendor.ok, JSON.stringify(vendor)).toBe(true);
   });
 
-  it("loads no shipped development principal: the published development token is refused 401 unauthorized at the development Lifecycle route for suspend, resume, complete, contain and discharge, and the Mission's signed state is unchanged (@spec status#mission-status-authentication, mission-base#management, D1466)", async () => {
+  it("serves no development Lifecycle route under its record policy: suspend, resume, complete, contain and discharge there under the published development token are answered 404 Not Found, and the Mission's signed state is unchanged (@spec status#mission-status-authentication, mission-base#management, D1466, D1468)", async () => {
     const missionId = await approveAtMas("alice", "dev-token");
     const attempts: Record<string, unknown>[] = [
       { operation: "suspend" },
@@ -354,8 +354,8 @@ d("the separated MAS pilot: the PDP reads Missions through the MAS's signed Miss
         headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
         body: JSON.stringify({ ...members, nonce: crypto.randomUUID() }),
       });
-      expect(res.status, String(members.operation)).toBe(401);
-      expect(await res.json()).toEqual({ error: "unauthorized" });
+      expect(res.status, String(members.operation)).toBe(404);
+      expect(await res.text()).toBe("Not Found");
       expect(await signedMissionAtMas(missionId), String(members.operation)).toEqual(before);
     }
   });

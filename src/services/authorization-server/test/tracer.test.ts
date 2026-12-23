@@ -12,7 +12,7 @@
 import { renderedRevision, TEST_APPROVAL_PRINCIPALS, trustedApprovalHeaders } from "./approval-fixture.js";
 
 import { createServer, type Server } from "node:http";
-import { CANONICAL_RESOURCE, DEV_SERVICE_TOKEN, INVOICES, MISSION_MAX_STALE_SECONDS } from "@mission/demo-data";
+import { CANONICAL_RESOURCE, INVOICES, MISSION_MAX_STALE_SECONDS } from "@mission/demo-data";
 import {
   calculateJwkThumbprint,
   createRemoteJWKSet,
@@ -24,7 +24,8 @@ import {
   SignJWT,
 } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { DEFAULT_SERVICE_TOKEN_PRINCIPALS, buildAuthorizationServer, type AuthorityEntry, type BuiltAs, MISSION_STATUS_SCOPE } from "../src/index.js";
+import { buildAuthorizationServer, type AuthorityEntry, type BuiltAs, MISSION_LIFECYCLE_SCOPE, MISSION_STATUS_SCOPE } from "../src/index.js";
+import { type LifecycleTestClient, lifecycleAt, newLifecycleClient } from "./lifecycle-endpoint.helper.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const PORT = 14400;
@@ -141,21 +142,23 @@ let mcpServer: Server;
 let accessToken = "";
 let refreshToken = "";
 let missionId = "";
+/** The console, a registered Lifecycle client: a record-policy deployment serves no development route (D1468). */
+let lifecycleConsole: LifecycleTestClient;
 
 beforeAll(async () => {
+  lifecycleConsole = await newLifecycleClient("svc:console");
   as = await buildAuthorizationServer({
     issuer: ISSUER,
     allowHeadlessAdjudication: true,
-    // The development principal svc:console, registered explicitly: a
-    // deployment with the record policy loads none by default (D1466).
-    serviceTokenPrincipals: { ...DEFAULT_SERVICE_TOKEN_PRINCIPALS, ...TEST_APPROVAL_PRINCIPALS },
+    serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
+    testClients: [lifecycleConsole.metadata],
     missionRecords: {
       clients: [{ id: "ap-agent", scopes: ["mission:read"], audiences: [CANONICAL_RESOURCE] }],
       operators: [{ ...STOP, owners: ["ap-agent"] }],
     },
     // The owner reads its Missions' audience projection, which needs the
     // Status read grant beside its record grant (D1460 R-F1).
-    lifecycleClientGrants: { "ap-agent": [MISSION_STATUS_SCOPE] },
+    lifecycleClientGrants: { "ap-agent": [MISSION_STATUS_SCOPE], "svc:console": [MISSION_LIFECYCLE_SCOPE] },
   });
   asServer = as.provider.listen(PORT);
   clientKey = (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey;
@@ -358,11 +361,7 @@ describe("M1 tracer slice", () => {
   it("suspend gates refresh with mission_refused suspended; resume restores issuance", async () => {
     // The state the signed Lifecycle response reports (@spec status#mission-lifecycle-endpoint).
     const lifecycle = async (operation: string): Promise<string> => {
-      const res = await fetch(`${ISSUER}/missions/${missionId}/lifecycle`, {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
-        body: JSON.stringify({ operation, nonce: crypto.randomUUID() }),
-      });
+      const res = await lifecycleAt(ISSUER, lifecycleConsole, missionId, { operation, nonce: crypto.randomUUID() });
       return (decodeJwt(await res.text()) as { mission: { state: string } }).mission.state;
     };
     expect(await lifecycle("suspend")).toBe("suspended");

@@ -40,7 +40,6 @@ import { openStore } from "@mission/store";
 import { createRemoteJWKSet, decodeJwt, importJWK, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
-  DEFAULT_SERVICE_TOKEN_PRINCIPALS,
   type AuthorityEntry,
   type BuiltAs,
   buildAuthorizationServer,
@@ -59,6 +58,7 @@ import {
   type LifecycleCommit,
   MISSION_DISCHARGE_SCOPE,
   MISSION_LIFECYCLE_SCOPE,
+  MISSION_RESUME_SCOPE,
   MISSION_STATUS_SCOPE,
   MissionKernel,
   type MissionRecord,
@@ -67,6 +67,8 @@ import {
 import { aiAgents } from "./actor-profiles.helper.js";
 import { testAuthoritySourceCatalog } from "./authority-source.helper.js";
 import { verifyStatusResponse } from "./discharge-consumer.helper.js";
+import { LIFECYCLE_ENDPOINT_PATH } from "../src/adapters/lifecycle-endpoint.js";
+import { type LifecycleTestClient, lifecycleAt, newLifecycleClient, Repeated } from "./lifecycle-endpoint.helper.js";
 import { FIXTURE_EXPIRES_AT, daysFromNow } from "./relative-expiry.helper.js";
 
 const ISS = "https://as.discharge.test";
@@ -945,19 +947,31 @@ function approveOnAs(entries: AuthorityEntry[] = endpointProposal()): MissionRec
   });
 }
 
+/**
+ * Each caller is a registered Lifecycle client at the advertised endpoint,
+ * named as its former service-token principal: a deployment with the record
+ * policy does not serve the development route (D1468).
+ */
+const CALLERS: ReadonlyArray<readonly [string, string]> = [
+  [DEV_SERVICE_TOKEN, "svc:console"],
+  [LIFECYCLE_ONLY_TOKEN, "svc:lifecycle-only"],
+  [UNMAPPED_SOURCE_TOKEN, "svc:unmapped-source"],
+  [WITHDRAWABLE_DISCHARGE_TOKEN, "svc:withdrawable-discharger"],
+  [AUDIT_DISCHARGE_TOKEN, "svc:audit-discharger"],
+  [AUDIT_UNREAD_DISCHARGE_TOKEN, "svc:audit-unread-discharger"],
+  [AUDIT_UNCOVERED_DISCHARGE_TOKEN, "svc:audit-uncovered-discharger"],
+];
+const callerClients = new Map<string, LifecycleTestClient>();
+
 const lifecycle = (
   missionId: string,
   body: unknown,
   token: string | null = DEV_SERVICE_TOKEN,
-): Promise<Response> =>
-  fetch(`${ISSUER}/missions/${missionId}/lifecycle`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      ...(token !== null ? { "x-service-token": token } : {}),
-    },
-    body: JSON.stringify(body),
-  });
+): Promise<Response> => {
+  const client = token === null ? null : callerClients.get(token);
+  if (client === undefined) throw new Error(`no Lifecycle client stands for ${token}`);
+  return lifecycleAt(ISSUER, client, missionId, body);
+};
 
 let nonces = 0;
 const freshNonce = (): string => `nonce-dis-${(nonces += 1)}`;
@@ -989,34 +1003,12 @@ async function dischargeResultOf(res: Response): Promise<Record<string, unknown>
 
 describe("the discharge operation on the lifecycle endpoint", () => {
   beforeAll(async () => {
+    for (const [token, clientId] of CALLERS) callerClients.set(token, await newLifecycleClient(clientId));
     as = await buildAuthorizationServer({
       issuer: ISSUER,
       allowHeadlessAdjudication: true,
       dischargeAuthority: ENDPOINT_AUTHORITY,
-      serviceTokenPrincipals: {
-        // The development principal svc:console, registered explicitly: a
-        // deployment with the record policy loads none by default (D1466).
-        ...DEFAULT_SERVICE_TOKEN_PRINCIPALS,
-        [LIFECYCLE_ONLY_TOKEN]: {
-          principal_id: "svc:lifecycle-only",
-          scopes: [MISSION_LIFECYCLE_SCOPE],
-        },
-        // Holds the discharge grant, but no condition's mapping admits it.
-        [UNMAPPED_SOURCE_TOKEN]: {
-          principal_id: "svc:unmapped-source",
-          scopes: [MISSION_DISCHARGE_SCOPE],
-        },
-        [WITHDRAWABLE_DISCHARGE_TOKEN]: {
-          principal_id: "svc:withdrawable-discharger",
-          scopes: withdrawableDischargeScopes,
-        },
-        [AUDIT_DISCHARGE_TOKEN]: { principal_id: "svc:audit-discharger", scopes: [MISSION_DISCHARGE_SCOPE, MISSION_STATUS_SCOPE] },
-        [AUDIT_UNREAD_DISCHARGE_TOKEN]: { principal_id: "svc:audit-unread-discharger", scopes: [MISSION_DISCHARGE_SCOPE] },
-        [AUDIT_UNCOVERED_DISCHARGE_TOKEN]: {
-          principal_id: "svc:audit-uncovered-discharger",
-          scopes: [MISSION_DISCHARGE_SCOPE, MISSION_STATUS_SCOPE],
-        },
-      },
+      testClients: [...callerClients.values()].map((c) => c.metadata),
       // W2 (D1441): ap-agent reads its Missions by the signed GET at the
       // Mission Record endpoint, in place of the development Status route.
       missionRecords: {
@@ -1025,12 +1017,18 @@ describe("the discharge operation on the lifecycle endpoint", () => {
       },
       // The owner reads its Missions' audience projection, which needs the
       // Status read grant beside its record grant (D1460 R-F1).
+      // Each Lifecycle client holds the grants its former service token carried.
       lifecycleClientGrants: {
         "ap-agent": [MISSION_STATUS_SCOPE],
-        "svc:audit-discharger": { grants: [MISSION_STATUS_SCOPE], disclose: ["provenance"] },
+        "svc:console": [MISSION_LIFECYCLE_SCOPE, MISSION_RESUME_SCOPE, MISSION_DISCHARGE_SCOPE, MISSION_STATUS_SCOPE],
+        "svc:lifecycle-only": [MISSION_LIFECYCLE_SCOPE],
+        // Holds the discharge grant, but no condition's mapping admits it.
+        "svc:unmapped-source": [MISSION_DISCHARGE_SCOPE],
+        "svc:withdrawable-discharger": withdrawableDischargeScopes,
+        "svc:audit-discharger": { grants: [MISSION_DISCHARGE_SCOPE, MISSION_STATUS_SCOPE], disclose: ["provenance"] },
         "svc:audit-unread-discharger": { grants: [MISSION_DISCHARGE_SCOPE], disclose: ["provenance"] },
         "svc:audit-uncovered-discharger": {
-          grants: [MISSION_STATUS_SCOPE],
+          grants: [MISSION_DISCHARGE_SCOPE, MISSION_STATUS_SCOPE],
           disclose: ["provenance"],
           missions: { clients: ["another-client"] },
         },
@@ -1210,10 +1208,11 @@ describe("the discharge operation on the lifecycle endpoint", () => {
     expect(refused.status).toBe(404);
     expect(await refused.json()).toMatchObject({ error: "not_found" });
     expect(as.kernel.get(record.id)?.discharged).toBeUndefined();
-    // An unauthenticated caller is the endpoint's only 401.
+    // An unauthenticated caller is refused `invalid_client` before any
+    // Mission is read.
     const unauth = await lifecycle(record.id, dischargeBody(record), null);
-    expect(unauth.status).toBe(401);
-    expect(await unauth.json()).toMatchObject({ error: "unauthorized" });
+    expect(unauth.status).toBe(400);
+    expect(await unauth.json()).toMatchObject({ error: "invalid_client" });
   });
 
   it("collapses all six anti-oracle cases to one identical not_found body", async () => {
@@ -1491,7 +1490,7 @@ describe("the discharge operation on the lifecycle endpoint", () => {
     const before = as.kernel.get(record.id);
     const unknownId = "msn_unknown_0000000000000000000000";
     const malformed: Array<[string, Record<string, unknown>]> = [
-      ["type", { event_type: 42 }],
+      ["repetition", { event_id: new Repeated(["close-a", "close-b"]) }],
       ["grammar", { event_id: "not a valid event id" }],
       // Beside the digest pair dischargeBody sends: both target forms at once.
       ["target-form combination", { condition_selector: "close-target" }],
@@ -1695,7 +1694,7 @@ describe("the discharge operation on the lifecycle endpoint", () => {
     // Exactly one request: the test's own lifecycle POST. Nothing touched the
     // evidence reference.
     expect(requested.filter((u) => u.includes("192.0.2.1"))).toEqual([]);
-    expect(requested).toEqual([`${ISSUER}/missions/${record.id}/lifecycle`]);
+    expect(requested).toEqual([`${ISSUER}${LIFECYCLE_ENDPOINT_PATH}`]);
     // And evidence cannot buy authorization: the same members presented by a
     // caller without the discharge grant are still refused.
     const other = approveOnAs();
@@ -1763,8 +1762,13 @@ describe("the discharge operation on the lifecycle endpoint", () => {
   it("never authenticates an inherited Object.prototype name as a service token", async () => {
     const record = approveOnAs();
     for (const inherited of ["__proto__", "constructor", "toString", "hasOwnProperty"]) {
-      const res = await lifecycle(record.id, dischargeBody(record), inherited);
-      expect(res.status, `x-service-token: ${inherited} on lifecycle`).toBe(401);
+      // A record-policy deployment serves no development Lifecycle route.
+      const res = await fetch(`${ISSUER}/missions/${record.id}/lifecycle`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-service-token": inherited },
+        body: JSON.stringify(dischargeBody(record)),
+      });
+      expect(res.status, `x-service-token: ${inherited} on lifecycle`).toBe(404);
       // The template admin plane gates on the same registry via
       // requireServiceToken and must refuse identically.
       const tpl = await fetch(`${ISSUER}/templates`, {
@@ -1788,7 +1792,7 @@ describe("the discharge operation on the lifecycle endpoint", () => {
       // No offset, so not RFC 3339, yet inside the clock window: only the
       // syntax check refuses it.
       { observed_at: as.kernel.nowDate().toISOString().slice(0, 19) },
-      { nonce: null }, // JSON null must be malformed-nonce, not a crash
+      { nonce: "" }, // an empty nonce is malformed, not absent
       { nonce: "n".repeat(256) }, // exceeds the documented 255-char bound
     ];
     for (const over of overrides) {

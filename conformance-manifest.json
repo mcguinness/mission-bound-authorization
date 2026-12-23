@@ -26117,19 +26117,19 @@
     },
     {
      "file": "src/services/authorization-server/test/discharge-carryover.test.ts",
-     "name": "a forwarded discharge's retransmit replays its original response only to a caller authorized now for what it discloses (@spec status#idempotency, status#lifecycle-processing, discharge#discharge-carryover, D1466) > replays the replacement's Status envelope byte for byte to the reading token, another of the same grants and a broader one, and refuses it not_found to the source's token without the Status read, retaining nothing; the discharge latches once",
+     "name": "a forwarded discharge's retransmit replays its original response only to a caller authorized now for what it discloses (@spec status#idempotency, status#lifecycle-processing, discharge#discharge-carryover, D1466) > replays the replacement's Status envelope byte for byte to the source holding the Status read grant, and again with the Lifecycle grant added, and refuses it not_found while the source holds no Status read grant, retaining nothing; the discharge latches once",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/discharge-carryover.test.ts",
-     "name": "a forwarded discharge's retransmit replays its original response only to a caller authorized now for what it discloses (@spec status#idempotency, status#lifecycle-processing, discharge#discharge-carryover, D1466) > re-evaluates the Status read's coverage of the replacement before a replay: with the coverage naming another Subject the reading token's retransmit is refused not_found, and with it restored the original envelope replays",
+     "name": "a forwarded discharge's retransmit replays its original response only to a caller authorized now for what it discloses (@spec status#idempotency, status#lifecycle-processing, discharge#discharge-carryover, D1466) > re-evaluates the Status read's coverage of the replacement before a replay: with the coverage naming another Subject the source's retransmit is refused not_found, and with it restored the original envelope replays",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/discharge-carryover.test.ts",
-     "name": "a forwarded discharge's retransmit replays its original response only to a caller authorized now for what it discloses (@spec status#idempotency, status#lifecycle-processing, discharge#discharge-carryover, D1466) > replays a Discharge Receipt, obtained by the source's token without the Status read, unchanged to the reading and broader tokens: a receipt stays a receipt",
+     "name": "a forwarded discharge's retransmit replays its original response only to a caller authorized now for what it discloses (@spec status#idempotency, status#lifecycle-processing, discharge#discharge-carryover, D1466) > replays a Discharge Receipt, obtained by the source without the Status read grant, unchanged after the source gains the Status read and Lifecycle grants: a receipt stays a receipt",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     }
@@ -26644,18 +26644,18 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
-     "name": "the Lifecycle endpoint in the Mission Record configuration (@spec status#mission-lifecycle-endpoint) > refuses operation=revoke with invalid_request and leaves the Mission unchanged, on the advertised endpoint from a client its suspend serves and on the development route (@spec status#lifecycle-operations, status#mission-lifecycle-endpoint)",
+     "name": "the Lifecycle endpoint in the Mission Record configuration (@spec status#mission-lifecycle-endpoint) > refuses operation=revoke with invalid_request and leaves the Mission unchanged, on the advertised endpoint from a client its suspend serves (@spec status#lifecycle-operations, status#mission-lifecycle-endpoint)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/retired-routes.test.ts",
-     "name": "revoke is not a Mission Lifecycle operation (@spec status#mission-lifecycle-endpoint, mission-base#management, W2 slice 7, D1441) > is refused invalid_request as an unsupported operation on the form route and the development route, with or without the record policy, alike for a known and an unknown Mission, which stays unchanged",
+     "name": "revoke is not a Mission Lifecycle operation (@spec status#mission-lifecycle-endpoint, mission-base#management, W2 slice 7, D1441) > is refused invalid_request as an unsupported operation on the form route with or without the record policy, and on the development route where it is served, without the record policy, alike for a known and an unknown Mission, which stays unchanged",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#2095 fix round: Replaces status.conformance.revoke-only-class. Stage 3 W2 slice 1 (D1426): in the Mission Record configuration the Lifecycle endpoint refuses operation=revoke invalid_request and leaves the Mission unchanged, on the advertised endpoint and the development route. Before W2 slice 7 the configuration without missionRecords served revoke (lifecycle-revoke-only.test.ts). W2 slice 7 (D1441): Lifecycle revoke is deleted. Every configuration, with or without the record policy, refuses it invalid_request (operation revoke is not supported) on the form route and the development route, alike for a known and an unknown Mission, which is unchanged. Mutant: revoke restored to the served operations was killed by assertions in both witnesses, record-conditional-revocation, issuance-only-capabilities and the retired-routes class case. The two witnesses cover the whole observation."
+   "notes": "#2095 fix round: Replaces status.conformance.revoke-only-class. Stage 3 W2 slice 1 (D1426): in the Mission Record configuration the Lifecycle endpoint refuses operation=revoke invalid_request and leaves the Mission unchanged, on the advertised endpoint and the development route. Before W2 slice 7 the configuration without missionRecords served revoke (lifecycle-revoke-only.test.ts). W2 slice 7 (D1441): Lifecycle revoke is deleted. Every configuration, with or without the record policy, refuses it invalid_request (operation revoke is not supported) on the form route, and on the development route where it is served, alike for a known and an unknown Mission, which is unchanged. D1468: a deployment with the record policy serves no development route, so there it answers as a path never served. Mutant: revoke restored to the served operations was killed by assertions in both witnesses, record-conditional-revocation, issuance-only-capabilities and the retired-routes class case. The two witnesses cover the whole observation."
   },
   {
    "id": "status.conformance.suspend-with-resume",
@@ -27915,13 +27915,13 @@
     },
     {
      "file": "src/services/authorization-server/test/lifecycle-replay-disclosure.test.ts",
-     "name": "a Lifecycle retransmit replays the original response only to a caller authorized now for its disclosure (@spec status#idempotency, status#lifecycle-processing, D1466) > replays a confirmation carrying authority_hash byte for byte to the token that obtained it, another of the same grants and a broader one, and refuses it not_found to a token of the same principal without the Status read, retaining nothing; the Mission transitions once",
+     "name": "a Lifecycle retransmit replays the original response only to a caller authorized now for its disclosure (@spec status#idempotency, status#lifecycle-processing, D1466) > replays a confirmation carrying authority_hash byte for byte to the client holding the grants it obtained it under, and broader ones, and refuses it not_found while the client holds no Status read, retaining nothing; the Mission transitions once",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
     {
      "file": "src/services/authorization-server/test/lifecycle-replay-disclosure.test.ts",
-     "name": "a Lifecycle retransmit replays the original response only to a caller authorized now for its disclosure (@spec status#idempotency, status#lifecycle-processing, D1466) > reads the disclosure of a row that recorded none from its own retained response: the token without the Status read is refused, and the token that obtained it replays",
+     "name": "a Lifecycle retransmit replays the original response only to a caller authorized now for its disclosure (@spec status#idempotency, status#lifecycle-processing, D1466) > reads the disclosure of a row that recorded none from its own retained response: the client is refused while it holds no Status read, and replays with the grants it obtained the response under",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
@@ -29293,7 +29293,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1535 finding 16 (D649), superseding D285 item 7 (a revoke schedule needed only the suspend authorization). Proved by checking the scheduled kind only for resume (the refusal test fails on arming) and only when arming on an active Mission (it fails on the replacement). W2 (D1441): re-proved on the record composition by dropping the policy's operations check, the bar there until D1460 replaced it. D1460 (T-F1), superseding D1441's \"scheduled revoke unchanged\": under the record policy the bar is the record DELETE's authorization. Proved by restoring the Lifecycle policy's revoke operation as the bar (TF1OLD: the D1460 test fails on the bare mission_lifecycle caller), deciding a revoke schedule without its suspend authorization (TF1NOSUSPEND: fails on the client without suspend), dropping the Mission's-client check (TF1NOOWNER: fails on the refresh-renewed cross-owner case) and dropping exclusive control (TF1NOCONTROL: fails on the client without it), each alone. A service token naming the client restored as the client (TF1TOKEN) fails the development-route case. Before W2 slice 7, skipping the bar for a revoke schedule without a record policy (TF1NONRECORD) survived every schedule, release-fence and Lifecycle test. W2 slice 7 (D1460): without a record policy every revoke schedule is refused. TF1NONRECORD, rerun as that arm deciding a revoke schedule by the Lifecycle policy's revoke operation (mayPerform) again, is killed by the plain composition's refusal test (a signed 200 for the 404)."
+   "notes": "#1535 finding 16 (D649), superseding D285 item 7 (a revoke schedule needed only the suspend authorization). Proved by checking the scheduled kind only for resume (the refusal test fails on arming) and only when arming on an active Mission (it fails on the replacement). W2 (D1441): re-proved on the record composition by dropping the policy's operations check, the bar there until D1460 replaced it. D1460 (T-F1), superseding D1441's \"scheduled revoke unchanged\": under the record policy the bar is the record DELETE's authorization. Proved by restoring the Lifecycle policy's revoke operation as the bar (TF1OLD: the D1460 test fails on the bare mission_lifecycle caller), deciding a revoke schedule without its suspend authorization (TF1NOSUSPEND: fails on the client without suspend), dropping the Mission's-client check (TF1NOOWNER: fails on the refresh-renewed cross-owner case) and dropping exclusive control (TF1NOCONTROL: fails on the client without it), each alone. A service token naming the client restored as the client (TF1TOKEN) failed the development-route case until D1468, which serves no development route under the record policy, so no service token reaches a revoke schedule there. Before W2 slice 7, skipping the bar for a revoke schedule without a record policy (TF1NONRECORD) survived every schedule, release-fence and Lifecycle test. W2 slice 7 (D1460): without a record policy every revoke schedule is refused. TF1NONRECORD, rerun as that arm deciding a revoke schedule by the Lifecycle policy's revoke operation (mayPerform) again, is killed by the plain composition's refusal test (a signed 200 for the 404)."
   },
   {
    "id": "status.lifecycle.schedule-committing-party-recorded",
