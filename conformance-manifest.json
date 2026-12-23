@@ -89981,7 +89981,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/prefix-ceiling-endpoint.test.ts",
-     "name": "containment beside a configured prefix ceiling, through the development Lifecycle route outside the record policy (@spec containment#selector-matching, #1463) > an exact service-root selector leaves an entry approved beneath the prefix ceiling untouched, and a declared prefix selector contains it",
+     "name": "containment beside a configured prefix ceiling, through the advertised Mission Lifecycle endpoint (@spec containment#selector-matching, #1463, D1475) > an exact service-root selector leaves an entry approved beneath the prefix ceiling untouched, and a declared prefix selector contains it",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
@@ -89998,7 +89998,7 @@
      "surface": "derivation"
     }
    ],
-   "notes": "#1463, D606. Mutations: a raw string-prefix comparison in selectorOverlapsEntry fails the kernel witness (the exact service root reaches the finer entry); string-equality pairing in effectiveEntriesWithOrigin fails the endpoint witness (the declared prefix selector reaches nothing); dropping the loader's resource_match fails the loader witness. Under the shipped declaration, which permits narrowing every entry the reference admits. Where the declared narrowing does not permit narrowing an entry (undeclared, or outside the declared domain), the effective set still keeps its uncontained remainder, as Visibility requires, and issuance does not carry the modified entry (#1377, D1025; #1891 review, second round). D1470: the prefix-ceiling endpoint witness sends its contain operations on the development Lifecycle route (JSON, a development service token) of a deployment without the record policy, not the advertised form-encoded endpoint."
+   "notes": "#1463, D606. Mutations: a raw string-prefix comparison in selectorOverlapsEntry fails the kernel witness (the exact service root reaches the finer entry); string-equality pairing in effectiveEntriesWithOrigin fails the endpoint witness (the declared prefix selector reaches nothing); dropping the loader's resource_match fails the loader witness. Under the shipped declaration, which permits narrowing every entry the reference admits. Where the declared narrowing does not permit narrowing an entry (undeclared, or outside the declared domain), the effective set still keeps its uncontained remainder, as Visibility requires, and issuance does not carry the modified entry (#1377, D1025; #1891 review, second round). D1475: the prefix-ceiling endpoint witness sends its contain operations at the advertised form-encoded Mission Lifecycle endpoint as a registered Lifecycle client; rerun there, string-equality pairing fails it (the declared prefix selector reaches nothing)."
   },
   {
    "id": "containment.selector-matching.overlap-applies",
@@ -90023,7 +90023,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/prefix-ceiling-endpoint.test.ts",
-     "name": "containment beside a configured prefix ceiling, through the development Lifecycle route outside the record policy (@spec containment#selector-matching, #1463) > an exact service-root selector leaves an entry approved beneath the prefix ceiling untouched, and a declared prefix selector contains it",
+     "name": "containment beside a configured prefix ceiling, through the advertised Mission Lifecycle endpoint (@spec containment#selector-matching, #1463, D1475) > an exact service-root selector leaves an entry approved beneath the prefix ceiling untouched, and a declared prefix selector contains it",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
@@ -90052,7 +90052,7 @@
      "surface": "derivation"
     }
    ],
-   "notes": "#1463, D606. The matcher is selectorOverlapsEntry (mission-core containment-selector.ts): resourceWithin in both directions, not the audience helper entryOverlapsResource. Mutations: dropping the entry-within-selector direction fails the broad-selector witness; dropping the selector-within-entry direction fails the fine-selector witness; a raw string-prefix comparison fails the sibling witness; string-equality pairing fails the endpoint witness; removing the shipped rule's prefix fails the shipped-rule witness. D1470: the prefix-ceiling endpoint witness sends its contain operations on the development Lifecycle route (JSON, a development service token) of a deployment without the record policy, not the advertised form-encoded endpoint."
+   "notes": "#1463, D606. The matcher is selectorOverlapsEntry (mission-core containment-selector.ts): resourceWithin in both directions, not the audience helper entryOverlapsResource. Mutations: dropping the entry-within-selector direction fails the broad-selector witness; dropping the selector-within-entry direction fails the fine-selector witness; a raw string-prefix comparison fails the sibling witness; string-equality pairing fails the endpoint witness; removing the shipped rule's prefix fails the shipped-rule witness. D1475: the prefix-ceiling endpoint witness sends its contain operations at the advertised form-encoded Mission Lifecycle endpoint as a registered Lifecycle client; rerun there, string-equality pairing fails it (the declared prefix selector reaches nothing)."
   },
   {
    "id": "containment.selector-matching.undecidable-refused",
@@ -90077,7 +90077,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/prefix-ceiling-endpoint.test.ts",
-     "name": "containment beside a configured prefix ceiling, through the development Lifecycle route outside the record policy (@spec containment#selector-matching, #1463) > refuses a selector the matcher cannot decide with invalid_request, committing nothing",
+     "name": "containment beside a configured prefix ceiling, through the advertised Mission Lifecycle endpoint (@spec containment#selector-matching, #1463, D1475) > refuses a selector the matcher cannot decide with invalid_request, committing nothing",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
@@ -90094,7 +90094,7 @@
      "surface": "derivation"
     }
    ],
-   "notes": "#1463. Mutations: removing the endpoint check fails the endpoint witness (the kernel's refusal then surfaces as 503); removing the kernel check fails the kernel witness; removing the loader check fails the loader witness. The error code is this implementation's choice, not pinned by the draft. D1470: the prefix-ceiling endpoint witness sends its contain operations on the development Lifecycle route (JSON, a development service token) of a deployment without the record policy, not the advertised form-encoded endpoint."
+   "notes": "#1463. Mutations: removing the endpoint check fails the endpoint witness (the kernel's refusal then surfaces as 503); removing the kernel check fails the kernel witness; removing the loader check fails the loader witness. The error code is this implementation's choice, not pinned by the draft. D1475: the prefix-ceiling endpoint witness sends its contain operations at the advertised form-encoded Mission Lifecycle endpoint as a registered Lifecycle client; rerun there, removing the endpoint check fails it (the kernel's refusal surfaces as 503), and removing both the endpoint and the kernel checks fails it on the admission (200, the undecidable selector committed)."
   },
   {
    "id": "containment.selector-matching.action-removal",
@@ -90124,7 +90124,7 @@
     },
     {
      "file": "src/services/authorization-server/test/prefix-ceiling-endpoint.test.ts",
-     "name": "containment beside a configured prefix ceiling, through the development Lifecycle route outside the record policy (@spec containment#selector-matching, #1463) > an exact service-root selector leaves an entry approved beneath the prefix ceiling untouched, and a declared prefix selector contains it",
+     "name": "containment beside a configured prefix ceiling, through the advertised Mission Lifecycle endpoint (@spec containment#selector-matching, #1463, D1475) > an exact service-root selector leaves an entry approved beneath the prefix ceiling untouched, and a declared prefix selector contains it",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
     },
@@ -90135,7 +90135,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1463. Mutation: treating every removal as whole fails the kernel witness. Under the shipped declaration, which permits narrowing every entry the reference admits. Where the declared narrowing does not permit narrowing an entry (undeclared, or outside the declared domain), the effective set still keeps its uncontained remainder, as Visibility requires, and issuance does not carry the modified entry (#1377, D1025; #1891 review, second round). #2095: the narrowing exchange witnesses a Mission left with no effective authority (its whole resource contained) refusing derivation as contained, at issuance gating; removing the authority_contained refusal fails it (gp mutant 1). D1470: the prefix-ceiling endpoint witness sends its contain operations on the development Lifecycle route (JSON, a development service token) of a deployment without the record policy, not the advertised form-encoded endpoint."
+   "notes": "#1463. Mutation: treating every removal as whole fails the kernel witness. Under the shipped declaration, which permits narrowing every entry the reference admits. Where the declared narrowing does not permit narrowing an entry (undeclared, or outside the declared domain), the effective set still keeps its uncontained remainder, as Visibility requires, and issuance does not carry the modified entry (#1377, D1025; #1891 review, second round). #2095: the narrowing exchange witnesses a Mission left with no effective authority (its whole resource contained) refusing derivation as contained, at issuance gating; removing the authority_contained refusal fails it (gp mutant 1). D1475: the prefix-ceiling endpoint witness sends its contain operations at the advertised form-encoded Mission Lifecycle endpoint as a registered Lifecycle client."
   },
   {
    "id": "containment.selector-matching.union",
