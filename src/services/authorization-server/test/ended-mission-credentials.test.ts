@@ -1315,6 +1315,34 @@ describe("an RFC 7009 revocation of a refresh token a restart lost from the prov
   });
 });
 
+describe("a restart or a lost response alone ends no Mission; an unspent refresh token does not survive a restart (@spec mission-base#gating, mission-base#lifecycle, #2095, D1475)", () => {
+  it("restart: an active Mission keeps its state and version across a restart; its refresh token not yet replaced, which the restarted provider no longer holds, is refused bare invalid_grant twice and ends nothing; its own client's RFC 7009 revocation then ends it revoked", async () => {
+    const issued = await lineage();
+    const before = standing(issued.missionId);
+    expect(before).toMatchObject({ state: "active" });
+    await restart();
+    expect(standing(issued.missionId)).toEqual(before);
+    expect(await as.provider.RefreshToken.find(issued.refreshToken, { ignoreExpiration: true })).toBeUndefined();
+    expect(as.kernel.credentialAssociations.find(credentialDigest(issued.refreshToken))).toMatchObject({ kind: "refresh_token", spent: false });
+    expectBare(await refresh(issued.refreshToken, issued.keys));
+    expectBare(await refresh(issued.refreshToken, issued.keys));
+    expect(standing(issued.missionId)).toEqual(before);
+    expect(await revoke7009(issued.refreshToken)).toEqual(ACCEPTED);
+    expect(ending(issued.missionId)).toEqual(["terminated", "revoked"]);
+  });
+
+  it("a rotation whose response the client never receives ends nothing: the Mission stays active until the consumed refresh token is presented again, which is reuse and ends it revoked", async () => {
+    const issued = await lineage();
+    await pastRotationPoint(issued.refreshToken);
+    const lost = await refresh(issued.refreshToken, issued.keys);
+    expect(lost.status, JSON.stringify(lost.body)).toBe(200);
+    expect(as.kernel.credentialAssociations.find(credentialDigest(issued.refreshToken))?.spent).toBe(true);
+    expect(standing(issued.missionId)).toMatchObject({ state: "active" });
+    expectBare(await refresh(issued.refreshToken, issued.keys));
+    expect(ending(issued.missionId)).toEqual(["terminated", "revoked"]);
+  });
+});
+
 describe("an attested client's RFC 7009 revocation of a refresh token the provider no longer holds is checked against the attestation key its association retains, as the provider checks a held token (@spec mission-base#lifecycle, #2095, R5-T2)", () => {
   const encode = (part: unknown) => Buffer.from(JSON.stringify(part)).toString("base64url");
   const attestation = (jwk: unknown) => `${encode({ alg: "ES256", typ: "oauth-client-attestation+jwt" })}.${encode({ cnf: { jwk } })}.signature`;
