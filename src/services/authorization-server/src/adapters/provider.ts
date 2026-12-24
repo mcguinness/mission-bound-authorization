@@ -4720,8 +4720,8 @@ async function handleDeferredGrant(
     // BEFORE the deferral is redeemed, so a refused proof (a retryable refusal
     // at the replay cache's bound included) leaves an approved deferral
     // redeemable. The verified key binds the minted token. The token endpoint
-    // does not pre-validate DPoP for custom grants; nonce handling is not
-    // required here.
+    // does not pre-validate DPoP for custom grants; where the AS requires a
+    // nonce, the shared verifier checks it (D1470).
     const proofJws = ctx.get("DPoP");
     if (!proofJws) throw new errors.InvalidRequest("DPoP proof JWT required");
     const verified = await verifyTokenEndpointDpop(opts, proofJws);

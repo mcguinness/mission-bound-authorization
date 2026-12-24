@@ -922,8 +922,12 @@ applied, a consumer that holds the AS's keys through the refreshing resolver,
 and the Signals receiver's resynchronization; `channel-key-matrix.md`),
 stops accepting the key for a new signature verification within the
 freshness lifetime it cached, 300 s in the reference: when its cached
-`/jwks` set expires, or, for the two Status consumers, sooner when it
-refetches the historical key set, whose compromise it never un-learns. No
+`/jwks` set expires, or, for a Status consumer configured while the
+issuer advertised a historical key set, sooner when it refetches that set,
+whose compromise it never un-learns. A Status consumer configured before
+the first compromise holds no set, reads the issuer's metadata only at
+configuration, and stops at the `/jwks` expiry; it also has no listed key
+for an audit read until it is configured again. No
 reference launcher constructs a Signals receiver; one a deployment wires
 holds its Status keys as the PDP does, `missionStatusIssuer(...).keys`
 (#1810). The bound is for new verifications only; it is not a cutoff for an
