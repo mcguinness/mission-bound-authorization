@@ -170,6 +170,20 @@ describe("the development Lifecycle route and the record policy (@spec status#mi
     }
   });
 
+  it("without the record policy a transition on the development route records the authenticated service principal as its acting party, as a service principal (@spec status#lifecycle-authorization, D1478 K5)", async () => {
+    const h = await startAs(["lifecycle-extended"], {});
+    try {
+      const m = mission(h);
+      const answered = await post(h, `/missions/${encodeURIComponent(m.id)}/lifecycle`, DEV_SERVICE_TOKEN, { operation: "suspend", nonce: randomUUID() });
+      expect(answered.status, answered.text).toBe(200);
+      expect(h.as.kernel.transitionAttributions(m.id)).toMatchObject([
+        { version: m.version + 1, operation: "suspend", cause: "request", actingParty: { id: "svc:console", kind: "service-principal" } },
+      ]);
+    } finally {
+      await h.close();
+    }
+  });
+
   it("under the record policy the published development token authenticates at no service-token route unless the deployment registers it: the template plane refuses it 401 unauthorized, and authenticates it without the record policy or under an explicit registration", async () => {
     const cases: Array<[string, Parameters<typeof startAs>[1], number]> = [
       ["the record policy, by default", { ...RECORDS }, 401],
