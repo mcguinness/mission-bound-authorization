@@ -2,6 +2,8 @@
 
 Rows whose cited tests reach a retiring route: the Status POST (P), the development Status GET (G), the PDP resolver's Status POST (R), the Lifecycle `revoke` on the form route (Lf) or the development route (Ld), or the lifecycle console's `revoke` (Lc). Method: those routes were instrumented and the full suite run (582 files, 9,745 tests passed) at `98a24c76f`, each hit logged with its test name; 105 rows cite such a test. The probe cannot see a server in a child process, so a static pass adds the rows citing a test that revokes in a child process (lifecycle-crash-restart, mas-pilot-launcher), a test in a file that retires whole (lifecycle-revoke-only), or a test asserting `mission_status_endpoint` or `mission_bound_authorization_supported`. D1440's 78 came from a 14-file query; 57 of them are among the 105. Sole: the row cites no other test.
 
+Provenance (W2 step 4, D1475 (7)): `w2-disposition-data/` holds the generator, `s2_table.py`, and its inputs: the probe's hits (`w2probe-full.jsonl`), the 105 rows they reach (`s2-affected-full.json`), the static pass's 41 rows (`s2-static.json`) and the 21 rows of D1440's that the probe did not reach (`d1440-only.json`, added by D1443). The table's 147 rows are exactly their union. D1440's 78 are the 57 of the 105 it named plus those 21; the 14-file query behind the 78 was not recorded.
+
 | Code | Meaning |
 |---|---|
 | RV | The requirement is about revocation: the replacement witness is a revocation (record `DELETE`, or the unchanged scheduled `on_expiry=revoke`), never a suspension or completion (D1441). |
