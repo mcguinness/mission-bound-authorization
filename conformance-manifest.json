@@ -29561,7 +29561,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "the signed Lifecycle response's envelope `sub` is the acting party",
-    "local": "the acting party is the authenticated client_id; its record is the retained response row's principal, not a separate audit log. discharge keeps its companion's result shape, and its envelope sub is the acting party, for the targeted Mission and for a forwarded replacement"
+    "local": "the acting party is the authenticated client_id; the record clause is status.lifecycle.acting-party-recorded. discharge keeps its companion's result shape, and its envelope sub is the acting party, for the targeted Mission and for a forwarded replacement"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -29586,6 +29586,73 @@
     }
    ],
    "notes": "#1191 (D416): the advertised Mission Lifecycle endpoint. W2 slice 7 (D1441): the revoke-only witness is deleted with Lifecycle revoke; the complete witness asserts sub. Requoted (#1724 C2, D847): the envelope `sub` carries the acting party as a MUST (Response); the former SHOULD to reflect it in `sub` or an audit member is subsumed, and an additional deployment-defined audit member is a MAY. D1463 step 5 (R5-R1): the #1240 discharge departure, recorded while reflecting the acting party was a SHOULD, outlived the D847 requote that made it a MUST; the discharge envelope now signs the acting party, and both discharge witnesses assert it (the forwarded one for the replacement). Mutant: the discharge observation without its acting party, killed in discharge and discharge-carryover."
+  },
+  {
+   "id": "status.lifecycle.acting-party-recorded",
+   "spec": "draft-mcguinness-oauth-mission-status.md",
+   "anchor": "lifecycle-authorization",
+   "text": "In every case the AS MUST record the acting party, and the response envelope's `sub` carries it ({{mission-status-response}}), distinct from any access token's `sub`.",
+   "facet": "record",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capability",
+    "capability": "status.lifecycle"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "the AS records the acting party of each committed Lifecycle operation, and the record outlives the replay window",
+    "local": "The kernel's mission_transition_attributions row, written in the transaction that commits a suspend, resume or complete: the authenticated client_id, or the service principal on the development route, with its kind and the version committed. Kept across a restart and past the replay window; a retry or idempotent repeat records nothing and the original stands; a transition a schedule applies records the schedule as its cause and its committing party as the one that authorized it. Internal: no response discloses it."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/suspension-schedule.test.ts",
+     "name": "the acting party of each committed transition is recorded with the commit (@spec status#lifecycle-authorization, mission-base#management, D1478 K5) > records the authenticated acting party of each committed suspend, resume and complete, and of the operator's and the client's record DELETE, under the version each committed",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/suspension-schedule.test.ts",
+     "name": "the acting party of each committed transition is recorded with the commit (@spec status#lifecycle-authorization, mission-base#management, D1478 K5) > keeps the original attribution through a retry, a repeated operation by another party, a repeated DELETE, and a retry after the replay window has passed",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/suspension-schedule.test.ts",
+     "name": "the acting party of each committed transition is recorded with the commit (@spec status#lifecycle-authorization, mission-base#management, D1478 K5) > records a scheduled transition as the schedule's, authorized by the party that committed the schedule, apart from the acting party of each request; a replacement records its own acting party",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/suspension-schedule.test.ts",
+     "name": "the acting party of each committed transition is recorded with the commit (@spec status#lifecycle-authorization, mission-base#management, D1478 K5) > commits the attribution with the transition: when it cannot be written, neither the Lifecycle transition nor the record DELETE commits, and the retry records it",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/suspension-schedule.test.ts",
+     "name": "the acting party of each committed transition is recorded with the commit (@spec status#lifecycle-authorization, mission-base#management, D1478 K5) > discloses no attribution: the Mission's own signed and JSON reads name none of the parties that acted on it",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/suspension-schedule.test.ts",
+     "name": "the acting party of each committed transition is recorded with the commit (@spec status#lifecycle-authorization, mission-base#management, D1478 K5) > keeps each attribution across a restart on the file-backed store",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/development-principal.test.ts",
+     "name": "the development Lifecycle route and the record policy (@spec status#mission-status-authentication, mission-base#management, D1468) > without the record policy a transition on the development route records the authenticated service principal as its acting party, as a service principal (@spec status#lifecycle-authorization, D1478 K5)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "D1478 K5: the replay store is not the sole record. Recorded for suspend, resume and complete at the Lifecycle endpoint; the reference AS applies the same audit policy to the record DELETE (mission-base#management), recorded as an operator or a client, outside this row. Partial: discharge and contain, Lifecycle operations of their companions, keep their acting party only with their replay records (discharge_events.authority, the retained response row), which expire; open for Karl (D1478). Proved by mutation: the request's record dropped, the schedule's record dropped, a schedule recorded as its committing party's request, a replacement unrecorded, the record written after the commit outside its transaction (the DELETE then commits unattributed), the DELETE's and the Lifecycle endpoint's acting party not passed, a record written on every request including idempotent ones, the table made temporary (lost at restart), and the kind fixed to client were each caught; the attribution added to the JSON record read was caught by the disclosure witness (suspension-schedule.test.ts)."
   },
   {
    "id": "status.lifecycle.base-operation-response",
