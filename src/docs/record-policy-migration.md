@@ -39,10 +39,18 @@ policy, a restriction the Status draft permits a deployment to impose
 |---|---|---|
 | Signed state, no `Mission-Audience` | record grant `mission:read` | record grant `mission:read` and Status read |
 | An audience's projection (`authorization_details`) | record grant `mission:read` listing the audience, and Status read | the same |
-| `authority_hash` | Status read and the `provenance` disclosure privilege | the same |
+| `authority_hash`, on the Status surfaces | Status read and the `provenance` disclosure privilege | the same |
 | `mission.subject`, `mission.client_id` (join) | an authorized projection and PDP enrollment for that audience | the same |
 | JSON record | record grant `mission:read` | never |
 | `DELETE` | record grant `mission:end` with exclusive control and, for a Mission that does not renew by refresh tokens, a recorded client-wide ending authorization naming the client | never; a record operator whose `owners` list the Mission's client ends it by HTTP Basic |
+
+The table governs the record endpoint and the Status surfaces (the signed
+read, the Lifecycle confirmation and a discharge's envelope). Two companion
+surfaces carry `authority_hash` under their own drafts, outside this policy
+(D1478 K4): a Join Assertion, where the MAS includes it as the audit anchor
+the authority-server draft permits, and the `parent` member of a Child
+Mission's record, which the child-delegation draft requires, as returned at
+the child's creation, its recovery and Carryover retrieval.
 
 A read the policy does not authorize, and an audience's projection it does not
 authorize, get the 404 an unknown identifier gets. At the signed read, the
