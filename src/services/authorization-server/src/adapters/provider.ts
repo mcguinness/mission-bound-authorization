@@ -7128,6 +7128,9 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           // schedule is this request's acting party.
           const record = kernel.transition(missionId, lifecycleOperation, {
             ...(expectedVersion !== undefined ? { expectedVersion } : {}),
+            // @spec status#lifecycle-authorization (D1478 K5): the acting
+            // party is recorded with the commit, beyond the replay window.
+            actingParty: { id: principal.principal_id, kind: clientAuthenticated ? "client" : "service-principal" },
             ...(schedule
               ? {
                   schedule: {

@@ -346,7 +346,12 @@ export async function serveRecord(
         // 412. `*` names no version.
         const atVersion = condition !== undefined && condition !== "*";
         try {
-          kernel.transition(id, "revoke", atVersion ? { expectedVersion: record.version } : {});
+          // @spec mission-base#management (D1478 K5): the authenticated
+          // acting party, recorded with the commit.
+          kernel.transition(id, "revoke", {
+            ...(atVersion ? { expectedVersion: record.version } : {}),
+            actingParty: op ? { id: op.id, kind: "operator" } : { id: client as string, kind: "client" },
+          });
         } catch (err) {
           if (!(err instanceof StaleVersionError || err instanceof LifecycleConflictError)) throw err;
           if (atVersion) return preconditionFailed();

@@ -292,6 +292,8 @@ import {
   type ScheduleRequest,
   type SuspensionSchedule,
   type TemplateRef,
+  type TransitionActingParty,
+  type TransitionAttribution,
   TERMINAL_STATES,
   type TerminalWhenCondition,
   type Termination,
@@ -492,6 +494,21 @@ CREATE INDEX IF NOT EXISTS approval_reservations_created_at ON approval_reservat
 CREATE TABLE IF NOT EXISTS lineage_revocations (
   grant_id TEXT PRIMARY KEY,
   requested_at TEXT NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS mission_transition_attributions (
+  mission_id TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  operation TEXT NOT NULL CHECK (operation IN ('revoke', 'suspend', 'resume', 'complete')),
+  cause TEXT NOT NULL CHECK (cause IN ('request', 'schedule')),
+  acting_party TEXT,
+  acting_party_kind TEXT CHECK (acting_party_kind IN ('client', 'operator', 'service-principal')),
+  authorized_by TEXT,
+  committed_at TEXT NOT NULL,
+  PRIMARY KEY (mission_id, version),
+  CHECK (
+    (cause = 'request' AND acting_party IS NOT NULL AND acting_party_kind IS NOT NULL AND authorized_by IS NULL) OR
+    (cause = 'schedule' AND acting_party IS NULL AND acting_party_kind IS NULL AND authorized_by IS NOT NULL)
+  )
 ) STRICT;
 CREATE TABLE IF NOT EXISTS approval_decision_provenance (
   mission_id TEXT PRIMARY KEY,
@@ -4162,7 +4179,7 @@ export class MissionKernel {
   transition(
     id: string,
     op: LifecycleOperation,
-    opts: { expectedVersion?: number; schedule?: ScheduleRequest } = {},
+    opts: { expectedVersion?: number; schedule?: ScheduleRequest; actingParty?: TransitionActingParty } = {},
   ): MissionRecord {
     if (opts.schedule && op !== "suspend") {
       throw new Error(`a schedule is valid only on suspend, not ${op}`);
@@ -4178,9 +4195,14 @@ export class MissionKernel {
       );
     }
     const rule = LEGAL_TRANSITIONS[op];
+    // @spec status#lifecycle-authorization, mission-base#management (D1478
+    // K5): a request's acting party is recorded with the commit it makes, in
+    // the same transaction; an idempotent success commits nothing, so it
+    // records nothing and the original attribution stands.
+    const requested = opts.actingParty ? { operation: op, actingParty: opts.actingParty } : undefined;
     if (op === "suspend" && record.state === "suspended") {
       return opts.schedule && !sameSchedule(record.schedule, opts.schedule)
-        ? this.replaceSchedule(record, opts.schedule)
+        ? this.replaceSchedule(record, opts.schedule, requested)
         : record;
     }
     if (
@@ -4196,7 +4218,54 @@ export class MissionKernel {
     return this.setState(record, rule.to, {
       ...(rule.reason ? { termination: { reason: rule.reason } } : {}),
       ...(opts.schedule ? { schedule: opts.schedule } : {}),
+      ...(requested ? { requested } : {}),
     });
+  }
+
+  /**
+   * @spec status#lifecycle-authorization, mission-base#management (D1478 K5):
+   * the attribution of each lifecycle transition committed for `id` by a
+   * request or by a schedule, in version order. Internal: no endpoint
+   * discloses it.
+   */
+  transitionAttributions(id: string): TransitionAttribution[] {
+    const rows = this.db
+      .prepare("SELECT * FROM mission_transition_attributions WHERE mission_id = ? ORDER BY version")
+      .all(id) as Array<Record<string, unknown>>;
+    return rows.map((r) => {
+      const common = { version: r.version as number, operation: r.operation as LifecycleOperation, committedAt: r.committed_at as string };
+      return r.cause === "schedule"
+        ? { ...common, cause: "schedule" as const, authorizedBy: r.authorized_by as string }
+        : {
+            ...common,
+            cause: "request" as const,
+            actingParty: { id: r.acting_party as string, kind: r.acting_party_kind as TransitionActingParty["kind"] },
+          };
+    });
+  }
+
+  /** Record one transition's attribution, inside the transaction that commits it. */
+  private recordAttribution(
+    missionId: string,
+    version: number,
+    committedAt: string,
+    attribution: { operation: LifecycleOperation; actingParty: TransitionActingParty } | { operation: LifecycleOperation; authorizedBy: string },
+  ): void {
+    const requested = "actingParty" in attribution;
+    this.db
+      .prepare(
+        "INSERT INTO mission_transition_attributions (mission_id, version, operation, cause, acting_party, acting_party_kind, authorized_by, committed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      )
+      .run(
+        missionId,
+        version,
+        attribution.operation,
+        requested ? "request" : "schedule",
+        requested ? attribution.actingParty.id : null,
+        requested ? attribution.actingParty.kind : null,
+        requested ? null : attribution.authorizedBy,
+        committedAt,
+      );
   }
 
   /**
@@ -4207,7 +4276,11 @@ export class MissionKernel {
    * with `prior_state` and `state` both `suspended` and the updated values.
    * The compare-and-set on `(version, state)` admits it from the stored row.
    */
-  private replaceSchedule(record: MissionRecord, schedule: ScheduleRequest): MissionRecord {
+  private replaceSchedule(
+    record: MissionRecord,
+    schedule: ScheduleRequest,
+    requested?: { operation: LifecycleOperation; actingParty: TransitionActingParty },
+  ): MissionRecord {
     return withTransaction(this.db, () => {
       const committedAt = this.now().toISOString();
       const next: SuspensionSchedule = { ...schedule, generation: record.version + 1 };
@@ -4217,6 +4290,7 @@ export class MissionKernel {
         )
         .run(JSON.stringify(next), record.id, record.version);
       if (changed.changes !== 1) throw new LifecycleConflictError(`stale lifecycle version for ${record.id}`);
+      if (requested) this.recordAttribution(record.id, record.version + 1, committedAt, requested);
       const fresh = this.mustGet(record.id);
       this.emitCommit(fresh, "suspended", false, committedAt, scheduleCommitMembers(fresh.schedule));
       return fresh;
@@ -6619,6 +6693,8 @@ export class MissionKernel {
       schedule?: ScheduleRequest;
       /** The schedule whose deadline this transition applies ({@link applyDueSchedule}). */
       appliedSchedule?: SuspensionSchedule;
+      /** The request committing this transition, and its acting party ({@link transition}). */
+      requested?: { operation: LifecycleOperation; actingParty: TransitionActingParty };
     } = {},
   ): MissionRecord {
     const { projectedFrom } = opts;
@@ -6684,6 +6760,17 @@ export class MissionKernel {
           )
           .run(to, scheduleJson, record.id, record.version, record.state);
         if (changed.changes !== 1) throw new LifecycleConflictError(`stale lifecycle version for ${record.id}`);
+      }
+      // @spec status#lifecycle-authorization (D1478 K5): who committed it, in
+      // this transaction: the request's acting party, or, for a due schedule,
+      // the schedule itself, authorized by the party that committed it.
+      if (opts.requested) {
+        this.recordAttribution(record.id, record.version + 1, committedAt, opts.requested);
+      } else if (opts.appliedSchedule) {
+        this.recordAttribution(record.id, record.version + 1, committedAt, {
+          operation: opts.appliedSchedule.on_expiry,
+          authorizedBy: opts.appliedSchedule.committing_party,
+        });
       }
       // Commit from the persisted row, not the in-memory spread: transition()
       // discards applyExpiry()'s return, so the spread `version` can be off by one.

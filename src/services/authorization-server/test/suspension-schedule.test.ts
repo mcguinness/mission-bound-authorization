@@ -1237,3 +1237,208 @@ describe("a due schedule whose transition cannot be persisted (@spec status#miss
     await clock.advance(0);
   });
 });
+
+/**
+ * @spec status#lifecycle-authorization, mission-base#management (D1478 K5):
+ * the kernel records the authenticated acting party of each committed
+ * `suspend`, `resume` and `complete` at the Lifecycle endpoint and of each
+ * committed record `DELETE`, in the transaction that commits it, beyond the
+ * replay window and across a restart. A request that commits nothing records
+ * nothing. A scheduled transition records the schedule as its cause and the
+ * party that committed the schedule as the one that authorized it. No
+ * response discloses the record.
+ */
+describe("the acting party of each committed transition is recorded with the commit (@spec status#lifecycle-authorization, mission-base#management, D1478 K5)", () => {
+  /** The owner's endpoint token with `mission:end`, by the client credentials grant. */
+  async function ownerEndToken(): Promise<string> {
+    const assertion = await new SignJWT({})
+      .setProtectedHeader({ alg: "ES256", kid: "ap-agent-auth" })
+      .setIssuer(OWNER)
+      .setSubject(OWNER)
+      .setAudience(ISSUER)
+      .setIssuedAt()
+      .setExpirationTime("2m")
+      .setJti(crypto.randomUUID())
+      .sign(ownerKey);
+    const res = await fetch(`${ISSUER}/token`, {
+      method: "POST",
+      body: new URLSearchParams({ grant_type: "client_credentials", resource: `${ISSUER}/missions`, scope: "mission:end", client_assertion: assertion, client_assertion_type: CLIENT_ASSERTION_TYPE }),
+    });
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(res.status, JSON.stringify(body)).toBe(200);
+    return String(body.access_token);
+  }
+
+  /** The owner's own record DELETE of `id`, by its endpoint token. */
+  async function ownerRevoke(id: string): Promise<number> {
+    const res = await fetch(`${ISSUER}/missions/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: { authorization: `Bearer ${await ownerEndToken()}` },
+    });
+    return res.status;
+  }
+
+  const requested = (version: number, operation: string, id: string, kind: string) => ({
+    version,
+    operation,
+    cause: "request",
+    actingParty: { id, kind },
+  });
+
+  it("records the authenticated acting party of each committed suspend, resume and complete, and of the operator's and the client's record DELETE, under the version each committed", async () => {
+    const m = approve();
+    expect((await op(deputy, { mission_id: m.id, operation: "suspend" })).status).toBe(200);
+    expect((await op(operator, { mission_id: m.id, operation: "resume" })).status).toBe(200);
+    expect((await op(owner, { mission_id: m.id, operation: "complete" })).status).toBe(200);
+    expect(as.kernel.transitionAttributions(m.id)).toMatchObject([
+      requested(m.version + 1, "suspend", deputy.clientId, "client"),
+      requested(m.version + 2, "resume", operator.clientId, "client"),
+      requested(m.version + 3, "complete", OWNER, "client"),
+    ]);
+    const byOperator = approve();
+    expect(await revoke(byOperator.id)).toBe(204);
+    expect(as.kernel.transitionAttributions(byOperator.id)).toMatchObject([requested(byOperator.version + 1, "revoke", STOP.id, "operator")]);
+    const byClient = approve();
+    expect(await ownerRevoke(byClient.id)).toBe(204);
+    expect(as.kernel.transitionAttributions(byClient.id)).toMatchObject([requested(byClient.version + 1, "revoke", OWNER, "client")]);
+    for (const a of [...as.kernel.transitionAttributions(m.id), ...as.kernel.transitionAttributions(byOperator.id)]) {
+      expect(a.committedAt).toBe(clock.at.toISOString());
+    }
+  });
+
+  it("keeps the original attribution through a retry, a repeated operation by another party, a repeated DELETE, and a retry after the replay window has passed", async () => {
+    const m = approve();
+    const fixed = nonce();
+    const suspendOnce = async () =>
+      lifecycleRequest(
+        ISSUER,
+        deputy,
+        { nonce: fixed, mission_id: m.id, operation: "suspend" },
+        await lifecycleClientAssertion(ISSUER, deputy, { now: Math.floor(clock.at.getTime() / 1000) }),
+      );
+    expect((await suspendOnce()).status).toBe(200);
+    const original = as.kernel.transitionAttributions(m.id);
+    expect(original).toMatchObject([requested(m.version + 1, "suspend", deputy.clientId, "client")]);
+    // A retry within the window replays; another party's suspend is idempotent.
+    expect((await suspendOnce()).status).toBe(200);
+    expect((await op(operator, { mission_id: m.id, operation: "suspend" })).status).toBe(200);
+    expect(as.kernel.transitionAttributions(m.id)).toEqual(original);
+    // Past the replay window the retained response is gone; the retry is
+    // answered afresh, commits nothing, and the attribution stands.
+    clock.skip(601_000);
+    const retained = as.kernel.db
+      .prepare("SELECT expires_at FROM lifecycle_responses WHERE mission_id = ? AND nonce = ?")
+      .get(m.id, fixed) as { expires_at: number };
+    expect(retained.expires_at).toBeLessThan(clock.at.getTime());
+    expect((await suspendOnce()).status).toBe(200);
+    expect(stored(as.kernel, m.id)).toMatchObject({ state: "suspended", version: m.version + 1 });
+    expect(as.kernel.transitionAttributions(m.id)).toEqual(original);
+
+    const ended = approve();
+    expect(await revoke(ended.id)).toBe(204);
+    expect(await revoke(ended.id)).toBe(204);
+    expect(await ownerRevoke(ended.id)).toBe(204);
+    expect(as.kernel.transitionAttributions(ended.id)).toMatchObject([requested(ended.version + 1, "revoke", STOP.id, "operator")]);
+    expect(as.kernel.transitionAttributions(ended.id)).toHaveLength(1);
+  });
+
+  it("records a scheduled transition as the schedule's, authorized by the party that committed the schedule, apart from the acting party of each request; a replacement records its own acting party", async () => {
+    const m = approve();
+    expect((await op(deputy, { mission_id: m.id, operation: "suspend", suspend_until: at(60), on_expiry: "resume" })).status).toBe(200);
+    expect((await op(operator, { mission_id: m.id, operation: "suspend", suspend_until: at(120), on_expiry: "resume" })).status).toBe(200);
+    await clock.advance(121_000);
+    expect(stored(as.kernel, m.id)).toMatchObject({ state: "active", version: m.version + 3 });
+    expect(as.kernel.transitionAttributions(m.id)).toEqual([
+      expect.objectContaining(requested(m.version + 1, "suspend", deputy.clientId, "client")),
+      expect.objectContaining(requested(m.version + 2, "suspend", operator.clientId, "client")),
+      { version: m.version + 3, operation: "resume", cause: "schedule", authorizedBy: operator.clientId, committedAt: expect.any(String) },
+    ]);
+  });
+
+  it("commits the attribution with the transition: when it cannot be written, neither the Lifecycle transition nor the record DELETE commits, and the retry records it", async () => {
+    const db = as.kernel.db;
+    const prepare = db.prepare.bind(db);
+    const failOnce = () => {
+      let failed = false;
+      vi.spyOn(db, "prepare").mockImplementation(((sql: string) => {
+        if (!failed && sql.includes("INSERT INTO mission_transition_attributions")) {
+          failed = true;
+          throw new Error("SQLITE_IOERR: disk I/O error");
+        }
+        return prepare(sql);
+      }) as typeof db.prepare);
+    };
+    const m = approve();
+    failOnce();
+    const refused = await op(deputy, { mission_id: m.id, operation: "suspend" });
+    vi.restoreAllMocks();
+    expect(refused.status, refused.text).not.toBe(200);
+    expect(stored(as.kernel, m.id)).toMatchObject({ state: "active", version: m.version });
+    expect(events(as.kernel, m.id).filter((e) => e.state === "suspended")).toEqual([]);
+    expect(as.kernel.transitionAttributions(m.id)).toEqual([]);
+    expect((await op(deputy, { mission_id: m.id, operation: "suspend" })).status).toBe(200);
+    expect(as.kernel.transitionAttributions(m.id)).toMatchObject([requested(m.version + 1, "suspend", deputy.clientId, "client")]);
+
+    const r = approve();
+    failOnce();
+    const deleted = await revoke(r.id);
+    vi.restoreAllMocks();
+    expect(deleted).not.toBe(204);
+    expect(stored(as.kernel, r.id)).toMatchObject({ state: "active", version: r.version });
+    expect(as.kernel.transitionAttributions(r.id)).toEqual([]);
+    expect(await revoke(r.id)).toBe(204);
+    expect(as.kernel.transitionAttributions(r.id)).toMatchObject([requested(r.version + 1, "revoke", STOP.id, "operator")]);
+  });
+
+  it("discloses no attribution: the Mission's own signed and JSON reads name none of the parties that acted on it", async () => {
+    const m = approve();
+    expect((await op(deputy, { mission_id: m.id, operation: "suspend", suspend_until: at(60), on_expiry: "resume" })).status).toBe(200);
+    expect((await op(operator, { mission_id: m.id, operation: "resume" })).status).toBe(200);
+    expect(await revoke(m.id)).toBe(204);
+    expect(as.kernel.transitionAttributions(m.id).length).toBe(3);
+    const signed = await statusRead(m.id);
+    expect(signed.status).toBe(200);
+    const json = await fetch(`${ISSUER}/missions/${encodeURIComponent(m.id)}`, {
+      headers: { authorization: `Bearer ${await ownerToken()}`, accept: "application/json" },
+    });
+    expect(json.status).toBe(200);
+    const reads = [JSON.stringify(decodeJwt(signed.text)), await json.text()];
+    for (const party of [deputy.clientId, operator.clientId, STOP.id]) {
+      for (const read of reads) expect(read).not.toContain(party);
+    }
+  });
+
+  it("keeps each attribution across a restart on the file-backed store", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "mission-attribution-"));
+    const file = join(dir, "kernel.db");
+    const issuer = "http://localhost:14841";
+    const down = new ControlledClock(new Date(clock.at.getTime()));
+    try {
+      const first = await buildAuthorizationServer({ issuer, kernelStore: { file }, suspensionSchedules: { timers: down }, now: down.now });
+      const m = approveOn(first.kernel, issuer, at(30 * 86400, down));
+      first.kernel.transition(m.id, "suspend", {
+        schedule: { suspend_until: at(60, down), on_expiry: "resume", committing_party: "svc:ops" },
+        actingParty: { id: "svc:ops", kind: "service-principal" },
+      });
+      await down.advance(61_000);
+      first.kernel.transition(m.id, "revoke", { actingParty: { id: "rec-op", kind: "operator" } });
+      const before = first.kernel.transitionAttributions(m.id);
+      expect(before.map((a) => [a.operation, a.cause])).toEqual([
+        ["suspend", "request"],
+        ["resume", "schedule"],
+        ["revoke", "request"],
+      ]);
+      first.suspensionScheduler?.stop();
+      first.kernel.db.close();
+      const second = await buildAuthorizationServer({ issuer, kernelStore: { file }, suspensionSchedules: { timers: down }, now: down.now });
+      try {
+        expect(second.kernel.transitionAttributions(m.id)).toEqual(before);
+      } finally {
+        second.suspensionScheduler?.stop();
+        second.kernel.db.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

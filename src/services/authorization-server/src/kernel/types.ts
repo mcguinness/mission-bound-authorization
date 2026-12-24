@@ -149,6 +149,32 @@ export interface Termination {
 export type LifecycleOperation = "revoke" | "suspend" | "resume" | "complete";
 
 /**
+ * @spec status#lifecycle-authorization, mission-base#management (D1478 K5):
+ * the authenticated party whose request commits a lifecycle transition: a
+ * client authenticated at the Lifecycle endpoint or by an endpoint token at
+ * the record `DELETE`, a record operator, or a service principal.
+ */
+export interface TransitionActingParty {
+  id: string;
+  kind: "client" | "operator" | "service-principal";
+}
+
+/**
+ * @spec status#lifecycle-authorization, mission-base#management (D1478 K5):
+ * the kernel's internal record of who committed one lifecycle transition,
+ * written in the transaction that commits it and never disclosed by any
+ * response. A requested transition records its acting party; a scheduled one
+ * records that the schedule applied it, and the party that committed the
+ * schedule as the one that authorized it.
+ */
+export type TransitionAttribution = {
+  /** The state version the transition committed. */
+  version: number;
+  operation: LifecycleOperation;
+  committedAt: string;
+} & ({ cause: "request"; actingParty: TransitionActingParty } | { cause: "schedule"; authorizedBy: string });
+
+/**
  * @spec status#mission-lifecycle-endpoint ("Operations"), status#lifecycle-authorization:
  * a `suspend`'s schedule as the request that commits it supplies it: the
  * deadline, the transition applied when it passes, and the committing party
