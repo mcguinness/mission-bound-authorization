@@ -212,7 +212,8 @@ async function readIssuerMetadata(url: string): Promise<unknown> {
  * it (`missionStatusIssuer`), and refused unless its `issuer` equals the
  * expected issuer. The `DELETE` is the base's operation, so this read needs
  * no Status support. The endpoint receives the operator's credential, so it
- * must be a {@link credentialDestination}.
+ * must be a {@link credentialDestination}; so must the metadata URL, since
+ * the document names that endpoint (D1478 K2).
  */
 export async function recordEndpoint(
   issuer: string,
@@ -220,7 +221,7 @@ export async function recordEndpoint(
   opts: CredentialDestinationOptions = {},
 ): Promise<string> {
   const at = issuer.replace(/\/$/, "");
-  const metadata = await read(`${at}/.well-known/openid-configuration`);
+  const metadata = await read(credentialDestination(`${at}/.well-known/openid-configuration`, `the issuer's metadata URL at ${at}`, opts));
   const doc = typeof metadata === "object" && metadata !== null && !Array.isArray(metadata) ? (metadata as Record<string, unknown>) : undefined;
   if (doc?.issuer !== issuer) {
     throw new Error(`the issuer metadata at ${at} names ${doc ? String(doc.issuer) : "nothing"}, not the expected issuer ${issuer}`);

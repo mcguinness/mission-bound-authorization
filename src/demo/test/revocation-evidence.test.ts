@@ -405,6 +405,38 @@ describe("the revocation helper against a stub record endpoint (@spec status#mis
     expect(() => credentialDestination(42, "it", loopback)).toThrow("it is not a URL");
   });
 
+  it("reads the issuer's metadata only at a destination it accepts: an issuer at plain http that is not a literal loopback host, at loopback http without the development allowance, or carrying userinfo is read nowhere and sends no DELETE (@spec mission-base#management, D1478 K2)", async () => {
+    const seen: string[] = [];
+    handler = (req, res) => {
+      seen.push(`${req.method} ${req.url}`);
+      res.writeHead(204).end();
+    };
+    const asked: string[] = [];
+    // Metadata that names its issuer and a record endpoint the caller accepts:
+    // only the metadata URL's destination refuses it.
+    const answering = (issuer: string) => async (url: string) => {
+      asked.push(url);
+      return { issuer, mission_record_endpoint: records };
+    };
+    const origin = records.replace(/\/records$/, "");
+    const cases: [string, string, boolean][] = [
+      ["http at another host", "http://as.example", true],
+      ["http at 0.0.0.0, not a literal loopback host", origin.replace("127.0.0.1", "0.0.0.0"), true],
+      ["loopback http, not allowed", origin, false],
+      ["userinfo", "https://operator:secret@as.example", true],
+    ];
+    for (const [name, issuer, allowLoopbackHttp] of cases) {
+      const r = await revokeWithEvidence({ allowLoopbackHttp, issuer, read: answering(issuer), id: ID, operator: OPERATOR });
+      expect(r.del, name).toMatchObject({ kind: "not-sent", cause: "no-record-endpoint", detail: expect.stringContaining("the issuer's metadata URL") });
+      expect(asked, name).toEqual([]);
+    }
+    expect(seen).toEqual([]);
+    const allowed = await revokeWithEvidence({ allowLoopbackHttp: true, issuer: origin, read: answering(origin), id: ID, operator: OPERATOR });
+    expect(asked).toEqual([`${origin}/.well-known/openid-configuration`]);
+    expect(allowed.del).toEqual({ kind: "ended" });
+    expect(seen).toEqual([`DELETE /records/${ID}`]);
+  });
+
   it("sends no DELETE where the metadata's record endpoint is no credential destination: http without the development allowance, http at another host, or a URL carrying userinfo (@spec mission-base#management, D1468)", async () => {
     const seen: string[] = [];
     handler = (req, res) => {
