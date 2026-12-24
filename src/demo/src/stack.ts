@@ -877,6 +877,8 @@ export async function composeStack(opts: {
       ...(approverIdp
         ? {
             approverLogin: {
+              // The demo's provider listens on a loopback address (D1478).
+              allowLoopbackHttp: true,
               issuer: approverIdp.issuer,
               clientId: approverIdp.client.clientId,
               clientSecret: approverIdp.client.clientSecret,

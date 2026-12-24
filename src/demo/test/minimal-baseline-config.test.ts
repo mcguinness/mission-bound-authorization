@@ -190,6 +190,7 @@ beforeAll(async () => {
     capabilities: MINIMAL_CAPABILITIES,
     approvalSessions: new ApprovalSessionStore(),
     approverLogin: {
+      allowLoopbackHttp: true,
       issuer: idp.issuer,
       clientId: idp.client.clientId,
       clientSecret: idp.client.clientSecret,

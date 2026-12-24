@@ -32,6 +32,7 @@
  * approval surface reads only the principal.
  */
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { credentialDestination } from "@mission/core";
 import { createRemoteJWKSet, errors as joseErrors, jwtVerify, type JWTPayload } from "jose";
 import type { ApprovalPrincipal } from "./approval-resolution.js";
 
@@ -74,6 +75,8 @@ export interface ApproverLoginOptions {
   maxIdTokenAgeSeconds?: number;
   /** Clock skew tolerated on `exp` and `iat`, in seconds. Default 5. */
   clockToleranceSeconds?: number;
+  /** Development only: also accept the provider at `http` on a literal loopback host (D1478). */
+  allowLoopbackHttp?: boolean;
 }
 
 /**
@@ -165,10 +168,26 @@ export class ApproverLoginRelyingParty {
     this.redirectUri = `${asIssuer}${this.callbackPath}`;
   }
 
-  /** The provider's metadata, read once; its `issuer` must be the configured one (OIDC Discovery 4.3). */
+  /**
+   * The provider's metadata, read once; its `issuer` must be the configured
+   * one (OIDC Discovery 4.3). @spec mission#approval-authentication (D1478
+   * K2): the metadata URL and the endpoints it names are destinations this
+   * relying party accepts (`credentialDestination`: `https`, or `http` at a
+   * literal loopback host where `allowLoopbackHttp` is set, and no embedded
+   * credentials). The metadata read and the code exchange, which carries the
+   * client secret, follow no redirect, nor does the key retrieval (jose's
+   * remote key set reads with `redirect: "manual"`). The Approver's browser
+   * is still sent to the `authorization_endpoint` by an ordinary redirect.
+   */
   private providerMetadata(): Promise<ProviderMetadata> {
     this.metadata ??= (async () => {
-      const res = await fetch(`${this.opts.issuer}/.well-known/openid-configuration`);
+      const destination = { allowLoopbackHttp: this.opts.allowLoopbackHttp === true };
+      const at = credentialDestination(
+        `${this.opts.issuer}/.well-known/openid-configuration`,
+        "the approver login provider's metadata URL",
+        destination,
+      );
+      const res = await fetch(at, { redirect: "error" });
       if (!res.ok) throw new Error(`the approver login provider's metadata is unavailable: ${res.status}`);
       const meta = (await res.json()) as ProviderMetadata;
       if (meta.issuer !== this.opts.issuer) {
@@ -176,6 +195,7 @@ export class ApproverLoginRelyingParty {
       }
       for (const member of ["authorization_endpoint", "token_endpoint", "jwks_uri"] as const) {
         if (typeof meta[member] !== "string") throw new Error(`the approver login provider's metadata has no ${member}`);
+        credentialDestination(meta[member], `the approver login provider's ${member}`, destination);
       }
       this.jwks = createRemoteJWKSet(new URL(meta.jwks_uri));
       return meta;
@@ -276,6 +296,7 @@ export class ApproverLoginRelyingParty {
         redirect_uri: this.redirectUri,
         code_verifier: login.verifier,
       }).toString(),
+      redirect: "error",
     });
     const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     if (!res.ok) throw new ApproverLoginError(`the provider refused the code exchange: ${String(body.error ?? res.status)}`);

@@ -332,6 +332,7 @@ beforeAll(async () => {
     statusClients: [pdp.registration, plain.registration, elsewhere.registration, unlisted.registration],
     recordOperatorSecret: RECORD_OPERATOR.secret,
     approverLogin: {
+      allowLoopbackHttp: true,
       issuer: idp.issuer,
       clientId: idp.client.clientId,
       clientSecret: idp.client.clientSecret,
