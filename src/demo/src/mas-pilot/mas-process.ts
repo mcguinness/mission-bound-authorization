@@ -19,6 +19,8 @@ export interface MasProcessOptions {
   configPath: string;
   /** The Mission Status endpoint's clients the MAS registers (public keys), the PDP's among them (#1407). */
   statusClients: StatusClientRegistration[];
+  /** The record operator's HTTP Basic secret (`MAS_PILOT_RECORD_OPERATOR_SECRET`, D1447); absent, the MAS generates one. */
+  recordOperatorSecret?: string;
   /** The signing keys: a key ring path (with `kernelStore`, Missions survive a restart), or ephemeral keys. */
   keyRing?: string;
   /** The key ring's key binding record (#1815), required with `keyRing`. */
@@ -26,6 +28,8 @@ export interface MasProcessOptions {
   kernelStore?: string;
   /** The kernel store's recovery witness (#250 step 3), required with `kernelStore`. */
   kernelWitness?: string;
+  /** The provider's cookie-key file (`MISSION_COOKIE_KEYS`, #2095), required with `kernelStore`. */
+  cookieKeys?: string;
   /** The MAS's introspection client secret at the estate, where the configuration declares `join_assertion` (#1454). */
   joinIntrospectionSecret?: string;
   /**
@@ -59,11 +63,13 @@ export async function startMasProcess(opts: MasProcessOptions): Promise<MasProce
     "MISSION_EPHEMERAL_KEYS",
     "MISSION_KERNEL_STORE",
     "MISSION_KERNEL_WITNESS",
+    "MISSION_COOKIE_KEYS",
     "MAS_PILOT_JOIN_INTROSPECTION_SECRET",
     "MAS_PILOT_OPERATOR_TOKEN",
     "MAS_PILOT_OPERATOR_CONSOLE_PORT",
     "MAS_PILOT_SCOPE_BINDINGS",
     "MAS_PILOT_DEVELOPMENT_STORE",
+    "MAS_PILOT_RECORD_OPERATOR_SECRET",
   ]) {
     delete env[name];
   }
@@ -75,8 +81,10 @@ export async function startMasProcess(opts: MasProcessOptions): Promise<MasProce
     ...(opts.keyBindings ? { MISSION_KEY_BINDINGS: opts.keyBindings } : {}),
     ...(opts.kernelStore ? { MISSION_KERNEL_STORE: opts.kernelStore } : {}),
     ...(opts.kernelWitness ? { MISSION_KERNEL_WITNESS: opts.kernelWitness } : {}),
+    ...(opts.cookieKeys ? { MISSION_COOKIE_KEYS: opts.cookieKeys } : {}),
     ...(opts.joinIntrospectionSecret ? { MAS_PILOT_JOIN_INTROSPECTION_SECRET: opts.joinIntrospectionSecret } : {}),
     ...(opts.scopeBindings ? { MAS_PILOT_SCOPE_BINDINGS: opts.scopeBindings } : {}),
+    ...(opts.recordOperatorSecret ? { MAS_PILOT_RECORD_OPERATOR_SECRET: opts.recordOperatorSecret } : {}),
     ...(consoleToken ? { MAS_PILOT_OPERATOR_TOKEN: consoleToken, MAS_PILOT_OPERATOR_CONSOLE_PORT: "0" } : {}),
   });
   const child = spawn(process.execPath, ["--import", TSX_LOADER, SERVE_ENTRY], { env, stdio: ["ignore", "pipe", "pipe", "ipc"] });

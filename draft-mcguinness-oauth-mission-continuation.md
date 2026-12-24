@@ -25,17 +25,17 @@ normative:
   RFC6749:
   RFC8693:
   RFC9449:
-  I-D.draft-mcguinness-oauth-mission:
-    title: "Mission-Bound Authorization for OAuth 2.0"
-    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission.html
+  I-D.draft-mcguinness-oauth-mission-base:
+    title: "OAuth 2.0 Mission"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
     author:
       -
         ins: K. McGuinness
         name: Karl McGuinness
     date: 2026
-  I-D.draft-mcguinness-oauth-mission-expansion:
-    title: "Mission Expansion for OAuth 2.0"
-    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-expansion.html
+  I-D.draft-mcguinness-oauth-mission:
+    title: "Mission-Bound Authorization for OAuth 2.0"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission.html
     author:
       -
         ins: K. McGuinness
@@ -51,17 +51,8 @@ normative:
     date: 2026
 
 informative:
-  RFC9700:
   I-D.draft-zhu-oauth-async-delegation:
   I-D.draft-mcguinness-oauth-id-continuation-assertion:
-  I-D.draft-mcguinness-oauth-mission-template:
-    title: "Mission Template for OAuth 2.0"
-    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-template.html
-    author:
-      -
-        ins: K. McGuinness
-        name: Karl McGuinness
-    date: 2026
   I-D.draft-mcguinness-oauth-mission-child-delegation:
     title: "Mission Child Delegation for OAuth 2.0"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-child-delegation.html
@@ -136,9 +127,12 @@ Mission Continuation binds that authorization to an identity-continuity
 transport that re-establishes who is acting, so a Mission's work
 continues across hops and over time without re-presenting the original
 credential and without widening authority. The Identity Continuation
-Assertion, async delegation, and cross-domain projection are the
-transports; the Mission binds all of them under one invariant: a
-continuation handle grants nothing.
+Assertion and cross-domain projection carry a Mission's authorization
+across hops. Over time, the work continues from the Mission's own grant
+lineage as far as its renewal form allows, and this profile refuses
+async delegation under a Mission.
+The Mission binds both transports under one invariant: a continuation
+handle grants nothing.
 
 --- middle
 
@@ -155,10 +149,9 @@ must stay separate:
 - execution-time evidence: what was actually done at each continued hop.
 
 Identity-continuity mechanisms answer only the first. The Identity
-Continuation Assertion ({{I-D.draft-mcguinness-oauth-id-continuation-assertion}}),
-async delegation ({{I-D.draft-zhu-oauth-async-delegation}}), and
-cross-domain projection ({{I-D.draft-mcguinness-oauth-mission-cross-domain}})
-each carry an acting identity onward, but none of them answers whether
+Continuation Assertion ({{I-D.draft-mcguinness-oauth-id-continuation-assertion}})
+and cross-domain projection ({{I-D.draft-mcguinness-oauth-mission-cross-domain}})
+each carry an acting identity onward, but neither answers whether
 the work is still authorized, or within what bounds, beyond whatever a
 token happens to embed. Mission-Bound Authorization
 ({{I-D.draft-mcguinness-oauth-mission}}) answers the second: the Mission
@@ -167,7 +160,10 @@ is the approved, constrained, state-gated, revocable record of the work.
 This document connects the two, and adds the evidence that ties each
 continued action back to the Mission. It is transport-agnostic:
 it defines what a Mission requires of any identity-continuity transport,
-and it profiles the three transports above. It defines no new token type,
+and it profiles the two transports above. It refuses async delegation
+({{I-D.draft-zhu-oauth-async-delegation}}) under a Mission, whose
+over-time work continues from its own grant lineage as far as its
+renewal form allows ({{transport-async}}). It defines no new token type,
 grant type, or endpoint of its own; it constrains how the transports'
 existing mechanisms carry a Mission's authorization. Its place in the
 family is the Continue verb of the architecture
@@ -185,11 +181,12 @@ It defines no new token type, grant type, or endpoint of its own. No
 Standards-Track document depends on this one.
 
 A Mission Issuer claims conformance to this document only when it
-continues a Mission across an Identity Continuation, async
-delegation, or cross-domain projection hop under the requirements of
-{{authorization-continuity}}; otherwise it remains a plain
-issuance-profile Mission Issuer. Nothing here places a new
-requirement back on the issuance profile.
+continues a Mission across an Identity Continuation or cross-domain
+projection hop under the requirements of
+{{authorization-continuity}} and refuses async delegation under a
+Mission as {{transport-async}} requires; otherwise
+it remains a plain issuance-profile Mission Issuer. Nothing here
+places a new requirement back on the issuance profile.
 
 # Conventions and Terminology {#conventions}
 
@@ -207,7 +204,7 @@ Continuation:
 Continuation Transport:
 : An identity-continuity mechanism that carries an acting identity onward
   and, under this profile, a reference to the Mission whose authorization
-  is continued. This document profiles three (see {{transports}}).
+  is continued. This document profiles two (see {{transports}}).
 
 Accepted Hop:
 : A point at which a Mission's authorization has been established and from
@@ -215,9 +212,7 @@ Accepted Hop:
 
 Continuation Handle:
 : An opaque reference that names an accepted hop. A continuation handle is
-  not a credential (see {{invariant}}). It differs from the async
-  delegation transport's delegation handle ({{transport-async}}), an
-  access token that carries authority.
+  not a credential (see {{invariant}}).
 
 Rooting Anchor:
 : The record binding a continuation to exactly one Mission. A rooting
@@ -260,7 +255,13 @@ Rooting:
   its session; when the session ends, the anchor and every continuation
   handle under it cease to resolve. A continuation MUST NOT be rooted in
   a bare access token; the root is the Mission's grant or an
-  authenticated session bound to it.
+  authenticated session bound to it. Under the Mission's `none`
+  renewal form ({{I-D.draft-mcguinness-oauth-mission-base}}, Sections
+  "Mission Grant Lineage" and "Other Issuers"), that grant or session
+  establishes the acting identity and the authorization context but
+  never an issuance period: each continued credential chains from an
+  originating Mission token, a token issued under the Mission, whose
+  expiry bounds it (Lifetime).
 
 Subset derivation:
 : The authorization a continued grant conveys MUST be derived as a subset
@@ -278,26 +279,36 @@ State gating:
 Lifetime:
 : A continued credential's expiry MUST NOT exceed the Mission's
   `expires_at`. Where a transport defines its own maximum lifetime, that
-  maximum MUST be clamped to the Mission's expiry.
+  maximum MUST be clamped to the Mission's expiry. An ID-JAG issued
+  from an Identity Continuation Assertion MUST also expire no later
+  than the assertion's `exp`. Under the `none` renewal form, a
+  continued credential MUST also expire no later than the originating
+  Mission token and each credential in its chain from that token, and
+  its issuer MUST establish that chain. Clock tolerance cannot extend
+  these bounds. If less than one whole second remains under these
+  limits while the Mission is active, the issuer refuses the exchange
+  with `invalid_request` and neither Mission member before reserving
+  the assertion, recording a hop or counting a derivation. Under
+  `none`, an issuer that cannot establish the chain and its expiries
+  refuses the exchange the same way.
 
 Termination:
 : When a Mission reaches a terminal state, continuation under it MUST
   cease: subsequent continuation requests MUST fail, and any durable
-  transport state (a continuation handle, a refresh-token family) MUST
-  be invalidated.
+  transport state (a continuation handle) MUST be invalidated.
   Termination does not shorten an already-issued credential; a continued
   credential retains its own expiry, and revocation acts on future
-  issuance, not on tokens already in flight.
+  issuance. Redemption of a previously issued assertion for a local
+  access token is such an issuance and requires an active Mission.
 
-Continuation is bounded in time by the Mission's expiry; that expiry is
-the continuity ceiling. The Mission's `derivation_limit`
+Continuation is bounded in time by the Mission's expiry and, under
+`none`, by the originating Mission token's; the earlier is the
+continuity ceiling. The Mission's `derivation_limit`
 ({{I-D.draft-mcguinness-oauth-mission-derivation-limits}}), where established,
 remains a bound on distinct derivations and is not a separate continuity
-ceiling. A continuation that issues a distinct new grant (for example, an
-Identity Continuation hop that mints a new audience-scoped credential)
-counts as one derivation; the successive refreshes of a single async
-delegation family ({{transport-async}}) are one delegation and do not
-each count again.
+ceiling. A continuation that issues a distinct new grant, such as an
+Identity Continuation hop that mints a new audience-scoped credential,
+counts as one derivation.
 
 This counts derivations within one Mission; it does
 not bound how many derivations a subtree of Child Missions performs in
@@ -314,9 +325,10 @@ A continuation handle grants nothing. It names an accepted hop. Every
 continued grant re-passes the Mission's `active` gate. Continuity is
 never authority.
 
-Concretely: possession of a continuation handle, a refresh token, or any
-other transport artifact MUST NOT be treated as evidence that the work is
-still authorized. Authorization is established only by deriving a subset
+Concretely: possession of a continuation handle, an access token
+serving as a transport reference, or any other transport artifact MUST
+NOT be treated as evidence that the work is still authorized.
+Authorization is established only by deriving a subset
 of the Mission's Authority Set under a live state check
 ({{authorization-continuity}}) at each issuance. A relying party MUST NOT
 make an authorization decision from the mere existence or contents of a
@@ -338,9 +350,8 @@ hop through a reference that resolves to the Mission's rooting anchor.
 Possession of that reference alone MUST NOT be treated as evidence that
 the Mission's work remains authorized. The reference can be a
 continuation handle, which is not a credential ({{conventions}}), or a
-credential the transport defines, such as a refresh token
-({{transport-async}}, {{transport-xdomain}}). Every transport, whatever
-its wire mechanism, also MUST:
+credential, such as the Mission's access token ({{transport-xdomain}}).
+Every transport, whatever its wire mechanism, also MUST:
 
 - re-establish the acting identity at each hop and bind the continued
   credential to a confirmed key held by that identity; and
@@ -351,8 +362,11 @@ This profile defines both cross-workload continuation (a different
 workload continues the Mission at the next hop) and over-time continuation
 (the same workload continues after its credential is gone). Neither is a
 universal mandatory-to-implement capability: a binding realizes the
-transports its substrate supports ({{substrate}}). The three transports
-below partition the space this profile addresses.
+transports its substrate supports ({{substrate}}). The two transports
+below carry cross-workload continuation. Under a Mission, over-time
+continuation uses no transport: it continues from the Mission's grant
+lineage as far as its renewal form allows, and async delegation is
+refused ({{transport-async}}).
 
 ## Identity Continuation Transport {#transport-ica}
 
@@ -384,20 +398,18 @@ local token from which further credentials are issued MUST carry its
 `expires_at`.
 
 The IdP's hop record is continuation state, not an additional grant
-lineage ({{I-D.draft-mcguinness-oauth-mission}}, Section "Binding the
-Mission to the Grant"). A Resource Authorization Server's association
+lineage ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Mission
+Grant Lineage"). A Resource Authorization Server's association
 of a continuation handle with the authorization state it establishes is
-not by itself a Mission grant binding; a redeemable grant lineage that
-server establishes and maps to the Mission is one. That draft records
-that the base ID-JAG profile recommends against a Resource
-Authorization Server issuing a refresh token
-({{Section 6 of I-D.draft-mcguinness-oauth-id-continuation-assertion}}); a
-refresh-token family such a server creates by exception is a
-destination-side
-Mission grant binding, under the Mission's authority, state, expiry and
-termination rules ({{authorization-continuity}}). The ID-JAG's own
-expiry bounds only its redemption, not that family's lifetime, which the
-Mission's `expires_at` bounds.
+not a Mission grant binding. For this transport the receiving issuer
+issues no refresh token.
+Each local issuance rechecks the active Mission with the origin
+and expires no later than the grant. A renewed continuation needs
+a fresh grant and proof. Under the `none` renewal form, that grant
+expires no later than the originating Mission token and each
+credential in its chain from that token
+({{authorization-continuity}}). The separate cross-domain projection
+transport uses its own carrying token.
 
 The root exchange can coincide with a cross-domain projection exchange
 ({{I-D.draft-mcguinness-oauth-mission-cross-domain}}) where both
@@ -421,9 +433,14 @@ A refusal at this exchange uses that draft's codes
 in place of the issuance profile's `invalid_request`: a terminal Mission
 is `invalid_continuation`, a suspended Mission is `unauthorized_client`,
 no remaining authority for the audience is `invalid_target`, and a
-derivation or hop-count limit is `invalid_grant`. The issuance
-profile's requirements for the `mission_error` diagnostic
-({{I-D.draft-mcguinness-oauth-mission}}) apply unchanged.
+derivation or hop-count limit is `invalid_grant`. These codes replace
+only the error code; the members follow the base
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Issuance
+Gating"). A refusal for a terminated Mission carries `mission_error`
+with its termination reason. One for a suspended Mission or ancestor,
+or for an exhausted derivation limit, carries `mission_refusal` and no
+`mission_error`. One for the hop-count limit, or for no remaining
+authority for the audience, carries neither.
 The assertion carries no user subject: the IdP resolves the subject for
 each target from the hop, so continuation preserves the Mission's
 subject rather than projecting it; the actor is rebound per hop.
@@ -456,113 +473,6 @@ attributes the same actors, and that profile's depth reset does not
 apply. The dependency on that profile binds only a deployment that
 adopts this transport.
 
-## Async Delegation Transport {#transport-async}
-
-Async delegation ({{I-D.draft-zhu-oauth-async-delegation}}) is the
-intra-domain, disconnected, over-time transport, for background jobs,
-scheduled tasks, agent queues, and multi-stage orchestration. A
-delegated refresh-token family is established at the accepted hop and
-redeemed later, after the original credential is gone. Under this profile
-the family's delegated authorization state MUST be a subset of the
-Mission's Authority Set; the family's absolute maximum delegation lifetime
-MUST equal the Mission's `expires_at`; and the family MUST be invalidated
-when the Mission reaches a terminal state, reusing that draft's
-family-revocation and reuse-detection rules with the Mission lifecycle as
-the trigger.
-
-This transport's reference ({{transports}}) is the presented refresh
-token. It is bound to its family's delegated authorization state
-({{Sections 4.3 and 4.4 of I-D.draft-zhu-oauth-async-delegation}}), through
-which it resolves to the Mission's rooting anchor, the family's grant
-binding. Rotation ({{Section 6 of I-D.draft-zhu-oauth-async-delegation}})
-preserves that state, and the issuance profile resolves the family,
-one grant lineage, to the same Mission for its whole lifetime
-({{I-D.draft-mcguinness-oauth-mission}}, Section "Binding the Mission
-to the Grant"). The refresh token is a credential, not a continuation
-handle, protected by that draft's client binding
-({{Section 5.2 of I-D.draft-zhu-oauth-async-delegation}}).
-
-The exchange's `subject_token` is a delegation handle (Section 4.3 of
-{{I-D.draft-zhu-oauth-async-delegation}}): an access token whose
-audience is the acting client's own `client_id`, sender-constrained to
-the acting client's key. A Mission Issuer MUST refuse a
-`subject_token` whose audience is not the authenticated acting client,
-including a Mission access token audienced to a resource, and MUST
-require proof of possession of the `subject_token`'s own confirmation
-key; client authentication never satisfies that sender constraint.
-
-An agent obtains its delegation handle with a Token Exchange that
-presents its own Mission access token, proves possession of that
-token's key, and names its own `client_id` as `audience`. The
-delegation handle keeps that key and carries the presented token's
-authority narrowed by the Mission's current effective authority. The
-exchange is a no-actor self-exchange under the issuance profile's
-Self-Exchange Down-Scoping rules
-({{I-D.draft-mcguinness-oauth-mission}}). A dispatched Mission's
-selected Agent instead redeems the Template profile's Dispatch Handoff
-for its delegation handle
-({{I-D.draft-mcguinness-oauth-mission-template}}), unless it is also
-the Dispatcher (the same authenticated client), which obtains its
-delegation handle through this exchange from the instance's access
-token.
-
-This is the "scheduled continuation roots in durable
-authorization" case: the Mission is that durable authorization. Successive
-refreshes within one family are one delegation and are not counted again
-against `derivation_limit` ({{authorization-continuity}}).
-
-Establishing the family is a delegation-family-creating exchange, and a
-client that loses the response retries with a fresh, valid proof; without
-an idempotency identifier that retry mints a second live refresh-token
-family. The exchange therefore carries `creation_request_id`, the
-creation idempotency identifier of
-{{I-D.draft-mcguinness-oauth-mission-expansion}}. The parameter is
-REQUIRED; a Mission Issuer MUST refuse an exchange missing it with
-`invalid_request`. Its syntax, the `(client, creation_request_id)`
-key uniqueness, fingerprint comparison, reservation ownership,
-tombstone retention against the published retry horizon, and the
-revalidation rules are that profile's, applied by reference and not
-redefined here. A refresh-token family is not a Mission: its delivery
-and recovery are defined below, not by that profile's
-Mission-creation recovery.
-
-In the operation fingerprint, `op` is `async-delegation`; `iss` and
-`client` are as the expansion profile defines them; `source` is the
-`mission_id` of the base Mission resolved from `subject_token`, never
-the raw token; `cnf` is the acting client's verified confirmation,
-which is the delegation handle's own key; `proposal` is the parsed
-`authorization_details` array
-naming the requested confined subset, when present; `resource` is the
-target the family is audienced to; and `request_refresh_token` is the
-parameter selecting this exchange. A repetition whose fingerprint
-differs is refused with `invalid_request`.
-
-The operation passes through three states. It is reserved when the
-`(client, creation_request_id)` reservation is acquired, before any
-side effect; family-created once the family and its single derivation
-count exist, committed atomically, with the family's identity
-recorded on the reservation; and completed once the response is
-delivered. A derivation-gate rejection or creation failure
-invalidates the provisional family and records the refusal, replayed
-to a matching retry.
-
-Recovery is delivery of the recorded family, never a second family
-and never a second derivation count. A revalidated retry (the same
-authenticated client proving possession of the recorded `cnf`, with a
-matching fingerprint) recovers by state: a reserved operation yields
-a retryable in-progress result; a family-created operation resumes
-delivery, issuing the recorded family's initial tokens; a completed
-operation returns the stored response while the initial refresh
-token is unissued or unconsumed.
-
-Consumption of the initial refresh token proves delivery: the client
-held the response and rotated on it. Once it is consumed, the
-operation is delivered and creation recovery MUST be refused with
-`invalid_grant`; the client continues on the family's current refresh
-token. A rotating refresh-token family is a single lineage
-({{RFC9700}}); recovery MUST NOT mint an independent sibling refresh
-token into it.
-
 ## Cross-Domain Projection Transport {#transport-xdomain}
 
 Cross-domain projection
@@ -571,8 +481,9 @@ cross-boundary transport: a single-hop grant that carries a Mission into a
 partner trust domain, where a Resource Authorization Server mints a local
 token bounded by the projected authority. This profile adds nothing to
 projection's wire. Its reference ({{transports}}) is the Mission's
-refresh token, which the projection exchange presents as its
-`subject_token` and which resolves to exactly one Mission. The
+access token, which the projection exchange presents as its
+`subject_token`. Its entries and expiry bound every result. The
+exchange uses only the dedicated Mission carrying-token selector. The
 cross-domain grant it yields is the continued grant, and carries the
 `mission` claim naming that Mission
 ({{I-D.draft-mcguinness-oauth-mission-cross-domain}}). It requires that
@@ -582,6 +493,28 @@ nothing, and continued grants re-derive a
 subset of the projected authority under the partner's state view.
 Projection stays single-hop regardless of intra-domain continuation on
 either side of the boundary.
+
+## Async Delegation Under a Mission {#transport-async}
+
+Async delegation ({{I-D.draft-zhu-oauth-async-delegation}}) carries
+disconnected, over-time work through a delegated refresh-token family.
+This profile refuses it under a Mission, whose grant lineage is its
+only renewal path ({{I-D.draft-mcguinness-oauth-mission-base}},
+Sections "Mission Grant Lineage", "Token Exchange" and "Extension
+Points"). A Mission Issuer MUST refuse with `invalid_request`, and
+with neither `mission_error` nor `mission_refusal`, a Token Exchange
+request whose subject token is Mission-bound and that carries
+`request_refresh_token` ({{I-D.draft-zhu-oauth-async-delegation}}),
+before it issues anything.
+
+Over-time work continues from the Mission's grant lineage or an
+authenticated session bound to it ({{authorization-continuity}}),
+without a continuation transport. Each run obtains an access token
+from that lineage or session, as the Mission's renewal form allows
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Mission Grant
+Lineage"), and narrows it by Token Exchange
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Token
+Exchange"), each issuance gated on the Mission's state.
 
 # Execution-Time Evidence {#evidence}
 
@@ -639,14 +572,14 @@ identity re-establishment and key confirmation and passing the Mission's
 live state gate. This is the property that makes conveying a
 continuation handle through an intermediary safe: the intermediary
 gains no ability to act.
-A delegation handle does carry authority, and its sender constraint
-({{transport-async}}) withholds that authority from a holder without
-the acting client's key. Neither the handle-theft claim nor the
-safe-intermediary claim extends to a transport reference that is a
-credential, such as a refresh token: a stolen refresh token protected
-only as a bearer credential can mint access tokens until detection,
-revocation or expiry
-({{Section 11 of I-D.draft-zhu-oauth-async-delegation}}).
+Neither the handle-theft claim nor the safe-intermediary claim extends
+to a credential, such as an access token serving as a transport
+reference, or a refresh token of the Mission's grant lineage: a stolen
+one protected only as a bearer credential can mint
+access tokens until detection, revocation or expiry, and ending the
+Mission stops that minting
+({{I-D.draft-mcguinness-oauth-mission-base}}, Sections "Mission Grant
+Lineage" and "Issuance Gating").
 
 Revocation latency for a continuation is bounded by the shorter of the
 continued credential's remaining lifetime and the transport's re-issuance
@@ -657,10 +590,8 @@ deployments requiring tighter bounds choose shorter transport lifetimes.
 
 Replay is a transport concern this profile does not relax: the
 Identity Continuation Assertion is single-use, keyed on `(iss, jti)`
-({{Section 5.5.7 of I-D.draft-mcguinness-oauth-id-continuation-assertion}}),
-and an async
-delegation family rotates on each refresh with reuse detection over the
-family. A continuation MUST NOT widen authority; the subset check of
+({{Section 5.5.7 of I-D.draft-mcguinness-oauth-id-continuation-assertion}}).
+A continuation MUST NOT widen authority; the subset check of
 {{authorization-continuity}} is enforced at every issuance, so a
 compromised transport cannot escalate beyond the Mission's Authority Set.
 Continued grants are audience-confined by their transport, limiting a
@@ -681,10 +612,9 @@ exposure discloses neither the subject nor the granted authority.
 # IANA Considerations {#iana}
 
 This document has no IANA actions. The token types, grant types, and
-metadata parameters used by the transports are registered by their
+metadata parameters used by the two transports are registered by their
 respective documents
 ({{I-D.draft-mcguinness-oauth-id-continuation-assertion}},
-{{I-D.draft-zhu-oauth-async-delegation}},
 {{I-D.draft-mcguinness-oauth-mission-cross-domain}}); this profile
 constrains their use and introduces none of its own.
 
@@ -694,30 +624,48 @@ constrains their use and introduces none of its own.
 
 \[\[ To be removed from the final specification ]]
 
+- The presented assertion's expiry also bounds the ID-JAG.
+
+- The profile has two transports, the Identity Continuation Assertion
+  and cross-domain projection. Async delegation is refused under a
+  Mission, a refusal the conformance clause includes: a Token Exchange
+  of a Mission-bound token carrying `request_refresh_token` is refused
+  with `invalid_request` before anything is issued, and over-time work
+  continues from the Mission's grant lineage. The delegation handle,
+  the family's idempotency and recovery, and the counting exception
+  are removed.
+
+- Cross-domain projection requires an access token, and the receiving
+  issuer holds no renewal authority. A Resource Authorization Server's
+  continuation-handle association is not a grant binding.
+
+- The Identity Continuation Transport's refusals carry the base's
+  members: `mission_error` only for a terminated Mission, and
+  `mission_refusal` for a suspended Mission or ancestor or an
+  exhausted derivation limit.
+
 - The Identity Continuation Transport requires the root and onward
   ID-JAGs to identify the originating Mission through the `mission`
   claim, `expires_at` included, refuses a redemption without it, and
   requires a Resource Authorization Server's local access token to
-  preserve it. It also places the hop record, a Resource Authorization
-  Server's handle association and any refresh family against grant
-  bindings, and says when the root exchange coincides with cross-domain
+  preserve it. It also places the hop record and a Resource
+  Authorization Server's handle association against grant bindings,
+  and says when the root exchange coincides with cross-domain
   projection (#1589, D726).
 
 - Continuation Transports requires each transport to identify the
   accepted hop through a reference that resolves to the Mission's
   rooting anchor, and forbids treating possession of that reference
-  alone as evidence that the work remains authorized. The reference no
-  longer has to be a non-credential: the async delegation and
-  cross-domain transports' references are refresh tokens. This is a
-  normative applicability correction; the Grants-Nothing Invariant is
-  unchanged (#1588). Execution-Time Evidence names the continuation
-  hop's identifiers, so the term does not read as that reference.
+  alone as evidence that the work remains authorized. The reference
+  can be a credential, such as the cross-domain transport's access
+  token. This is a normative applicability correction; the
+  Grants-Nothing Invariant is unchanged (#1588). Execution-Time
+  Evidence names the continuation hop's identifiers, so the term does
+  not read as that reference.
 
-- The async transport's handle is called a delegation handle, an
-  access token carrying authority, distinct from a continuation
-  handle; the Rooting and Termination requirements name the
-  continuation handle; and the document calls itself a profile, not a
-  binding. No requirement changed.
+- The Rooting and Termination requirements name the continuation
+  handle, and the document calls itself a profile, not a binding. No
+  requirement changed.
 
 - The Identity Continuation Transport's onward ID-JAG conveys
   `delegation` under the cross-domain projection rule, so a requested
@@ -745,15 +693,3 @@ constrains their use and introduces none of its own.
   current actor, merging only consecutive equal actors, from the
   approved client at depth 0, with no reset, and with nothing issued
   when the ancestry is incomplete (#960).
-- A dispatched Mission enters the async delegation transport through
-  its selected Agent, which redeems the Template profile's Dispatch
-  Handoff for a delegation handle of its own (#1158).
-- The async delegation transport's `subject_token` is a delegation
-  handle: its audience is the acting client and possession of its own
-  key is proved at the exchange, as Section 4.3 of the async delegation
-  draft requires, replacing the re-binding to the acting key. An agent
-  obtains its handle with a no-actor self-exchange naming its own
-  `client_id` as `audience` (#1157).
-- A dispatched Mission's selected Agent that is also its Dispatcher
-  obtains its delegation handle through that self-exchange, from the
-  instance's access token, instead of the Dispatch Handoff (#1195).

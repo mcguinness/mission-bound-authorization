@@ -145,7 +145,9 @@ beforeAll(async () => {
   shipped = await start(ISSUER, PORT);
   override = await start(OVERRIDE_ISSUER, OVERRIDE_PORT, OVERRIDE_POLICY);
   progressive = await start(PROGRESSIVE_ISSUER, PROGRESSIVE_PORT, undefined, PROGRESSIVE_DEPLOYMENT);
-  recording = await start(RECORDING_ISSUER, RECORDING_PORT, undefined, { directApprovalRecording: true });
+  // Direct approval recording asserts a human decision, so its deployment
+  // accepts no headless approval service (#2095); its cases are browser approvals.
+  recording = await start(RECORDING_ISSUER, RECORDING_PORT, undefined, { directApprovalRecording: true, allowHeadlessAdjudication: false });
 });
 
 afterAll(() => {

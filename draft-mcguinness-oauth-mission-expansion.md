@@ -34,6 +34,14 @@ normative:
   RFC8705:
   RFC8785:
   RFC9449:
+  I-D.draft-mcguinness-oauth-mission-base:
+    title: "OAuth 2.0 Mission"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
   I-D.draft-mcguinness-oauth-mission:
     title: "Mission-Bound Authorization for OAuth 2.0"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission.html
@@ -107,14 +115,6 @@ informative:
   I-D.draft-mcguinness-oauth-mission-child-delegation:
     title: "Mission Child Delegation for OAuth 2.0"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-child-delegation.html
-    author:
-      -
-        ins: K. McGuinness
-        name: Karl McGuinness
-    date: 2026
-  I-D.draft-mcguinness-oauth-mission-continuation:
-    title: "Mission Continuation for OAuth 2.0"
-    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-continuation.html
     author:
       -
         ins: K. McGuinness
@@ -648,6 +648,11 @@ is not `active` MUST be refused with `invalid_request`
   {{I-D.draft-mcguinness-oauth-mission-status}} is deployed, the status
   is `predecessor_not_active`.
 
+The refusal also carries `mission_error` when the predecessor has
+ended and `mission_refusal` when it has not, as for a `suspended`
+predecessor ({{I-D.draft-mcguinness-oauth-mission-base}}, Section
+"Issuance Gating").
+
 This rule extends the issuance profile's issuance gating, which
 refuses to derive from a non-active Mission, to adjudicating an
 expansion of one.
@@ -752,10 +757,11 @@ Deferred:
   `authorization_pending` with a `deferral_code`, its `expires_in`, and
   a polling `interval`. The Approver acts on the deployment's
   asynchronous review surface. The client polls with the substrate's
-  deferred grant type and the `deferral_code`; the poll resolves to the
-  successor's access token on approval, or to `access_denied` or
-  `expired_token`. This document references that substrate and does
-  not redefine it.
+  deferred grant type and the `deferral_code`; the poll resolves on
+  approval to the successor's access token and, when the successor's
+  renewal form is `refresh`, the first refresh token of its grant
+  lineage, or to `access_denied` or `expired_token`. This
+  document references that substrate and does not redefine it.
 
 Interactive:
 : When approval is interactive, the Mission Issuer answers the token
@@ -786,17 +792,18 @@ belongs to the experimental progressive authorization companion
 ({{I-D.draft-mcguinness-oauth-mission-progressive}}). An in-ceiling
 drawdown that passes that companion's policy-adjudication guards
 completes synchronously in the token-exchange response, which returns
-the successor's access token. One that falls back to a fresh human
-approval completes in one of the two modes above.
+the successor's access token and, when the successor's renewal form
+is `refresh`, the first refresh token of its grant lineage. One that
+falls back to a fresh human approval completes in
+one of the two modes above.
 
-Whatever the mode, any grant binding the successor carries is its own,
-never an extension of the predecessor's: in an interactive completion,
-the authorization code the client redeems and any refresh-token family
-that redemption emits; otherwise, a refresh-token family the completing
-response emits, if any. A deferred completion or synchronous drawdown
-that returns only an access token establishes no grant binding
-({{I-D.draft-mcguinness-oauth-mission}}, Section "Grant Bindings and
-Related Mechanisms").
+Whatever the mode, the successor's grant lineage is its own, never an
+extension of the predecessor's: in an interactive completion it starts
+at the client's redemption of the authorization code; otherwise at the
+completing response, which carries the lineage's first refresh token
+when the successor's renewal form is `refresh`
+({{I-D.draft-mcguinness-oauth-mission-base}}, Sections "Token
+Response" and "Other Creation Paths").
 
 In either mode, obtaining the fresh approval follows the issuance
 profile's approval event. The Mission Issuer:
@@ -852,8 +859,10 @@ grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adeferred
 
 The following is an example of the response to the first poll after
 the Approver approves, which activates the successor
-({{successor-activation}}). In this example, the response carries the
-token exchange's `issued_token_type` ({{Section 2.2.1 of RFC8693}}),
+({{successor-activation}}). In this example, the successor's renewal
+form is `refresh`, and the response carries the token exchange's
+`issued_token_type` ({{Section 2.2.1 of RFC8693}}), the first refresh
+token of the successor's grant lineage,
 the successor's `mission_id`, the effective expiry in
 `mission_expires_at` ({{successor-expiry}}), and the granted
 `authorization_details`:
@@ -869,6 +878,7 @@ Cache-Control: no-store
     "urn:ietf:params:oauth:token-type:access_token",
   "token_type": "DPoP",
   "expires_in": 300,
+  "refresh_token": "rt_9pW3nK7vQ2mT5xL8cR4j",
   "mission_id": "msn_2Yt7Qv9LqMv4z7sA2bN1k0YpEdHc9RfX",
   "mission_expires_at": "2026-12-31T23:59:59Z",
   "authorization_details": [
@@ -1223,10 +1233,10 @@ token claims omitted):
 
 # The Superseded Termination Reason {#superseded-state}
 
-This document adds one termination reason to the issuance profile's
-Mission Termination Reasons registry
-({{I-D.draft-mcguinness-oauth-mission}}, Section "Mission Termination
-Reasons Registry"), used only by expansion:
+This document adds one termination reason to the Mission Termination
+Reasons registry of OAuth 2.0 Mission
+({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Mission
+Termination Reasons"), used only by expansion:
 
 `superseded`:
 : The reason a predecessor Mission is `terminated` when a successor
@@ -1263,7 +1273,8 @@ The transition has these properties:
   it: derivation proceeds only from an `active` Mission
   ({{I-D.draft-mcguinness-oauth-mission}}). The refusal's
   `mission_error` value is `superseded`
-  ({{I-D.draft-mcguinness-oauth-mission}}, Section "Issuance Gating").
+  ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Issuance
+  Gating").
   New authority for the task flows through the successor.
 - **Already-issued predecessor tokens.** Tokens already derived under
   the predecessor before it was superseded remain valid until their own
@@ -1276,8 +1287,9 @@ The transition has these properties:
     successor's Authority Set.
   - A deployment that needs a lower cutoff latency on the
     predecessor's outstanding tokens SHOULD use short token lifetimes.
-    It MAY additionally revoke the predecessor's refresh token where
-    the issuance profile's optional revocation composition is in use.
+    When the predecessor's renewal form is `refresh`, it MAY
+    additionally revoke the predecessor's refresh token where the
+    issuance profile's optional revocation composition is in use.
 - **Reported as non-active.** A superseded predecessor is reported
   through the same mechanisms that report a revoked or expired
   Mission:
@@ -1630,18 +1642,14 @@ The reservation made at initiation, and the single recorded approval
 outcome of {{interactive-handoff}}, prevent a retry or a repeated
 pushed request from starting a second ceremony ({{creation-recovery}}).
 
-A creation exchange that its adopter explicitly profiles, whether or
-not it mints a Mission, adopts these definitions by reference, under
-its own domain-separating `op` value and its own binding of the
-fingerprint's `source` and other members to what that exchange
-actually creates ({{creation-fingerprint}}):
+A creation exchange that its adopter explicitly profiles adopts these
+definitions by reference, under its own domain-separating `op` value
+and its own binding of the fingerprint's `source` and other members to
+what that exchange actually creates ({{creation-fingerprint}}):
 
 - the child delegation profile's child-creation exchange carries the
   same parameter with the same semantics
-  ({{I-D.draft-mcguinness-oauth-mission-child-delegation}});
-- the continuation profile's async-delegation exchange adopts it for a
-  delegated refresh-token family, which is not a Mission
-  ({{I-D.draft-mcguinness-oauth-mission-continuation}}); and
+  ({{I-D.draft-mcguinness-oauth-mission-child-delegation}}); and
 - the template profile's Dispatch adopts it for a dispatched Mission
   ({{I-D.draft-mcguinness-oauth-mission-template}}).
 
@@ -1674,9 +1682,7 @@ The fingerprint object carries exactly these members:
   Dispatch ({{I-D.draft-mcguinness-oauth-mission-template}}). This
   member domain-separates the operations that share a creation
   exchange. An adopting profile ({{creation-idempotency}}) declares its
-  own value the same way, as the continuation profile's
-  async-delegation exchange declares `async-delegation`
-  ({{I-D.draft-mcguinness-oauth-mission-continuation}}).
+  own `op` value the same way.
 
 `iss`:
 : The Mission Issuer's issuer identifier.
@@ -1686,10 +1692,8 @@ The fingerprint object carries exactly these members:
 
 `source`:
 : The `mission_id` of the source Mission resolved from
-  `subject_token` ({{request-binding}}): the predecessor here, the
-  parent under child delegation, and the base Mission under the
-  continuation profile's async-delegation exchange
-  ({{I-D.draft-mcguinness-oauth-mission-continuation}}). The resolved
+  `subject_token` ({{request-binding}}): the predecessor here and the
+  parent under child delegation. The resolved
   identifier is the member, never the raw `subject_token`, since a
   legitimate retry may carry a newly issued token for the same
   Mission, and never the optional cross-check alone, which is
@@ -1810,21 +1814,48 @@ delivery-artifact metadata. A revalidated retry
   `mission_continuation` ({{interactive-handoff}}). The reservation is
   made at initiation, so a retry cannot start a second approval
   ceremony.
-- A completed operation whose delivery credential is still valid
-  returns that credential.
-- A completed operation whose delivery credential has expired is
-  recovered by minting a fresh delivery credential for the
-  already-created successor, provided that successor remains
+- A completed operation whose delivery credential is still valid, and
+  carries no authority the successor has since lost, returns that
+  credential.
+- A completed operation whose delivery credential has expired, or
+  carries authority the successor has since lost, is recovered, when
+  the successor's renewal form is `refresh`, by minting a fresh
+  delivery credential for the already-created
+  successor, provided that successor remains
   `active` and the requester re-establishes the recorded
   authorization context ({{creation-revalidation}}). The fresh
   credential is a delivery event with ordinary issuance accounting;
   it MUST NOT repeat creation accounting: no second creation
   lifecycle event, no second evidence emission, no second count
-  against any creation budget.
+  against any creation budget. Under another form, recovery returns
+  only the recorded first delivery while its token is unexpired, the
+  successor is active, the client proves the key the token is bound
+  to, and the token's authority is within the successor's current
+  authority, and mints no replacement token and no refresh token, so
+  a retry of such an operation is otherwise refused with
+  `invalid_request` ({{Section 2.2.2 of RFC8693}}), or `invalid_target`
+  as below. The refusal carries a Mission member only where the
+  successor is not active, as
+  {{I-D.draft-mcguinness-oauth-mission-base}}, Section "Issuance
+  Gating" assigns it.
+
+Recovery of an access token MUST preserve its original audience.
+If no authority remains for that audience, the issuer refuses with
+`invalid_target`. The response's `authorization_details` are the
+entries of the delivered token. A replay counts no derivation. The
+issuer records a replacement as the delivery for subsequent retries.
+
+When the successor's renewal form is `refresh`, a recovered delivery
+to the successor's client also carries a fresh refresh token of the
+successor's grant lineage: another token of that lineage, which
+replaces none. The operation's recorded outcome holds no refresh
+token.
 
 Recovery never re-creates. Whatever the outcome tier, a recovered
-operation yields the Mission the operation already created, or the
-continuation it already opened, and nothing else.
+operation yields the Mission the operation already created, with its
+delivery credential and, where the delivery carries one, a fresh
+refresh token of its lineage, or the continuation it already opened,
+and nothing else.
 
 ## Revalidation and Lookup Order {#creation-revalidation}
 
@@ -2273,13 +2304,12 @@ treatment of consent disclosure.
 
 # IANA Considerations {#iana}
 
-The `predecessor` member of the `mission` claim ({{predecessor-member}})
-is not registered in a dedicated registry: it is carried inside the
-already-registered `mission` claim, an open object for which the
-issuance profile establishes no member registry. No new claim or
-token-introspection registration is required for the lineage link;
-the `predecessor` request parameter is registered in
-{{iana-parameters}}.
+This document requests registration in the "OAuth Mission Members"
+registry ({{I-D.draft-mcguinness-oauth-mission-base}}) of `predecessor`
+(record and claim), `related_to` (record) and `successor`
+(`termination`). The Change Controller is the IETF and the reference
+is {{predecessor-member}}. The request parameter `predecessor` is
+registered in {{iana-parameters}}.
 
 This document defines two sets of symbolic codes: the expansion
 reconciliation status codes ({{reconciliation}}), a closed set conveyed
@@ -2303,14 +2333,14 @@ value on the carrier requests its own registration in it.
 
 ## Mission Termination Reasons Registration {#iana-lifecycle-registration}
 
-This document requests registration of one reason in the issuance
-profile's Mission Termination Reasons registry
-({{I-D.draft-mcguinness-oauth-mission}}), under that registry's
+This document requests registration of one reason in the Mission
+Termination Reasons registry of OAuth 2.0 Mission
+({{I-D.draft-mcguinness-oauth-mission-base}}), under that registry's
 Specification Required policy:
 
-| Value | Semantics | Members | Change Controller | Reference |
-|---|---|---|---|---|
-| `superseded` | A successor Mission replaced the predecessor through a replacement expansion. | `successor` (REQUIRED) | IETF | this document, {{superseded-state}} |
+| Value | Semantics | Change Controller | Reference |
+|---|---|---|---|
+| `superseded` | A successor Mission replaced the predecessor through a replacement expansion. | IETF | this document, {{superseded-state}} |
 
 ## Mission Denial Reasons Registry {#iana-denial-reasons}
 
@@ -2329,15 +2359,17 @@ A Designated Expert reviews a submission for the discipline
 - a `Reference` that fixes which specification defines it.
 
 The registry covers values of the `mission_denial_reason` parameter
-only ({{denial-reasons}}). The resource server `WWW-Authenticate`
-`mission_denial` attribute ({{I-D.draft-mcguinness-oauth-mission}},
-Section "Resource Server Enforcement") and AuthZEN decision-context
-denial reasons ({{I-D.draft-mcguinness-mission-authzen}}) are separate
-specification-defined value spaces, outside this registry's scope. A
-companion that adds a denial value states whether it adds a row to
-this carrier's registry or defines a value in a separate space. A
-shared spelling across carriers is a coincidence, never shared
-semantics, unless the defining documents state the mapping.
+only ({{denial-reasons}}). The values of the resource server's
+`mission_denial` attribute, which the OAuth Mission Denial Values
+registry of OAuth 2.0 Mission holds
+({{I-D.draft-mcguinness-oauth-mission-base}}), and AuthZEN
+decision-context denial reasons
+({{I-D.draft-mcguinness-mission-authzen}}) are separate value spaces,
+outside this registry's scope. A companion that adds a denial value
+states whether it adds a row to this carrier's registry or defines a
+value in a separate space. A shared spelling across carriers is a
+coincidence, never shared semantics, unless the defining documents
+state the mapping.
 
 Consumers treat an unrecognized value as a denial with no further
 semantics ({{denial-reasons}}). A Designated Expert MUST reject a
@@ -2480,6 +2512,14 @@ approved, not the predecessor's authority plus a delta.
 
 \[\[ To be removed from the final specification ]]
 
+- Recovery preserves the delivery audience and reports only the
+  delivered entries. The three lineage members are registered.
+
+- `superseded` is registered in the Mission Termination Reasons
+  registry of OAuth 2.0 Mission, and its `mission_error` follows that
+  document's Issuance Gating. A refusal for a predecessor that is not
+  `active` carries that document's Mission member.
+
 - The `mission_continuation` and `mission_interaction_required`
   registrations note that the child delegation profile also uses them,
   for its interactive child creation (#1130).
@@ -2494,10 +2534,18 @@ approved, not the predecessor's authority plus a delta.
   the horizon ends survives until its operation ends; a reuse after
   the tombstone expires receives a new `approval_event_id` (#1915).
 
-- Completion Modes says where any grant binding a successor carries
-  comes from in each mode, and that a deferred completion or
-  synchronous drawdown returning only an access token establishes none.
-  No requirement changed.
+- Completion Modes says where the successor's own grant lineage starts
+  in each mode: at the code redemption of an interactive completion,
+  otherwise at the completing response, which carries the lineage's
+  first refresh token under `refresh`; there a recovered delivery to
+  the successor's client carries a fresh one, which replaces none and
+  which the recorded outcome does not hold. The deferred poll and an
+  in-ceiling drawdown response carry that first refresh token.
+  Recovery returns a still valid delivery credential only while it
+  carries no authority the successor has since lost; otherwise, under
+  `refresh`, it mints a fresh one. Creation idempotency is
+  adopted by Child Delegation and Template, both of which create a
+  Mission.
 
 - A failed check 3 where the token-exchange response completes an
   expansion answers `invalid_request`, as Section 2.2.2 of RFC 8693

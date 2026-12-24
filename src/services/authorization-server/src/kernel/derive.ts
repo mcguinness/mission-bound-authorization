@@ -22,11 +22,15 @@ import {
   isValidAmount,
   isSubsetEntry,
   isSubsetSet,
+  isSubsetEntryUnder,
   isSubsetSetIgnoringCapabilitySources,
   NARROWING_IN_FULL,
   type NarrowingDeclaration,
   narrowingPermits,
+  type RegisteredEntryTypes,
   refusedEntryMember,
+  registeredSubset,
+  registeredTypeOf,
   resourceMatchViolation,
   resourceWithin,
   sameResourceContract,
@@ -37,7 +41,7 @@ import {
 } from "@mission/core";
 export { isSubsetEntry, isSubsetSet } from "@mission/core";
 import type { CapabilitySourceBinding, JsonValue } from "@mission/core";
-import type { DeploymentDefinedTypes } from "./authorization-details-metadata.js";
+import { type DeploymentDefinedTypes, MISSION_RESOURCE_ACCESS_TYPE } from "./authorization-details-metadata.js";
 import { unionConditions } from "./discharge.js";
 import { childActorCeilingOrigin } from "./child-actor-eligibility.js";
 import { ceilingOrigin, combineOrigins, type RetainedOrigin } from "./eligibility-provenance.js";
@@ -330,6 +334,8 @@ export function resolveDerivationLimit(
  * the requested ceiling.
  */
 export interface ExpiryCeilings {
+  /** Maximum seconds from approval, independent of any absolute Intent expiry. */
+  requestedLifetimeS?: number;
   /** @spec child-delegation#attenuation — child creation: the parent's `expires_at`. */
   parent?: string;
   /**
@@ -394,8 +400,13 @@ function earliestIso(candidates: Array<{ ms: number; iso: string }>): string {
  * later clock read.
  */
 export function resolveEffectiveExpiry(input: {
-  /** The requested ceiling: `intent.expires_at`. */
-  requested: string;
+  /**
+   * The requested ceiling: `intent.expires_at`. Absent for a base-only
+   * Mission (#2095, D1415), whose request bounds it by
+   * `ceilings.requestedLifetimeS` alone; with neither, nothing bounds the
+   * expiry the request asked for, and the call is refused.
+   */
+  requested?: string;
   /** The instant the record commits, as its `created_at`. */
   createdAt: string;
   /** This deployment's own ceiling, in seconds; `null`/absent imposes none. */
@@ -404,9 +415,12 @@ export function resolveEffectiveExpiry(input: {
   ceilings?: ExpiryCeilings;
 }): string {
   const createdMs = Date.parse(input.createdAt);
-  const candidates: Array<{ ms: number; iso: string }> = [
-    { ms: Date.parse(input.requested), iso: input.requested },
-  ];
+  const requested = input.requested;
+  const candidates: Array<{ ms: number; iso: string }> =
+    requested !== undefined ? [{ ms: Date.parse(requested), iso: requested }] : [];
+  if (requested === undefined && input.ceilings?.requestedLifetimeS === undefined) {
+    throw new RangeError("no requested Mission lifetime");
+  }
   const addIso = (iso: string | undefined): void => {
     if (iso !== undefined) candidates.push({ ms: Date.parse(iso), iso });
   };
@@ -417,6 +431,11 @@ export function resolveEffectiveExpiry(input: {
   if (input.policyMaxLifetimeS != null) addLifetime(input.policyMaxLifetimeS);
   const c = input.ceilings;
   if (c) {
+    if (c.requestedLifetimeS !== undefined) {
+      if (!Number.isSafeInteger(c.requestedLifetimeS) || c.requestedLifetimeS <= 0) throw new RangeError("invalid Mission lifetime");
+      // A bound beyond the finite absolute expiry cannot shorten it.
+      if (requested === undefined || c.requestedLifetimeS * 1000 < Date.parse(requested) - createdMs) addLifetime(c.requestedLifetimeS);
+    }
     addIso(c.parent);
     // @spec child-delegation#carryover-no-reset — an INDEPENDENT bound beside
     // the new parent's, never a replacement for it: a successor's approved
@@ -449,7 +468,7 @@ export function resolveEffectiveExpiry(input: {
  * proposal is untrusted and can never widen past the policy ceiling.
  */
 export function deriveAuthoritySet(
-  intent: MissionIntent,
+  intent: MissionIntent | undefined,
   policy: DerivationPolicy,
   proposal?: readonly AuthorityEntry[],
 ): AuthorityEntry[] {
@@ -480,7 +499,9 @@ export interface DerivedAuthority {
  * proposal is itself an already-derived set re-derived under a further
  * ceiling (a template's or a governed root's): each derived entry then keeps
  * its proposal entry's origin as well ({@link combineOrigins}), so a second
- * derivation never drops an obligation the first one recorded.
+ * derivation never drops an obligation the first one recorded. Such a
+ * proposal has settled its grants, so a `delegation` or `children` grant it
+ * does not carry is never taken from the further ceiling (#2096, D1407).
  *
  * The child-actor origin is recorded the same way and kept apart (@spec
  * child-delegation#fanout, #1304, D486): `policy` where the ceiling entry's
@@ -489,7 +510,7 @@ export interface DerivedAuthority {
  * `proposalChildActorProvenance` plays `proposalProvenance`'s role for it.
  */
 export function deriveAuthoritySetWithProvenance(
-  intent: MissionIntent,
+  intent: MissionIntent | undefined,
   policy: DerivationPolicy,
   proposal?: readonly AuthorityEntry[],
   proposalProvenance?: readonly RetainedOrigin[],
@@ -544,13 +565,35 @@ export function deriveAuthoritySetWithProvenance(
   // narrowed against every ceiling entry governing it, as a proposal is,
   // while no proposal was submitted, so the empty result stays access_denied.
   const scopeKeyed = !hasProposal && Boolean(requestedScope?.length);
+  // @spec child-delegation#fanout (#2096, D1407): an already-derived proposal,
+  // given with its provenance, has settled its grants. A `delegation` or
+  // `children` grant it does not carry is one its first derivation left out,
+  // a child-less grant included, so a further ceiling never restores it. A
+  // client proposal's omission still inherits the ceiling's grant.
+  const settled = hasProposal && proposalProvenance !== undefined;
+  // @spec child-delegation#fanout (#2096, D1406): a ceiling `children` grant
+  // that permits no child is read as no grant, before any path below reads
+  // the ceiling: the inheriting returns of narrowDelegation and narrowChildren,
+  // their lesser-value calculation, and the equality that retains an entry
+  // where narrowing is not permitted. Index-aligned with `policy.ceiling`.
+  const ceilingEntries = policy.ceiling.map(withoutChildlessGrant);
+  // @spec intent#ceiling, derivation#mapping, mission-base#requesting
+  // (#2095, D1415): a Mission Intent's target_resources bound the entries a
+  // request without a proposal derives. A request without an Intent is keyed
+  // on its own `scope` and `resource` values alone, whose mapping already
+  // names the audience, and derives nothing in template mode, which only an
+  // Intent's resources key.
   const proposals = hasProposal
     ? (proposal as readonly AuthorityEntry[])
     : scopeKeyed
-      ? (requestedScope as readonly AuthorityEntry[]).filter((c) => intent.target_resources.includes(c.resource))
+      ? intent !== undefined
+        ? (requestedScope as readonly AuthorityEntry[]).filter((c) => intent.target_resources.includes(c.resource))
+        : (requestedScope as readonly AuthorityEntry[])
       : // Template mode / configured-mapping: no concrete proposal derives the
         // full policy ceiling narrowed to the Intent's target_resources.
-        policy.ceiling.filter((c) => intent.target_resources.includes(c.resource));
+        intent !== undefined
+        ? ceilingEntries.filter((c) => intent.target_resources.includes(c.resource))
+        : [];
 
   // @spec mission#authorization-derivation (#743, review #745 P2) — a
   // SUBMITTED proposal element is intersected against EVERY ceiling entry
@@ -596,7 +639,7 @@ export function deriveAuthoritySetWithProvenance(
     // entry does: equality alone decides below.
     const matchingCeilings =
       hasProposal || scopeKeyed
-        ? policy.ceiling.filter(
+        ? ceilingEntries.filter(
             (c) =>
               c.type === proposal.type &&
               (ofDeploymentType(proposal, deploymentTypes) || derivedResource(proposal, c) !== null),
@@ -616,7 +659,7 @@ export function deriveAuthoritySetWithProvenance(
       // when it equals the ceiling entry, and is never modified under a
       // claimed subset relation.
       const entry = narrowingPermits(narrowing, proposal, ceiling)
-        ? intersect(proposal, ceiling)
+        ? intersect(proposal, ceiling, settled)
         : entriesEqual(proposal, ceiling)
           ? proposal
           : null;
@@ -658,7 +701,7 @@ export function deriveAuthoritySetWithProvenance(
  * the validating server's trusted catalog resolution and are attached in
  * `approve`, before `authority_hash`.
  */
-function intersect(proposal: AuthorityEntry, ceiling: AuthorityEntry): AuthorityEntry | null {
+function intersect(proposal: AuthorityEntry, ceiling: AuthorityEntry, settled: boolean): AuthorityEntry | null {
   const resource = derivedResource(proposal, ceiling);
   if (resource === null) return null;
   const actions = proposal.actions.filter((a) => ceiling.actions.includes(a));
@@ -717,7 +760,7 @@ function intersect(proposal: AuthorityEntry, ceiling: AuthorityEntry): Authority
   }
   Object.assign(constraints, common.values);
   if (Object.keys(constraints).length > 0) entry.constraints = constraints;
-  const delegation = narrowDelegation(proposal.delegation, ceiling.delegation);
+  const delegation = narrowDelegation(proposal.delegation, ceiling.delegation, settled);
   if (delegation) entry.delegation = delegation;
   // @spec resource-access#resource-contract, resource-access#subset step 4
   // (#249, D553): the reference is carried, never narrowed or intersected. A
@@ -781,7 +824,9 @@ function minAmount(
 //     branch, which takes the proposal's.
 //   - ceiling present, proposal omits -> INHERIT the ceiling's delegation
 //     unchanged (exactly like `[...ceilVendors]` / minAmount(undefined,cap)=cap;
-//     how a base mission acquires the delegable `children` on-switch).
+//     how a base mission acquires the delegable `children` on-switch). Not
+//     where the proposal is an already-derived set (`settled`, #2096, D1407):
+//     its omission is a decided absence, so the result is absent.
 //   - both present -> narrow. `max_depth` -> min. `allowed_delegates` is a
 //     RESTRICTION *inside* an already-granted delegation, so it mirrors
 //     `constraints.vendors` EXACTLY (ceiling-absent takes the proposal's; a
@@ -877,9 +922,12 @@ function narrowMatchers(
 function narrowChildren(
   proposal: JsonObject | undefined,
   ceiling: JsonObject | undefined,
+  settled: boolean,
 ): JsonObject | undefined {
   if (!ceiling) return undefined; // GRANT flip: no children on-switch in the ceiling
-  if (!proposal) return structuredClone(ceiling); // inherit the ceiling's children
+  // A client proposal inherits the ceiling's children; an already-derived one
+  // keeps the absence its first derivation decided (#2096, D1407).
+  if (!proposal) return settled ? undefined : structuredClone(ceiling);
   const out: JsonObject = {};
   // @spec child-delegation#fanout, approval-governance#activation-policy-commitment: the
   // ceiling's `child_creation_policy` reference is carried, never taken from
@@ -896,19 +944,51 @@ function narrowChildren(
     readMatchers(ceiling.allowed_child_actors),
   );
   if (actors) out.allowed_child_actors = matchersToJson(actors);
-  return out;
+  // @spec child-delegation#fanout (#2096, D1406): the lesser value of a
+  // proposal's zero (one an already-derived set re-derived here carries) and
+  // the ceiling's limit permits no child, so the grant is left out.
+  return permitsChild(out) ? out : undefined;
+}
+
+/**
+ * @spec child-delegation#fanout (#2096, D1406): whether a `children` grant
+ * permits a child. A `max_children` or `max_child_depth` of 0 permits none.
+ */
+function permitsChild(children: JsonObject): boolean {
+  return asNum(children.max_children) !== 0 && asNum(children.max_child_depth) !== 0;
+}
+
+/**
+ * @spec child-delegation#fanout (#2096, D1406): a `mission_resource_access`
+ * entry whose `children` grant permits no child, without that grant, as an
+ * entry at the depth limit carries none. Its other delegation members are
+ * kept, so it is still delegable. A configured limit of 0 stays an internal
+ * restriction that derivation never records, presents, commits or issues as
+ * a value; child creation under the entry is refused `delegation_not_permitted`.
+ * Any other entry, a deployment-defined type's included, is returned as given
+ * (@spec mission#other-types). Never mutates its argument, which may be the
+ * policy's own entry.
+ */
+function withoutChildlessGrant(entry: AuthorityEntry): AuthorityEntry {
+  if (entry.type !== MISSION_RESOURCE_ACCESS_TYPE || !entry.delegation) return entry;
+  const children = asJsonObject(entry.delegation.children);
+  if (!children || permitsChild(children)) return entry;
+  const { children: _none, ...delegation } = entry.delegation;
+  return { ...entry, delegation: delegation as Delegation };
 }
 
 function narrowDelegation(
   proposal: AuthorityEntry["delegation"],
   ceiling: AuthorityEntry["delegation"],
+  settled: boolean,
 ): AuthorityEntry["delegation"] | undefined {
   if (!ceiling) return undefined; // GRANT flip (see block comment above)
-  if (!proposal) return structuredClone(ceiling); // inherit unchanged
+  // Inherit unchanged, except under an already-derived proposal (#2096, D1407).
+  if (!proposal) return settled ? undefined : structuredClone(ceiling);
   const out: Delegation = { max_depth: Math.min(proposal.max_depth, ceiling.max_depth) };
   const delegates = narrowMatchers(proposal.allowed_delegates, ceiling.allowed_delegates);
   if (delegates) out.allowed_delegates = delegates;
-  const children = narrowChildren(asJsonObject(proposal.children), asJsonObject(ceiling.children));
+  const children = narrowChildren(asJsonObject(proposal.children), asJsonObject(ceiling.children), settled);
   if (children) out.children = children;
   return out;
 }
@@ -1240,10 +1320,12 @@ function projectCapabilitySources(
 export function projectThroughEffective(
   candidate: readonly AuthorityEntry[],
   effective: readonly AuthorityEntry[],
+  types?: RegisteredEntryTypes,
 ): AuthorityEntry[] {
   return projectThroughEffectiveWithOrigin(
     candidate,
     effective.map((entry) => ({ entry, origin: entry })),
+    types,
   ).map((p) => p.entry);
 }
 
@@ -1260,9 +1342,10 @@ export function projectThroughEffective(
 export function issuedWhole(
   requested: readonly AuthorityEntry[],
   effective: readonly AuthorityEntry[],
+  types?: RegisteredEntryTypes,
 ): boolean {
   return requested.every((entry) =>
-    isSubsetSetIgnoringCapabilitySources([entry], projectThroughEffective([entry], effective)),
+    isSubsetSetIgnoringCapabilitySources([entry], projectThroughEffective([entry], effective, types), types),
   );
 }
 
@@ -1289,16 +1372,28 @@ export interface OriginProjection<O> {
  * bytes against the record cannot establish that (a contained entry can
  * project to another, discharged entry's exact bytes), so the origin is
  * carried through the projection instead.
+ *
+ * @spec mission-base#subset (Stage 3 W1a RC1, D1424): a candidate entry of a
+ * type `types` registers is never rebuilt member by member. It is carried
+ * whole, as it stands, from each effective entry it is within under
+ * {@link registeredSubset}, and dropped where it is within none. No fragment
+ * is ever combined from two entries.
  */
 export function projectThroughEffectiveWithOrigin<O>(
   candidate: readonly AuthorityEntry[],
   effective: ReadonlyArray<{ entry: AuthorityEntry; origin: O }>,
+  types?: RegisteredEntryTypes,
 ): Array<OriginProjection<O>> {
   const out: Array<OriginProjection<O>> = [];
   const byKey = new Map<string, OriginProjection<O>>();
   for (const detail of candidate) {
+    const registered = registeredTypeOf(detail, types) !== undefined;
     for (const eff of effective) {
-      const fragment = intersectForProjection(detail, eff.entry);
+      const fragment = registered
+        ? registeredSubset(detail, eff.entry, types) === true
+          ? detail
+          : null
+        : intersectForProjection(detail, eff.entry);
       if (!fragment) continue;
       // Field construction is order-stable (intersectForProjection builds every
       // fragment the same way), so the serialization is a usable identity.
@@ -1415,6 +1510,13 @@ export function projectThroughEffectiveUnder(
     out.push(entry);
   };
   for (const entry of candidate) {
+    // @spec mission-base#subset (Stage 3 W1a, D1424): an entry of a type the
+    // declaration registers is issued as it stands where it is within an
+    // effective entry under its type's relation, and otherwise not at all.
+    if (registeredTypeOf(entry, declaration.types) !== undefined) {
+      if (effective.some((e) => isSubsetEntryUnder(declaration, entry, e))) add(entry);
+      continue;
+    }
     const fragments = projectThroughEffective([entry], effective);
     const permitted = fragments.filter((f) => narrowingPermits(declaration, f, entry));
     // @spec mission#transformation-capabilities (#2019 review): an entry the

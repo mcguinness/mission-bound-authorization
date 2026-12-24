@@ -140,7 +140,7 @@ issues carries it; its refusal is witnessed at the PEP only.
 
 No path gains a reference without an approval
 (`resource-access.resource-contract.no-reference-without-approval`):
-besides refresh and the Token Exchange through a handle, the designation
+besides refresh and the narrowing Token Exchange, the designation
 and its redemption (`services/authorization-server/test/delegation-exchange.test.ts`),
 child creation and its redemption, and the refusal of a child proposal
 restating the current reference

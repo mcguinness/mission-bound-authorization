@@ -14,7 +14,7 @@
  */
 
 import { type Server } from "node:http";
-import { AUTHORITY_SOURCES, DERIVATION_POLICY } from "@mission/demo-data";
+import { AUTHORITY_SOURCES, DERIVATION_POLICY, USERS } from "@mission/demo-data";
 import { decodeJwt, exportJWK, generateKeyPair, importJWK, SignJWT, type CryptoKey, type JWK } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
@@ -37,6 +37,7 @@ import {
 } from "../src/adapters/device-authorization.js";
 import type { AuthoritySourceResolver } from "../src/kernel/authority-source.js";
 import { browserApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS, trustedApprovalHeaders } from "./approval-fixture.js";
+import { CLIENT_ASSERTION_TYPE, type LifecycleTestClient, lifecycleClientAssertion, newLifecycleClient } from "./lifecycle-endpoint.helper.js";
 import { commitAtNextIssue, expectFenceRefusal } from "./release-fence.helper.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
@@ -68,9 +69,9 @@ const SESSIONS = new ApprovalSessionStore();
 const REDIRECT_URI = "http://localhost:9999/cb";
 const FORM = { "content-type": "application/x-www-form-urlencoded" };
 const ALICE_BY_BOB = { sub: "bob", subject: "alice" };
+/** The deployment's approve-for lists, held here so a test can withdraw one after a rendering. */
+const APPROVES_FOR = new Map(USERS.map((u) => [u.sub, new Set(u.approves_for)]));
 const CONFIRMED = { decision: "approve", confirm_user_code: true, confirm_started: true };
-/** A Mission Status reader (the development GET route's service-token stand-in). */
-const STATUS_TOKEN = "device-authorization-status-reader";
 
 // A test Intent Submission Evidence type (this file only; the shipped registry
 // is empty): a closed {type, assertion} entry whose verification fails for
@@ -98,6 +99,13 @@ const deviceClient = (extra: Record<string, unknown>) => ({
 
 let as: BuiltAs;
 let off: BuiltAs;
+/**
+ * W2 (D1441): a confidential client that reads the device Missions by the
+ * signed Mission Status read at the Mission Record endpoint, the base's
+ * Delegated case: `mission:read` under the record policy and the Status
+ * read grant.
+ */
+let statusReader: LifecycleTestClient;
 let server: Server;
 let offServer: Server;
 let confidentialKey: CryptoKey;
@@ -114,19 +122,27 @@ beforeAll(async () => {
   const svcPair = await generateKeyPair("ES256", { extractable: true });
   svcConfidentialKey = svcPair.privateKey as CryptoKey;
   const svcJwk = { ...(await exportJWK(svcPair.publicKey)), kid: `${SVC_CONFIDENTIAL}-auth`, alg: "ES256", use: "sig" };
+  statusReader = await newLifecycleClient("device-status-reader");
+  statusReader.metadata = { ...statusReader.metadata, grant_types: ["client_credentials"] };
   as = await buildAuthorizationServer({
     issuer: ISSUER,
     approvalSessions: SESSIONS,
+    approverApprovesFor: APPROVES_FOR,
+    missionRecords: {
+      clients: [{ id: statusReader.clientId, scopes: ["mission:read"] }],
+      operators: [{ id: "device-stop", secret: crypto.randomUUID(), owners: [PUBLIC] }],
+    },
+    lifecycleClientGrants: { [statusReader.clientId]: [MISSION_STATUS_SCOPE] },
     // A trusted headless approval service exists, so the device page's
     // refusal of it is observable (#1802).
     allowHeadlessAdjudication: true,
     serviceTokenPrincipals: {
       ...TEST_APPROVAL_PRINCIPALS,
-      [STATUS_TOKEN]: { principal_id: "svc:device-status-reader", scopes: [MISSION_STATUS_SCOPE] },
     },
     capabilities: new Set<ProviderCapability>([...ALL_PROVIDER_CAPABILITIES, "device-authorization"]),
     testClients: [
       publicClient,
+      statusReader.metadata,
       // Registered for the authorization-code flow too, so a browser can hold
       // a provider session and grant for it from an earlier approval.
       deviceClient({
@@ -391,11 +407,27 @@ const missionOf = (uid: string) => as.kernel.findByApprovalEvent(`apev_${uid}`);
 
 /** The Mission as Mission Status reports it: the signed response's `mission` member. */
 async function missionStatus(missionId: string): Promise<Record<string, unknown>> {
-  const res = await fetch(`${ISSUER}/missions/${missionId}/status?nonce=${crypto.randomUUID()}`, {
-    headers: { "x-service-token": STATUS_TOKEN },
+  const issued = await fetch(`${ISSUER}/token`, {
+    method: "POST",
+    body: new URLSearchParams({
+      grant_type: "client_credentials",
+      resource: `${ISSUER}/missions`,
+      scope: "mission:read",
+      client_assertion: await lifecycleClientAssertion(ISSUER, statusReader, { typ: null }),
+      client_assertion_type: CLIENT_ASSERTION_TYPE,
+    }),
   });
-  expect(res.status).toBe(200);
-  return decodeJwt(await res.text()).mission as Record<string, unknown>;
+  expect(issued.status).toBe(200);
+  const res = await fetch(`${ISSUER}/missions/${encodeURIComponent(missionId)}`, {
+    headers: {
+      authorization: `Bearer ${((await issued.json()) as { access_token: string }).access_token}`,
+      accept: "application/mission-status-response+jwt",
+      "mission-nonce": crypto.randomUUID().replaceAll("-", ""),
+    },
+  });
+  const text = await res.text();
+  expect(res.status, text).toBe(200);
+  return decodeJwt(text).mission as Record<string, unknown>;
 }
 
 /** Lapse a device code's lifetime, as time passing would. */
@@ -423,6 +455,7 @@ async function browserCodeApproval(client: string, key: CryptoKey, jar: Jar, app
     ["scope", scope],
     ["code_challenge", challenge],
     ["code_challenge_method", "S256"],
+    ["mission_expires_in", "3600"],
     ["mission_intent", JSON.stringify({ intent: INTENT })],
     ["authorization_details", JSON.stringify(READ)],
     ["client_assertion", await assertion(client, key)],
@@ -477,6 +510,9 @@ async function push(
     ["resource", RESOURCE],
     ["code_challenge", challenge],
     ["code_challenge_method", "S256"],
+    // The record policy's PAR requires the lifetime (W2, D1441); the device
+    // authorization request carries it in the Mission Intent's expires_at.
+    ["mission_expires_in", "3600"],
     ["mission_intent", missionIntent],
     ["authorization_details", proposal],
     ...auth,
@@ -486,7 +522,8 @@ async function push(
 describe("Mission Device Authorization discovery (@spec device-authorization#discovery, #1202)", () => {
   it("advertises mission_device_authorization_supported with the device authorization endpoint only where the opt-in capability is on", async () => {
     const meta = (await (await fetch(`${ISSUER}/.well-known/openid-configuration`)).json()) as Record<string, unknown>;
-    expect(meta.mission_bound_authorization_supported).toBe(true);
+    // The record composition (W2, D1441) advertises no retiring flag.
+    expect(Object.hasOwn(meta, "mission_bound_authorization_supported")).toBe(false);
     expect(meta.mission_device_authorization_supported).toBe(true);
     expect(meta.device_authorization_endpoint).toBe(`${ISSUER}/device/auth`);
     expect(meta.grant_types_supported).toContain(DEVICE_GRANT);
@@ -831,6 +868,16 @@ describe("Mission Device Authorization approval (@spec device-authorization#appr
     expect(after.body.mission_id).toBe(record?.id);
   });
 
+  it("records the Approver and the acr and auth_time the verification surface verified on the Mission a device decision creates (@spec approval-ceremony#record, #2095)", async () => {
+    const authTime = Math.floor(Date.now() / 1000) - 30;
+    const s = await pendingSession(PUBLIC, { sub: "bob", subject: "alice", acr: "mfa", auth_time: authTime });
+    expect((await decide(s.uid, s.headers, CONFIRMED)).status).toBe(200);
+    const record = missionOf(s.uid);
+    expect(record?.subject).toEqual({ iss: ISSUER, sub: "alice" });
+    expect(record?.approver).toEqual({ iss: ISSUER, sub: "bob" });
+    expect(record?.approver_authentication).toEqual({ acr: "mfa", auth_time: authTime });
+  });
+
   it("creates no Mission for a decision reached after the session expired or ended", async () => {
     const expired = await pendingSession();
     await lapse(expired.deviceCode);
@@ -1037,6 +1084,49 @@ describe("the verification page renders only after steps 1 to 3 (@spec mission#a
     expect(page.html).toContain('data-error="approval_forbidden"');
     expectNothingOfTheRequest(page.html, s.userCode);
     await stillPending(s);
+  });
+
+  it("ends the session access_denied from the verification page when the requested authority lies outside its source, creating no Mission (@spec approval-ceremony#errors, #2095)", async () => {
+    const s = await pendingSession();
+    // The source's own authority covers nothing this request derives.
+    const resolver = (as.kernel as unknown as { sourceResolver: AuthoritySourceResolver }).sourceResolver;
+    const original = resolver.resolveForApproval.bind(resolver);
+    const narrowed = vi.spyOn(resolver, "resolveForApproval").mockImplementation((input) => {
+      const r = original(input);
+      return { ...r, entry: { ...r.entry, ceiling: [] } };
+    });
+    try {
+      const page = await approvalPage(s.uid, s.headers);
+      expect(page.status).toBe(200);
+      expect(page.html).toContain("Mission not approved");
+      expectNothingOfTheRequest(page.html, s.userCode);
+    } finally {
+      narrowed.mockRestore();
+    }
+    expect(missionOf(s.uid)).toBeUndefined();
+    const polled = await poll(PUBLIC, s.deviceCode, await newKeys());
+    expect(polled.body.error).toBe("access_denied");
+    expect(polled.body.access_token).toBeUndefined();
+  });
+
+  it("ends the session access_denied when the Approver's approve-for authority over the selected Subject is withdrawn after the rendering, creating no Mission (@spec approval-ceremony#principals, #2095)", async () => {
+    const s = await pendingSession(PUBLIC, ALICE_BY_BOB);
+    const render_revision = await renderedRevision(ISSUER, s.uid, s.headers);
+    const bobs = APPROVES_FOR.get("bob") as Set<string>;
+    bobs.delete("alice");
+    try {
+      const decided = await fetch(`${ISSUER}/interaction/${s.uid}/decide`, {
+        method: "POST",
+        redirect: "manual",
+        headers: { ...s.headers, "content-type": "application/json" },
+        body: JSON.stringify({ ...CONFIRMED, render_revision }),
+      });
+      expect(decided.status).toBe(200);
+    } finally {
+      bobs.add("alice");
+    }
+    expect(missionOf(s.uid)).toBeUndefined();
+    expect((await poll(PUBLIC, s.deviceCode, await newKeys())).body.error).toBe("access_denied");
   });
 
   it("asks a login that fails the client's requested acr_values to sign in again, with nothing of the request", async () => {

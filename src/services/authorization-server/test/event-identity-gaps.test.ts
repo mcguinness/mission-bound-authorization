@@ -61,7 +61,7 @@ import {
   recordGovernedPolicyConsent,
   validateMissionIntent,
 } from "../src/index.js";
-import { aiAgents } from "./actor-profiles.helper.js";
+import { actorClients, aiAgents } from "./actor-profiles.helper.js";
 import {
   browserApprovalHeaders,
   FIXTURE_BROWSER_LOGIN,
@@ -978,6 +978,8 @@ describe(`token endpoint: the Expansion poll race and Child Delegation's event a
       approvalSessions: sessions,
       activationPolicies: PUBLISHED.policies,
       actorProfiles: aiAgents("subagent-extractor"),
+      // The child actor, registered as a client issued refresh tokens (D1411).
+      testClients: actorClients("subagent-extractor"),
       onLifecycleCommit: (c) => commits.push(c),
       allowHeadlessAdjudication: true,
       serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,

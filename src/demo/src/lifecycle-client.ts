@@ -20,6 +20,8 @@ import {
   SignJWT,
 } from "jose";
 
+import { type CredentialDestinationOptions, credentialDestination } from "./revocation-evidence.js";
+
 const CLIENT_ASSERTION_TYPE = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
 
 /** The console's own credential: its identifier and the private half of its key. */
@@ -86,33 +88,42 @@ export interface LifecycleIssuerMetadata {
 }
 
 /**
- * @spec status#mission-status (RFC 8414 Section 3.3): the metadata of
+ * @spec status#mission-status (RFC 8414 Sections 2 and 3.3): the metadata of
  * the issuer the client is configured with, retrieved from that identifier
  * and refused unless its `issuer` equals it, so neither the endpoint nor the
- * `jwks_uri` comes from another issuer.
+ * `jwks_uri` comes from another issuer. The discovery URL, the Lifecycle
+ * endpoint and the `jwks_uri` are each held to the revocation client's
+ * destination policy (D1470): `https`, or `http` at a literal loopback host
+ * where the caller allows it for development, with no embedded credentials;
+ * no request to them follows a redirect.
  */
-export async function discoverLifecycleIssuer(issuer: string): Promise<LifecycleIssuerMetadata> {
+export async function discoverLifecycleIssuer(
+  issuer: string,
+  opts: CredentialDestinationOptions = {},
+): Promise<LifecycleIssuerMetadata> {
+  const discovery = credentialDestination(`${issuer}/.well-known/openid-configuration`, `${issuer}'s metadata URL`, opts);
   // @spec #1977 review: only a successful response is the issuer's metadata,
   // whatever its body holds.
-  const discovered = await fetch(`${issuer}/.well-known/openid-configuration`);
+  const discovered = await fetch(discovery, { redirect: "error" });
   if (!discovered.ok) throw new Error(`${issuer} metadata fetch failed: ${discovered.status}`);
   const meta = (await discovered.json()) as Record<string, unknown>;
   if (meta.issuer !== issuer) throw new Error(`${issuer} serves metadata for issuer ${String(meta.issuer)}`);
-  const endpoint = meta.mission_lifecycle_endpoint;
-  if (typeof endpoint !== "string") throw new Error(`${issuer} advertises no mission_lifecycle_endpoint`);
-  if (typeof meta.jwks_uri !== "string") throw new Error(`${issuer} advertises no jwks_uri`);
+  if (meta.mission_lifecycle_endpoint === undefined) throw new Error(`${issuer} advertises no mission_lifecycle_endpoint`);
+  const endpoint = credentialDestination(meta.mission_lifecycle_endpoint, `${issuer}'s mission_lifecycle_endpoint`, opts);
+  if (meta.jwks_uri === undefined) throw new Error(`${issuer} advertises no jwks_uri`);
+  const jwksUri = credentialDestination(meta.jwks_uri, `${issuer}'s jwks_uri`, opts);
   const algs = meta.mission_status_signing_alg_values_supported;
   return {
     issuer,
     endpoint,
-    jwksUri: meta.jwks_uri,
+    jwksUri,
     signingAlgs: Array.isArray(algs) ? algs.filter((a): a is string => typeof a === "string") : [],
   };
 }
 
-/** The endpoint the AS advertises as `mission_lifecycle_endpoint`. */
-export async function discoverLifecycleEndpoint(issuer: string): Promise<string> {
-  return (await discoverLifecycleIssuer(issuer)).endpoint;
+/** The endpoint the AS advertises as `mission_lifecycle_endpoint`, under the same destination policy. */
+export async function discoverLifecycleEndpoint(issuer: string, opts: CredentialDestinationOptions = {}): Promise<string> {
+  return (await discoverLifecycleIssuer(issuer, opts)).endpoint;
 }
 
 /**
@@ -124,9 +135,13 @@ export async function requestLifecycle(
   issuer: string,
   client: LifecycleConsoleCredentials,
   members: Record<string, string>,
+  opts: CredentialDestinationOptions = {},
 ): Promise<{ status: number; contentType: string; text: string }> {
-  const res = await fetch(await discoverLifecycleEndpoint(issuer), {
+  // D1468, D1470: the client assertion goes only to a destination the policy
+  // accepts, and never follows a redirect to another endpoint.
+  const res = await fetch(await discoverLifecycleEndpoint(issuer, opts), {
     method: "POST",
+    redirect: "error",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
       ...members,
@@ -173,8 +188,9 @@ export function transmitLifecycle(
   issuer: string,
   client: LifecycleConsoleCredentials,
   request: LifecycleRequestRecord,
+  opts: CredentialDestinationOptions = {},
 ): Promise<{ status: number; contentType: string; text: string }> {
-  return requestLifecycle(issuer, client, { ...request.members, mission_id: request.missionId, nonce: request.nonce });
+  return requestLifecycle(issuer, client, { ...request.members, mission_id: request.missionId, nonce: request.nonce }, opts);
 }
 
 /** What a verified Lifecycle response establishes. */
@@ -215,11 +231,13 @@ export async function verifyLifecycleResponse(
     request: LifecycleRequestRecord;
     trustedKids: readonly string[];
     now?: () => Date;
+    /** Development only: accept `http` at a loopback host for the metadata and `jwks_uri` (D1470). */
+    allowLoopbackHttp?: boolean;
   },
 ): Promise<LifecycleVerdict> {
   const { issuer, client, request } = context;
   const now = context.now?.() ?? new Date();
-  const meta = await discoverLifecycleIssuer(issuer);
+  const meta = await discoverLifecycleIssuer(issuer, { allowLoopbackHttp: context.allowLoopbackHttp === true });
   let alg: unknown;
   try {
     alg = decodeProtectedHeader(jws).alg;
@@ -229,7 +247,7 @@ export async function verifyLifecycleResponse(
   if (typeof alg !== "string" || alg === "none" || !meta.signingAlgs.includes(alg)) return { kind: "refused", reason: "alg" };
   // @spec #1977 review: only a successful response is the published key set;
   // a failed one, whatever its body holds, leaves nothing to verify under.
-  const fetched = await fetch(meta.jwksUri);
+  const fetched = await fetch(meta.jwksUri, { redirect: "error" });
   if (!fetched.ok) throw new Error(`${meta.jwksUri} fetch failed: ${fetched.status}`);
   const published = (await fetched.json()) as JSONWebKeySet;
   const verified = await verifyMissionStatusResponse(

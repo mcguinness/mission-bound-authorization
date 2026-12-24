@@ -18,16 +18,24 @@
  *   the members the view is built from.
  * - The envelope `sub` is this PDP's own client identifier (consumer check
  *   6): a response signed for another caller is refused (#1407).
- * - The profile's request. An HTTPS POST to the issuer's advertised
- *   `mission_status_endpoint` with an `application/x-www-form-urlencoded`
- *   body carrying `mission_id`, `audience` (this PDP's enforcement scope) and
- *   a fresh `nonce`, the PDP authenticated by private-key JWT (RFC 7523) as a
- *   client holding the `mission_status` grant: a fresh client assertion per
- *   read, `aud` the issuer identifier ({@link privateKeyJwtClient}). The
- *   Mission identifier travels in the body, never in the URL.
- * - Bounded. One deadline covers connecting, the headers and the body; the
- *   body is read through a byte cap, and a redirect is never followed, so the
- *   client assertion never leaves for another origin.
+ * - One transport, selected once from the issuer's validated metadata
+ *   ({@link selectStatusTransport}, W2 slice 4, D1447): the signed GET. An
+ *   issuer that does not advertise signed Mission Status is refused.
+ * - The signed GET (status#mission-status-request). A GET of the Mission's
+ *   record at the advertised `mission_record_endpoint`, the identifier one
+ *   percent-encoded path segment (a dot segment is refused, and the built URL
+ *   is checked to stay that one segment under the endpoint), accepting only
+ *   the signed media type, with a fresh `Mission-Nonce` and this PDP's
+ *   enforcement scope as `Mission-Audience`. Its credential is an endpoint
+ *   token, `mission:read` for the record endpoint as its resource, which the
+ *   PDP obtains by the client credentials grant at the advertised
+ *   `token_endpoint`, authenticated by private-key JWT (RFC 7523,
+ *   {@link privateKeyJwtClient}), and holds until its `expires_in`. A token
+ *   the endpoint refuses (401) is replaced once within the same read.
+ * - Bounded. One deadline covers signing, obtaining a token, connecting, the
+ *   headers and the body; each body is read through a byte cap, and a
+ *   redirect is never followed, so neither a client assertion nor a token
+ *   leaves for another origin.
  * - Fail closed. Every failure is a typed result, never a throw, and never
  *   cached: no negative entry outlives the request that met it.
  * - Relied on only within the signed bounds. Every observation `resolve`
@@ -57,13 +65,13 @@
  * then carries neither.
  */
 
-import { IssuerKeys, type IssuerKeysFetch } from "@mission/core";
-import { type KeyObject, randomUUID } from "node:crypto";
+import { credentialDestination, IssuerKeys, type IssuerKeysFetch } from "@mission/core";
+import { type KeyObject, randomBytes, randomUUID } from "node:crypto";
 import { createLocalJWKSet, type JSONWebKeySet, type JWTVerifyGetKey, SignJWT } from "jose";
 import { deriveJoinDelegation, type KernelDelegationPolicy } from "./mas-join.js";
 import type { AuthorityEntry, MissionView } from "./policy-view.js";
 import { excludingCompromised, HistoricalKeySetHolder } from "./historical-key-set.js";
-import { verifyMissionStatusResponse } from "./state-observation.js";
+import { verifyMissionStatusRead } from "./state-observation.js";
 
 /** @spec status#mission-status-errors: the states a Mission Status Response reports. */
 export const MISSION_STATUS_STATES: ReadonlySet<string> = new Set(["active", "suspended", "terminated"]);
@@ -103,10 +111,13 @@ export interface ResolvedMission {
 /**
  * Why no state was established. `unavailable`: no usable answer arrived (a
  * transport failure, the deadline, a body over the cap, a redirect, a status
- * other than 200, 400, 401, 403 and 404, or a 400 other than
- * `invalid_client`). `unauthorized`: the issuer refused this PDP's client
- * authentication (400 `invalid_client`, or 401 or 403). `not_found`: the issuer's
- * anti-oracle not-found, or a reference naming another issuer.
+ * other than 200, 400, 401, 403 and 404, a 400 other than `invalid_client`,
+ * or a token response that grants no Bearer token). `unauthorized`: the issuer
+ * refused this PDP's client authentication or its endpoint token (400
+ * `invalid_client`, a token endpoint's refusal of the client or the grant, or
+ * 401 or 403). `not_found`: the issuer's anti-oracle not-found, a reference
+ * naming another issuer, or an identifier no record URL carries as one
+ * segment (`.` and `..`).
  * `unverifiable`: a response arrived and did not verify or did not carry a
  * usable view. `stale`: a response verified, but the observation it carries
  * is already past a reliance bound (its signed `fresh_until` or `exp`,
@@ -130,13 +141,13 @@ export type MissionStatusResolution = ResolvedMission | UnresolvedMission;
 export interface MissionStatusResolverOptions {
   /** The Mission issuer this resolver reads: the only `issuer` a reference resolves under, and the expected `iss`. */
   issuer: string;
-  /** The issuer's advertised `mission_status_endpoint`. */
-  statusEndpoint: string;
-  /** This PDP's enforcement scope: the request's `audience` and the response's expected `aud`. */
+  /** How this resolver reads, selected from the issuer's validated metadata ({@link selectStatusTransport}). */
+  transport: StatusTransport;
+  /** This PDP's enforcement scope: the request's audience and the response's expected `aud`. */
   audience: string;
   /** The issuer's published status-response keys, restricted to the declared ones ({@link declaredStatusKeys}). */
   keys: JWTVerifyGetKey;
-  /** This PDP's client authentication at the Status endpoint, as a client holding the `mission_status` grant. */
+  /** This PDP's client authentication at the token endpoint, for its endpoint token. */
   client: StatusClientCredential;
   /** The issuer's advertised `mission_max_stale_seconds`. */
   maxStaleSeconds: number;
@@ -148,6 +159,8 @@ export interface MissionStatusResolverOptions {
   now?: () => Date;
   /** The HTTP client. Defaults to the global `fetch`. */
   fetch?: typeof fetch;
+  /** Development only: also accept the token, record and read endpoints at `http` on a literal loopback host (D1478). */
+  allowLoopbackHttp?: boolean;
 }
 
 export interface ResolveOptions {
@@ -189,13 +202,24 @@ export function refreshingStatusKeys(
      * for audit verification.
      */
     historical?: { uri: string; issuer: string };
+    /** Development only: also accept `http` at a literal loopback host for both key sets (D1475). */
+    allowLoopbackHttp?: boolean;
   },
 ): { keys: JWTVerifyGetKey; trust: (kids: readonly string[]) => void; historical?: HistoricalKeySetHolder } {
+  // @spec status#signing-keys, status#historical-key-set (D1475): the current
+  // and the historical keys are retrieved only from a destination the
+  // consumer accepts (`credentialDestination`), and no retrieval follows a
+  // redirect, whichever fetch the caller supplies.
+  const destination = { allowLoopbackHttp: opts.allowLoopbackHttp === true };
+  credentialDestination(jwksUri, "the jwks_uri", destination);
+  if (opts.historical) credentialDestination(opts.historical.uri, "the mission_historical_jwks_uri", destination);
+  const retrieve = opts.fetch ?? ((url, init) => fetch(url, init));
+  const fetchKeys: IssuerKeysFetch = (url, init) => retrieve(url, { ...init, redirect: "error" });
   const held = new IssuerKeys({
     jwksUri,
     roles: { status: { kids, algs: opts.algs } },
     ...(opts.now ? { now: opts.now } : {}),
-    ...(opts.fetch ? { fetch: opts.fetch } : {}),
+    fetch: fetchKeys,
   });
   const current = held.resolver("status") as unknown as JWTVerifyGetKey;
   const trust = (next: readonly string[]) => held.setRoles({ status: { kids: next, algs: opts.algs } });
@@ -208,17 +232,102 @@ export function refreshingStatusKeys(
     statusKeys: current,
     algs: opts.algs,
     ...(opts.now ? { now: opts.now } : {}),
-    ...(opts.fetch ? { fetch: opts.fetch } : {}),
+    fetch: fetchKeys,
   });
   return { keys: excludingCompromised(current, historical), trust, historical };
 }
 
-/** One Mission issuer's Status operation, as a consumer configures it ({@link missionStatusIssuer}). */
+/** @spec status#mission-status-request: the signed GET's one acceptable media type. */
+export const SIGNED_STATUS_MEDIA_TYPE = "application/mission-status-response+jwt";
+
+/** @spec mission-base#management: the endpoint token's scope for a read at the record endpoint. */
+export const RECORD_READ_SCOPE = "mission:read";
+
+/**
+ * @spec status#as-metadata, mission-base#metadata (W2 slice 4, D1447): how a
+ * consumer reads one issuer's Mission state. Selected once, from that
+ * issuer's validated metadata; a resolver holds exactly one.
+ */
+export type StatusTransport = {
+  kind: "signed-get";
+  /** The record endpoint the issuer advertises: the resource every endpoint token is requested for. */
+  recordEndpoint: string;
+  tokenEndpoint: string;
+  /** Where reads go when relocated ({@link relocatedReadEndpoint}); absent, they go to `recordEndpoint`. */
+  readEndpoint?: string;
+};
+
+const isUrl = (v: unknown): v is string => typeof v === "string" && URL.canParse(v);
+
+/**
+ * @spec status#as-metadata (W2 slice 4, D1447): the transport an issuer's
+ * validated metadata selects, or an error naming why none is.
+ *
+ * | Metadata | Transport |
+ * |---|---|
+ * | `mission_status_supported: true` and its required members | signed GET |
+ * | `mission_status_supported: true` with a required member missing | refused |
+ * | anything else | refused |
+ *
+ * The signed GET's required members: `mission_record_endpoint` and
+ * `token_endpoint`, each a URL, and a `mission_status_signing_alg_values_supported`
+ * that lists an algorithm in `algs` (the algorithms this consumer verifies
+ * Status responses with; `none` never counts). `mission_record_endpoint`
+ * alone does not select it: Status support is its own declaration. A
+ * `mission_status_supported` that is present and not a boolean is refused as
+ * a declaration that cannot be read.
+ */
+export function selectStatusTransport(metadata: Record<string, unknown>, algs: readonly string[]): StatusTransport {
+  const supported = metadata.mission_status_supported;
+  if (supported !== undefined && typeof supported !== "boolean") {
+    throw new Error("advertises a mission_status_supported that is not a boolean");
+  }
+  if (supported === true) {
+    const missing: string[] = [];
+    if (!isUrl(metadata.mission_record_endpoint)) missing.push("mission_record_endpoint");
+    if (!isUrl(metadata.token_endpoint)) missing.push("token_endpoint");
+    const listed = metadata.mission_status_signing_alg_values_supported;
+    if (!Array.isArray(listed) || !listed.some((a) => typeof a === "string" && a !== "none" && algs.includes(a))) {
+      missing.push("a mission_status_signing_alg_values_supported value this consumer verifies");
+    }
+    if (missing.length > 0) throw new Error(`advertises signed Mission Status without ${missing.join(", ")}`);
+    return {
+      kind: "signed-get",
+      recordEndpoint: metadata.mission_record_endpoint as string,
+      tokenEndpoint: metadata.token_endpoint as string,
+    };
+  }
+  throw new Error("advertises no signed Mission Status");
+}
+
+/**
+ * The selected transport with its read endpoint relocated (a test's proxy or
+ * double), every other member kept. It keeps its advertised
+ * `recordEndpoint`, so its endpoint token is still requested for the record
+ * endpoint the issuer names; only the reads go to `endpoint`.
+ */
+export function relocatedReadEndpoint(transport: StatusTransport, endpoint: string): StatusTransport {
+  return { ...transport, readEndpoint: endpoint };
+}
+
+/**
+ * @spec status#mission-status-response consumer check 2 (D1460): the
+ * algorithms a consumer verifies this issuer's Status responses under: those
+ * of `algs` the issuer lists in `mission_status_signing_alg_values_supported`,
+ * never `none`. A list that is present and not an array lists none.
+ */
+function advertisedStatusAlgs(metadata: Record<string, unknown>, algs: readonly string[]): readonly string[] {
+  const listed = metadata.mission_status_signing_alg_values_supported;
+  if (!Array.isArray(listed)) return [];
+  return algs.filter((a) => a !== "none" && listed.includes(a));
+}
+
+/** One Mission issuer's Mission Status read, as a consumer configures it ({@link missionStatusIssuer}). */
 export interface MissionStatusIssuer {
   /** The issuer's validated metadata document. */
   metadata: Record<string, unknown>;
-  /** Its advertised `mission_status_endpoint`. */
-  statusEndpoint: string;
+  /** The transport that metadata selects ({@link selectStatusTransport}). */
+  transport: StatusTransport;
   /** The declared Status keys at its `jwks_uri`, and the means to replace the declared `kid`s ({@link refreshingStatusKeys}). */
   keys: JWTVerifyGetKey;
   trust: (kids: readonly string[]) => void;
@@ -233,18 +342,30 @@ export interface MissionStatusIssuer {
  * issuer is `expected`; its metadata is validated as RFC 8414 Section 3.3
  * requires, its `issuer` equal to the identifier the consumer looked up; the
  * endpoint is the one that metadata advertises; and responses verify only
- * under the declared Status `kids` at that metadata's `jwks_uri`.
+ * under the declared Status `kids` at that metadata's `jwks_uri`, and only
+ * under an algorithm of `algs` that metadata lists in
+ * `mission_status_signing_alg_values_supported` (consumer check 2, D1460).
+ * Metadata that lists none of `algs` is refused, naming why.
  *
  * `location` is where the consumer's configuration says the issuer's metadata
  * is served: the issuer identifier itself unless the deployment places it
  * elsewhere (the MAS pilot names its MAS by URL). `read` fetches one JSON
- * document. Metadata for another issuer, or advertising no
- * `mission_status_endpoint` or no `jwks_uri`, is refused, naming why.
+ * document. Metadata for another issuer, selecting no transport
+ * ({@link selectStatusTransport}, with `algs`), or advertising no `jwks_uri`,
+ * is refused, naming why.
  *
  * @spec status#historical-key-set (#831 B3, D901): where the validated
  * metadata advertises `mission_historical_jwks_uri`, `keys` refuses a key the
  * set it holds lists, though the cached `jwks_uri` still carries it; a member
  * that is present but not a URL is refused rather than ignored.
+ *
+ * @spec status#signing-keys (D1475): the `jwks_uri` and any
+ * `mission_historical_jwks_uri` are refused unless each is `https` (or
+ * `http` at a literal loopback host where `allowLoopbackHttp` is set, for
+ * local development) and carries no embedded credentials; neither key
+ * retrieval follows a redirect ({@link refreshingStatusKeys}). The metadata
+ * URL is held to the same destinations; `read` is the caller's, and follows
+ * no redirect either.
  */
 export async function missionStatusIssuer(
   expected: string,
@@ -255,31 +376,50 @@ export async function missionStatusIssuer(
     algs: readonly string[];
     now?: () => number;
     fetch?: IssuerKeysFetch;
+    /** Development only: also accept `http` at a literal loopback host for the key sets (D1475). */
+    allowLoopbackHttp?: boolean;
   },
 ): Promise<MissionStatusIssuer> {
   const at = (opts.location ?? expected).replace(/\/$/, "");
-  const metadata = await opts.read(`${at}/.well-known/openid-configuration`);
+  const discovery = credentialDestination(`${at}/.well-known/openid-configuration`, "the issuer's metadata URL", {
+    allowLoopbackHttp: opts.allowLoopbackHttp === true,
+  });
+  const metadata = await opts.read(discovery);
   if (!isRecord(metadata) || metadata.issuer !== expected) {
     const named = isRecord(metadata) ? String(metadata.issuer) : "nothing";
     throw new Error(`the issuer metadata at ${at} names ${named}, not the expected issuer ${expected}`);
   }
-  if (typeof metadata.mission_status_endpoint !== "string") {
-    throw new Error(`the issuer at ${at} advertises no mission_status_endpoint`);
+  let transport: StatusTransport;
+  try {
+    transport = selectStatusTransport(metadata, opts.algs);
+  } catch (e) {
+    throw new Error(`the issuer at ${at} ${e instanceof Error ? e.message : String(e)}`);
   }
   if (typeof metadata.jwks_uri !== "string") throw new Error(`the issuer at ${at} advertises no jwks_uri`);
   const historicalUri = metadata.mission_historical_jwks_uri;
   if (historicalUri !== undefined && (typeof historicalUri !== "string" || !URL.canParse(historicalUri))) {
     throw new Error(`the issuer at ${at} advertises a mission_historical_jwks_uri that is not a URL`);
   }
-  const { keys, trust, historical } = refreshingStatusKeys(metadata.jwks_uri, opts.kids, {
-    algs: opts.algs,
-    ...(opts.now ? { now: opts.now } : {}),
-    ...(opts.fetch ? { fetch: opts.fetch } : {}),
-    ...(historicalUri !== undefined ? { historical: { uri: historicalUri, issuer: expected } } : {}),
-  });
+  const verifying = advertisedStatusAlgs(metadata, opts.algs);
+  if (verifying.length === 0) {
+    throw new Error(`the issuer at ${at} advertises no mission_status_signing_alg_values_supported value this consumer verifies`);
+  }
+  let held: ReturnType<typeof refreshingStatusKeys>;
+  try {
+    held = refreshingStatusKeys(metadata.jwks_uri, opts.kids, {
+      algs: verifying,
+      ...(opts.now ? { now: opts.now } : {}),
+      ...(opts.fetch ? { fetch: opts.fetch } : {}),
+      ...(historicalUri !== undefined ? { historical: { uri: historicalUri, issuer: expected } } : {}),
+      allowLoopbackHttp: opts.allowLoopbackHttp === true,
+    });
+  } catch (e) {
+    throw new Error(`the issuer at ${at} advertises key metadata this consumer refuses: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  const { keys, trust, historical } = held;
   return {
     metadata,
-    statusEndpoint: metadata.mission_status_endpoint,
+    transport,
     keys,
     trust,
     ...(historical ? { historical } : {}),
@@ -331,6 +471,41 @@ export function privateKeyJwtClient(opts: {
 }
 
 const fail = (reason: MissionStatusFailure, detail: string): UnresolvedMission => ({ ok: false, reason, detail });
+
+/**
+ * @spec mission-base#management: the Mission's record URL, its identifier one
+ * percent-encoded segment directly under the record endpoint, or `undefined`
+ * where no URL carries it as one. A dot segment is removed or climbed by URL
+ * resolution, so `.` and `..` are refused, and the built URL is checked to
+ * keep the endpoint's origin and to add that one segment and nothing else.
+ */
+export function missionRecordUrl(recordEndpoint: string, id: string): string | undefined {
+  if (id === "" || id === "." || id === "..") return undefined;
+  const endpoint = new URL(recordEndpoint);
+  const segment = encodeURIComponent(id);
+  const path = `${endpoint.pathname.replace(/\/$/, "")}/${segment}`;
+  const url = new URL(path, endpoint.origin);
+  if (url.origin !== endpoint.origin || url.pathname !== path || url.search !== "" || url.hash !== "") return undefined;
+  return url.href;
+}
+
+/** @spec status#mission-status-request: a `Mission-Audience` value, as the record endpoint parses one. */
+const MISSION_AUDIENCE_SYNTAX = /^[!-+\--~]{1,2048}$/;
+
+/** The token endpoint's errors that refuse this client or its grant, rather than leave the request unanswered. */
+const TOKEN_REFUSALS: ReadonlySet<string> = new Set([
+  "invalid_client",
+  "unauthorized_client",
+  "invalid_grant",
+  "invalid_scope",
+  "invalid_target",
+]);
+
+/** The largest token response read, bytes. */
+const MAX_TOKEN_RESPONSE_BYTES = 16 * 1024;
+
+/** How long before its `expires_in` a held endpoint token is replaced, seconds, at most half its lifetime. */
+const TOKEN_REPLACE_MARGIN_SECONDS = 30;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
 
@@ -475,6 +650,13 @@ export class MissionStatusResolver {
   private readonly now: () => Date;
   private readonly http: typeof fetch;
   private readonly toleranceSeconds: number;
+  /** The signed GET's endpoint token, held until shortly before its `expires_in`. */
+  private token: { value: string; untilMs: number } | undefined;
+
+  /** The one transport this resolver reads over, fixed at construction. */
+  get transportKind(): StatusTransport["kind"] {
+    return this.opts.transport.kind;
+  }
 
   constructor(private readonly opts: MissionStatusResolverOptions) {
     for (const [name, value] of [
@@ -485,7 +667,36 @@ export class MissionStatusResolver {
       if (!Number.isFinite(value) || value <= 0) throw new Error(`MissionStatusResolver: ${name} must be a positive number`);
     }
     if (!opts.client?.clientId) throw new Error("MissionStatusResolver: a client credential is required");
-    if (!URL.canParse(opts.statusEndpoint)) throw new Error("MissionStatusResolver: statusEndpoint must be a URL");
+    const transport = opts.transport;
+    if (transport?.kind === "signed-get") {
+      // @spec status#mission-status-authentication, mission-base#management
+      // (D1478 K2): the client assertion goes only to the token endpoint, and
+      // the endpoint token only to the record or read endpoint, each a
+      // destination this consumer accepts (`credentialDestination`: `https`,
+      // or `http` at a literal loopback host where `allowLoopbackHttp` is set,
+      // and no embedded credentials). Neither request follows a redirect.
+      const destination = { allowLoopbackHttp: opts.allowLoopbackHttp === true };
+      for (const [name, value] of [
+        ["recordEndpoint", transport.recordEndpoint],
+        ["tokenEndpoint", transport.tokenEndpoint],
+        ["readEndpoint", transport.readEndpoint],
+      ] as const) {
+        if (value === undefined && name === "readEndpoint") continue;
+        try {
+          credentialDestination(value, `the ${name}`, destination);
+        } catch (e) {
+          throw new Error(`MissionStatusResolver: ${e instanceof Error ? e.message : String(e)}`);
+        }
+        if (name === "tokenEndpoint") continue;
+        const at = new URL(value as string);
+        if (at.search !== "" || at.hash !== "") throw new Error(`MissionStatusResolver: ${name} must carry no query or fragment`);
+      }
+      if (!MISSION_AUDIENCE_SYNTAX.test(opts.audience)) {
+        throw new Error("MissionStatusResolver: audience cannot travel as Mission-Audience");
+      }
+    } else {
+      throw new Error("MissionStatusResolver: a transport is required");
+    }
     this.now = opts.now ?? (() => new Date());
     this.http = opts.fetch ?? fetch;
     // @spec status#mission-status-response check 9: up to 30 seconds of
@@ -572,78 +783,157 @@ export class MissionStatusResolver {
     return undefined;
   }
 
-  /** One authenticated, bounded read of the Status operation, verified. */
+  /** One authenticated, bounded read over this resolver's transport, then verified. */
   private async read(missionId: string): Promise<CachedMission | UnresolvedMission> {
-    const nonce = randomUUID();
+    // @spec status#mission-status-request: at least 128 random bits, encoded
+    // without padding (22 base64url characters).
+    const nonce = randomBytes(16).toString("base64url");
     const signal = AbortSignal.timeout(this.opts.timeoutMs);
-    let jws: string | undefined;
-    try {
-      // @spec status#mission-status-request: the form body; the identifier a
-      // PEP carried is a member value, so it cannot steer the request to
-      // another path at the issuer.
-      const body = new URLSearchParams({
-        mission_id: missionId,
-        audience: this.opts.audience,
-        nonce,
+    const jws = await this.fetchSigned(this.opts.transport, missionId, nonce, signal);
+    if (typeof jws !== "string") return jws;
+    return this.verified(jws, missionId, nonce);
+  }
+
+  /** The held endpoint token, while it is within its own lifetime. */
+  private heldToken(): string | undefined {
+    const held = this.token;
+    return held !== undefined && this.now().getTime() < held.untilMs ? held.value : undefined;
+  }
+
+  /**
+   * @spec mission-base#management: an endpoint token for the record endpoint,
+   * by the client credentials grant at the advertised token endpoint: the
+   * record endpoint as `resource`, `mission:read` as `scope`, this PDP
+   * authenticated by a fresh private-key JWT. A refusal of the client or its
+   * grant is `unauthorized`; anything else that grants no Bearer token is
+   * `unavailable`. Held for reuse only where `expires_in` bounds it.
+   */
+  private async obtainToken(
+    transport: StatusTransport,
+    signal: AbortSignal,
+  ): Promise<string | UnresolvedMission> {
+    const assertion = await untilAborted(this.opts.client.assertion(), signal);
+    const res = await this.http(transport.tokenEndpoint, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+      body: new URLSearchParams({
+        grant_type: "client_credentials",
+        resource: transport.recordEndpoint,
+        scope: RECORD_READ_SCOPE,
         client_assertion_type: CLIENT_ASSERTION_TYPE,
-        // The one deadline covers signing too (#1492 review): a signer that
-        // stalls past it fails the read `timeout`, and a signature that
-        // arrives late is dropped, so it can never start a request.
-        client_assertion: await untilAborted(this.opts.client.assertion(), signal),
-      });
-      const res = await this.http(this.opts.statusEndpoint, {
-        method: "POST",
-        headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/mission-status-response+jwt" },
-        body: body.toString(),
-        redirect: "manual",
-        signal,
-      });
-      if (res.status === 400) {
-        // @spec status#mission-status-auth-failures: a refused client
-        // authentication is a 400 `invalid_client`; any other 400 is no answer.
-        const text = await readCapped(res, 4096);
-        let error: unknown;
-        try {
-          error = text === undefined ? undefined : (JSON.parse(text) as { error?: unknown }).error;
-        } catch {
-          error = undefined;
-        }
-        if (error === "invalid_client") return fail("unauthorized", "invalid_client");
-        return fail("unavailable", `status 400 ${String(error)}`);
+        client_assertion: assertion,
+      }).toString(),
+      redirect: "manual",
+      signal,
+    });
+    const text = await readCapped(res, MAX_TOKEN_RESPONSE_BYTES);
+    if (text === undefined) return fail("unavailable", "token response oversized");
+    let answer: unknown;
+    try {
+      answer = JSON.parse(text);
+    } catch {
+      answer = undefined;
+    }
+    if (res.status !== 200) {
+      const error = isRecord(answer) ? answer.error : undefined;
+      if ((res.status === 400 || res.status === 401) && typeof error === "string" && TOKEN_REFUSALS.has(error)) {
+        return fail("unauthorized", `token ${error}`);
       }
-      if (res.status !== 200) {
+      return fail("unavailable", `token status ${res.status}`);
+    }
+    if (
+      !isRecord(answer) ||
+      typeof answer.access_token !== "string" ||
+      answer.access_token === "" ||
+      typeof answer.token_type !== "string" ||
+      answer.token_type.toLowerCase() !== "bearer"
+    ) {
+      return fail("unavailable", "token response grants no Bearer token");
+    }
+    const expiresIn = answer.expires_in;
+    if (typeof expiresIn === "number" && Number.isFinite(expiresIn) && expiresIn > 0) {
+      const margin = Math.min(TOKEN_REPLACE_MARGIN_SECONDS, expiresIn / 2);
+      this.token = { value: answer.access_token, untilMs: this.now().getTime() + (expiresIn - margin) * 1000 };
+    }
+    return answer.access_token;
+  }
+
+  /**
+   * @spec status#mission-status-request (W2 slice 4, D1447): the signed GET of
+   * the Mission's record. A held token the endpoint refuses (401) is dropped
+   * and replaced once within this read's deadline; every other failure, and a
+   * second 401, is this read's answer. No failure here reaches another
+   * transport.
+   */
+  private async fetchSigned(
+    transport: StatusTransport,
+    missionId: string,
+    nonce: string,
+    signal: AbortSignal,
+  ): Promise<string | UnresolvedMission> {
+    const url = missionRecordUrl(transport.readEndpoint ?? transport.recordEndpoint, missionId);
+    if (url === undefined) return fail("not_found", "identifier is not one record path segment");
+    try {
+      for (let attempt = 0; ; attempt += 1) {
+        const held = attempt === 0 ? this.heldToken() : undefined;
+        const token = held ?? (await this.obtainToken(transport, signal));
+        if (typeof token !== "string") return token;
+        const res = await this.http(url, {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${token}`,
+            accept: SIGNED_STATUS_MEDIA_TYPE,
+            "mission-nonce": nonce,
+            "mission-audience": this.opts.audience,
+          },
+          redirect: "manual",
+          signal,
+        });
+        if (res.status === 200) {
+          // @spec status#mission-status-response: a consumer rejects an
+          // unexpected media type before it reads the body as a response.
+          const mediaType = (res.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase();
+          if (mediaType !== SIGNED_STATUS_MEDIA_TYPE) {
+            await res.body?.cancel();
+            return fail("unverifiable", "unexpected media type");
+          }
+          const jws = await readCapped(res, this.opts.maxResponseBytes);
+          return jws === undefined ? fail("unavailable", "oversized") : jws;
+        }
         await res.body?.cancel();
-        if (res.status === 401 || res.status === 403) return fail("unauthorized", `status ${res.status}`);
+        if (res.status === 401) {
+          if (this.token?.value === token) this.token = undefined;
+          if (held !== undefined) continue;
+          return fail("unauthorized", "status 401");
+        }
+        if (res.status === 403) return fail("unauthorized", "status 403");
         if (res.status === 404) return fail("not_found", "status 404");
         return fail("unavailable", `status ${res.status}`);
       }
-      jws = await readCapped(res, this.opts.maxResponseBytes);
     } catch {
       return fail("unavailable", signal.aborted ? "timeout" : "transport");
     }
-    if (jws === undefined) return fail("unavailable", "oversized");
+  }
 
+  /** A response verified for this request and built into a held observation. */
+  private async verified(jws: string, missionId: string, nonce: string): Promise<CachedMission | UnresolvedMission> {
     const now = this.now();
-    const verified = await verifyMissionStatusResponse(
+    // @spec status#mission-status-response consumer checks 1 and 3 to 10
+    // (#1407): signed for this client (6), answering THIS request, never a
+    // replayed earlier one (7), and not dated in the future (9), beside the
+    // shared checks. The response's age is the reliance bounds' question
+    // (`boundPassed`).
+    const read = await verifyMissionStatusRead(
       jws,
-      { missionId, issuer: this.opts.issuer, audience: this.opts.audience },
+      { missionId, issuer: this.opts.issuer, audience: this.opts.audience, requester: this.opts.client.clientId, nonce },
       this.opts.keys,
       now,
       this.toleranceSeconds,
     );
-    if (verified === undefined) return fail("unverifiable", "signature or claims");
+    if (!read.ok) return fail("unverifiable", read.reason);
+    const verified = read.verified;
     const { payload, mission, freshUntilMs, expMs, activeUntilMs } = verified;
-    // @spec status#mission-status-response consumer check 6 (#1407): the
-    // response was signed for this client, not for another caller.
-    if (payload.sub !== this.opts.client.clientId) return fail("unverifiable", "sub");
-    // Consumer check 7: the response answers THIS request, never a replayed
-    // earlier one.
-    if (payload.nonce !== nonce) return fail("unverifiable", "nonce");
-    // Check 9's other half: an observation dated in the future is not one the
-    // issuer has made yet. `iat` is present and numeric: the verifier
-    // requires it. Its age is the reliance bounds' question (`boundPassed`).
     const iatMs = (payload.iat as number) * 1000;
-    if (iatMs - now.getTime() > this.toleranceSeconds * 1000) return fail("unverifiable", "iat");
     const view = viewOf(missionId, this.opts.issuer, mission, payload.authorization_details);
     if (typeof view === "string") return fail("unverifiable", view);
     const relianceBoundMs = Math.min(verified.relianceBoundMs, iatMs + this.opts.maxStaleSeconds * 1000);

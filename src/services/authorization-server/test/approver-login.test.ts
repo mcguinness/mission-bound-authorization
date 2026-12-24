@@ -142,6 +142,7 @@ beforeAll(async () => {
     issuer: ISSUER,
     approvalSessions: sessions,
     approverLogin: {
+      allowLoopbackHttp: true,
       issuer: op.issuer,
       clientId: CLIENT_ID,
       clientSecret: CLIENT_SECRET,

@@ -4,19 +4,20 @@
  * The separated AS-native configuration's authorization server, as its own
  * process (`as-server.ts`): the only holder of the Mission records. The
  * payments PEP and PDP reach it over HTTP alone: token verification under its
- * `jwks_uri`, Mission state over its signed Mission Status, revocation at its
- * Mission Lifecycle endpoint.
+ * `jwks_uri`, Mission state over the signed GET at its Mission Record
+ * endpoint, revocation by the record operator's `DELETE` there (W2 slice 5).
  *
  * Environment:
  * - `AS_NATIVE_SEPARATED_CONFIG`: the configuration file (default: the
  *   shipped `config/as-native-separated.json`).
- * - `AS_NATIVE_SEPARATED_STATUS_CLIENTS`: the Mission Status endpoint's
- *   clients, a JSON array of `{ "client_id", "jwks", "disclose"? }`, each the
- *   PUBLIC half of a key generated where that client runs; the PDP's
- *   (`pdp_client_id`) among them.
- * - `AS_NATIVE_SEPARATED_LIFECYCLE_CLIENT`: the Lifecycle console's
- *   registration, `{ "client_id", "client_name", "jwks", "grants" }`, its
- *   public half only.
+ * - `AS_NATIVE_SEPARATED_STATUS_CLIENTS`: the Mission Status clients, a JSON
+ *   array of `{ "client_id", "jwks", "disclose"?, "grant_types"?, "record"? }`,
+ *   each the PUBLIC half of a key generated where that client runs, with the
+ *   grant types its registration lists (`client_credentials` only) and its
+ *   record grant (`audiences`) for signed reads at the Mission Record
+ *   endpoint; the PDP's (`pdp_client_id`) among them, with a record grant.
+ * - `AS_NATIVE_SEPARATED_RECORD_OPERATOR_SECRET`: the record operator's HTTP
+ *   Basic secret (at least 32 characters), for the revoking `DELETE`.
  * - `AS_NATIVE_SEPARATED_APPROVER_LOGIN`: the upstream OpenID Provider the
  *   Approver logs in through: `{ "issuer", "clientId", "clientSecret",
  *   "idTokenSigningAlgs", "identities", "acrValues"? }`.
@@ -42,8 +43,8 @@
  */
 
 import { createServer, type Server } from "node:http";
-import { kernelStoreFromEnv, type LifecycleClientRegistration, signingKeysFromEnv } from "@mission/authorization-server";
-import type { StatusClientRegistration } from "../mas-pilot/mas-as.js";
+import { kernelStoreFromEnv, signingKeysFromEnv } from "@mission/authorization-server";
+import { parseStatusClients } from "../mas-pilot/mas-as.js";
 import { type ApproverLoginConfig, buildSeparatedAs, type SeparatedAs } from "./as-server.js";
 import { loadAsNativeSeparatedConfig } from "./config.js";
 
@@ -65,12 +66,23 @@ function json<T>(name: string): T {
 const config = process.env.AS_NATIVE_SEPARATED_CONFIG
   ? loadAsNativeSeparatedConfig(process.env.AS_NATIVE_SEPARATED_CONFIG)
   : loadAsNativeSeparatedConfig();
-const statusClients = json<StatusClientRegistration[]>("AS_NATIVE_SEPARATED_STATUS_CLIENTS");
-if (!Array.isArray(statusClients) || statusClients.length === 0) fail("AS_NATIVE_SEPARATED_STATUS_CLIENTS registers no Status client");
-if (!statusClients.some((c) => c.client_id === config.pdp_client_id)) {
-  fail(`AS_NATIVE_SEPARATED_STATUS_CLIENTS does not register the PDP's client ${config.pdp_client_id}`);
+let statusClients: ReturnType<typeof parseStatusClients> = [];
+try {
+  statusClients = parseStatusClients(process.env.AS_NATIVE_SEPARATED_STATUS_CLIENTS);
+} catch (e) {
+  fail((e instanceof Error ? e.message : String(e)).replaceAll("MAS_PILOT_STATUS_CLIENTS", "AS_NATIVE_SEPARATED_STATUS_CLIENTS"));
 }
-const lifecycleClient = json<LifecycleClientRegistration>("AS_NATIVE_SEPARATED_LIFECYCLE_CLIENT");
+const pdpClient = statusClients.find((c) => c.client_id === config.pdp_client_id);
+if (!pdpClient) fail(`AS_NATIVE_SEPARATED_STATUS_CLIENTS does not register the PDP's client ${config.pdp_client_id}`);
+// D1447: the PDP reads by the signed GET only, so its registration lists
+// `client_credentials` and holds a record grant.
+if (!pdpClient.record || !pdpClient.grant_types?.includes("client_credentials")) {
+  fail(`AS_NATIVE_SEPARATED_STATUS_CLIENTS gives the PDP's client ${config.pdp_client_id} no record grant with client_credentials`);
+}
+const recordOperatorSecret = process.env.AS_NATIVE_SEPARATED_RECORD_OPERATOR_SECRET;
+if (recordOperatorSecret === undefined || recordOperatorSecret.length < 32) {
+  fail("AS_NATIVE_SEPARATED_RECORD_OPERATOR_SECRET must be set, at least 32 characters");
+}
 const approverLogin = json<ApproverLoginConfig>("AS_NATIVE_SEPARATED_APPROVER_LOGIN");
 
 // Test harness only: with an IPC channel, this process's clock is the real
@@ -118,7 +130,7 @@ try {
   as = await buildSeparatedAs({
     config,
     statusClients,
-    lifecycleClient,
+    recordOperatorSecret,
     approverLogin,
     signingKeys: signingKeysFromEnv(process.env),
     ...(kernelStore ? { kernelStore } : {}),

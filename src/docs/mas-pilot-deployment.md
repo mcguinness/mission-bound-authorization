@@ -619,15 +619,14 @@ holding the PEP role alone reads neither; #1591, D708) (`buildAuthorizationServe
 `joinDisclosureFor` in
 `services/authorization-server/src/adapters/provider.ts`, `joinDisclosure` in
 `MissionKernel.observeInCallerTx`). Enrollment is keyed by the authenticated
-caller: a client's `client_id` at the advertised Mission Status endpoint
-(#1407), or a service principal at the development `GET` route. Every
-response's envelope `sub` is that caller, so no other caller reads the
-Mission's client in `mission` or in `sub`. Audience-scoped entries carry
-their recorded `delegation` for every caller, as before:
-`Join Disclosure on Mission Status (@spec authority-server#join-disclosure) > discloses subject, client_id and each entry's recorded delegation to a PDP enrolled for the requested enforcement scope`,
-`Join Disclosure on Mission Status (@spec authority-server#join-disclosure) > includes neither member for any other caller: a principal enrolled for nothing, the enrolled PDP for another scope or for no scope, an inherited-name principal`,
-`Join Disclosure on Mission Status (@spec authority-server#join-disclosure) > serves a caller not enrolled the observation the kernel signs for that caller without Join Disclosure, byte for byte`,
-`Mission Status endpoint request and response (@spec status#mission-status-request, status#mission-status-response, #1407) > binds sub to each caller: two clients read their own identifiers, and the Mission's client reaches only the client enrolled for Join Disclosure`.
+caller: a client's `client_id` at the Mission Record endpoint's signed `GET`
+(D1441 A, D1447). Every response's envelope `sub` is that caller, so no other
+caller reads the Mission's client in `mission` or in `sub`. Audience-scoped
+entries carry their recorded `delegation` for every caller, as before:
+`Join Disclosure on the signed Status read at the Mission Record endpoint (@spec authority-server#join-disclosure, W2 slice 2, D1441 A) > discloses subject, client_id and each entry's recorded delegation to a PDP enrolled for the requested enforcement scope, and nothing else beside the envelope sub`,
+`Join Disclosure on the signed Status read at the Mission Record endpoint (@spec authority-server#join-disclosure, W2 slice 2, D1441 A) > includes neither member for any other reader: one enrolled for nothing, the enrolled PDP for another scope or for no scope, an inherited-name client`,
+`Join Disclosure on the signed Status read at the Mission Record endpoint (@spec authority-server#join-disclosure, W2 slice 2, D1441 A) > serves a reader not enrolled the observation the kernel signs for that reader without Join Disclosure, byte for byte`,
+`a signed Status read by a client that is not the Mission's client, at the Mission Record endpoint (@spec mission-base#management, status#mission-status-authentication, W2 slice 1, D1441 A) > pins the signed response for each reader, audience and state, verified against the issuer's keys: the envelope, the Mission's members, the audience projection and each disclosure`.
 
 **`authority_hash` on Mission Status** (Status §mission-status-response; #1682,
 D795). The reference authorization server includes `mission.authority_hash`
@@ -653,19 +652,23 @@ store.
 | Property | How |
 |---|---|
 | One verifier | `verifyMissionStatusResponse` (`services/pdp/src/state-observation.ts`), the function `verifyStateAssertion` also runs: the Status `typ`, a declared key, `iss`, `aud` equal to the enforcement scope, `exp` and `iat` both required (a response without either does not verify, on this path and the PEP-carried assertion's), not expired, the requested Mission under that issuer, a signed `fresh_until`. |
-| Its own checks | The envelope `sub` is its own client identifier (consumer check 6); the request's `nonce` echoed; `iat` not in the future; `state` one of `active`, `suspended`, `terminated`; `version`, `authority_hash`, `subject`, `client_id` and each entry (with its `delegation`) well formed. A reference naming another issuer is never read; the identifier travels as the form's `mission_id`, never in the URL. |
+| Its own checks | The envelope `sub` is its own client identifier (consumer check 6); the request's `nonce` echoed; `iat` not in the future; `state` one of `active`, `suspended`, `terminated`; `version`, `authority_hash`, `subject`, `client_id` and each entry (with its `delegation`) well formed. A reference naming another issuer is never read. The identifier is one percent-encoded path segment under the record endpoint, and an empty, `.` or `..` identifier, or one that would leave the endpoint's path, is never sent. |
 | Keys | The issuer's published JWKS, restricted to the declared status `kid`s (`declaredStatusKeys`): a key published for another purpose verifies nothing. |
-| Request and authentication | The profile's form `POST` (`mission_id`, `audience`, `nonce`) to the issuer's advertised `mission_status_endpoint`, as a client holding `mission_status` that authenticates by private-key JWT, a fresh assertion per read (`privateKeyJwtClient`); a 400 `invalid_client` is `unauthorized` (#1407). |
-| Bounds | One deadline covers connecting, the headers and the body; the body is counted against a byte cap as it arrives; a redirect is never followed. |
+| Transport | The signed `GET`, selected once from the issuer's authenticated metadata (`selectStatusTransport`, D1447): `mission_status_supported: true` with `mission_record_endpoint`, `token_endpoint` and a signing algorithm the resolver accepts selects it, whatever else is advertised; `mission_status_supported: true` with any of those missing is refused; metadata declaring no signed Mission Status is refused, one advertising only a `mission_status_endpoint` included. No failure (a refused token, a timeout, an invalid signature, an unreachable endpoint) ever sends a `POST`. |
+| Request and authentication | Signed `GET`: an endpoint token by the client credentials grant (`resource` the record endpoint, `scope` `mission:read`, private-key JWT), held until 30 seconds, at most half its lifetime, before its `expires_in` runs out, and replaced once on a 401; then `GET` with that bearer, `Accept: application/mission-status-response+jwt`, `Mission-Nonce` and `Mission-Audience`. The token endpoint's `invalid_client`, `unauthorized_client`, `invalid_grant`, `invalid_scope` or `invalid_target`, or a 403 at the read, is `unauthorized`. |
+| Bounds | One deadline covers signing the assertion, the token request and the read: connecting, the headers and the body; each body is counted against a byte cap as it arrives; a redirect is never followed. |
 | Fail closed | A typed failure (`unavailable`, `unauthorized`, `not_found`, `unverifiable`, `stale`), never thrown and never cached. |
 | Reliance bounds | Every observation the resolver returns, read now (a `fresh: true` read included) or reused from the cache, is before its signed `fresh_until`, within `iat` plus the issuer's `mission_max_stale_seconds`, and within the caller's `maxAgeSeconds`, with no skew allowance on the old side. One function holds the three bounds for both paths (`boundPassed`); an observation read now that has passed one verified but is refused `stale`, and is not cached. |
 | Cache | Keyed on the Mission within one resolver; `fresh: true` reads the source whatever the cache holds; an older observation never replaces a newer one. |
 | View | The audience-scoped effective set; each `delegation` mapped to `join_delegation` by `deriveJoinDelegation`; `subject` and `client_id` only where disclosed; no containment or discharge delta. |
 
 Witnesses: `services/pdp/test/mission-status-resolver.test.ts` (a Status
-server double: every answer that must establish nothing, a response without
+server double, over the signed `GET`: every answer that must establish nothing, a response without
 `exp` or `iat`, an observation read now that is past a reliance bound, the
-cache bounds, the configuration), the PEP-carried assertion signed without
+cache bounds, the configuration; over the signed `GET`, the token's reuse
+and replacement, its refusal classes, the path segment, and no `POST` after
+any failure), `services/pdp/test/mission-status-issuer.test.ts` (transport
+selection from metadata), the PEP-carried assertion signed without
 `exp` or `iat` in `services/pdp/test/evaluate-authzen-members.test.ts`
 (`AuthZEN profile members (@spec authzen#pdp-request, authzen#context-audience-freshness, #1004) > a present assertion is verified against the declared state source's key > an assertion signed without exp, or without iat, denies stale_state`), and `services/authorization-server/test/mission-status-resolver-as.test.ts`
 (the reference authorization server over HTTP, configured from its published
@@ -674,14 +677,14 @@ revocation seen at once on a fresh read and after the signed bound on a
 cached one, the server stopped and restarted, a source slower than the
 deadline).
 
-#1407 brought the Status read to the profile: the reference serves the form
-`POST` at the advertised `mission_status_endpoint` with private-key-JWT client
-authentication, signs every Status read's envelope `sub` as its authenticated
-caller, and the resolver uses that endpoint and refuses another caller's
-`sub`
-(`services/authorization-server/test/status-endpoint.test.ts`). A
-PEP-carried `assertion`'s `sub` is not checked by the PDP: checks 6 and 7 are
-the requester's, made by the PEP that obtained it.
+The reference signs every Status read's envelope `sub` as its authenticated
+caller (#1407), and the resolver refuses another caller's `sub`. The
+separated pilot's PDP reads by the signed `GET` at the Mission Record
+endpoint (D1447), under the same response verification and cache. Neither
+the reference nor the resolver has a form `POST` at `mission_status_endpoint`
+(W2 slice 7). A PEP-carried `assertion`'s `sub` is not checked
+by the PDP: checks 6 and 7 are the requester's, made by the PEP that
+obtained it.
 
 ## 11. The separated configuration
 
@@ -699,13 +702,13 @@ the Mission issuer.
 
 | Property | How |
 |---|---|
-| Source | The MAS's Mission Status, read by §10's `MissionStatusResolver` as the client `separated_mas.pdp_client_id`, whose signing key is generated where the PDP runs; the MAS registers its public half with `mission_status` only (`MAS_PILOT_STATUS_CLIENTS`). The resolver is configured from what the MAS publishes over HTTP: its metadata (`issuer`, `jwks_uri`, `mission_status_endpoint`, `mission_max_stale_seconds`) and its status-response key; a MAS advertising no `mission_status_endpoint` is refused. |
+| Source | The MAS's Mission Status, read by §10's `MissionStatusResolver` by the signed `GET` at the MAS's Mission Record endpoint as the client `separated_mas.pdp_client_id`, whose signing key is generated where the PDP runs. The MAS registers its public half with `mission_status`, the `client_credentials` grant type its registration lists, and a record grant of `mission:read` for its enforcement scope (`MAS_PILOT_STATUS_CLIENTS`; D1441 B, D1447): no `mission:end`, no operator authority and no JSON record. The resolver is configured from what the MAS publishes over HTTP: its metadata (`issuer`, `jwks_uri`, `mission_record_endpoint`, `token_endpoint`, `mission_status_supported`, `mission_status_signing_alg_values_supported`, `mission_max_stale_seconds`) and its status-response key; a MAS advertising no signed Mission Status is refused, a legacy `mission_status_endpoint` included. |
 | Disclosure | `separated_mas.enrollment` is the MAS-held enrollment (`joinEnrollment`), each enrollee with its roles (`pep`, `pdp` or both). A PDP it does not enroll in the PDP role reads no `subject` or `client_id`, and its join denies `mission_binding_failed` (`resolveBaselineJoin`; `MissionView.subject` and `client_id` are optional). |
 | Placement | `pdp` (`separated_mas.state_source.placement`; the loader refuses any other). The PEP sends no `mission_state_observation`. |
 | The PDP's read | Every decision reads its own (`ownReadDecide`): within the action class's staleness window (`maxAgeSeconds`), and from the MAS now (`fresh: true`) for a commit-phase decision. `stateObservedAt` is the response's signed `iat`, never the time of the fetch or of a cache hit; `stateFreshUntil` is its signed `fresh_until`, which caps the permit through the `signed_state_fresh_until` ceiling (`services/pdp/src/own-read-ceiling.ts`). A read that establishes nothing gives the decision no state, so it denies `stale_state` (authzen#pdp-request rule 1). The non-commit read answers from the resolver's cache the PEP's read filled, under its own window. |
 | The PEP's read | One per enforcement, awaited at its start (`PepDeps.viewSource`, `statusViewSource`). A Mission the MAS does not hold or show refuses `unknown_mission`; every other failure, including the MAS refusing the PDP's credential, refuses `state_unavailable` (authzen#failure-condition-coverage, "Mission state not establishable at the PEP"); both on a signed Refusal Record before any decision. The PEP's synchronous reads (`loadView`) answer from the resolver's cache within its bounds (`peek`). With a remote source, a list read whose view lapses before re-verification is suppressed `target_drift`, recording no digest it could not observe; `toolsList` lists nothing for a credential with no view, as before (`McpPaymentsServer.toolsList` stays synchronous). |
 | Bounds | The signed `fresh_until` (60 s on the reference MAS), `iat` plus `mission_max_stale_seconds` (300), the class window; nothing is cached from a failed read; the read's deadline (`timeout_ms`) and body cap (`max_response_bytes`). |
-| Lifecycle | Revocation and containment go to the MAS's Lifecycle surface over HTTP. A test approves Missions and moves the MAS's clock through the process's operator channel (IPC), which is test harness, not a protocol surface. A key ring and a kernel store keep the MAS's keys and Missions across a restart. |
+| Lifecycle | Revocation is the record operator's `DELETE` at the MAS's Mission Record endpoint (HTTP Basic; the console then reads evidence as `ap-agent`, D1441 C); containment goes to the MAS's Lifecycle endpoint. Both over HTTP. A test approves Missions and moves the MAS's clock through the process's operator channel (IPC), which is test harness, not a protocol surface. A key ring and a kernel store keep the MAS's keys and Missions across a restart. |
 
 **Declared diagnostic.** The Authority Set is the Status response's
 audience-scoped effective set (MAS rule 7), which carries no containment or
@@ -809,8 +812,9 @@ topology and `pnpm mas-pilot:separated` the separated one
 (`demo/src/mas-pilot/launcher.ts`, #818 slice 5B). Each attaches to an
 administered Resource-policy store, or bootstraps a development store only on
 `MAS_PILOT_DEVELOPMENT_STORE=1`, and serves an operator console that
-approves Missions on the MAS's approval surface and revokes and contains them
-at its Lifecycle endpoint. [mas-pilot-walkthrough.md](mas-pilot-walkthrough.md)
+approves Missions on the MAS's approval surface, revokes them by the record
+operator's `DELETE` at its Mission Record endpoint and contains them at its
+Lifecycle endpoint. [mas-pilot-walkthrough.md](mas-pilot-walkthrough.md)
 starts each topology, makes joined calls with a JWT and an opaque estate
 credential, revokes and contains at the MAS, reads the evidence, and states
 what rotation of the estate's keys, the introspection client and the MAS's

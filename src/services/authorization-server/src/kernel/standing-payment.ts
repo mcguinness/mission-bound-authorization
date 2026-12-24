@@ -44,6 +44,7 @@ import type { RegisteredActivationPolicy } from "./activation-policy.js";
 import { actionClassesAt, crossDomainAt } from "./approval-floor.js";
 import type { ActivationPolicySnapshotStore } from "./activation-policy-snapshots.js";
 import { IntentError } from "./intent.js";
+import { intentOf } from "./intent-extension.js";
 import type { AuthorityEntry, MissionIntent, MissionRecord } from "./types.js";
 
 /** The Dispatch Policy snapshot member that designates the workflow. */
@@ -1036,7 +1037,7 @@ export function standingPaymentBudgetBindingOf(
   if (terms.budget.owner !== root.budget.owner || terms.budget.id !== root.budget.id) {
     return underivable(`Dispatch Policy ${ref.id} names another budget than the one pinned at consent`);
   }
-  const cap = record.intent.max_budget;
+  const cap = intentOf(record, "a standing-payment instance").max_budget;
   if (!cap || cap.currency !== root.max_budget.currency || !isValidAmount(cap.amount) || compareAmounts(cap.amount, root.max_budget.amount) !== 0) {
     return underivable(`mission ${record.id} does not carry the max_budget of standing-payment instance ${root.mission_id}`);
   }
@@ -1121,7 +1122,7 @@ export function assertSuccessorMaxBudget(
     }
     return;
   }
-  const kept = predecessor.intent.max_budget ?? root.max_budget;
+  const kept = intentOf(predecessor, "a standing-payment successor").max_budget ?? root.max_budget;
   if (
     !cap ||
     cap.currency !== kept.currency ||

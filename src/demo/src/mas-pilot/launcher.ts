@@ -46,7 +46,7 @@ import { type ScopeBindingLedger, scopeBindingsFromEnv } from "./scope-binding-l
 import { loadMasPilotConfig, type MasPilotConfig, relocateMissionIssuer } from "./config.js";
 import { buildPilotMas, masIssuer, newStatusClientKey } from "./mas-as.js";
 import { masConsoleRoutes, type OperatorConsole, pilotConsoleRoutes, startOperatorConsole } from "./operator-console.js";
-import { composeSeparatedMasPilot } from "./separated.js";
+import { composeSeparatedMasPilot, PDP_ENFORCEMENT_SCOPE } from "./separated.js";
 import { StartupCancelled, StartupScope } from "./startup.js";
 
 export type MasPilotTopology = "in-process" | "separated";
@@ -74,13 +74,21 @@ export interface MasPilotLaunchOptions {
    * whose public half that MAS registered, instead of starting one.
    */
   mas?: { url: string; pdpKey: JWK };
-  /** The MAS process's key environment (`MISSION_KEY_RING`, `MISSION_KEY_BINDINGS`, `MISSION_EPHEMERAL_KEYS`, `MISSION_KERNEL_STORE`, `MISSION_KERNEL_WITNESS`). */
+  /** The MAS process's key environment (`MISSION_KEY_RING`, `MISSION_KEY_BINDINGS`, `MISSION_EPHEMERAL_KEYS`, `MISSION_KERNEL_STORE`, `MISSION_KERNEL_WITNESS`, `MISSION_COOKIE_KEYS`). */
   masKeyEnv?: Record<string, string>;
   /** A running MAS's introspection client secret at the estate, where the configuration declares `join_assertion` (#1454). */
   joinIntrospectionSecret?: string;
 }
 
-const KEY_ENV = ["MISSION_KEY_RING", "MISSION_KEY_BINDINGS", "MISSION_EPHEMERAL_KEYS", "MISSION_KERNEL_STORE", "MISSION_KERNEL_WITNESS"] as const;
+const KEY_ENV = [
+  "MISSION_KEY_RING",
+  "MISSION_KEY_BINDINGS",
+  "MISSION_EPHEMERAL_KEYS",
+  "MISSION_KERNEL_STORE",
+  "MISSION_KERNEL_WITNESS",
+  // @spec mission-base#approval (#2095): required with MISSION_KERNEL_STORE.
+  "MISSION_COOKIE_KEYS",
+] as const;
 
 /**
  * The launcher's options, from its environment. Each value that is set but
@@ -352,7 +360,7 @@ export async function launchMasPilot(options: MasPilotLaunchOptions, control: Ma
       );
       await scope.acquire(listen(createServer(mas.built.provider.callback()), config.separated_mas.port, config.separated_mas.host, issuer), closeServer);
       pilot = await scope.step(composeMasPilot({ ...common, kernel: mas.built.kernel }));
-      pilotConsole = await scope.acquire(startOperatorConsole([masConsoleRoutes(mas), pilotConsoleRoutes(pilot)], { port: 0, token }), (c) =>
+      pilotConsole = await scope.acquire(startOperatorConsole([masConsoleRoutes(mas, { allowLoopbackHttp: true }), pilotConsoleRoutes(pilot)], { port: 0, token }), (c) =>
         c.close(),
       );
     } else {
@@ -365,8 +373,14 @@ export async function launchMasPilot(options: MasPilotLaunchOptions, control: Ma
       } else {
         // @spec status#mission-status-authentication (#1407): the PDP's key is
         // generated here, where the PDP runs; the MAS gets the public half.
-        // The PDP's policy view commits `authority_hash` (#1682, D795).
-        const pdp = await newStatusClientKey(config.separated_mas.pdp_client_id, { disclose: ["provenance"] });
+        // The PDP's policy view commits `authority_hash` (#1682, D795). It
+        // reads by the signed GET (D1447): its registration lists
+        // `client_credentials`, and its record grant is `mission:read` for
+        // its own enforcement scope, the resolver's audience.
+        const pdp = await newStatusClientKey(config.separated_mas.pdp_client_id, {
+          disclose: ["provenance"],
+          recordRead: { audiences: [PDP_ENFORCEMENT_SCOPE] },
+        });
         pdpKey = pdp.privateJwk;
         const env: NodeJS.ProcessEnv = { ...process.env };
         for (const name of [
@@ -376,6 +390,7 @@ export async function launchMasPilot(options: MasPilotLaunchOptions, control: Ma
           "MAS_PILOT_JOIN_INTROSPECTION_SECRET",
           "MAS_PILOT_SCOPE_BINDINGS",
           "MAS_PILOT_DEVELOPMENT_STORE",
+          "MAS_PILOT_RECORD_OPERATOR_SECRET",
         ])
           delete env[name];
         // @spec authority-server#join-assertion-request (#1454): the MAS's

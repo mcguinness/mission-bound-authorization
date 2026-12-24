@@ -795,7 +795,7 @@ describe("fan-out accounting and child evidence (@spec child-delegation#fanout, 
     // for this Subject through this client, exactly as approve() would (#827).
     dKernel.insertRecord(parentRecord, undefined, {
       source: dKernel.resolveAuthoritySource({ clientId: parentRecord.client_id, subject: parentRecord.subject }),
-      audiences: "fresh",
+      audiences: "fresh", renewal: { form: "refresh" },
     });
 
     const dProposal: AuthorityEntry[] = [
@@ -996,8 +996,8 @@ describe("approval basis (@spec approval-governance#standing-consent-bases, chil
     expect(persisted?.approval_event_id).toBe(activationEventId);
     expect(persisted?.approval_event_id).not.toBe(parent.approval_event_id);
     // The Approver IS approval_basis.consent_principal (D48/O-38
-    // convergence); the record carries no separate `approver` alias (#705).
-    expect(persisted).not.toHaveProperty("approver");
+    // convergence), which the record carries as `approver` (#2095).
+    expect(persisted?.approver).toEqual(persisted?.approval_basis.consent_principal);
     expect(persisted?.approval_basis.activation_actor).not.toEqual(
       persisted?.approval_basis.consent_principal,
     );
@@ -1422,7 +1422,6 @@ describe("per-child derivation limit from the committed policy state (@spec chil
         deploymentCeiling: lineage.k.resolveDerivationLimit(undefined),
         authority: lineage.parent.authority_set,
         held: () => undefined,
-        asyncDelegation: false,
         progressive: false,
       });
       expect(rendered.children[0]?.lines).toContain(

@@ -15,7 +15,7 @@
  */
 
 import type { Server } from "node:http";
-import { CANONICAL_RESOURCE, DEV_SERVICE_TOKEN, TOPOLOGY } from "@mission/demo-data";
+import { CANONICAL_RESOURCE, TOPOLOGY } from "@mission/demo-data";
 import {
   createLocalJWKSet,
   createRemoteJWKSet,
@@ -42,11 +42,14 @@ import {
   entryDigest,
   ExpansionDeferralStore,
   MISSION_DISCHARGE_SCOPE,
+  MISSION_LIFECYCLE_SCOPE,
+  MISSION_RESUME_SCOPE,
+  MISSION_STATUS_SCOPE,
   type MissionRecord,
   type ProviderCapability,
   validateMissionIntent,
 } from "../src/index.js";
-import { aiAgents } from "./actor-profiles.helper.js";
+import { actorClients, aiAgents } from "./actor-profiles.helper.js";
 import {
   ConsumerVerificationError,
   RECEIPT_TYP,
@@ -55,6 +58,7 @@ import {
   verifyDischargeReceipt,
   verifyStatusResponse,
 } from "./discharge-consumer.helper.js";
+import { type LifecycleTestClient, lifecycleAt, newLifecycleClient } from "./lifecycle-endpoint.helper.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const PORT = 14555;
@@ -67,11 +71,38 @@ const CLOSE_EVENT = "accounting-period-closed";
 const CLOSE_AUTHORITY = "close-management-2026-q3";
 const CONDITION = { event_type: CLOSE_EVENT, discharge_authority: CLOSE_AUTHORITY };
 
-/** A discharge source holding the discharge grant and NO Status read grant. */
-const SOURCE_TOKEN = "dev-close-source-token";
+/**
+ * A caller at the Lifecycle endpoint: a registered client, authenticated with
+ * a fresh assertion on every request, and for the discharge source the grants
+ * it holds at that request (D1468: a record-policy deployment serves no
+ * development route, so a change of grants is the source's configuration
+ * changing between requests).
+ */
+interface Caller {
+  client: string;
+  grants?: readonly string[];
+}
+/** The discharge source's client id. */
 const SOURCE = "svc:close-source";
+/** The console: the Lifecycle, resume, discharge and Status read grants. */
+const CONSOLE: Caller = { client: "svc:console" };
+/** The discharge source holding the discharge grant and NO Status read grant. */
+const SOURCE_ONLY: Caller = { client: SOURCE, grants: [MISSION_DISCHARGE_SCOPE] };
 /** Holds the discharge grant, but no condition's mapping admits it. */
-const UNMAPPED_TOKEN = "dev-unmapped-source-token";
+const UNMAPPED: Caller = { client: "svc:unmapped-source" };
+/** The discharge source holding the discharge grant and the Status read grant. */
+const READING_SOURCE: Caller = { client: SOURCE, grants: [MISSION_DISCHARGE_SCOPE, MISSION_STATUS_SCOPE] };
+/** The discharge source broader than the reading one: the Lifecycle grant too. */
+const BROAD_SOURCE: Caller = {
+  client: SOURCE,
+  grants: [MISSION_DISCHARGE_SCOPE, MISSION_STATUS_SCOPE, MISSION_LIFECYCLE_SCOPE],
+};
+/** The source's configuration: its grants, set by each request, and the Missions its Status read covers, set per test. */
+const SOURCE_STATUS: { grants: string[]; missions?: { subjects: { iss: string; sub: string }[] } } = {
+  grants: [MISSION_DISCHARGE_SCOPE],
+};
+/** The registered Lifecycle clients, by client id. */
+const callerClients = new Map<string, LifecycleTestClient>();
 
 /** The live, issuer-held policy (mutated in place by the pin-inheritance row). */
 const POLICY: DischargeAuthorityPolicy = {
@@ -98,16 +129,28 @@ let keys: JWTVerifyGetKey;
 let seq = 0;
 
 beforeAll(async () => {
+  for (const id of [CONSOLE.client, SOURCE, UNMAPPED.client]) callerClients.set(id, await newLifecycleClient(id));
   as = await buildAuthorizationServer({
     issuer: ISSUER,
     allowHeadlessAdjudication: true,
     dischargeAuthority: POLICY,
     childMissionCarryover: CARRYOVER,
     actorProfiles: aiAgents("child-a", "child-b"),
-    serviceTokenPrincipals: {
-      [SOURCE_TOKEN]: { principal_id: SOURCE, scopes: [MISSION_DISCHARGE_SCOPE] },
-      [UNMAPPED_TOKEN]: { principal_id: "svc:unmapped-source", scopes: [MISSION_DISCHARGE_SCOPE] },
+    // The child actors, registered as clients issued refresh tokens (D1411).
+    testClients: [...actorClients("child-a", "child-b"), ...[...callerClients.values()].map((c) => c.metadata)],
+    // The record policy, so the signed Status read is served and a Status
+    // read grant takes effect (D1466 R5-R2): the forwarded envelope answers
+    // under it. Such a deployment serves no development Lifecycle route
+    // (D1468), so every caller is a registered client.
+    missionRecords: {
+      clients: [{ id: "ap-agent", scopes: ["mission:read"] }],
+      operators: [{ id: "carryover-record-operator", secret: crypto.randomUUID(), owners: ["ap-agent"] }],
     },
+    lifecycleClientGrants: {
+      [CONSOLE.client]: [MISSION_LIFECYCLE_SCOPE, MISSION_RESUME_SCOPE, MISSION_DISCHARGE_SCOPE, MISSION_STATUS_SCOPE],
+      [SOURCE]: SOURCE_STATUS,
+      [UNMAPPED.client]: [MISSION_DISCHARGE_SCOPE],
+    } as never,
   });
   server = as.provider.listen(PORT);
   keys = createRemoteJWKSet(new URL(`${ISSUER}/jwks`));
@@ -243,12 +286,10 @@ function body(record: MissionRecord, action: string, over: Record<string, unknow
   };
 }
 
-const lifecycle = (missionId: string, payload: unknown, token = DEV_SERVICE_TOKEN): Promise<Response> =>
-  fetch(`${ISSUER}/missions/${missionId}/lifecycle`, {
-    method: "POST",
-    headers: { "content-type": "application/json", "x-service-token": token },
-    body: JSON.stringify(payload),
-  });
+const lifecycle = (missionId: string, payload: unknown, caller: Caller = CONSOLE): Promise<Response> => {
+  if (caller.grants !== undefined) SOURCE_STATUS.grants.splice(0, SOURCE_STATUS.grants.length, ...caller.grants);
+  return lifecycleAt(ISSUER, callerClients.get(caller.client) as LifecycleTestClient, missionId, payload);
+};
 
 /**
  * @spec status#as-metadata — the response-signing algorithms an AS advertises
@@ -564,7 +605,7 @@ describe("discharge forwarding after carryover (@spec discharge#discharge-carryo
       principals: ["svc:console"],
     });
     // The source the OLD child's pin admits is refused with the collapse...
-    const refused = await lifecycle(child.id, body(child, "payments:invoice.list"), SOURCE_TOKEN);
+    const refused = await lifecycle(child.id, body(child, "payments:invoice.list"), SOURCE_ONLY);
     expect(refused.status).toBe(404);
     const { nonce: _n, ...rest } = (await refused.json()) as Record<string, unknown>;
     expect(rest).toEqual({ error: "not_found", error_description: "Mission reference is not found or not visible." });
@@ -690,7 +731,7 @@ describe("discharge forwarding after carryover (@spec discharge#discharge-carryo
       (db.prepare("SELECT COUNT(*) AS n FROM discharge_events WHERE mission_id = ?").get(childA.id) as { n: number }).n;
 
     // A caller the target's mapping does not admit learns nothing: the collapse.
-    const unauthorized = await lifecycle(childA.id, body(childA, "payments:invoice.list"), UNMAPPED_TOKEN);
+    const unauthorized = await lifecycle(childA.id, body(childA, "payments:invoice.list"), UNMAPPED);
     expect(unauthorized.status).toBe(404);
     const { nonce: _n, ...rest } = (await unauthorized.json()) as Record<string, unknown>;
     expect(rest).toEqual({ error: "not_found", error_description: "Mission reference is not found or not visible." });
@@ -746,6 +787,10 @@ describe("discharge forwarding after carryover (@spec discharge#discharge-carryo
 
 describe("the Discharge Receipt (@spec discharge#discharge-receipt, #898 fix 3)", () => {
   it("answers a caller without Status read rights with a signed receipt bound to its aud and nonce, and replays it", async () => {
+    // W2 (D1441): the source's only grant is mission_discharge. It holds no
+    // Status read authorization, and no record policy is configured, so no
+    // read of the replacement is open to it.
+    expect(SOURCE_ONLY.grants).toEqual([MISSION_DISCHARGE_SCOPE]);
     const pred = approvePredecessor();
     const child = addChild(pred.id);
     const target = digestOf(child, "payments:invoice.list");
@@ -760,14 +805,7 @@ describe("the Discharge Receipt (@spec discharge#discharge-receipt, #898 fix 3)"
     const { entry_digest: _e, condition_digest: _c, ...rest } = body(child, "payments:invoice.list");
     const req = { ...rest, condition_selector: selector };
 
-    // The source holds mission_discharge but NOT mission_status: the Status
-    // operation refuses it, so it may not inspect the replacement.
-    const status = await fetch(`${ISSUER}/missions/${replacement.id}/status`, {
-      headers: { "x-service-token": SOURCE_TOKEN },
-    });
-    expect(status.status).toBe(404);
-
-    const res = await lifecycle(child.id, req, SOURCE_TOKEN);
+    const res = await lifecycle(child.id, req, SOURCE_ONLY);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("application/mission-discharge-receipt+jwt");
     const bytes = await res.text();
@@ -818,7 +856,7 @@ describe("the Discharge Receipt (@spec discharge#discharge-receipt, #898 fix 3)"
     ).rejects.toMatchObject({ check: "signature" });
 
     // A byte-identical retransmission replays the stored receipt bytes.
-    const again = await lifecycle(child.id, req, SOURCE_TOKEN);
+    const again = await lifecycle(child.id, req, SOURCE_ONLY);
     expect(again.headers.get("content-type")).toBe("application/mission-discharge-receipt+jwt");
     expect(await again.text()).toBe(bytes);
     // A fresh-nonce replay of the same event, in the OTHER form, is a replay:
@@ -826,7 +864,7 @@ describe("the Discharge Receipt (@spec discharge#discharge-receipt, #898 fix 3)"
     const fresh = await lifecycle(
       child.id,
       { ...rest, nonce: freshNonce(), entry_digest: target, condition_digest: CONDITION_DIGEST },
-      SOURCE_TOKEN,
+      SOURCE_ONLY,
     );
     const freshBytes = await fresh.text();
     expect(freshBytes).not.toBe(bytes);
@@ -1072,12 +1110,16 @@ describe("discharge response consumers (@spec discharge#discharge-receipt, #disc
 // ---------------------------------------------------------------------------
 
 describe("Mission Status signing algorithms in discovery (@spec status#as-metadata, discharge#discharge-receipt)", () => {
-  it("advertises them wherever a Status response, a Lifecycle response or a Discharge Receipt can be served, the Status route disabled included", async () => {
+  it("advertises them wherever a Status response, a Lifecycle response or a Discharge Receipt can be served, the Status route disabled included, and not for a Status capability without the record policy, which serves no signed read (D1463, D1460 T-F2)", async () => {
     // This deployment serves both.
     expect(await advertisedAlgs(ISSUER)).toEqual(["ES256"]);
-    const deployment = async (port: number, capabilities: ReadonlySet<ProviderCapability>) => {
+    const deployment = async (
+      port: number,
+      capabilities: ReadonlySet<ProviderCapability>,
+      extra: Partial<Parameters<typeof buildAuthorizationServer>[0]> = {},
+    ) => {
       const issuer = `http://localhost:${port}`;
-      const built = await buildAuthorizationServer({ issuer, allowHeadlessAdjudication: true, capabilities });
+      const built = await buildAuthorizationServer({ issuer, allowHeadlessAdjudication: true, ...extra, capabilities });
       const listening = built.provider.listen(port);
       try {
         return await advertisedAlgs(issuer);
@@ -1090,20 +1132,148 @@ describe("Mission Status signing algorithms in discovery (@spec status#as-metada
     // Discharge served with the Status route OFF: receipts and envelopes are
     // still signed, so the algorithms are still advertised.
     expect(await deployment(PORT + 1, without("status"))).toEqual(["ES256"]);
-    // Status served with discharge off.
-    expect(await deployment(PORT + 2, without("discharge"))).toEqual(["ES256"]);
-    // Neither, but the Lifecycle endpoint serves `revoke` alone, and answers it
-    // with the signed state-only Mission Status Response (#1191).
-    expect(
-      await deployment(PORT + 3, without("status", "discharge", "lifecycle-extended", "containment")),
-    ).toEqual(["ES256"]);
+    // The signed Status read at the Mission Record endpoint, with discharge and
+    // every Lifecycle operation off.
+    const records = {
+      missionRecords: {
+        clients: [{ id: "ap-agent", scopes: ["mission:read" as const] }],
+        operators: [{ id: "algs-record-operator", secret: crypto.randomUUID(), owners: ["ap-agent"] }],
+      },
+    };
+    expect(await deployment(PORT + 2, without("discharge", "lifecycle-extended", "containment"), records)).toEqual(["ES256"]);
+    // Neither, but the Lifecycle endpoint serves `suspend`, `resume` and
+    // `complete`, and answers each with the signed state-only Mission Status
+    // Response (#1191).
+    expect(await deployment(PORT + 3, without("status", "discharge", "containment"))).toEqual(["ES256"]);
     // None of them: nothing signs that shape, and the member is absent.
     expect(
       await deployment(
         14796, // PORT + 4 is another suite's port
-        without("status", "discharge", "lifecycle-revoke", "lifecycle-extended", "containment"),
+        without("status", "discharge", "lifecycle-extended", "containment"),
       ),
     ).toEqual([]);
+    // The Status capability without the record policy and with every
+    // Lifecycle operation off: the signed read is served only at the Mission
+    // Record endpoint, so nothing signs that shape and the member is absent.
+    expect(await deployment(14301, without("discharge", "lifecycle-extended", "containment"))).toEqual([]);
   });
 });
 
+describe("a forwarded discharge answers under the caller's Status read of the replacement (@spec discharge#discharge-carryover, status#mission-status-authentication, D1460)", () => {
+  it("answers the replacement's Status envelope only where the caller's Status read covers the replacement, and a Discharge Receipt where the caller holds the read grant but its coverage names another Subject", async () => {
+    const forward = async () => {
+      const pred = approvePredecessor();
+      const child = addChild(pred.id);
+      const replacement = replacementOf(expandAndCarry(pred.id), child);
+      const res = await lifecycle(child.id, body(child, "payments:invoice.list"), READING_SOURCE);
+      expect(res.status).toBe(200);
+      return {
+        child,
+        replacement: as.kernel.get(replacement.id) as MissionRecord,
+        type: res.headers.get("content-type"),
+        payload: decodeJwt(await res.text()) as Record<string, unknown>,
+      };
+    };
+    try {
+      SOURCE_STATUS.missions = { subjects: [{ iss: ISSUER, sub: "carol" }] };
+      const outside = await forward();
+      expect(outside.replacement.subject.sub).not.toBe("carol");
+      expect(outside.type).toBe("application/mission-discharge-receipt+jwt");
+      expect(Object.keys(outside.payload).sort()).toEqual(["aud", "discharge_receipt", "exp", "iat", "iss", "nonce"]);
+      expect(outside.payload.discharge_receipt).toMatchObject({ mission_id: outside.child.id, outcome: "forwarded" });
+      // The control: one change, the coverage naming the replacement's Subject.
+      SOURCE_STATUS.missions = { subjects: [{ iss: outside.replacement.subject.iss, sub: outside.replacement.subject.sub }] };
+      const covered = await forward();
+      expect(covered.type).toBe("application/mission-status-response+jwt");
+      expect((covered.payload.mission as Record<string, unknown>).id).toBe(covered.replacement.id);
+      expect(covered.payload.discharge_result).toMatchObject({ outcome: "discharged", forwarded_from: { issuer: ISSUER, id: covered.child.id } });
+      // The envelope names the acting party, not the replacement's client (D1463).
+      expect(covered.replacement.client_id).not.toBe(SOURCE);
+      expect(covered.payload.sub).toBe(SOURCE);
+    } finally {
+      delete SOURCE_STATUS.missions;
+    }
+  });
+});
+
+describe("a forwarded discharge's retransmit replays its original response only to a caller authorized now for what it discloses (@spec status#idempotency, status#lifecycle-processing, discharge#discharge-carryover, D1466)", () => {
+  const STATUS_TYPE = "application/mission-status-response+jwt";
+  const RECEIPT_TYPE = "application/mission-discharge-receipt+jwt";
+  /** A forwarded discharge, ready to send: the old child, its replacement and the request. */
+  const forwarded = () => {
+    const pred = approvePredecessor();
+    const child = addChild(pred.id);
+    const replacement = replacementOf(expandAndCarry(pred.id), child);
+    return { child, replacement, request: body(child, "payments:invoice.list") };
+  };
+  const send = async (child: MissionRecord, request: Record<string, unknown>, caller: Caller) => {
+    const res = await lifecycle(child.id, request, caller);
+    return { status: res.status, type: res.headers.get("content-type") ?? "", text: await res.text() };
+  };
+  const notFound = (nonce: unknown) => ({
+    error: "not_found",
+    error_description: "Mission reference is not found or not visible.",
+    nonce,
+  });
+
+  it("replays the replacement's Status envelope byte for byte to the source holding the Status read grant, and again with the Lifecycle grant added, and refuses it not_found while the source holds no Status read grant, retaining nothing; the discharge latches once", async () => {
+    const { child, replacement, request } = forwarded();
+    const first = await send(child, request, READING_SOURCE);
+    expect(first.status, first.text).toBe(200);
+    expect(first.type).toBe(STATUS_TYPE);
+    expect((decodeJwt(first.text).mission as Record<string, unknown>).id).toBe(replacement.id);
+    const latchedReplacement = structuredClone(as.kernel.get(replacement.id));
+    const latchedChild = structuredClone(as.kernel.get(child.id));
+
+    const narrow = await send(child, request, SOURCE_ONLY);
+    expect(narrow.status, narrow.text).toBe(404);
+    expect(JSON.parse(narrow.text)).toEqual(notFound(request.nonce));
+
+    for (const caller of [READING_SOURCE, BROAD_SOURCE]) {
+      const label = String(caller.grants);
+      const again = await send(child, request, caller);
+      expect(again.status, label).toBe(200);
+      expect(again.type, label).toBe(STATUS_TYPE);
+      expect(again.text, label).toBe(first.text);
+    }
+    expect(as.kernel.get(replacement.id)).toEqual(latchedReplacement);
+    expect(as.kernel.get(child.id)).toEqual(latchedChild);
+  });
+
+  it("re-evaluates the Status read's coverage of the replacement before a replay: with the coverage naming another Subject the source's retransmit is refused not_found, and with it restored the original envelope replays", async () => {
+    const { child, replacement, request } = forwarded();
+    try {
+      const first = await send(child, request, READING_SOURCE);
+      expect(first.status, first.text).toBe(200);
+      expect(first.type).toBe(STATUS_TYPE);
+      const subject = (as.kernel.get(replacement.id) as MissionRecord).subject;
+      SOURCE_STATUS.missions = { subjects: [{ iss: ISSUER, sub: "carol" }] };
+      expect(subject.sub).not.toBe("carol");
+      const uncovered = await send(child, request, READING_SOURCE);
+      expect(uncovered.status, uncovered.text).toBe(404);
+      expect(JSON.parse(uncovered.text)).toEqual(notFound(request.nonce));
+      SOURCE_STATUS.missions = { subjects: [{ iss: subject.iss, sub: subject.sub }] };
+      const covered = await send(child, request, READING_SOURCE);
+      expect(covered.status).toBe(200);
+      expect(covered.text).toBe(first.text);
+    } finally {
+      delete SOURCE_STATUS.missions;
+    }
+  });
+
+  it("replays a Discharge Receipt, obtained by the source without the Status read grant, unchanged after the source gains the Status read and Lifecycle grants: a receipt stays a receipt", async () => {
+    const { child, replacement, request } = forwarded();
+    const first = await send(child, request, SOURCE_ONLY);
+    expect(first.status, first.text).toBe(200);
+    expect(first.type).toBe(RECEIPT_TYPE);
+    const latchedReplacement = structuredClone(as.kernel.get(replacement.id));
+    for (const caller of [READING_SOURCE, BROAD_SOURCE, SOURCE_ONLY]) {
+      const label = String(caller.grants);
+      const again = await send(child, request, caller);
+      expect(again.status, label).toBe(200);
+      expect(again.type, label).toBe(RECEIPT_TYPE);
+      expect(again.text, label).toBe(first.text);
+    }
+    expect(as.kernel.get(replacement.id)).toEqual(latchedReplacement);
+  });
+});

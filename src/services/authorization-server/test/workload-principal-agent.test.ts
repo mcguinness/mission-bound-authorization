@@ -25,10 +25,10 @@ import { calculateJwkThumbprint, decodeJwt, exportJWK, generateKeyPair, importJW
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { RENDER_REVISION_HEADER } from "../src/adapters/approval-render-revision.js";
 import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
+import { DESIGNATION_TOKEN_TYPE } from "../src/adapters/delegation-exchange.js";
 import { ALL_PROVIDER_CAPABILITIES, buildAuthorizationServer, type BuiltAs, MISSION_LIFECYCLE_SCOPE } from "../src/index.js";
 import type { AuthoritySourceResolver } from "../src/kernel/authority-source.js";
 import { TEST_APPROVAL_PRINCIPALS, trustedApprovalHeaders } from "./approval-fixture.js";
-import { delegationHandleParams } from "./delegation-handle.helper.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const PORT = 14194;
@@ -111,7 +111,8 @@ async function submitAndApprove(
   errorDescription?: string;
   decideStatus: number;
   cookies: string[];
-  rendered: { status: number; html: string };
+  /** The page's answer, and what the client receives when the page completes the request (#2095). */
+  rendered: { status: number; html: string; completion?: URLSearchParams };
 }> {
   const challenge = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(VERIFIER))).toString("base64url");
   const par = await fetch(`${ISSUER}/request`, {
@@ -156,8 +157,18 @@ async function submitAndApprove(
   // The approval service reviews the page first; a principal the page refuses
   // (#1802) is shown nothing and gets no revision, and its decision names none.
   const { "content-type": _type, ...viewing } = decideHeaders;
-  const page = await fetch(`${ISSUER}/interaction/${uid}`, { headers: viewing });
-  const rendered = { status: page.status, html: await page.text() };
+  const page = await fetch(`${ISSUER}/interaction/${uid}`, { headers: viewing, redirect: "manual" });
+  keep(page);
+  const rendered: { status: number; html: string; completion?: URLSearchParams } = { status: page.status, html: await page.text() };
+  if (page.status === 303) {
+    let to = page.headers.get("location") ?? "";
+    while (to.startsWith(ISSUER)) {
+      const step = await fetch(to, { redirect: "manual", headers: { cookie: cookie() } });
+      keep(step);
+      to = step.headers.get("location") ?? "";
+    }
+    rendered.completion = new URL(to).searchParams;
+  }
   const render_revision = page.headers.get(RENDER_REVISION_HEADER) ?? undefined;
   beforeDecide?.();
   res = await fetch(`${ISSUER}/interaction/${uid}/decide`, {
@@ -285,8 +296,9 @@ describe("an agent acting for its own workload principal (@spec mission#authorit
     expect(r.rendered.html).not.toContain("Reconcile Acme invoices");
     expect(r.rendered.html).not.toContain(WORKLOAD);
     expect(r.rendered.html).not.toContain("payments:invoice.read");
-    // And at the decision, by the decision's own check.
-    expect(r.decideStatus).toBe(403);
+    // And at the decision, by the decision's own check, which completes the request access_denied.
+    expect(r.decideStatus).toBe(303);
+    expect(r.error).toBe("access_denied");
     expect(r.code).toBeUndefined();
     expect(as.kernel.allMissions()).toHaveLength(before);
   });
@@ -295,13 +307,14 @@ describe("an agent acting for its own workload principal (@spec mission#authorit
     const before = as.kernel.allMissions().length;
     // payment.schedule lies within the deployment ceiling but not within the
     // agent's own provisioned authority. No Approver can lift it, so the page
-    // refuses it before rendering, as a derivation refusal (#1802).
+    // completes the request access_denied before rendering (#1802, #2095).
     const r = await submitAndApprove(ADMIN, WORKLOAD, SCHEDULE);
-    expect(r.rendered.status).toBe(400);
-    expect(JSON.parse(r.rendered.html)).toMatchObject({ error: "access_denied" });
-    expect(JSON.parse(r.rendered.html).error_description).toMatch(/exceeds the authority of the service_owned source 'ledger-reconciler'/);
-    // The decision names no rendering, so it approves nothing.
-    expect(r.decideStatus).toBe(409);
+    expect(r.rendered.status).toBe(303);
+    expect(r.rendered.completion?.get("error")).toBe("access_denied");
+    expect(r.rendered.completion?.get("error_description")).toMatch(/exceeds the authority of the service_owned source 'ledger-reconciler'/);
+    expect(r.rendered.completion?.get("code")).toBeNull();
+    // A decision on the completed request approves nothing.
+    expect(r.decideStatus).not.toBe(303);
     expect(r.code).toBeUndefined();
     expect(as.kernel.allMissions()).toHaveLength(before);
   });
@@ -358,7 +371,7 @@ describe("an agent acting for its own workload principal (@spec mission#authorit
 
   it("step 5 (same-Mission delegation): the agent designates a sub-agent, and the sub-agent's redeemed token keeps the workload principal as sub, names the sub-agent in act, binds the sub-agent's own key and carries the sub-agent as client_id", async () => {
     // The agent, proving its own token's key, names the sub-agent.
-    const designation = await token(exchange(issued.access_token as string, { audience: SUBAGENT }), keys);
+    const designation = await token(exchange(issued.access_token as string, { requested_token_type: DESIGNATION_TOKEN_TYPE, audience: SUBAGENT }), keys);
     const d = decodeJwt(designation.access_token as string);
     expect(d.aud).toBe(SUBAGENT);
     expect(d.client_id).toBe(AGENT);
@@ -367,7 +380,7 @@ describe("an agent acting for its own workload principal (@spec mission#authorit
 
     // The sub-agent redeems the designation as its own client, proving its own key.
     const subagentKeys = await newKeys();
-    const delegated = await token(exchange(designation.access_token as string, { resource: RESOURCE }), subagentKeys, SUBAGENT);
+    const delegated = await token(exchange(designation.access_token as string, { subject_token_type: DESIGNATION_TOKEN_TYPE, resource: RESOURCE }), subagentKeys, SUBAGENT);
     const t = decodeJwt(delegated.access_token as string);
     // The Subject does not change: still the agent's own workload principal.
     expect(t.sub).toBe(WORKLOAD);
@@ -388,49 +401,54 @@ describe("an agent acting for its own workload principal (@spec mission#authorit
   });
 
   it("step 6 (the agent's own exchange): a no-actor Token Exchange by the agent succeeds while the Mission is active, keeping the workload principal as sub", async () => {
-    const handle = await token(delegationHandleParams(issued.access_token as string, AGENT), keys);
-    const claims = decodeJwt(handle.access_token as string);
+    // @spec mission-base#exchange (#2095): the narrowing exchange of the agent's own token.
+    const narrowed = await token(exchange(issued.access_token as string, { resource: RESOURCE }), keys);
+    const claims = decodeJwt(narrowed.access_token as string);
     expect(claims.sub).toBe(WORKLOAD);
     expect(claims.client_id).toBe(AGENT);
     expect(claims.act).toBeUndefined();
     expect((claims.mission as { id: string }).id).toBe(missionId);
   });
 
-  it("step 7 (lifecycle authorization): a caller without the lifecycle grant, the approval service included, is refused revoke with the not-found response and the Mission stays active", async () => {
+  it("step 7 (lifecycle authorization): a caller without the lifecycle grant, the approval service included, is refused suspend with the not-found response and the Mission stays active", async () => {
     const nonce = crypto.randomUUID();
-    const refused = await lifecycle(missionId, { operation: "revoke", nonce }, APPROVAL_ONLY_TOKEN);
+    const refused = await lifecycle(missionId, { operation: "suspend", nonce }, APPROVAL_ONLY_TOKEN);
     const refusedBody = (await refused.json()) as Record<string, unknown>;
     expect(refused.status).toBe(404);
     expect(refusedBody.error).toBe("not_found");
     // The same response an unknown Mission reference gets: no enumeration oracle.
-    const unknown = await lifecycle("msn_no_such_mission_1194", { operation: "revoke", nonce }, LIFECYCLE_TOKEN);
+    const unknown = await lifecycle("msn_no_such_mission_1194", { operation: "suspend", nonce }, LIFECYCLE_TOKEN);
     expect(unknown.status).toBe(404);
     expect(refusedBody).toEqual(await unknown.json());
     expect(as.kernel.get(missionId)?.state).toBe("active");
   });
 
-  it("step 7a (no role entitlement): the Mission's Subject, authenticated as itself, and its Approver, carried by the approval service, are each refused revoke without the deployment's lifecycle authorization, and the Mission stays active", async () => {
-    // @spec mission#revocation (#1503 finding 14): the Subject and the Approver
-    // are parties the deployment's policy can authorize; neither role alone does.
+  it("step 7a (no role entitlement): the Mission's Subject, authenticated as itself, and its Approver, carried by the approval service, are each refused suspend without the deployment's lifecycle authorization, and the Mission stays active", async () => {
+    // @spec status#lifecycle-authorization (#1503 finding 14): the Subject and
+    // the Approver are parties the deployment's policy can authorize; neither
+    // role alone does. Revocation's own witness is the record DELETE
+    // (record-revocation.test.ts, W2 D1441).
     const record = as.kernel.get(missionId);
     expect(record?.subject.sub).toBe(WORKLOAD);
     expect(Object.values(TEST_APPROVAL_PRINCIPALS)[0]?.approver?.sub).toBe(record?.approval_basis.consent_principal.sub);
     for (const caller of [SUBJECT_TOKEN, APPROVAL_ONLY_TOKEN]) {
-      const refused = await lifecycle(missionId, { operation: "revoke" }, caller);
+      const refused = await lifecycle(missionId, { operation: "suspend" }, caller);
       expect(refused.status, caller).toBe(404);
       expect(((await refused.json()) as Record<string, unknown>).error, caller).toBe("not_found");
     }
     expect(as.kernel.get(missionId)?.state).toBe("active");
   });
 
-  it("step 8 (revoke): the administrator's lifecycle grant revokes the Mission, after which refresh and the agent's exchange are refused", async () => {
-    const res = await lifecycle(missionId, { operation: "revoke" }, LIFECYCLE_TOKEN);
+  it("step 8 (complete): the administrator's lifecycle grant completes the Mission, after which refresh and the agent's exchange are refused", async () => {
+    // W2 (D1441): the Lifecycle revoke retires; revocation's witness is the
+    // record DELETE (record-revocation.test.ts).
+    const res = await lifecycle(missionId, { operation: "complete" }, LIFECYCLE_TOKEN);
     const text = await res.text();
     expect(res.status, text).toBe(200);
     // The signed state-only Mission Status Response (@spec status#mission-lifecycle-endpoint).
     const body = (decodeJwt(text) as { mission: { state?: string; termination?: { reason?: string } } }).mission;
     expect(body.state).toBe("terminated");
-    expect(body.termination?.reason).toBe("revoked");
+    expect(body.termination?.reason).toBe("completed");
 
     const refresh = await tokenRequest({ grant_type: "refresh_token", refresh_token: issued.refresh_token as string }, keys);
     expect(refresh.status).toBe(400);
@@ -439,10 +457,10 @@ describe("an agent acting for its own workload principal (@spec mission#authorit
 
     // @spec mission#issuance-gating (#1154, D369): a Token Exchange refuses an
     // inactive Mission with invalid_request, carrying the mission_error.
-    const exchange = await tokenRequest(delegationHandleParams(issued.access_token as string, AGENT), keys);
-    expect(exchange.status).toBe(400);
-    expect(exchange.body.error).toBe("invalid_request");
-    expect(exchange.body.mission_error).toBe("revoked");
-    expect(exchange.body.access_token).toBeUndefined();
+    const exchanged = await tokenRequest(exchange(issued.access_token as string, { resource: RESOURCE }), keys);
+    expect(exchanged.status).toBe(400);
+    expect(exchanged.body.error).toBe("invalid_request");
+    expect(exchanged.body.mission_error).toBe("completed");
+    expect(exchanged.body.access_token).toBeUndefined();
   });
 });

@@ -252,9 +252,14 @@ export class DeferralStore {
    * Mission's claim unchanged (D42). The handle is single-use: an unknown or
    * already-redeemed deferral_code is a malformed grant, so it returns
    * invalid_grant (draft §5.6), distinct from a denial.
+   *
+   * `admit`, when given, runs once the deferral resolves (approved, not yet
+   * redeemed, within the Mission) and before it is spent: whatever it throws
+   * leaves the deferral redeemable (#2095, D1378 ruling 5).
    */
   redeem(
     deferralCode: string,
+    admit?: (mission: MissionRecord) => void,
   ):
     | DeferralPending
     | DeferralSlowDown
@@ -315,6 +320,7 @@ export class DeferralStore {
       this.db.prepare("UPDATE deferrals SET state = 'access_denied' WHERE deferral_code = ?").run(deferralCode);
       return { error: "access_denied" };
     }
+    admit?.(mission);
     this.db.prepare("UPDATE deferrals SET redeemed = 1 WHERE deferral_code = ?").run(deferralCode);
     return {
       mission: this.kernel.missionClaim(mission),
@@ -1086,7 +1092,8 @@ export class ExpansionDeferralStore {
    * code. It names every outstanding containment restriction of the chain with
    * its event class and every discharged entry with its condition, and, where
    * the chain carries a ceiling, the re-consent offer and the chain's record
-   * since the latest ceiling consent.
+   * since the latest ceiling consent. Throws an IntentError for an offer that
+   * fails validation ({@link consentedCeilingEntries}), retaining nothing.
    */
   disclosure(deferralCode: string): ExpansionDisclosure | undefined {
     const row = this.db
@@ -1163,6 +1170,11 @@ export class ExpansionDeferralStore {
       const recorded = JSON.parse(row.intent_json) as { i: MissionIntent };
       // @spec resource-access#resource-contract (#249, D875): assembled before it renders.
       const offer = assembledCeilingOffer(this.ceilingOffer?.({ clientId: row.client_id, intent: recorded.i }), this.kernel.resourceContracts());
+      // @spec progressive#ceiling-reconsent (#2096): validated as the initial
+      // offer is, before it is retained or rendered, so a number beyond the
+      // binary64 range is refused rather than retained as null and matched by
+      // a re-consent that echoes it. Throws an IntentError.
+      if (offer) consentedCeilingEntries(offer);
       // @spec progressive#ceiling-reconsent (#1480 review): retained as
       // rendered; an approval re-consents only this. A rendering with no offer
       // withdraws an earlier one.
@@ -1199,7 +1211,7 @@ export class ExpansionDeferralStore {
    * the successor's authority derived as the approval derives it, the request
    * it came from, the client, the Subject (the predecessor's), and the consent
    * disclosure, built once (which retains the re-consent offer it renders).
-   * Throws what derivation throws (an IntentError).
+   * Throws what derivation and the offer's validation throw (an IntentError).
    */
   pendingReview(deferralCode: string): DeferralReview | undefined {
     const pending = this.pendingRequest(deferralCode);
@@ -1473,6 +1485,7 @@ export class ExpansionDeferralStore {
     | DeferralSlowDown
     | { error: "expired_token" }
     | { error: "access_denied"; status?: ReconciliationStatus }
+    | { error: "unauthorized_client" }
     | { error: "invalid_grant" }
     | ExpansionDeferredResult {
     const row = this.db
@@ -1651,6 +1664,10 @@ export class ExpansionDeferralStore {
     // predecessor stopped being effectively active between check and commit.
     let predecessorRefused = false;
     let restricted = false;
+    // @spec mission-base#lineage, mission-base#creation-paths (#2095, D1411):
+    // a successor whose client can be given no renewal form is refused as the
+    // other creation paths refuse it.
+    let noRenewalForm = false;
     try {
       txOut = this.redeemInTransaction(row, intent, recorded, approver, submissionEvidence, creationRequestId);
       predecessorRefused = txOut === undefined;
@@ -1663,6 +1680,7 @@ export class ExpansionDeferralStore {
         txOut = undefined;
       } else if (e instanceof IntentError) {
         txOut = undefined;
+        noRenewalForm = e.code === "unauthorized_client";
       } else if (e instanceof RestrictedSinceApprovalError) {
         restricted = true;
         txOut = undefined;
@@ -1672,6 +1690,10 @@ export class ExpansionDeferralStore {
     }
     if (!txOut) {
       if (restricted) return refuse("authority_restricted_since_approval");
+      if (noRenewalForm) {
+        refuse();
+        return { error: "unauthorized_client" };
+      }
       // An expiry or carryover refusal is not a reconciliation failure and
       // carries no status (@spec expansion#successor-expiry).
       if (!predecessorRefused) return refuse();

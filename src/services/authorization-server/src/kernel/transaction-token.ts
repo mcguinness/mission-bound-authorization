@@ -37,7 +37,7 @@ export interface MintTransactionTokenInput {
   authorizationDetails: JsonValue[];
   /** Recomputed and verified against the challenge before it is copied. */
   parameterDigest: string;
-  /** Value-equal to the verified challenge's profiled members. */
+  /** Value-equal to the verified challenge's profiled members; `authority_hash` is not relayed. */
   mission: TxnMissionClaim;
   cnfJkt: string;
   /** REQUIRED where actor context existed upstream; otherwise absent. */
@@ -48,13 +48,17 @@ export interface MintTransactionTokenInput {
 }
 
 export async function mintTransactionToken(input: MintTransactionTokenInput): Promise<string> {
+  // @spec commitments#disclosure (#2095): the transaction token is an access
+  // token and carries no `authority_hash`, even when the challenge and the
+  // subject_token it relays carry one. Every other profiled member is relayed.
+  const { authority_hash: _unrelayed, ...mission } = input.mission;
   return new SignJWT({
     sub: input.subject,
     client_id: input.clientId,
     txn: input.txn,
     authorization_details: input.authorizationDetails,
     parameter_digest: input.parameterDigest,
-    mission: input.mission,
+    mission,
     cnf: { jkt: input.cnfJkt },
     // Attribution, never authority: it names who acted, and grants nothing.
     ...(input.act !== undefined ? { act: input.act } : {}),

@@ -62,8 +62,60 @@ export interface ActivityDeps {
   issuerEvidence?: IssuerEvidenceReader;
 }
 
+/** The operator lifecycle operations the console offers. */
+export const CONSOLE_LIFECYCLE_OPERATIONS = ["revoke", "suspend", "resume", "complete"] as const;
+export type ConsoleLifecycleOperation = (typeof CONSOLE_LIFECYCLE_OPERATIONS)[number];
+
+/** One operator lifecycle operation's outcome, as the protected surface it went to reports it. */
+export interface ConsoleLifecycleOutcome {
+  id: string;
+  operation: ConsoleLifecycleOperation;
+  /** Whether the operation took effect, or for a revocation whether the ending is known. */
+  ok: boolean;
+  /** The HTTP status the protected surface answered, where it answered. */
+  status?: number;
+  /** The Mission's state, only where a signed response or signed evidence verified it. */
+  state?: string;
+  /** The termination reason that signed state reports, where it reports one. */
+  reason?: string;
+  /** One line for the operator. */
+  detail: string;
+}
+
+/**
+ * @spec mission-base#management, status#mission-lifecycle-endpoint (D1460
+ * C-F1): the protected surfaces behind the operator console. `revoke` is the
+ * record `DELETE` under the record operator's credential, then a separately
+ * authorized signed read; `suspend`, `resume` and `complete` are requests to
+ * the advertised Lifecycle endpoint under the console's own client
+ * authentication. Each surface applies its own authorization, records its
+ * acting party and cleans up its own grants; the console transitions nothing
+ * in process.
+ */
+export interface ConsoleOperations {
+  revoke(missionId: string): Promise<ConsoleLifecycleOutcome>;
+  transition(missionId: string, operation: Exclude<ConsoleLifecycleOperation, "revoke">): Promise<ConsoleLifecycleOutcome>;
+}
+
+/** A console request refused before any protected surface is called: its HTTP status and message. */
+export class ConsoleRequestError extends Error {
+  constructor(
+    readonly status: 400 | 503,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ConsoleRequestError";
+  }
+}
+
 export interface ConsoleDeps {
   kernel: MissionKernel;
+  /**
+   * The protected lifecycle surfaces (see {@link ConsoleOperations}). Absent
+   * where the console has none, as on the path without an authorization
+   * server: there it offers no lifecycle operation.
+   */
+  operations?: ConsoleOperations;
   ars: AccessRequestService;
   transparency: TransparencyService;
   /** Retrieve retained evidence by digest for the timeline (feed-driven, D32). */
@@ -141,16 +193,23 @@ export class ConsoleBff {
     });
   }
 
-  /** @spec status#legal-transitions: operator lifecycle operations. */
-  lifecycle(
-    session: Session | undefined,
-    missionId: string,
-    op: "revoke" | "suspend" | "resume" | "complete",
-    csrf: string,
-  ): { id: string; state: string; termination?: Termination } {
+  /**
+   * @spec status#legal-transitions, mission-base#management,
+   * status#mission-lifecycle-endpoint (D1460 C-F1): an operator lifecycle
+   * operation, sent to its protected surface ({@link ConsoleOperations}).
+   * The session's role and CSRF token are checked first; an operation outside
+   * the four is refused 400, and a console without protected surfaces refuses
+   * every operation 503, before any surface is called.
+   */
+  async lifecycle(session: Session | undefined, missionId: string, op: string, csrf: string): Promise<ConsoleLifecycleOutcome> {
     requireRole(session, "operator", { write: true, csrf });
-    const r = this.deps.kernel.transition(missionId, op);
-    return { id: r.id, state: r.state, ...(r.termination ? { termination: r.termination } : {}) };
+    if (!(CONSOLE_LIFECYCLE_OPERATIONS as readonly string[]).includes(op)) {
+      throw new ConsoleRequestError(400, `unknown lifecycle operation: ${JSON.stringify(op)}`);
+    }
+    const operations = this.deps.operations;
+    if (!operations) throw new ConsoleRequestError(503, "this console has no protected lifecycle surface");
+    const operation = op as ConsoleLifecycleOperation;
+    return operation === "revoke" ? operations.revoke(missionId) : operations.transition(missionId, operation);
   }
 
   /**

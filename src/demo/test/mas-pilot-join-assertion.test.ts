@@ -34,7 +34,7 @@ import { launchMasPilot, masPilotLaunchOptions } from "../src/mas-pilot/launcher
 import { newStatusClientKey } from "../src/mas-pilot/mas-as.js";
 import { type MasProcess, startMasProcess } from "../src/mas-pilot/mas-process.js";
 import { composeSeparatedMasPilot, type SeparatedMasPilot } from "../src/mas-pilot/separated.js";
-import { call, estateToken, INVOICES_READ, OPENFGA, openfgaReachable, READ_ACTIONS, relocateEstate, type Credential } from "./mas-pilot-support.js";
+import { call, estateToken, INVOICES_READ, OPENFGA, openfgaReachable, READ_ACTIONS, relocateEstate, signedStatusAs, type Credential } from "./mas-pilot-support.js";
 import { LATER_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const fgaReachable = await openfgaReachable();
@@ -99,7 +99,11 @@ const obtained: Array<string | undefined> = [];
 /** A substitution for one test: given the PEP's request and the real source, what the PEP receives. */
 let substitute: ((input: Parameters<JoinAssertionSource["obtain"]>[0], real: JoinAssertionSource) => Promise<string | undefined>) | undefined;
 
+const previousLegacyIssuers = process.env.MISSION_LEGACY_ISSUERS;
 beforeAll(async () => {
+  // Legacy mode (#2095): the MAS each launcher case approves at is in the
+  // reference's default configuration. Its MAS process inherits the setting.
+  process.env.MISSION_LEGACY_ISSUERS = [MAS_PORT + 2, MAS_PORT + 4].map((port) => `http://127.0.0.1:${port}`).join(" ");
   // The shared separated pilot needs OpenFGA. Without it every `d` block is
   // skipped and the ungated blocks build their own fixtures, so start nothing.
   if (!fgaReachable) return;
@@ -118,10 +122,14 @@ beforeAll(async () => {
   config = joinConfig();
   const configPath = join(dir, "mas-pilot.json");
   writeFileSync(configPath, JSON.stringify(config));
-  const pdp = await newStatusClientKey(config.separated_mas.pdp_client_id, { disclose: ["provenance"] });
+  // The clients that read Mission Status read it by the signed GET (D1447):
+  // each registration lists `client_credentials`, and its record grant is
+  // `mission:read` for the payments scope.
+  const recordRead = { audiences: [CANONICAL_RESOURCE] };
+  const pdp = await newStatusClientKey(config.separated_mas.pdp_client_id, { disclose: ["provenance"], recordRead });
   pdpKey = pdp.privateJwk;
-  const pepOnly = await newStatusClientKey(PEP_ONLY);
-  const outsider = await newStatusClientKey(OUTSIDER);
+  const pepOnly = await newStatusClientKey(PEP_ONLY, { recordRead });
+  const outsider = await newStatusClientKey(OUTSIDER, { recordRead });
   const delegatePep = await newStatusClientKey(DELEGATE_PEP);
   callerKeys.set(PEP_ONLY, pepOnly.privateJwk);
   callerKeys.set(OUTSIDER, outsider.privateJwk);
@@ -161,6 +169,8 @@ afterAll(async () => {
   await pilot?.close();
   await mas?.stop();
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+  if (previousLegacyIssuers === undefined) delete process.env.MISSION_LEGACY_ISSUERS;
+  else process.env.MISSION_LEGACY_ISSUERS = previousLegacyIssuers;
 });
 
 /** A Mission the MAS approves for alice under `ap-agent`; `delegable` lets the extractor act under it. */
@@ -242,21 +252,11 @@ async function clientAssertion(caller: string, aud: string = MAS_URL): Promise<s
     .sign((await importJWK(key, "ES256")) as CryptoKey);
 }
 
-/** A Mission Status read at the MAS as `caller`, for the payments scope: its `mission` object. */
+/** A signed Mission Status read at the MAS's record endpoint as `caller`, for the payments scope: its `mission` object (D1447). */
 async function statusMission(caller: string, missionId: string): Promise<Record<string, unknown>> {
-  const res = await fetch(`${MAS_URL}/mission/status`, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      mission_id: missionId,
-      audience: CANONICAL_RESOURCE,
-      nonce: crypto.randomUUID(),
-      client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
-      client_assertion: await clientAssertion(caller),
-    }).toString(),
-  });
-  expect(res.status, `${caller} Status read`).toBe(200);
-  return (decodeJwt(await res.text()) as { mission: Record<string, unknown> }).mission;
+  const res = await signedStatusAs(MAS_URL, () => clientAssertion(caller), missionId);
+  expect(res.status, `${caller} Status read: ${res.text}`).toBe(200);
+  return (decodeJwt(res.text) as { mission: Record<string, unknown> }).mission;
 }
 
 /** The MAS's real assertion for `accessToken`, its claims edited and re-signed with the MAS's Status key. */

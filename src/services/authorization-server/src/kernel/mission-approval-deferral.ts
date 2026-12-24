@@ -510,6 +510,13 @@ export class MissionApprovalDeferralStore {
       submissionEvidence?: IntentSubmissionEvidenceFact[];
       /** The reviewer's verified authentication, which a recorded direct approval needs (#1470). */
       authentication?: DirectApprovalAuthentication;
+      /**
+       * @spec mission-base#approval (#2095): the approval service that made a
+       * headless decision, which the Mission keeps
+       * ({@link MissionKernel.approvalDecisionProvenance}); a decision with
+       * non-interactive `authentication` and no service creates no Mission.
+       */
+      decisionService?: string;
     },
   ): MissionRecord {
     const row = this.row(code);
@@ -540,6 +547,7 @@ export class MissionApprovalDeferralStore {
         approvalEventId: current.approval_event_id,
         ...(input.submissionEvidence?.length ? { submissionEvidence: input.submissionEvidence } : {}),
         ...(input.authentication ? { authentication: input.authentication } : {}),
+        ...(input.decisionService !== undefined ? { decisionService: input.decisionService } : {}),
       });
       if (mission.approval_basis.type !== "direct") {
         throw new MissionApprovalDeferralError("not_pending", "this approval event already committed another basis");

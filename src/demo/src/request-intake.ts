@@ -381,6 +381,8 @@ export async function startRequestIntake(opts: RequestIntakeOptions): Promise<Re
         // the originator is the ID Token's own issuer-qualified identity.
         identities: registration.originators.map((sub) => ({ iss: registration.issuer, sub, approver: sub })),
         ...(registration.acrValues?.length ? { acrValues: registration.acrValues } : {}),
+        // The intake's provider listens on a loopback address (D1478).
+        allowLoopbackHttp: true,
       },
       issuer,
       () => Date.now(),

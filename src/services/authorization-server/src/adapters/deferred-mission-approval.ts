@@ -64,8 +64,10 @@ import {
   type AdapterOptions,
   audienceCarriedEntries,
   clientProposalParam,
-  lifecycleMissionError,
-  MissionGrantError,
+  firstIssuanceConfirmations,
+  inactiveMissionRefusal,
+  mintLineageRefreshToken,
+  missionGrantExp,
   newResourceServer,
   resourceServerInfoFor,
   SCOPE_DECIDED_AT_SAVE,
@@ -520,7 +522,7 @@ export async function pollMissionApprovalDeferral(
         // a Mission revoked between the approval decision and the resolving
         // poll yields no token, refused as issuance gating refuses any grant
         // other than a Token Exchange, with the Mission's own mission_error.
-        throw new MissionGrantError("mission is not active", lifecycleMissionError(r.observed));
+        throw inactiveMissionRefusal("mission is not active", r.observed);
       case "invalid_dpop_proof":
         // DTR -00 Section 10.1 (#1357): the opening client under another key;
         // the deferral stays redeemable under its own.
@@ -530,9 +532,12 @@ export async function pollMissionApprovalDeferral(
         throw new errors.InvalidGrant("unknown or already-redeemed deferral_code");
     }
   }
-  // The approval is redeemed only once the credential exists: a failure
-  // before then (a token store fault, say) releases the claim, so a later
-  // poll delivers; a claim another poll settled first sends nothing.
+  // The approval is redeemed only once the credentials exist: a failure
+  // before then (a token store fault, say, or a refusal at the save-time
+  // gate) releases the claim, so a later poll delivers a fresh access token
+  // and refresh token of the same lineage, revoking none; a claim another
+  // poll settled first sends nothing. The approval is delivered once: a poll
+  // after the delivery is refused invalid_grant.
   let body: Record<string, unknown>;
   try {
     body = await mintMissionToken(opts, provider, ctx, r.mission, verified.proof.jkt, r.resource);
@@ -553,12 +558,19 @@ export async function pollMissionApprovalDeferral(
  * token the resolving poll returns, and the response body; the caller sends
  * it only once its delivery claim confirms. The Mission's provider grant is
  * bound on first delivery (compare-and-set, so one grant however many polls
- * race). The token carries the Mission's effective Authority Set, is bound to
+ * race), and lives as long as the Mission (missionGrantExp; #2095, D1379).
+ * The token carries the Mission's effective Authority Set, is bound to
  * the poll's DPoP key, and never outlives the Mission; the response carries
- * `mission_id` and `mission_expires_at` from the committed record. Its
- * audience is the resource the submission selected, as the authorization
- * code of a synchronous approval would carry it; with none, the first entry's
- * resource, as on the direct path.
+ * `mission_id` and `mission_expires_at` from the committed record, and the
+ * first-issuance confirmations. Its audience is the resource the submission
+ * selected, as the authorization code of a synchronous approval would carry
+ * it; with none, the first entry's resource, as on the direct path.
+ *
+ * @spec mission-base#token-response (#2095, owner ruling D1379 (1)): the
+ * delivery starts the Mission's own grant lineage, so it carries a refresh
+ * token of the Mission's grant ({@link mintLineageRefreshToken}), minted
+ * once the gated and counted access token is saved: a refusal at the
+ * save-time gate mints none.
  */
 async function mintMissionToken(
   opts: AdapterOptions,
@@ -575,7 +587,11 @@ async function mintMissionToken(
   if (record.grant_id) {
     grantId = record.grant_id;
   } else {
-    const grant = new provider.Grant({ accountId: record.subject.sub, clientId: record.client_id });
+    const grant = new provider.Grant({
+      accountId: record.subject.sub,
+      clientId: record.client_id,
+      exp: missionGrantExp(record.expires_at),
+    } as never);
     for (const entry of effective) (grant as unknown as { addRar: (d: unknown) => void }).addRar(entry);
     grantId = kernel.bindFirstGrant(record.id, await grant.save());
   }
@@ -600,14 +616,25 @@ async function mintMissionToken(
   at.jkt = jkt;
   ctx.oidc.entity("AccessToken", at);
   const jwt = await at.save();
+  const refreshToken = await mintLineageRefreshToken(opts, provider, ctx, {
+    record,
+    grantId,
+    jkt,
+    gty: DEFERRED_GRANT_TYPE,
+    ...(at.scope ? { scope: at.scope } : {}),
+  });
   return {
     access_token: jwt,
     token_type: "DPoP",
     expires_in: at.expiration,
+    ...(refreshToken ? { refresh_token: refreshToken } : {}),
     ...(at.scope ? { scope: at.scope } : {}),
     authorization_details: carried,
     mission_id: record.id,
     mission_expires_at: record.expires_at,
+    // @spec mission-intent#confirming, mission-approval-ceremony#confirming:
+    // the resolving poll first issues tokens under the Mission.
+    ...firstIssuanceConfirmations(record),
   };
 }
 

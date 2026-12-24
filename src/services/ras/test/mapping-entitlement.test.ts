@@ -67,7 +67,8 @@ interface GrantOverrides {
   sub?: string | null; // null = omit entirely, "" = present but empty (malformed)
   missionSubject?: { iss: string; sub: string } | null; // null = omit entirely
   missionId?: string | null; // null = omit entirely, "" = present but empty (malformed)
-  missionAuthorityHash?: string | null; // null = omit entirely, "" = present but empty (malformed)
+  /** An `authority_hash` the issuer wrongly carries; absent by default, as the issuer sends none. */
+  missionAuthorityHash?: string;
   identityContinuationHandle?: string;
   /** The Mission's `expires_at`; every grant carries one by default, null omits it. */
   missionExpiresAt?: string | null;
@@ -83,11 +84,14 @@ interface GrantOverrides {
   cnf?: { jkt: string } | null;
 }
 
+/** A JWT's payload, read without verification. */
+const payloadOf = (jwt: string) => JSON.parse(Buffer.from(jwt.split(".")[1] as string, "base64url").toString());
+
 async function mintGrant(overrides: GrantOverrides = {}): Promise<string> {
   const nowS = Math.floor(Date.now() / 1000);
   const mission: Record<string, unknown> = { issuer: AS_ISS };
   if (overrides.missionId !== null) mission.id = overrides.missionId ?? "mission-1";
-  if (overrides.missionAuthorityHash !== null) mission.authority_hash = overrides.missionAuthorityHash ?? "sha-256:test";
+  if (overrides.missionAuthorityHash !== undefined) mission.authority_hash = overrides.missionAuthorityHash;
   if (overrides.missionSubject !== null) {
     mission.subject = overrides.missionSubject ?? { iss: IDP_ISS, sub: IDP_SUB };
   }
@@ -144,6 +148,7 @@ async function rasConfig(config: Partial<RasConfig> = {}): Promise<RasConfig> {
     issuer: RAS_ISS,
     trustedIssuers: { [AS_ISS]: { keys: [asPub as never] } },
     signKey: rasKeys.privateKey,
+    authorizeRelease: () => true,
     signKid: "ras-token",
     localTokenAudience: AUDIENCE,
     registeredClients: { [clientJkt]: REGISTERED_CLIENT_ID },
@@ -154,6 +159,23 @@ async function rasConfig(config: Partial<RasConfig> = {}): Promise<RasConfig> {
     ...config,
   };
 }
+
+it("orders RAS release after entitlement and signing without consuming a refused grant", async () => {
+  let active = true;
+  let revoke = true;
+  const server = await ras({
+    entitlement: { resolve: async () => {
+      if (revoke) active = false;
+      return { entitled: true, observed_at: new Date().toISOString() };
+    } },
+    authorizeRelease: (issuer, id) => active && issuer === AS_ISS && id === "mission-1",
+  });
+  const grant = await mintGrant();
+  await expect(server.redeem(grant, clientJkt)).rejects.toMatchObject({ code: "invalid_grant" });
+  active = true;
+  revoke = false;
+  await expect(server.redeem(grant, clientJkt)).resolves.toHaveProperty("access_token");
+});
 
 describe("RAS grant client_id match (@spec cross-domain#validation-at-resource-as, #1166, D510; ID-JAG -04 Section 4.4.1)", () => {
   const clientIdOf = (token: string) =>
@@ -459,16 +481,21 @@ describe("RAS co-resolution: base grant (@spec cross-domain#origin-principal-map
     await expect(server.redeem(grant, clientJkt)).rejects.toMatchObject({ code: "invalid_grant" });
   });
 
-  it("denies invalid_grant when mission.authority_hash is missing", async () => {
+  it("redeems a grant whose Mission claim carries no authority_hash, and the local token carries none (@spec cross-domain#cross-domain-grant, commitments#disclosure, #2095)", async () => {
     const server = await ras();
-    const grant = await mintGrant({ missionAuthorityHash: null });
-    await expect(server.redeem(grant, clientJkt)).rejects.toMatchObject({ code: "invalid_grant" });
+    const grant = await mintGrant();
+    expect(payloadOf(grant).mission).not.toHaveProperty("authority_hash");
+    const { access_token } = await server.redeem(grant, clientJkt);
+    expect(payloadOf(access_token).mission).toEqual(payloadOf(grant).mission);
   });
 
-  it("denies invalid_grant when mission.authority_hash is present but empty", async () => {
+  it("relays no authority_hash a grant wrongly carries: the local token's Mission claim omits it and keeps every other member unchanged (@spec cross-domain#cross-domain-grant, commitments#disclosure, #2095)", async () => {
     const server = await ras();
-    const grant = await mintGrant({ missionAuthorityHash: "" });
-    await expect(server.redeem(grant, clientJkt)).rejects.toMatchObject({ code: "invalid_grant" });
+    const grant = await mintGrant({ missionAuthorityHash: "sha-256:test" });
+    const { authority_hash, ...rest } = payloadOf(grant).mission as Record<string, unknown>;
+    expect(authority_hash).toBe("sha-256:test");
+    const { access_token } = await server.redeem(grant, clientJkt);
+    expect(payloadOf(access_token).mission).toEqual(rest);
   });
 
   it("denies invalid_grant on an ambiguous (duplicate) mapping entry for the same origin", async () => {

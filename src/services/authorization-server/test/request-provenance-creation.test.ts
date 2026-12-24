@@ -82,7 +82,7 @@ import {
 import { assembledCeilingOffer, progressiveFromProfile } from "../src/kernel/progressive.js";
 import { verifyRequestProvenance } from "../src/kernel/request-provenance.js";
 import type { AuthorityEntry } from "../src/kernel/types.js";
-import { aiAgents } from "./actor-profiles.helper.js";
+import { actorClients, aiAgents } from "./actor-profiles.helper.js";
 import { browserApprovalHeaders, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
@@ -288,6 +288,8 @@ beforeAll(async () => {
     approvalSessions: SESSIONS,
     capabilities: new Set<ProviderCapability>([...ALL_PROVIDER_CAPABILITIES]),
     actorProfiles: aiAgents("subagent-extractor"),
+    // The child actor, registered as a client issued refresh tokens (D1411).
+    testClients: actorClients("subagent-extractor"),
     requestProvenance: { config: TRUST, store },
   } as Parameters<typeof buildAuthorizationServer>[0]);
   server = as.provider.listen(PORT);
@@ -1114,6 +1116,7 @@ describe("the deferred expansion's activation across a restart that withdraws th
       approvalSessions: restartSessions,
       capabilities: new Set<ProviderCapability>([...ALL_PROVIDER_CAPABILITIES]),
       actorProfiles: aiAgents("subagent-extractor"),
+      testClients: actorClients("subagent-extractor"),
       kernelStore: { file: paths.store, witness: paths.witness },
       signingKeys: { ring: paths.ring },
       ...(withType ? { requestProvenance: { config: TRUST } } : {}),

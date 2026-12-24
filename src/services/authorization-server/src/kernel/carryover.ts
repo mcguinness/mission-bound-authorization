@@ -57,6 +57,7 @@ import type { DelegateCandidate } from "./delegate-matcher.js";
 import { entryDigest } from "./discharge.js";
 import { isSubsetSet } from "./derive.js";
 import { resolvedAnchors } from "./anchors.js";
+import { intentAnchorOf, intentOf } from "./intent-extension.js";
 import { inheritOrigins } from "./eligibility-provenance.js";
 import type { MissionKernel } from "./kernel.js";
 import { newMissionId } from "./mission-id.js";
@@ -1051,6 +1052,9 @@ export function prepareCarryover(
     // @spec mission#integrity-anchors (#1917, D1061): the old child's
     // anchors, recorded or implied, over its immutable approved record.
     const childAnchors = resolvedAnchors(child);
+    // @spec intent#record (#2095, D1415): a Child Mission carries the Intent
+    // its creation submitted, which the carryover commits and carries.
+    const childIntentHash = intentAnchorOf(child, "Child Mission Carryover");
     const base: Omit<CarryoverEntry, "outcome"> = {
       child_id: child.id,
       issuer: child.issuer,
@@ -1059,7 +1063,7 @@ export function prepareCarryover(
       state: child.state,
       version: child.version,
       authority_hash: childAnchors.authority_hash,
-      intent_hash: childAnchors.intent_hash,
+      intent_hash: childIntentHash,
       effective_authority_hash: authorityHash(issuer, oldChildEffective as never),
       containment_version: child.containment?.containment_version ?? 0,
       discharged_digests: kernel.dischargedEntryDigests(child),
@@ -1117,7 +1121,7 @@ export function prepareCarryover(
     // later than the old child's OR its new parent's effective expiry; a
     // successor's approved extension never reaches a replacement.
     const expiresAt = kernel.resolveEffectiveExpiry({
-      requested: child.intent.expires_at,
+      requested: intentOf(child, "Child Mission Carryover").expires_at,
       createdAt: nowIso,
       ceilings: {
         parent: expiryOf.get(newParentId) as string,
@@ -1129,7 +1133,7 @@ export function prepareCarryover(
       outcome: "carry",
       replacement: {
         replacement_id: replacementId,
-        intent_hash: childAnchors.intent_hash,
+        intent_hash: childIntentHash,
         authority_hash: authorityHash(issuer, candidateAuthority as never),
         actor: { sub: child.client_id },
         parent: { issuer, mission_id: newParentId },
@@ -1646,7 +1650,7 @@ export function applyCarryoverInCallerTx(
     // effective-expiry hook. A successor's approved extension moves `parent`
     // later and still cannot extend a replacement.
     const expiresAt = kernel.resolveEffectiveExpiry({
-      requested: oldChild.intent.expires_at,
+      requested: intentOf(oldChild, "Child Mission Carryover").expires_at,
       createdAt,
       ceilings: { parent: newParent.expires_at, carriedFrom: oldChild.expires_at },
     });
@@ -1694,7 +1698,7 @@ export function applyCarryoverInCallerTx(
       id: proposal.replacement_id,
       issuer,
       state: "active",
-      intent: oldChild.intent,
+      intent: intentOf(oldChild, "Child Mission Carryover"),
       authority_set: authority,
       eligibility_provenance: replacementProvenance,
       child_actor_provenance: replacementChildActorProvenance,
@@ -1710,7 +1714,7 @@ export function applyCarryoverInCallerTx(
       ]),
       // The replacement carries the old child's intent, so its intent anchor
       // is the old child's, recorded or implied (#1917).
-      intent_hash: resolvedAnchors(oldChild).intent_hash,
+      intent_hash: intentAnchorOf(oldChild, "Child Mission Carryover"),
       authority_hash: replacementAuthorityHash,
       subject: oldChild.subject,
       approval_basis: approvalBasis,
@@ -1748,10 +1752,17 @@ export function applyCarryoverInCallerTx(
         `the recomputed expiry of ${entry.child_id} exceeds the rendered ceiling`,
       );
     }
+    // @spec mission-base#creation-paths, mission-base#lineage (#2095,
+    // D1411): the replacement is a successor of the old child, so its own
+    // renewal form is decided for its client (the old child's) now and keeps
+    // the old child's renewal constraints: never `refresh` after a `none`
+    // child. A refusal rolls the whole batch back.
+    const renewal = kernel.renewalForCreation(record.client_id, oldChild.id);
     // @spec discharge#discharge-authority — a carried condition does not first
     // enter the replacement: its discharge-authority pin is the old child's,
     // inherited through the pairing, never resolved again.
     kernel.insertRecord(record, undefined, {
+      renewal,
       inheritPinsFrom: { missionId: oldChild.id, pairs },
       source: { inherited: originRoot },
       // @spec mission#transformation-capabilities (#1503 finding 7, D733

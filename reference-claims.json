@@ -1,0 +1,12 @@
+{
+ "about": "The ledger capabilities the reference authorization server claims where it advertises Mission metadata, read by scripts/check-advertisement-gate.mjs (D1438). Each provider capability verified for that advertisement (MISSION_BASE_VERIFIED_CAPABILITIES in src/services/authorization-server/src/adapters/capabilities.ts) maps to the ledger capability that gates its rows; `configuration` lists the claims the advertising configuration makes whichever capabilities are enabled.",
+ "verified_capabilities": {
+  "introspection": "core.introspection",
+  "revocation-propagation": "status.revocation-propagation",
+  "derivation-limits": "derivation-limits.limit",
+  "token-exchange": "base.token-exchange"
+ },
+ "configuration": [
+  "base.renewal-refresh"
+ ]
+}

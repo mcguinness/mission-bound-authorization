@@ -921,8 +921,7 @@ function approverAuthorized(
  *   the bytes held), whether Derivation Limits is implemented, and, for each
  *   delegable entry, the committed policy state its figure comes from (the
  *   maximum a held policy states, why one cannot be read, or the deployment
- *   figure shown). The lines are a rendering of exactly these; the async
- *   delegation statement is the deployment's constant and outside it.
+ *   figure shown). The lines are a rendering of exactly these.
  */
 export interface GovernedPolicyConsentDisclosure {
   root: ActivationPolicyRef;
@@ -936,22 +935,16 @@ export interface GovernedPolicyConsentDisclosure {
 export function governedPolicyConsentDisclosure(
   kernel: MissionKernel,
   root: { id: string; version: string },
-  opts: { asyncDelegation?: boolean } = {},
 ): GovernedPolicyConsentDisclosure {
   const config = requireConfig(kernel);
   const held = Object.hasOwn(config.roots, root.id) ? config.roots[root.id] : undefined;
   if (!held || held.version !== root.version) {
     throw new GovernedPolicyError("root_not_held", `governed policy ${root.id} version ${root.version} is not a root this issuer holds`);
   }
-  return disclosureOf(kernel, root.id, held, opts.asyncDelegation ?? false);
+  return disclosureOf(kernel, root.id, held);
 }
 
-function disclosureOf(
-  kernel: MissionKernel,
-  id: string,
-  held: RegisteredActivationPolicy,
-  asyncDelegation: boolean,
-): GovernedPolicyConsentDisclosure {
+function disclosureOf(kernel: MissionKernel, id: string, held: RegisteredActivationPolicy): GovernedPolicyConsentDisclosure {
   const issuer = kernel.issuerId();
   const { authority_ceiling: ceiling } = parseGovernedPolicyRoot(held.content);
   const ref: ActivationPolicyRef = { id, version: held.version, digest: approvalPolicyDigest(issuer, held) };
@@ -962,7 +955,6 @@ function disclosureOf(
     ...(derivationLimits ? {} : { derivationLimits: false }),
     figures,
     held: policyHeld,
-    asyncDelegation,
   });
   const perChild = ceiling.map((entry, i) => {
     const grant = entry.delegation?.children as { child_creation_policy?: ActivationPolicyRef } | undefined;
@@ -973,7 +965,7 @@ function disclosureOf(
   const committed = canonicalize({ root: ref, derivation_limits: derivationLimits, per_child: perChild } as unknown as JsonValue);
   return {
     root: ref,
-    instance: derivationLimits ? standingConsentLines(NO_FINITE_MAXIMUM, "governed Mission", { asyncDelegation }) : [],
+    instance: derivationLimits ? standingConsentLines(NO_FINITE_MAXIMUM, "governed Mission") : [],
     child_grants,
     child_derivation_maxima: figures,
     commitment: `sha-256:${createHash("sha256").update(committed).digest("base64url")}`,
@@ -1039,7 +1031,7 @@ export function recordGovernedPolicyConsent(
       `a consent to governed policy ${input.root.id} carries the commitment of the disclosure rendered to its approver`,
     );
   }
-  const disclosure = disclosureOf(kernel, input.root.id, held, false);
+  const disclosure = disclosureOf(kernel, input.root.id, held);
   if (disclosure.commitment !== input.disclosure) {
     throw new GovernedPolicyError(
       "disclosure_changed",
@@ -1592,6 +1584,11 @@ export function activateGovernedPolicy(kernel: MissionKernel, input: GovernedAct
   };
   assertGovernedPolicyRecord(unsigned, basis);
 
+  // @spec mission-base#creation-paths, mission-base#lineage (#2095, D1411):
+  // an activation has no predecessor, so the ordinary rules for its client
+  // now, before anything is signed or written.
+  const renewal = kernel.renewalForCreation(input.clientId);
+
   // Step 9: sign, then persist the record with the active Mission in ONE
   // commit. Any failure rolls back the Mission with it.
   let signed: ApprovalGovernanceRecord | undefined;
@@ -1599,6 +1596,7 @@ export function activateGovernedPolicy(kernel: MissionKernel, input: GovernedAct
     withTransaction(kernel.db, () => {
       signed = signApprovalGovernanceRecord(unsigned, kernel.statusSigner());
       kernel.insertRecord(record, undefined, {
+        renewal,
         source: resolvedSource,
         ...(deciding.evaluator ? { activationPolicies: [{ ref: deciding.ref, snapshot: deciding.evaluator }] } : {}),
         // @spec mission#transformation-capabilities (#1503 finding 7, D733

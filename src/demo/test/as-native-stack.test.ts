@@ -4,7 +4,7 @@
  * #253's first runtime target, the AS-native payments composition, exactly as
  * `composeStack({ target: "as-native" })` assembles it for `pnpm as-native`:
  * the real authorization server, running the issuance profile plus exactly
- * `lifecycle-revoke` and `transaction-authorization` (D332), issues a
+ * the D332 capability set under the record policy (W2 slice 6), issues a
  * Mission-bound token over PAR, approval and the token endpoint, and the
  * client presents it over the HTTP MCP transport at the declared resource
  * audience with a DPoP proof. Under D315 that endpoint is the target's only
@@ -63,8 +63,8 @@ import { issueMissionToken, resolveMissionApproval, type UpstreamApprovalConsole
 import { asNativeLaunchOptions, launchAsNative } from "../src/as-native.js";
 import { initEvidenceKeyFile } from "../src/evidence-key-files.js";
 import { ISSUANCE_ONLY_CAPABILITIES } from "../src/issuance-only.js";
-import { requestLifecycle } from "../src/lifecycle-client.js";
 import { resourcePolicyAdmin } from "../src/resource-policy-admin.js";
+import { operatorBasic } from "../src/revocation-evidence.js";
 import {
   clientAssertionSigner,
   type IssuedMission,
@@ -109,6 +109,17 @@ async function reachable(): Promise<boolean> {
 const up = await reachable();
 if (!up) console.warn("OpenFGA unreachable; skipping the [FGA] as-native composition");
 
+// Legacy mode (#2095): every issuer this file drives with the client is in the
+// reference's default configuration.
+const previousLegacyIssuers = process.env.MISSION_LEGACY_ISSUERS;
+beforeAll(() => {
+  process.env.MISSION_LEGACY_ISSUERS = [14105, 14106, 14107, 14108, 14111, 14112, 14113].map((port) => `http://localhost:${port}`).join(" ");
+});
+afterAll(() => {
+  if (previousLegacyIssuers === undefined) delete process.env.MISSION_LEGACY_ISSUERS;
+  else process.env.MISSION_LEGACY_ISSUERS = previousLegacyIssuers;
+});
+
 const AT_TYPE = "urn:ietf:params:oauth:token-type:access_token";
 const TOKEN_EXCHANGE = "urn:ietf:params:oauth:grant-type:token-exchange";
 const CLIENT_ASSERTION_TYPE = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
@@ -120,14 +131,24 @@ const JWT_BEARER = "urn:ietf:params:oauth:grant-type:jwt-bearer";
 const DEFERRED = "urn:ietf:params:oauth:grant-type:deferred";
 const DISPATCH = "urn:ietf:params:oauth:grant-type:mission-dispatch";
 
-/** The optional capabilities D332 enables beyond the always-on issuance profile, and no others. */
+/** The optional capabilities D332 enables beyond the always-on issuance profile, as W2 slice 6 amends it, and no others. */
 const ENABLED: ReadonlySet<ProviderCapability> = new Set<ProviderCapability>([
   "introspection",
   "revocation-propagation",
   "derivation-limits",
-  "lifecycle-revoke",
   "transaction-authorization",
 ]);
+/**
+ * @spec mission-base#lifecycle (W2 slice 6, D1460 T-F2): the capabilities
+ * whose surfaces the target serves, as the AS reports them beside its
+ * configured set: the set, and RFC 7009 token revocation, which the record
+ * policy serves though the set leaves it off, at which the AS accepts a
+ * lineage's refresh token.
+ */
+const SERVED: ReadonlySet<ProviderCapability> = new Set<ProviderCapability>([...ENABLED, "token-revocation"]);
+/** The record operator's identifier under the target, and the secret every launch here is given (`MISSION_RECORD_OPERATOR_SECRET`). */
+const OPERATOR_ID = "as-native-record-operator";
+const OPERATOR_SECRET = `as-native-record-operator-${"s".repeat(24)}`;
 
 async function readJson(res: Response): Promise<Json> {
   const text = await res.text();
@@ -198,6 +219,14 @@ function initKernelWitness(storeFile: string, witnessFile: string): string {
   mkdirSync(dirname(witnessFile), { recursive: true });
   reconcileKernelRecovery({ storeFile, witnessFile, action: "init" });
   return witnessFile;
+}
+
+/** A file of one cookie-signing key, as a deployment keeps it for MISSION_COOKIE_KEYS (#2095). */
+function cookieKeysFile(dir: string): string {
+  const file = join(dir, "cookie-keys", "cookie.keys");
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${crypto.randomUUID()}${crypto.randomUUID()}\n`, { mode: 0o600 });
+  return file;
 }
 
 describe("the as-native target excludes the MAS join route at startup (D315)", () => {
@@ -328,27 +357,62 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
       }).toString(),
     });
   };
-  /** A lifecycle-endpoint request under the shipped dev service token (`mission_lifecycle`). */
+  /**
+   * A client credentials request at the token endpoint for `resource`, as
+   * `ap-agent` when `assertion` is given, otherwise with `headers` alone.
+   */
+  const clientCredentials = async (
+    assertion: string | undefined,
+    resource: string,
+    scope = "mission:read",
+    headers: Record<string, string> = {},
+  ): Promise<Answer> =>
+    send("/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", ...headers },
+      body: new URLSearchParams({
+        grant_type: "client_credentials",
+        resource,
+        scope,
+        ...(assertion ? { client_assertion: assertion, client_assertion_type: CLIENT_ASSERTION_TYPE } : {}),
+      }).toString(),
+    });
+  /** The record operator's bodyless DELETE at the Mission Record endpoint (W2 slice 6). */
+  const operatorDelete = (id: string): Promise<Response> =>
+    fetch(`${asUrl}/missions/${encodeURIComponent(id)}`, { method: "DELETE", headers: { authorization: operatorBasic(authServer().recordOperator) } });
+  /**
+   * A request at the dev lifecycle route under the composition's operator
+   * token, registered explicitly (D1466): a deployment with the record policy
+   * does not serve that route (D1468).
+   */
   const lifecycleOn = (id: string, body: Json): Promise<Answer> =>
     send(`/missions/${id}/lifecycle`, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
+      headers: { "content-type": "application/json", "x-service-token": authServer().operatorServiceToken },
       body: JSON.stringify({ nonce: randomUUID(), ...body }),
+    });
+  /**
+   * A request at the advertised Lifecycle endpoint, each member a form value
+   * (a structured one JSON-encoded): served only where a Lifecycle operation
+   * is enabled, so the probe of each operation's capability.
+   */
+  const advertisedLifecycle = (id: string, body: Json): Promise<Answer> =>
+    send("/mission/lifecycle", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams(
+        Object.entries({ mission_id: id, nonce: randomUUID(), ...body }).map(([k, v]) => [k, typeof v === "string" ? v : JSON.stringify(v)]),
+      ).toString(),
     });
   const devRoute = (jkt: string): Promise<Answer> =>
     send("/dev/ordinary-token", {
       method: "POST",
-      headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
+      headers: { "content-type": "application/json", "x-service-token": authServer().operatorServiceToken },
       body: JSON.stringify({ sub: "alice", client_id: "ap-agent", scope: "payments.read", jkt }),
     });
   const expectUnsupportedGrant = (r: Answer) => {
     expect(r.status, JSON.stringify(r.body)).toBe(400);
     expect(r.body.error).toBe("unsupported_grant_type");
-  };
-  const expectOperationDisabled = (r: Answer, operation: string) => {
-    expect(r.status, JSON.stringify(r.body)).toBe(400);
-    expect(r.body.error).toBe("invalid_request");
-    expect(r.body.error_description).toBe(`operation ${operation} is not enabled on this deployment`);
   };
   /** A route nothing serves: Koa's plain-text 404, not a JSON refusal from a handler. */
   const expectUnservedRoute = (r: Answer) => {
@@ -369,24 +433,12 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
    * One probe for each optional capability the target leaves off (D332),
    * asserting that capability's standard refusal on the running AS and the
    * absence of the metadata it would advertise: the floor's own probes
-   * (`issuance-only-capabilities.test.ts`) on this target. The five
+   * (`issuance-only-capabilities.test.ts`) on this target. The
    * token-exchange profiles share one gate: with none enabled the exchange
    * grant is not registered, so each profile's own request is refused
    * `unsupported_grant_type`.
    */
   const disabledProbes: Record<string, (meta: Json) => Promise<void>> = {
-    "async-delegation": async (meta) => {
-      expectUnsupportedGrant(
-        await token({
-          grant_type: TOKEN_EXCHANGE,
-          request_refresh_token: "true",
-          subject_token: issued.accessToken,
-          subject_token_type: AT_TYPE,
-          resource: CANONICAL_RESOURCE,
-        }),
-      );
-      expectAbsent(meta, "delegated_refresh_token_profile_supported");
-    },
     "child-delegation": async (meta) => {
       expectUnsupportedGrant(
         await token({
@@ -449,15 +501,15 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
         expectUnavailable(
           await send(path, {
             method: "POST",
-            headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
+            headers: { "content-type": "application/json", "x-service-token": authServer().operatorServiceToken },
             body: JSON.stringify({}),
           }),
         );
       }
     },
     containment: async () => {
-      expectOperationDisabled(
-        await lifecycleOn(missionId, {
+      expectUnservedRoute(
+        await advertisedLifecycle(missionId, {
           operation: "contain",
           event: {
             type: "credential_compromise",
@@ -467,7 +519,6 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
           },
           remove: [{ resource: CANONICAL_RESOURCE, actions: ["payments:invoice.read"] }],
         }),
-        "contain",
       );
       // Protected-event ingestion is the capability's second surface.
       expectUnavailable(
@@ -478,24 +529,41 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
         }),
       );
     },
-    discharge: async (meta) => {
-      expectOperationDisabled(
-        await lifecycleOn(missionId, { operation: "discharge", entry: "e1", condition: "c1", event_id: randomUUID() }),
-        "discharge",
+    discharge: async () => {
+      expectUnservedRoute(
+        await advertisedLifecycle(missionId, { operation: "discharge", entry: "e1", condition: "c1", event_id: randomUUID() }),
       );
-      // `mission_status_signing_alg_values_supported` stays advertised: the
-      // Lifecycle endpoint's `revoke` signs its response (capabilitySet).
     },
-    "lifecycle-extended": async () => {
+    // With no Lifecycle operation enabled, no Lifecycle endpoint is served or
+    // advertised, nor the signing algorithms its responses use. `revoke` is
+    // no Lifecycle operation (W2 slice 7): the record `DELETE` revokes.
+    "lifecycle-extended": async (meta) => {
       for (const operation of ["suspend", "resume", "complete"]) {
-        expectOperationDisabled(await lifecycleOn(missionId, { operation }), operation);
+        expectUnservedRoute(await advertisedLifecycle(missionId, { operation }));
       }
+      // The record policy serves no development route (D1468), its registered
+      // operator token notwithstanding.
+      expectUnservedRoute(await lifecycleOn(missionId, { operation: "suspend" }));
+      expectUnservedRoute(
+        await send("/mission/lifecycle", {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({ mission_id: missionId, operation: "revoke", nonce: randomUUID() }).toString(),
+        }),
+      );
+      expectAbsent(
+        meta,
+        "mission_lifecycle_endpoint",
+        "mission_lifecycle_endpoint_auth_methods_supported",
+        "mission_lifecycle_endpoint_auth_signing_alg_values_supported",
+        "mission_status_signing_alg_values_supported",
+      );
     },
     status: async (meta) => {
       expectUnservedRoute(
-        await send(`/missions/${missionId}/status`, { headers: { "x-service-token": DEV_SERVICE_TOKEN } }),
+        await send(`/missions/${missionId}/status`, { headers: { "x-service-token": authServer().operatorServiceToken } }),
       );
-      expectAbsent(meta, "mission_status_endpoint");
+      expectAbsent(meta, "mission_status_endpoint", "mission_status_supported");
     },
     "status-list": async () => {
       const r = await send(`/statuslist/${STATUS_LIST_ID}`);
@@ -523,16 +591,6 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
       expectUnservedRoute(await send("/me", { headers: { authorization: `Bearer ${issued.accessToken}` } }));
       expectUnservedRoute(await send("/session/end"));
       expectAbsent(meta, "userinfo_endpoint", "end_session_endpoint");
-    },
-    "token-revocation": async (meta) => {
-      expectUnservedRoute(
-        await send("/token/revocation", {
-          method: "POST",
-          headers: { "content-type": "application/x-www-form-urlencoded" },
-          body: new URLSearchParams({ token: issued.accessToken }).toString(),
-        }),
-      );
-      expectAbsent(meta, "revocation_endpoint");
     },
   };
 
@@ -809,26 +867,33 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
     },
 
     async capabilitySet(): Promise<void> {
-      // D332: the floor's set plus transaction authorization, and nothing else.
+      // D332 as W2 slices 6 and 7 amend it: the floor's set plus transaction
+      // authorization, and nothing else.
       // The floor keeps Introspection, Revocation propagation and Derivation
       // Limits on, as before each became a capability (#2018).
       expect([...AS_NATIVE_CAPABILITIES].sort()).toEqual([
         "derivation-limits",
         "introspection",
-        "lifecycle-revoke",
         "revocation-propagation",
         "transaction-authorization",
       ]);
-      expect(AS_NATIVE_CAPABILITIES).toEqual(new Set([...ISSUANCE_ONLY_CAPABILITIES, "transaction-authorization"]));
+      expect(AS_NATIVE_CAPABILITIES).toEqual(
+        new Set<ProviderCapability>([...ISSUANCE_ONLY_CAPABILITIES, "transaction-authorization"]),
+      );
       expect(authServer().capabilities).toEqual(AS_NATIVE_CAPABILITIES);
+      // @spec mission-base#lifecycle (D1460 T-F2): the served report beside
+      // the configured set, which the record policy widens by token
+      // revocation alone; the endpoint below is that surface.
+      expect(authServer().servedCapabilities).toEqual(SERVED);
       const meta = (await (await fetch(`${asUrl}/.well-known/openid-configuration`)).json()) as Record<string, unknown>;
-      // oidc-provider always lists `implicit`; no client registers a response type that uses it.
-      expect(meta.grant_types_supported).toEqual(["implicit", "authorization_code", "refresh_token"]);
-      // `lifecycle-revoke` serves the Mission Lifecycle endpoint, answered with
-      // the signed Mission Status Response (#1191).
-      expect(meta.mission_lifecycle_endpoint).toBe(`${asUrl}/mission/lifecycle`);
-      expect(meta.mission_lifecycle_endpoint_auth_methods_supported).toEqual(["private_key_jwt"]);
-      expect(meta.mission_status_signing_alg_values_supported).toEqual(["ES256"]);
+      // oidc-provider always lists `implicit`; no client registers a response
+      // type that uses it. The record policy adds client credentials, for the
+      // record endpoint only.
+      expect(meta.grant_types_supported).toEqual(["implicit", "authorization_code", "refresh_token", "client_credentials"]);
+      // The record policy (W2 slice 6): the Mission Record endpoint, and the
+      // RFC 7009 endpoint at which a lineage's refresh token is revoked.
+      expect(meta.mission_record_endpoint).toBe(`${asUrl}/missions`);
+      expect(meta.revocation_endpoint).toBe(`${asUrl}/token/revocation`);
       expect(meta.transaction_authorization_endpoint).toBe(`${asUrl}/transaction`);
       for (const member of [
         "mission_child_delegation_supported",
@@ -837,22 +902,141 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
         "delegated_refresh_token_profile_supported",
         "userinfo_endpoint",
         "end_session_endpoint",
-        "revocation_endpoint",
+        // Withdrawn by the record policy, or served by no enabled Lifecycle operation.
+        "mission_bound_authorization_supported",
+        "mission_lifecycle_endpoint",
+        "mission_status_signing_alg_values_supported",
+        // No status capability, and no Mission request member: the target is
+        // reached in legacy mode.
+        "mission_status_endpoint",
+        "mission_status_supported",
+        "mission_supported",
+        "mission_intent_supported",
+        "mission_approval_ceremony_supported",
+        "mission_commitments_supported",
+        "mission_derivation_supported",
+        "mission_binding_profile_supported",
       ]) {
         expect(meta, member).not.toHaveProperty(member);
       }
+      // RFC 8414 metadata carries the same surface (W2 slice 6).
+      const rfc8414 = (await (await fetch(`${asUrl}/.well-known/oauth-authorization-server`)).json()) as Record<string, unknown>;
+      for (const member of [
+        "grant_types_supported",
+        "mission_record_endpoint",
+        "revocation_endpoint",
+        "introspection_endpoint",
+        "transaction_authorization_endpoint",
+        "authorization_details_types_metadata_endpoint",
+        "mission_max_stale_seconds",
+      ]) {
+        expect(meta[member], member).toBeDefined();
+        expect(rfc8414[member], member).toEqual(meta[member]);
+      }
+      for (const member of [
+        "mission_bound_authorization_supported",
+        "mission_lifecycle_endpoint",
+        "mission_status_signing_alg_values_supported",
+        "mission_status_endpoint",
+        "mission_supported",
+        "mission_intent_supported",
+        "mission_approval_ceremony_supported",
+        "mission_commitments_supported",
+        "mission_derivation_supported",
+        "mission_binding_profile_supported",
+      ]) {
+        expect(rfc8414, member).not.toHaveProperty(member);
+      }
+    },
+
+    // @spec mission-base#management, mission-base#lifecycle (W2 slice 6,
+    // D1441 B): the record policy, adopted whole. Each method asserts rows of
+    // the target's matrix in docs/record-policy-migration.md.
+    async recordGrants(): Promise<void> {
+      const sign = await clientAssertionSigner(asUrl, authServer().agentClientJwk);
+      const records = `${asUrl}/missions`;
+      const granted = await clientCredentials(await sign(), records, "mission:read mission:end");
+      expect(granted.status, JSON.stringify(granted.body)).toBe(200);
+      expect(granted.body).toMatchObject({ token_type: "Bearer", scope: "mission:read", expires_in: 300 });
+      expect(granted.body.refresh_token).toBeUndefined();
+      expect(await clientCredentials(await sign(), CANONICAL_RESOURCE)).toMatchObject({ status: 400, body: { error: "invalid_target" } });
+      const byOperator = await clientCredentials(undefined, records, "mission:read", { authorization: operatorBasic(authServer().recordOperator) });
+      expect(byOperator).toMatchObject({ status: 401, body: { error: "invalid_client" } });
+    },
+
+    async recordMissionRequest(): Promise<void> {
+      const sign = await clientAssertionSigner(asUrl, authServer().agentClientJwk);
+      const pushed = await send("/request", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          client_id: "ap-agent",
+          response_type: "code",
+          redirect_uri: "http://localhost:9999/cb",
+          resource: CANONICAL_RESOURCE,
+          code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+          code_challenge_method: "S256",
+          authorization_details: JSON.stringify([
+            { type: "mission_resource_access", resource: CANONICAL_RESOURCE, actions: ["payments:invoice.read"] },
+          ]),
+          mission_intent: JSON.stringify({
+            intent: { goal: "Read approved Acme invoices", target_resources: [CANONICAL_RESOURCE], expires_at: FIXTURE_EXPIRES_AT },
+          }),
+          client_assertion: await sign(),
+          client_assertion_type: CLIENT_ASSERTION_TYPE,
+        }).toString(),
+      });
+      expect(pushed).toMatchObject({
+        status: 400,
+        body: { error: "invalid_request", error_description: "a Mission request requires mission_expires_in" },
+      });
+    },
+
+    async recordAccess(): Promise<void> {
+      const spare = await issueRead();
+      const spareId = missionIdOf(spare.accessToken);
+      const record = `${asUrl}/missions/${encodeURIComponent(spareId)}`;
+      const sign = await clientAssertionSigner(asUrl, authServer().agentClientJwk);
+      const endpointToken = String((await clientCredentials(await sign(), `${asUrl}/missions`)).body.access_token);
+      const own = await send(`/missions/${encodeURIComponent(spareId)}`, {
+        headers: { authorization: `Bearer ${endpointToken}`, accept: "application/json" },
+      });
+      expect(own.status, JSON.stringify(own.body)).toBe(200);
+      expect(own.body).toMatchObject({ id: spareId, state: "active" });
+      const byAgent = await fetch(record, { method: "DELETE", headers: { authorization: `Bearer ${endpointToken}` } });
+      await byAgent.arrayBuffer();
+      expect(byAgent.status).toBe(403);
+      expect(byAgent.headers.get("www-authenticate")).toMatch(/^Bearer error="insufficient_scope", scope="mission:end"/);
+      const byOperator = await fetch(record, { headers: { authorization: operatorBasic(authServer().recordOperator), accept: "application/json" } });
+      await byOperator.arrayBuffer();
+      expect(byOperator.status).toBe(401);
+      // RFC 7009 (mission-base#lifecycle): the structured access token is not
+      // revocable there, and revoking it alone would not end the Mission;
+      // revoking the lineage's refresh token does.
+      const revoke = async (token: string, hint: string): Promise<Answer> =>
+        send("/token/revocation", {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            token,
+            token_type_hint: hint,
+            client_assertion: await sign(),
+            client_assertion_type: CLIENT_ASSERTION_TYPE,
+          }).toString(),
+        });
+      expect(await revoke(spare.accessToken, "access_token")).toMatchObject({ status: 400, body: { error: "unsupported_token_type" } });
+      expect(stack.kernel.get(spareId)?.state).toBe("active");
+      const refresh = spare.artifacts.token.response.refresh_token;
+      expect(typeof refresh).toBe("string");
+      const ended = await revoke(String(refresh), "refresh_token");
+      expect(ended.status, JSON.stringify(ended.body)).toBe(200);
+      expect(stack.kernel.get(spareId)?.termination?.reason).toBe("revoked");
     },
 
     async disabledSurfaces(): Promise<void> {
       // A Mission of its own, so revoking it leaves the other tests' Missions active.
       const spare = await issueRead();
       const spareId = missionIdOf(spare.accessToken);
-      const lifecycle = (operation: string) =>
-        fetch(`${asUrl}/missions/${spareId}/lifecycle`, {
-          method: "POST",
-          headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
-          body: JSON.stringify({ operation, nonce: randomUUID() }),
-        });
       // No token-exchange profile is enabled, so the exchange grant is not registered.
       const exchanged = await tokenGrantRequest(asUrl, authServer().agentClientJwk, spare.dpopKeys, {
         grant_type: TOKEN_EXCHANGE,
@@ -863,29 +1047,28 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
       });
       expect(exchanged.status, JSON.stringify(exchanged.body)).toBe(400);
       expect(exchanged.body.error).toBe("unsupported_grant_type");
-      // `lifecycle-extended` is off: suspend is refused and the Mission stays active.
-      const suspend = await lifecycle("suspend");
-      const suspendBody = (await suspend.json()) as Record<string, unknown>;
-      expect(suspend.status, JSON.stringify(suspendBody)).toBe(400);
-      expect(suspendBody.error).toBe("invalid_request");
-      expect(suspendBody.error_description).toBe("operation suspend is not enabled on this deployment");
+      // `lifecycle-extended` is off, and no other Lifecycle operation is on:
+      // no Lifecycle endpoint is served, and under the record policy no
+      // development route either (D1468). Suspend reaches nothing and the
+      // Mission stays active.
+      expectUnservedRoute(await advertisedLifecycle(spareId, { operation: "suspend" }));
+      expectUnservedRoute(await lifecycleOn(spareId, { operation: "suspend" }));
       expect(stack.kernel.get(spareId)?.state).toBe("active");
-      // `lifecycle-revoke` is on: the dedicated lifecycle console revokes at the
-      // advertised endpoint by private-key JWT (#1191).
-      const revoke = await requestLifecycle(asUrl, authServer().lifecycleConsole, {
-        mission_id: spareId,
-        operation: "revoke",
-        nonce: randomUUID(),
-      });
-      expect(revoke.status, revoke.text).toBe(200);
-      expect(revoke.contentType).toBe("application/mission-status-response+jwt");
+      // Revocation is the record endpoint's (W2 slices 6 and 7): the record
+      // operator revokes with the bodyless DELETE, by HTTP Basic.
+      expect(authServer().recordOperator.id).toBe(OPERATOR_ID);
+      const ended = await operatorDelete(spareId);
+      expect(ended.status).toBe(204);
+      expect(await ended.text()).toBe("");
       expect(stack.kernel.get(spareId)?.termination?.reason).toBe("revoked");
     },
 
     async everyDisabledCapability(): Promise<void> {
-      // Exactly one probe for every optional capability outside the D332 set.
+      // Exactly one probe for every optional capability the AS reports it
+      // does not serve: outside the D332 set, token revocation aside, which
+      // the record policy serves (recordPolicy).
       expect(Object.keys(disabledProbes).sort()).toEqual(
-        ALL_PROVIDER_CAPABILITIES.filter((c) => !ENABLED.has(c)).sort(),
+        ALL_PROVIDER_CAPABILITIES.filter((c) => !authServer().servedCapabilities.has(c)).sort(),
       );
       const meta = (await send("/.well-known/openid-configuration")).body;
       // Every probe runs, so a failure names each capability that answered.
@@ -946,10 +1129,11 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
       expect(authServer().devOrdinaryIssuance).toBe(true);
       const keys: DpopKeys = await generateKeyPair("ES256", { extractable: true });
       const jkt = await calculateJwkThumbprint(await exportJWK(keys.publicKey));
-      // Minted by the test-only fixture's dev route, which the target does not serve.
+      // Minted by the test-only fixture's dev route, which the target does not
+      // serve, under the composition's operator token (D1466).
       const minted = await fetch(`${asUrl}/dev/ordinary-token`, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
+        headers: { "content-type": "application/json", "x-service-token": authServer().operatorServiceToken },
         body: JSON.stringify({ sub: "alice", client_id: "ap-agent", scope: "payments.read", jkt }),
       });
       expect(minted.status, await minted.clone().text()).toBe(200);
@@ -1158,8 +1342,8 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
 
     // @spec runtime#state-freshness (#253 acceptance): this target's declared
     // Mission-state source is the kernel's committed state, read inside each
-    // request (D293), so the decision after a revocation at the advertised
-    // lifecycle endpoint refuses mission_inactive, with no effect.
+    // request (D293), so the decision after the record operator's revocation
+    // at the Mission Record endpoint refuses mission_inactive, with no effect.
     async revokedMission(): Promise<void> {
       const spare = await issueRead();
       const spareId = missionIdOf(spare.accessToken);
@@ -1172,12 +1356,8 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
         }
       };
       expect((await readOnce()).ok).toBe(true);
-      const revoke = await requestLifecycle(asUrl, authServer().lifecycleConsole, {
-        mission_id: spareId,
-        operation: "revoke",
-        nonce: randomUUID(),
-      });
-      expect(revoke.status, revoke.text).toBe(200);
+      const revoke = await operatorDelete(spareId);
+      expect(revoke.status).toBe(204);
       expect(stack.kernel.get(spareId)?.termination?.reason).toBe("revoked");
 
       const before = snapshot();
@@ -1211,12 +1391,9 @@ function targetFixture(opts: { live: boolean; asPort: number; ordinaryTokenMinti
         const prepare = await client.callTool("hold_transfer", { invoice_id: "inv-1" });
         expect(prepare.ok, JSON.stringify(prepare)).toBe(true);
 
-        const revoke = await requestLifecycle(asUrl, authServer().lifecycleConsole, {
-          mission_id: payId,
-          operation: "revoke",
-          nonce: randomUUID(),
-        });
-        expect(revoke.status, revoke.text).toBe(200);
+        const revoke = await operatorDelete(payId);
+        expect(revoke.status).toBe(204);
+        expect(stack.kernel.get(payId)?.termination?.reason).toBe("revoked");
 
         const before = snapshot();
         const commit = await client.callTool("execute_wire_transfer", { invoice_id: "inv-1", idempotency_key: `idem_${randomUUID()}` });
@@ -1351,13 +1528,22 @@ describe("the as-native target over HTTP MCP with DPoP, OpenFGA client stubbed (
     const statement = meta.enforcement_scope_statement as { mediated_scope: { mission_establishment_mode: unknown } };
     expect(statement.mediated_scope.mission_establishment_mode).toBe("credential_carried");
   });
-  it("runs exactly the D332 AS capability set, the issuance profile plus lifecycle-revoke and transaction-authorization, and advertises only that surface", async () => {
+  it("runs exactly the D332 AS capability set as W2 slice 6 amends it, the issuance profile plus introspection, revocation-propagation, derivation-limits and transaction-authorization, and advertises only that surface and the record policy's", async () => {
     await stubbed.capabilitySet();
   });
-  it("refuses a disabled optional surface with its standard error (token exchange, lifecycle suspend) while lifecycle revoke is served", async () => {
+  it("refuses a disabled optional surface with its standard error (token exchange, lifecycle suspend), and the record operator's DELETE revokes", async () => {
     await stubbed.disabledSurfaces();
   });
-  it("refuses every optional AS capability outside the D332 set with its standard error: one probe for each of the 15, and no Mission touched", async () => {
+  it("record policy, grants: ap-agent's own registration takes a 300-second bearer record endpoint token, mission:read only though it asks for mission:end too, and no refresh token; any other resource is refused invalid_target; the record operator's credential obtains none (W2 slice 6)", async () => {
+    await stubbed.recordGrants();
+  });
+  it("record policy, Mission requests: authorization_details without mission_expires_in is refused invalid_request (W2 slice 6)", async () => {
+    await stubbed.recordMissionRequest();
+  });
+  it("record policy, access and revocation: ap-agent reads its own Mission as JSON with its endpoint token, which cannot end it (403 insufficient_scope); the operator's credential reads nothing; at the RFC 7009 endpoint ap-agent's access token is refused unsupported_token_type and the Mission stays active, and revoking its refresh token ends the Mission (W2 slice 6)", async () => {
+    await stubbed.recordAccess();
+  });
+  it("refuses every optional AS capability outside the D332 set with its standard error, token revocation aside, which the record policy serves: one probe for each of the 13, and no Mission touched", async () => {
     await stubbed.everyDisabledCapability();
   });
   it("serves no dev ordinary-token route: the AS arms no dev ordinary issuance, and the route answers 501 temporarily_unavailable and mints nothing", async () => {
@@ -1442,6 +1628,7 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
     ...asNativeLaunchOptions({
       ...(env.MISSION_KEY_RING ? {} : { MISSION_EPHEMERAL_KEYS: "1" }),
       ...(env.MISSION_PEP_EVIDENCE_KEYS ? {} : { MISSION_EPHEMERAL_EVIDENCE_KEYS: "1" }),
+      MISSION_RECORD_OPERATOR_SECRET: OPERATOR_SECRET,
       ...env,
     }),
     asPort: LAUNCH_AS_PORT,
@@ -1464,14 +1651,24 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
     return file;
   };
 
-  it("composes exactly the target from its own configuration: the D332 capability set, no dev ordinary issuance, no MAS join route and no test fixture", async () => {
-    expect(asNativeLaunchOptions({ MISSION_EPHEMERAL_KEYS: "1", MISSION_EPHEMERAL_EVIDENCE_KEYS: "1" })).toEqual({
+  it("composes exactly the target from its own configuration: the D332 capability set, no dev ordinary issuance, no MAS join route and no test fixture; it requires the record operator's secret, at least 32 characters, and never prints it", async () => {
+    const operatorEnv = { MISSION_RECORD_OPERATOR_SECRET: OPERATOR_SECRET };
+    expect(asNativeLaunchOptions({ MISSION_EPHEMERAL_KEYS: "1", MISSION_EPHEMERAL_EVIDENCE_KEYS: "1", ...operatorEnv })).toEqual({
       openfgaUrl: TOPOLOGY.openfga.url,
       presharedKey: TOPOLOGY.openfga.presharedKey,
       resourcePolicyStore: { bootstrap: "development" },
       signingKeys: { ephemeral: true },
+      recordOperatorSecret: OPERATOR_SECRET,
       target: "as-native",
     });
+    // @spec mission-base#management (W2 slice 6): no operator secret, or one
+    // under 32 characters, refuses before anything connects.
+    for (const secret of [undefined, "", "s".repeat(31)]) {
+      expect(
+        () => asNativeLaunchOptions({ MISSION_EPHEMERAL_KEYS: "1", MISSION_EPHEMERAL_EVIDENCE_KEYS: "1", ...(secret === undefined ? {} : { MISSION_RECORD_OPERATOR_SECRET: secret }) }),
+        String(secret),
+      ).toThrow("MISSION_RECORD_OPERATOR_SECRET must be set, at least 32 characters");
+    }
     // @spec #831: a configured key ring is the AS's signing-key source.
     expect(
       asNativeLaunchOptions({
@@ -1479,6 +1676,7 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
         MISSION_KEY_BINDINGS: "/var/bindings/key-bindings.json",
         MISSION_EPHEMERAL_EVIDENCE_KEYS: "1",
         MISSION_RAS_REDEMPTIONS: "/var/state/ras-redemptions.sqlite",
+        ...operatorEnv,
       }).signingKeys,
     ).toEqual({
       ring: "/var/keys/ring.json",
@@ -1493,6 +1691,7 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
         MISSION_PDP_MODE: "remote",
         MISSION_EPHEMERAL_KEYS: "1",
         MISSION_EPHEMERAL_EVIDENCE_KEYS: "1",
+        ...operatorEnv,
       }),
     ).toEqual({
       openfgaUrl: "https://fga.test:8080",
@@ -1501,12 +1700,13 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
       pdpMode: "remote",
       resourcePolicyStore: { bootstrap: "development" },
       signingKeys: { ephemeral: true },
+      recordOperatorSecret: OPERATOR_SECRET,
       target: "as-native",
     });
     // @spec runtime#input-resource-policy (#828): a configured store and model
     // are attached, never bootstrapped.
     expect(
-      asNativeLaunchOptions({ OPENFGA_STORE_ID: "store-1", OPENFGA_MODEL_ID: "model-1", MISSION_EPHEMERAL_KEYS: "1", MISSION_EPHEMERAL_EVIDENCE_KEYS: "1" })
+      asNativeLaunchOptions({ OPENFGA_STORE_ID: "store-1", OPENFGA_MODEL_ID: "model-1", MISSION_EPHEMERAL_KEYS: "1", MISSION_EPHEMERAL_EVIDENCE_KEYS: "1", ...operatorEnv })
         .resourcePolicyStore,
     ).toEqual({
       attach: { storeId: "store-1", modelId: "model-1" },
@@ -1514,12 +1714,18 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
     const launched = await launchAsNative(launchOptions());
     try {
       expect(launched.stack.authServer?.capabilities).toEqual(ENABLED);
+      expect(launched.stack.authServer?.servedCapabilities).toEqual(SERVED);
       expect(launched.stack.authServer?.devOrdinaryIssuance).toBe(false);
+      expect(launched.stack.authServer?.recordOperator).toEqual({ id: OPERATOR_ID, secret: OPERATOR_SECRET });
+      expect(launched.stack.authServer?.lifecycleConsole).toBeUndefined();
       expect(launched.stack.resourceChannel?.url).toBe(CANONICAL_RESOURCE);
       expect(launched.stack.masGovernedChannel).toBeUndefined();
+      expect(launched.summary.join("\n")).not.toContain(OPERATOR_SECRET);
       expect(launched.summary).toEqual(
         expect.arrayContaining([
-          "  AS capabilities    issuance profile + introspection, revocation-propagation, derivation-limits, lifecycle-revoke, transaction-authorization",
+          "  AS capabilities    issuance profile + introspection, revocation-propagation, derivation-limits, transaction-authorization",
+          "  AS served          issuance profile + transaction-authorization, token-revocation, introspection, revocation-propagation, derivation-limits",
+          `  record operator    ${OPERATOR_ID}  (HTTP Basic; DELETE http://localhost:${LAUNCH_AS_PORT}/missions/{id} ends ap-agent's Missions)`,
           "  dev ordinary token not served",
           "  signing keys       ephemeral (new at every restart)",
           "  kernel store       in memory (lost at restart)",
@@ -1578,6 +1784,7 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
       MISSION_KEY_BINDINGS: await bindingsFor(ring),
       MISSION_KERNEL_STORE: kernelFile,
       MISSION_KERNEL_WITNESS: witnessFile,
+      MISSION_COOKIE_KEYS: cookieKeysFile(dir),
       MISSION_RAS_REDEMPTIONS: rasStore(),
     };
     const files = { claimsFile: tempClaimsFile(), writeReservationsFile: tempReservationsFile() };
@@ -1627,7 +1834,13 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
     const ring = join(dir, "keys", "ring.json");
     await initSigningKeyRing(ring, issuer, roles);
     const store = rasStore();
-    const env = { MISSION_KEY_RING: ring, MISSION_KEY_BINDINGS: await bindingsFor(ring), MISSION_RAS_REDEMPTIONS: store };
+    const kernelFile = join(dir, "state", "kernel.db");
+    const env = {
+      MISSION_KEY_RING: ring, MISSION_KEY_BINDINGS: await bindingsFor(ring), MISSION_RAS_REDEMPTIONS: store,
+      MISSION_KERNEL_STORE: kernelFile,
+      MISSION_KERNEL_WITNESS: initKernelWitness(kernelFile, join(dir, "witness", "kernel.witness")),
+      MISSION_COOKIE_KEYS: cookieKeysFile(dir),
+    };
     const files = { claimsFile: tempClaimsFile(), writeReservationsFile: tempReservationsFile() };
     // A continuation ID-JAG under the ring's as-continuation key, the ID-JAG
     // key the ring keeps across a restart (the cross-domain key is per boot).
@@ -1636,12 +1849,12 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
     const jkt = await calculateJwkThumbprint(await exportJWK(client.publicKey));
     const clientId = "ledgercloud-redeemer";
     const saas = TOPOLOGY.resources.saas;
-    const grant = () => {
+    const grant = (id: string) => {
       const now = Math.floor(Date.now() / 1000);
       return new SignJWT({
         mission: {
           issuer,
-          id: "mission-1767",
+          id,
           authority_hash: "sha-256:test",
           subject: { iss: issuer, sub: "alice" },
           expires_at: new Date(Date.now() + 86_400_000).toISOString(),
@@ -1660,8 +1873,8 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
         .setJti(`jag_${randomUUID()}`)
         .sign(continuation.privateKey);
     };
-    const redeemedBefore = await grant();
-    const neverRedeemed = await grant();
+    let redeemedBefore: string;
+    let neverRedeemed: string;
 
     const first = await launchAsNative(launchOptions(env, files));
     try {
@@ -1669,6 +1882,16 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
       const ras = first.stack.authServer?.ras;
       if (!ras) throw new Error("the as-native target runs the RAS");
       ras.registerClient(jkt, clientId);
+      const mission = first.stack.kernel.approve({
+        intent: { goal: "Read vendors", target_resources: [saas], expires_at: FIXTURE_EXPIRES_AT },
+        proposedAuthority: [{ type: "mission_resource_access", resource: saas, actions: ["ledger:vendor.read"] }],
+        subject: { iss: issuer, sub: "alice" },
+        approver: { iss: issuer, sub: "bob" },
+        clientId: "ap-agent",
+        approvalEventId: "apev-1767",
+      });
+      redeemedBefore = await grant(mission.id);
+      neverRedeemed = await grant(mission.id);
       await expect(ras.redeem(redeemedBefore, jkt)).resolves.toMatchObject({ access_token: expect.any(String) });
     } finally {
       await first.close();
@@ -1698,7 +1921,7 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
     ).toThrow(
       /^MISSION_RAS_REDEMPTIONS must be an absolute path, not state\/ras\.sqlite$/,
     );
-    expect(asNativeLaunchOptions({ MISSION_EPHEMERAL_KEYS: "1", ...evidence }).rasRedemptions).toBeUndefined();
+    expect(asNativeLaunchOptions({ MISSION_EPHEMERAL_KEYS: "1", ...evidence, MISSION_RECORD_OPERATOR_SECRET: OPERATOR_SECRET }).rasRedemptions).toBeUndefined();
     const { asToken, asStatus, asTxn, asContinuation } = TOPOLOGY.keys;
     const dir = mkdtempSync(join(tmpdir(), "as-native-ras-"));
     const ring = join(dir, "keys", "ring.json");
@@ -1731,6 +1954,7 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
       MISSION_KEY_BINDINGS: await bindingsFor(ring),
       MISSION_KERNEL_STORE: kernelFile,
       MISSION_KERNEL_WITNESS: initKernelWitness(kernelFile, join(dir, "witness", "kernel.witness")),
+      MISSION_COOKIE_KEYS: cookieKeysFile(dir),
       MISSION_RAS_REDEMPTIONS: rasStore(),
     };
     const files = { claimsFile: tempClaimsFile(), writeReservationsFile: tempReservationsFile() };
@@ -1966,6 +2190,7 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
       MISSION_KEY_BINDINGS: await bindingsFor(ring),
       MISSION_KERNEL_STORE: kernelFile,
       MISSION_KERNEL_WITNESS: witnessFile,
+      MISSION_COOKIE_KEYS: cookieKeysFile(dir),
       MISSION_RAS_REDEMPTIONS: rasStore(),
     };
     const files = { claimsFile: tempClaimsFile(), writeReservationsFile: tempReservationsFile() };
@@ -2003,7 +2228,7 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
   });
 
   it("requires an explicit evidence-key choice, the key files or keys generated at each boot, and loads both files as their holders' before anything connects (#831, D901)", async () => {
-    const keys = { MISSION_EPHEMERAL_KEYS: "1" };
+    const keys = { MISSION_EPHEMERAL_KEYS: "1", MISSION_RECORD_OPERATOR_SECRET: OPERATOR_SECRET };
     const files = { MISSION_PEP_EVIDENCE_KEYS: "/keys/pep.json", MISSION_PDP_EVIDENCE_KEYS: "/keys/pdp.json" };
     const cases: [Record<string, string>, RegExp][] = [
       [keys, /^choose the evidence keys: MISSION_PEP_EVIDENCE_KEYS=<path> and MISSION_PDP_EVIDENCE_KEYS=<path>/],
@@ -2133,6 +2358,7 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
       MISSION_KEY_BINDINGS: await bindingsFor(ring),
       MISSION_KERNEL_STORE: kernelFile,
       MISSION_KERNEL_WITNESS: witnessFile,
+      MISSION_COOKIE_KEYS: cookieKeysFile(dir),
       MISSION_RAS_REDEMPTIONS: rasStore(),
     };
     // The upstream Approver login provider starts before the AS, so a failed
@@ -2194,7 +2420,7 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
   // @spec request-provenance#capture (#939 slice 2b-2, D1221): one opt-in
   // launch option configures the request intake and the AS together.
   it("reads MISSION_REQUEST_INTAKE=1 into the requestIntake option, leaves the option absent when unset, refuses any other value by name, and composes the intake with the as-native target only (#939 slice 2b-2, D1221)", async () => {
-    const base = { MISSION_EPHEMERAL_KEYS: "1", MISSION_EPHEMERAL_EVIDENCE_KEYS: "1" };
+    const base = { MISSION_EPHEMERAL_KEYS: "1", MISSION_EPHEMERAL_EVIDENCE_KEYS: "1", MISSION_RECORD_OPERATOR_SECRET: OPERATOR_SECRET };
     expect(asNativeLaunchOptions({ ...base, MISSION_REQUEST_INTAKE: "1" }).requestIntake).toBe(true);
     expect(asNativeLaunchOptions(base)).not.toHaveProperty("requestIntake");
     expect(asNativeLaunchOptions({ ...base, MISSION_REQUEST_INTAKE: "" })).not.toHaveProperty("requestIntake");
@@ -2222,6 +2448,7 @@ describe("the as-native launcher in process, OpenFGA client stubbed (D332)", () 
       MISSION_KEY_BINDINGS: await bindingsFor(ring),
       MISSION_KERNEL_STORE: kernelFile,
       MISSION_KERNEL_WITNESS: initKernelWitness(kernelFile, join(dir, "witness", "kernel.witness")),
+      MISSION_COOKIE_KEYS: cookieKeysFile(dir),
       MISSION_RAS_REDEMPTIONS: rasStore(),
       MISSION_REQUEST_INTAKE: "1",
     };
@@ -2405,6 +2632,7 @@ function runLauncher(env: Record<string, string>) {
     "MISSION_PDP_EVIDENCE_KEYS",
     "MISSION_EPHEMERAL_EVIDENCE_KEYS",
     "MISSION_RAS_REDEMPTIONS",
+    "MISSION_RECORD_OPERATOR_SECRET",
     "NODE_OPTIONS",
   ]) {
     delete inherited[name];
@@ -2414,9 +2642,11 @@ function runLauncher(env: Record<string, string>) {
   // @spec #831 (D901): per-boot evidence keys unless the case names its own.
   const evidenceKeys =
     env.MISSION_PEP_EVIDENCE_KEYS === undefined && env.MISSION_EPHEMERAL_EVIDENCE_KEYS === undefined ? { MISSION_EPHEMERAL_EVIDENCE_KEYS: "1" } : {};
+  // W2 slice 6: the record operator's secret unless the case names its own.
+  const operator = env.MISSION_RECORD_OPERATOR_SECRET === undefined ? { MISSION_RECORD_OPERATOR_SECRET: OPERATOR_SECRET } : {};
   const child: ChildProcess = spawn(process.execPath, ["--import", TSX_LOADER, SERVE_ENTRY], {
     cwd: mkdtempSync(join(tmpdir(), "as-native-launch-")),
-    env: { ...inherited, ...keys, ...evidenceKeys, ...env },
+    env: { ...inherited, ...keys, ...evidenceKeys, ...operator, ...env },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let stdout = "";
@@ -2493,7 +2723,10 @@ describe("the as-native launcher process, the entry pnpm as-native runs, against
     try {
       await run.waitFor("ready. Ctrl-C to stop.");
       expect(run.stdout()).toContain(`  issuer             ${asUrl}  (JWKS ${asUrl}/jwks)`);
-      expect(run.stdout()).toContain("  AS capabilities    issuance profile + introspection, revocation-propagation, derivation-limits, lifecycle-revoke, transaction-authorization");
+      expect(run.stdout()).toContain("  AS capabilities    issuance profile + introspection, revocation-propagation, derivation-limits, transaction-authorization");
+      expect(run.stdout()).toContain("  AS served          issuance profile + transaction-authorization, token-revocation, introspection, revocation-propagation, derivation-limits");
+      expect(run.stdout()).toContain(`  record operator    ${OPERATOR_ID}  (HTTP Basic; DELETE ${asUrl}/missions/{id} ends ap-agent's Missions)`);
+      expect(run.output()).not.toContain(OPERATOR_SECRET);
       expect(run.stdout()).toContain("  dev ordinary token not served");
       expect(run.stdout()).toContain(`  resource audience  ${CANONICAL_RESOURCE}  (HTTP MCP, DPoP verified on every request)`);
       expect(run.stdout()).toContain("  MAS join route     not mounted");
@@ -2508,16 +2741,19 @@ describe("the as-native launcher process, the entry pnpm as-native runs, against
         `POST /stores/${FAKE_STORE_ID}/write Bearer launch-test-key`,
       ]);
       expect(run.stdout()).toContain(`development Resource-policy store ${FAKE_STORE_ID} model ${FAKE_MODEL_ID}`);
-      // The AS it serves is the D332 surface, with no dev route.
+      // The AS it serves is the D332 surface under the record policy, with no
+      // dev route, and it loads no shipped development principal (D1466): the
+      // published token is refused before any route handler.
       const meta = (await (await fetch(`${asUrl}/.well-known/openid-configuration`)).json()) as Json;
-      expect(meta.grant_types_supported).toEqual(["implicit", "authorization_code", "refresh_token"]);
+      expect(meta.grant_types_supported).toEqual(["implicit", "authorization_code", "refresh_token", "client_credentials"]);
       expect(meta.transaction_authorization_endpoint).toBe(`${asUrl}/transaction`);
       const dev = await fetch(`${asUrl}/dev/ordinary-token`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
         body: JSON.stringify({ sub: "alice", client_id: "ap-agent", scope: "payments.read", jkt: "x" }),
       });
-      expect(dev.status).toBe(501);
+      expect(dev.status).toBe(401);
+      expect(await dev.json()).toEqual({ error: "unauthorized" });
       // The endpoint at the declared audience demands DPoP.
       const gate = await fetch(CANONICAL_RESOURCE, {
         method: "POST",
@@ -2548,6 +2784,7 @@ describe("the as-native launcher process, the entry pnpm as-native runs, against
       [{ OPENFGA_HTTP_URL: fga.url, OPENFGA_CA_CERT: "/nonexistent/openfga.crt" }, /OPENFGA_CA_CERT names \/nonexistent\/openfga\.crt, which does not exist/],
       [{ OPENFGA_HTTP_URL: fga.url, OPENFGA_STORE_ID: FAKE_STORE_ID }, /set both OPENFGA_STORE_ID and OPENFGA_MODEL_ID to attach, or neither$/],
       [{ OPENFGA_HTTP_URL: fga.url, MISSION_EPHEMERAL_KEYS: "0" }, /choose the signing keys: MISSION_KEY_RING=<path>/],
+      [{ OPENFGA_HTTP_URL: fga.url, MISSION_RECORD_OPERATOR_SECRET: "s".repeat(31) }, /MISSION_RECORD_OPERATOR_SECRET must be set, at least 32 characters$/],
       [
         {
           OPENFGA_HTTP_URL: fga.url,
@@ -2588,13 +2825,13 @@ dLive("the as-native target over HTTP MCP with DPoP against a live OpenFGA (D315
   it("mounts no MAS join route and serves the HTTP MCP endpoint at exactly the declared resource audience", () => {
     live.topology();
   });
-  it("runs exactly the D332 AS capability set, the issuance profile plus lifecycle-revoke and transaction-authorization, and advertises only that surface", async () => {
+  it("runs exactly the D332 AS capability set as W2 slice 6 amends it, the issuance profile plus introspection, revocation-propagation, derivation-limits and transaction-authorization, and advertises only that surface and the record policy's", async () => {
     await live.capabilitySet();
   });
-  it("refuses a disabled optional surface with its standard error (token exchange, lifecycle suspend) while lifecycle revoke is served", async () => {
+  it("refuses a disabled optional surface with its standard error (token exchange, lifecycle suspend), and the record operator's DELETE revokes", async () => {
     await live.disabledSurfaces();
   });
-  it("refuses every optional AS capability outside the D332 set with its standard error: one probe for each of the 15, and no Mission touched", async () => {
+  it("refuses every optional AS capability outside the D332 set with its standard error, token revocation aside, which the record policy serves: one probe for each of the 13, and no Mission touched", async () => {
     await live.everyDisabledCapability();
   });
   it("serves no dev ordinary-token route: the AS arms no dev ordinary issuance, and the route answers 501 temporarily_unavailable and mints nothing", async () => {
@@ -2624,7 +2861,7 @@ dLive("the as-native target over HTTP MCP with DPoP against a live OpenFGA (D315
   it("refuses an undeclared argument member and an authoritative member over the endpoint as invalid_request, with no PDP call, one Refusal Record each and no effect (#253)", async () => {
     await live.intakeRefusals();
   });
-  it("refuses the next read mission_inactive once the Mission is revoked at the advertised lifecycle endpoint, with the PDP's deny Decision Evidence and no effect (#253)", async () => {
+  it("refuses the next read mission_inactive once the record operator revokes the Mission at the Mission Record endpoint, with the PDP's deny Decision Evidence and no effect (#253)", async () => {
     await live.revokedMission();
   });
   it("refuses the fresh commit decision mission_inactive when the Mission is revoked after a permitted preflight and prepare, and no wire exists (#253)", async () => {
@@ -2682,6 +2919,7 @@ dLive("the as-native target's Resource policy over HTTP MCP with DPoP against a 
     OPENFGA_PRESHARED_KEY: KEY,
     MISSION_EPHEMERAL_KEYS: "1",
     MISSION_EPHEMERAL_EVIDENCE_KEYS: "1",
+    MISSION_RECORD_OPERATOR_SECRET: OPERATOR_SECRET,
     ...(CA ? { OPENFGA_CA_CERT: CA } : {}),
   };
 
@@ -2823,6 +3061,7 @@ dLive("the as-native target restarted on the same store files against a live Ope
     OPENFGA_PRESHARED_KEY: KEY,
     MISSION_EPHEMERAL_KEYS: "1",
     MISSION_EPHEMERAL_EVIDENCE_KEYS: "1",
+    MISSION_RECORD_OPERATOR_SECRET: OPERATOR_SECRET,
     ...(CA ? { OPENFGA_CA_CERT: CA } : {}),
   };
 

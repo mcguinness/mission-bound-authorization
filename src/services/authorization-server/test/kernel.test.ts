@@ -549,7 +549,7 @@ describe("mission record expiry ceiling (@spec mission#mission-record)", () => {
           expires_at: "2026-07-01T02:00:00Z",
         },
         undefined,
-        { source: { inherited: k.committedSourceBinding(record.id) }, audiences: "fresh" },
+        { source: { inherited: k.committedSourceBinding(record.id) }, audiences: "fresh", renewal: { form: "refresh" } },
       ),
     ).toThrow(/later than the requested ceiling/);
   });
@@ -570,7 +570,7 @@ describe("mission record expiry ceiling (@spec mission#mission-record)", () => {
       approval_basis: { ...(record.approval_basis as ApprovalBasisDirect), activation: { approval_event_id: "apev-audiences-2" } },
     };
     const source = { inherited: k.committedSourceBinding(record.id) };
-    expect(() => k.insertRecord(derived, undefined, { source, audiences: { inherited: [] } })).toThrow(
+    expect(() => k.insertRecord(derived, undefined, { source, audiences: { inherited: [] }, renewal: { form: "refresh" } })).toThrow(
       /inherited audiences are not aligned with its Authority Set/,
     );
     expect(() => k.insertRecord(derived, undefined, { source } as never)).toThrow(
@@ -600,7 +600,7 @@ describe("mission record expiry ceiling (@spec mission#mission-record)", () => {
         created_at: "2026-07-01T01:00:00Z",
         },
         undefined,
-        { source: { inherited: k.committedSourceBinding(record.id) }, audiences: "fresh" },
+        { source: { inherited: k.committedSourceBinding(record.id) }, audiences: "fresh", renewal: { form: "refresh" } },
       ),
     );
     expect(e).toBeInstanceOf(IntentError);
@@ -658,9 +658,9 @@ describe("approval basis (@spec mission#record-principal-members)", () => {
     // the record rather than from the identifier the approval was given.
     expect(stored?.approval_basis.activation).toEqual({ approval_event_id: stored?.approval_event_id });
     // The Approver IS approval_basis.consent_principal (D48/O-38 convergence):
-    // the record carries no separate `approver` alias (#705), and the
-    // NOT NULL approver_* columns hold the identical value without being read.
-    expect(stored).not.toHaveProperty("approver");
+    // the store keeps it once, in the NOT NULL approver_* columns, and every
+    // read carries it as the record's `approver` (@spec approval-ceremony#record, #2095).
+    expect(stored?.approver).toEqual(stored?.approval_basis.consent_principal);
     expect(
       kernel.db.prepare("SELECT approver_iss AS iss, approver_sub AS sub FROM missions WHERE id = ?").get(record.id),
     ).toEqual(stored?.approval_basis.consent_principal);
@@ -762,7 +762,7 @@ describe("approval basis (@spec mission#record-principal-members)", () => {
     };
     kernel.insertRecord(minimal, undefined, {
       source: { inherited: kernel.committedSourceBinding(record.id) },
-      audiences: "fresh",
+      audiences: "fresh", renewal: { form: "refresh" },
     });
     // The store keeps the basis as committed.
     const stored = kernel.get(minimal.id) as MissionRecord;

@@ -66,16 +66,16 @@ import {
   importJWK,
   SignJWT,
 } from "jose";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { EgressGate, type EgressRefusal } from "../../agent/src/egress-gate.js";
 import { buildScopeStatement, scopeDigest } from "../../agent/src/harness-scope.js";
 import { ConsoleBff } from "../../console-bff/src/index.js";
 import { CHILD_JWT_BEARER_GRANT_TYPE } from "../src/adapters/child-grant.js";
 import {
   ACCESS_TOKEN_TOKEN_TYPE,
-  JWT_TOKEN_TYPE,
   TOKEN_EXCHANGE_GRANT_TYPE,
 } from "../src/adapters/continuation-grant.js";
+import { DISPATCH_HANDOFF_TOKEN_TYPE } from "../src/adapters/dispatch-handoff.js";
 import { MISSION_DISPATCH_GRANT_TYPE } from "../src/adapters/provider.js";
 import { type AuthorityEntry, type BuiltAs, buildAuthorizationServer } from "../src/index.js";
 import { capabilityPresentationFor } from "./capability-presentation.helper.js";
@@ -167,8 +167,6 @@ let templateId = "";
 let templateHash = "";
 let dispatchedMissionId = ""; // low-consequence, machine-speed (Template-dispatched)
 let dispatchedAccessToken = "";
-let agentAccessToken = ""; // the selected Agent's own token, redeemed from the handoff
-let familyRefreshToken = "";
 let humanMissionId = ""; // the external-commitment capability, human-approved
 let restoredHumanMissionId = "";
 
@@ -266,8 +264,7 @@ async function handoff(dispatchedToken: string): Promise<Response> {
     grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
     subject_token: dispatchedToken,
     subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-    requested_token_type: JWT_TOKEN_TYPE,
-    mission_dispatch_handoff: "true",
+    requested_token_type: DISPATCH_HANDOFF_TOKEN_TYPE,
   });
 }
 
@@ -276,25 +273,26 @@ async function redeemHandoff(grant: string): Promise<Response> {
   return tokenRequest({ grant_type: CHILD_JWT_BEARER_GRANT_TYPE, assertion: grant }, "agent");
 }
 
-/** The RFC 8693 request_refresh_token exchange, as the selected Agent: its own
- *  access token in, a rotated, sender-constrained refresh-token FAMILY out. */
-async function asyncDelegate(agentToken: string): Promise<Response> {
+/** A refresh of the instance's grant lineage, as the selected Agent under its own key. */
+async function refreshLineage(refreshToken: string): Promise<Response> {
+  return tokenRequest({ grant_type: "refresh_token", refresh_token: refreshToken }, "agent");
+}
+
+/**
+ * The narrowing exchange (@spec mission-base#exchange, #2095), as the selected
+ * Agent: its own access token in, one access token for RESOURCE out.
+ */
+async function narrow(agentToken: string): Promise<Response> {
   return tokenRequest(
     {
       grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-      request_refresh_token: "true",
       subject_token: agentToken,
       subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
       resource: RESOURCE,
-      creation_request_id: crypto.randomUUID(),
     },
     "agent",
   );
-}
-
-/** A disconnected refresh, as the Agent: native grant_type=refresh_token against the family. */
-async function refreshFamily(refreshToken: string): Promise<Response> {
-  return tokenRequest({ grant_type: "refresh_token", refresh_token: refreshToken }, "agent");
 }
 
 /**
@@ -616,9 +614,7 @@ d("AAM Nightly Reconciliation, realized on Missions", () => {
     expect(refusedBody.mission_denial_reason).toBe("out_of_template_ceiling");
   });
 
-  // STEP 3: Disconnected run. AAM Agent Identity Broker (the Dispatch Handoff,
-  // then the async-delegation transport).
-  it("step 3 (disconnected run): the dispatcher hands the instance to its Agent, which obtains a refresh-token family clamped to its expiry", async () => {
+  it("step 3 (disconnected run): the dispatcher hands the instance to its Agent, which refreshes the instance's grant lineage and narrows its token to the resource, clamped to its expiry", async () => {
     const record = as.kernel.get(dispatchedMissionId);
     // The Mission's absolute lifetime is bounded by the template (well below FAR_FUTURE).
     const missionExp = Math.floor(Date.parse(record?.expires_at as string) / 1000);
@@ -633,41 +629,63 @@ d("AAM Nightly Reconciliation, realized on Missions", () => {
     const handed = await handoff(dispatchedAccessToken);
     const handedBody = (await handed.json()) as { access_token?: string; issued_token_type?: string };
     expect(handed.status, JSON.stringify(handedBody)).toBe(200);
-    expect(handedBody.issued_token_type).toBe(JWT_TOKEN_TYPE);
+    expect(handedBody.issued_token_type).toBe(DISPATCH_HANDOFF_TOKEN_TYPE);
     const redeemed = await redeemHandoff(handedBody.access_token as string);
-    const redeemedBody = (await redeemed.json()) as { access_token?: string };
+    const redeemedBody = (await redeemed.json()) as { access_token?: string; refresh_token?: string };
     expect(redeemed.status, JSON.stringify(redeemedBody)).toBe(200);
-    agentAccessToken = redeemedBody.access_token as string;
-    const agentClaims = decodeJwt(agentAccessToken);
+    const agentToken = redeemedBody.access_token as string;
+    const agentClaims = decodeJwt(agentToken);
+    // @spec mission-template#dispatch-handoff (#2095, D1378): the audience is
+    // the first handed-off entry's resource, assigned by the Mission Issuer,
+    // never the Agent.
+    expect(agentClaims.aud).toBe(RESOURCE);
     expect(agentClaims.client_id).toBe("subagent-invoice-extractor");
-    // #1157 (D358): the redeemed token is the Agent's delegation handle.
-    expect(agentClaims.aud).toBe("subagent-invoice-extractor");
     expect((agentClaims.cnf as { jkt?: string }).jkt).toBe(agentJkt);
     expect((agentClaims.mission as { id?: string }).id).toBe(dispatchedMissionId);
 
-    const res = await asyncDelegate(agentAccessToken);
-    const body = (await res.json()) as {
-      access_token?: string;
-      token_type?: string;
-      refresh_token?: string;
-      error?: string;
-    };
+    // @spec mission-template#dispatch-handoff (#2095, D1379): the redemption
+    // starts the instance's grant lineage; its refresh token never outlives
+    // the instance.
+    const lineageRefreshToken = redeemedBody.refresh_token as string;
+    expect(typeof lineageRefreshToken).toBe("string");
+    const stored = (await as.provider.RefreshToken.find(lineageRefreshToken)) as { iat: number; exp: number } | undefined;
+    expect(stored?.exp as number).toBeLessThanOrEqual(missionExp);
+
+    // A disconnected refresh, once 70% of the refresh token's life has passed
+    // and before the instance expires, yields a FRESH access token for the
+    // instance and a rotated refresh token.
+    const pastSeventyPercentMs = ((stored?.iat as number) + 0.75 * ((stored?.exp as number) - (stored?.iat as number))) * 1000;
+    expect(pastSeventyPercentMs).toBeLessThan(missionExp * 1000);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(pastSeventyPercentMs);
+    try {
+      const refreshed = await refreshLineage(lineageRefreshToken);
+      const rbody = (await refreshed.json()) as { access_token?: string; token_type?: string; refresh_token?: string };
+      expect(refreshed.status, JSON.stringify(rbody)).toBe(200);
+      expect(rbody.token_type).toBe("DPoP");
+      expect(typeof rbody.access_token).toBe("string");
+      expect(typeof rbody.refresh_token).toBe("string");
+      expect(rbody.refresh_token).not.toBe(lineageRefreshToken); // rotation
+      const refreshedClaims = decodeJwt(rbody.access_token as string);
+      expect((refreshedClaims.mission as { id?: string }).id).toBe(dispatchedMissionId);
+      expect((refreshedClaims.cnf as { jkt?: string }).jkt).toBe(agentJkt);
+      expect(refreshedClaims.exp as number).toBeLessThanOrEqual(missionExp);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    // The Agent narrows its own token to the resource: one access token, no
+    // refresh token, bound to its key, never outliving the Mission.
+    const res = await narrow(agentToken);
+    const body = (await res.json()) as { access_token?: string; token_type?: string; refresh_token?: string };
     expect(res.status, JSON.stringify(body)).toBe(200);
     expect(body.token_type).toBe("DPoP");
-    expect(typeof body.refresh_token).toBe("string");
-    familyRefreshToken = body.refresh_token as string;
-    // The minted access token never outlives the Mission (absolute-lifetime clamp).
-    const atExp = decodeJwt(body.access_token as string).exp as number;
-    expect(atExp).toBeLessThanOrEqual(missionExp);
-
-    // A disconnected refresh yields a FRESH access token + a rotated refresh token.
-    const refreshed = await refreshFamily(familyRefreshToken);
-    const rbody = (await refreshed.json()) as { access_token?: string; token_type?: string; refresh_token?: string };
-    expect(refreshed.status, JSON.stringify(rbody)).toBe(200);
-    expect(rbody.token_type).toBe("DPoP");
-    expect(typeof rbody.access_token).toBe("string");
-    expect(rbody.refresh_token).not.toBe(familyRefreshToken); // mandatory rotation
-    expect((decodeJwt(rbody.access_token as string).mission as { id?: string })?.id).toBe(dispatchedMissionId);
+    expect(body.refresh_token).toBeUndefined();
+    const narrowed = decodeJwt(body.access_token as string);
+    expect(narrowed.aud).toBe(RESOURCE);
+    expect((narrowed.cnf as { jkt?: string }).jkt).toBe(agentJkt);
+    expect((narrowed.mission as { id?: string }).id).toBe(dispatchedMissionId);
+    expect(narrowed.exp as number).toBeLessThanOrEqual(missionExp);
   });
 
   // STEP 4: Per-action mediation. AAM Mediation Layer (PEP/PDP + egress gate).

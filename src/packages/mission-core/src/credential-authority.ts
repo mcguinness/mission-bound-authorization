@@ -25,6 +25,11 @@ import {
 import { compareAmounts, isCurrencyCode, isValidAmount } from "./decimal-amount.js";
 import { entryMatchesTarget, resourceMatchViolation } from "./operation-target.js";
 import {
+  type RegisteredEntryTypes,
+  registeredDefinitionViolation,
+  registeredTypeOf,
+} from "./registered-entry-types.js";
+import {
   type ResourceContractRef,
   resourceContractOf,
   resourceContractViolation,
@@ -190,17 +195,50 @@ function parseConstraints(
 }
 
 /**
+ * @spec mission-base#subset (Stage 3 W1a RC1, D1424): an entry of a type the
+ * reader's caller registers, carried as its type's definition accepted it.
+ * This reader evaluates none of its members.
+ */
+export type RegisteredAuthorityEntry = Readonly<Record<string, unknown> & { type: string }>;
+
+/**
  * Read a verified credential's `authorization_details` as its authority. The
  * value MUST be an array of `mission_resource_access` entries; anything this
  * enforcement point cannot evaluate refuses the whole credential.
+ *
+ * @spec mission-base#subset (Stage 3 W1a RC1, D1424): an authorization server
+ * that registers types another specification defines passes them as
+ * `registered`. An entry of such a type is then read by its type's own
+ * definition: one that meets it is carried, unevaluated, and one that fails
+ * it refuses the whole credential. Every other caller, each resource
+ * server's enforcement point among them, passes none and keeps refusing an
+ * entry of any type but `mission_resource_access`.
  */
-export function parseCredentialAuthority(value: unknown): readonly CredentialAuthorityEntry[] {
+export function parseCredentialAuthority(value: unknown): readonly CredentialAuthorityEntry[];
+export function parseCredentialAuthority(
+  value: unknown,
+  registered: RegisteredEntryTypes,
+): readonly (CredentialAuthorityEntry | RegisteredAuthorityEntry)[];
+export function parseCredentialAuthority(
+  value: unknown,
+  registered?: RegisteredEntryTypes,
+): readonly (CredentialAuthorityEntry | RegisteredAuthorityEntry)[] {
   if (!Array.isArray(value))
     throw new CredentialAuthorityError("authorization_details must be an array");
   return Object.freeze(
-    value.map((raw, i) => {
+    value.map((raw, i): CredentialAuthorityEntry | RegisteredAuthorityEntry => {
       const at = `authorization_details[${i}]`;
       if (!isObject(raw)) throw new CredentialAuthorityError(`${at} must be an object`);
+      const definition = registeredTypeOf(raw, registered);
+      if (definition !== undefined) {
+        const violation = registeredDefinitionViolation(raw, definition);
+        if (violation !== undefined) {
+          throw new CredentialAuthorityError(
+            `${at} fails the definition of its type: ${violation}`,
+          );
+        }
+        return Object.freeze(structuredClone(raw)) as RegisteredAuthorityEntry;
+      }
       if (raw.type !== "mission_resource_access") {
         throw new CredentialAuthorityError(
           `${at}.type ${JSON.stringify(raw.type)} is not understood`,

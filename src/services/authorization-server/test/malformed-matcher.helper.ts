@@ -1,7 +1,7 @@
 /**
  * @spec resource-access#matching-allowed-delegates, child-delegation#fanout
  * (#1373): the shared cases of the requested-authority exchange witnesses (the
- * deferred initiation, the dispatch handoff and the async-delegation
+ * deferred initiation, the dispatch handoff and the narrowing
  * exchange). The reproduction is a delegate matcher carrying a member other
  * than `sub` and `sub_profile`. Each requested `delegation` stays within the
  * demo policy's delegation grant (`max_depth` 2, `ai_agent` delegates and

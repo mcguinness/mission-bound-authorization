@@ -11,7 +11,7 @@
  * The schema, the shared validator, the config loaders and direct derivation
  * are covered here. PAR is in rar-carriage.test.ts, device submission in
  * device-authorization.test.ts, and the deferred, dispatch handoff,
- * async-delegation and template intakes in their own files.
+ * narrowing exchange and template intakes in their own files.
  */
 
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

@@ -61,6 +61,7 @@ import {
 import { floorRefusal } from "./approval-floor.js";
 import { signApprovalGovernanceRecord } from "./approval-governance.js";
 import { resolvedAnchors } from "./anchors.js";
+import { intentAnchorOf, intentOf } from "./intent-extension.js";
 import { audienceReferences, inheritedAudiences } from "./approved-audience.js";
 import { inheritCapabilitySources, resolveFreshCapabilitySources, type CapabilitySourceResolver } from "./capability-binding.js";
 import { UniqueViolationError } from "@mission/store";
@@ -691,6 +692,8 @@ function establishTemplateAuthoritySource(
 }
 
 export interface DispatchInput {
+  /** Requested scope, before projection onto the issued token. */
+  requestedScope?: string;
   /** The Mission Template to instantiate from. */
   templateId: string;
   /**
@@ -865,6 +868,7 @@ function dispatchIdempotency(kernel: MissionKernel, store: TemplateStore, input:
     op: "dispatch",
     iss: template.issuer,
     client: input.dispatcher,
+    ...(input.requestedScope ? { requestedScope: input.requestedScope } : {}),
     source: template.id,
     cnf: { jkt: presenterJkt },
     intent: input.intent,
@@ -1137,11 +1141,11 @@ export function dispatchFromTemplate(
     }
     throw e;
   }
-  // Belt-and-suspenders: the final set MUST be a subset of BOTH ceilings. This
-  // is load-bearing, not decorative: a template ceiling entry that (mistakenly)
-  // carried a delegation/children grant the policy ceiling lacked would be
-  // INHERITED by the second derivation and widen past the policy; isSubsetSet
-  // against `derived` catches exactly that and refuses structurally.
+  // Belt-and-suspenders: the final set MUST be a subset of BOTH ceilings. The
+  // second derivation is given the policy derivation's provenance, so it never
+  // restores a delegation or children grant the policy-derived set lacks, a
+  // template ceiling's grant included (#2096, D1407); isSubsetSet against
+  // `derived` still refuses structurally should any path widen past the policy.
   // The `derived` half runs on the PRE-INHERITANCE set, and must stay there:
   // derivation never reads `capability_sources`, so the policy-derived set
   // structurally carries none and an inherited binding would read as one the
@@ -1315,6 +1319,11 @@ export function dispatchFromTemplate(
     template: templateRef,
   };
 
+  // @spec mission-base#creation-paths, mission-base#lineage (#2095, D1411):
+  // the instance's renewal form is decided for its own client, the selected
+  // Agent, never for the Dispatcher, before anything is reserved or written.
+  const renewal = kernel.renewalForCreation(recipient);
+
   // f. Reserve, insert the instance, and complete the reservation in ONE
   // kernel-db transaction (@spec mission-template#dispatch: the reservation and
   // the dispatched Mission's identifier commit atomically with the instance).
@@ -1352,6 +1361,7 @@ export function dispatchFromTemplate(
             })
           : undefined;
       kernel.insertRecord(record, undefined, {
+        renewal,
         source: { inherited: recipientRoot },
         // @spec approval-governance#activation-policy-commitment: the Dispatch Policy snapshot
         // verified above, retained for this instance's audit horizon.
@@ -1496,7 +1506,7 @@ function admitStandingPaymentInCallerTx(
   }
   const rule = templateRecordingRuleFor(template.dispatch_policy, terms, classification);
   const ruleRef = templateRecordingRuleRef(record.issuer, rule);
-  const maxBudget = record.intent.max_budget as NonNullable<MissionRecord["intent"]["max_budget"]>;
+  const maxBudget = intentOf(record, "a standing-payment instance").max_budget as NonNullable<MissionIntent["max_budget"]>;
   const gate = templateGovernanceGate(parseTemplateRecordingRule(rule.content), {
     deciding: template.dispatch_policy,
     approved_at: template.created_at,
@@ -1528,7 +1538,7 @@ function admitStandingPaymentInCallerTx(
       kernel.templateApprovalRecords.retainInCallerTx(record.id, record.issuer, ruleRef, rule, {
         approval_event_id: record.approval_event_id,
         // @spec mission#integrity-anchors (#1917, D1061): recorded or implied.
-        intent_hash: resolvedAnchors(record).intent_hash,
+        intent_hash: intentAnchorOf(record, "a template approval record"),
         authority: record.authority_set,
         consumption_bound: { amount: maxBudget.amount, currency: maxBudget.currency },
         deciding: template.dispatch_policy,

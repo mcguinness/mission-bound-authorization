@@ -205,7 +205,7 @@ export const MISSION_RESOURCE_ACCESS_SCHEMA: Record<string, JsonValue> = {
       type: "object",
       description: "@spec attenuation#delegation, child-delegation#fanout",
       properties: {
-        max_depth: { type: "integer", minimum: 0 },
+        max_depth: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
         allowed_delegates: { type: "array", items: DELEGATE_MATCHER_SCHEMA },
         // @spec child-delegation#fanout — the per-entry child-creation controls.
         // `allowed_child_actors` is the same matcher shape as `allowed_delegates`
@@ -215,8 +215,8 @@ export const MISSION_RESOURCE_ACCESS_SCHEMA: Record<string, JsonValue> = {
           type: "object",
           description: "@spec child-delegation#fanout — per-entry child-creation controls",
           properties: {
-            max_children: { type: "integer", minimum: 0 },
-            max_child_depth: { type: "integer", minimum: 1 },
+            max_children: { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER },
+            max_child_depth: { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER },
             allowed_child_actors: { type: "array", items: DELEGATE_MATCHER_SCHEMA },
             child_creation_policy: {
               type: "object",
@@ -295,14 +295,21 @@ export const SUPPORTED_AUTHORIZATION_DETAILS_TYPES: ReadonlySet<string> = new Se
 /**
  * @spec mission#other-types, mission#transformation-capabilities (#2019): a
  * deployment-defined `authorization_details` type this server supports beside
- * `mission_resource_access`. The server declares no transformation capability
- * for it in any carrier: its metadata entry carries no
- * `mission_transformation_capabilities`, and the transformation-capabilities
- * configuration names only `mission_resource_access`. Every entry of the type
- * is therefore carried as approved: never narrowed (`narrowingPermits` permits
- * no pair of another type), delegated or projected to `scope` (the kernel
- * declares neither for another type). Absent by default: the shipped server
- * supports `mission_resource_access` alone.
+ * `mission_resource_access`. It is never delegated or projected to `scope`
+ * (the kernel declares neither for another type), and the
+ * transformation-capabilities configuration names only
+ * `mission_resource_access`.
+ *
+ * @spec mission-base#subset, mission#transformation-capabilities (Stage 3 W1a
+ * RC3, D1424): a type whose specification defines when one of its entries is
+ * within another supplies that comparison as `subset`, and its metadata entry
+ * then declares `narrowing`, and only `narrowing`, in
+ * `mission_transformation_capabilities` ({@link deploymentTypesViolation}).
+ * Its entries are then narrowed by that comparison alone, each against one
+ * bound entry. A type without `subset` declares nothing: each of its entries
+ * is carried as approved, and a subset is established only by equality.
+ * Absent by default: the shipped server supports `mission_resource_access`
+ * alone.
  */
 export interface DeploymentDefinedType {
   /** The type's published metadata entry (draft-zehavi §5). */
@@ -311,8 +318,39 @@ export interface DeploymentDefinedType {
    * The type's documented definition: why `entry` fails it, or undefined.
    * Applied at every intake of a proposed or requested entry of the type,
    * which refuses a failure `invalid_authorization_details`.
+   *
+   * @spec mission-base#subset (Stage 3 W1a RC3, D1424): an intake that still
+   * holds the client's text passes `written`, so a definition can refuse a
+   * number that binary64 read as an integer though the client did not write
+   * one, instead of reading it as a value the client did not write.
    */
-  validate(entry: Record<string, unknown>): string | undefined;
+  validate(entry: Record<string, unknown>, written?: WrittenNumbers): string | undefined;
+  /**
+   * The type's own subset comparison: whether `candidate` is within
+   * `reference`. Called only with two entries of this type that each meet
+   * its definition; only `true` admits, and a throw refuses. It decides
+   * nothing about the audience, which is checked apart: an entry applies to
+   * an audience its `locations` name, or, without `locations`, as
+   * `resourceKeyed` defines.
+   */
+  subset?(candidate: Record<string, unknown>, reference: Record<string, unknown>): boolean;
+  /**
+   * @spec mission-base#subset condition 3 (Stage 3 W1a review): `true` where
+   * the type's specification defines that an entry carrying no `locations`
+   * applies to the audience its `resource` names, compared as strings.
+   * Otherwise such an entry applies nowhere.
+   */
+  resourceKeyed?: boolean;
+}
+
+/**
+ * @spec mission-base#subset (Stage 3 W1a RC3, D1424): what an intake still
+ * knows of how the client wrote an entry: the JSON Pointers, within the
+ * entry, of each number binary64 read as an integer though its text is not
+ * one (`RoundedInteger`).
+ */
+export interface WrittenNumbers {
+  roundedIntegers: ReadonlySet<string>;
 }
 
 /** The deployment-defined types a server supports, keyed by type identifier. */
@@ -320,16 +358,50 @@ export type DeploymentDefinedTypes = Readonly<Record<string, DeploymentDefinedTy
 
 /**
  * Why `types` cannot be configured, or undefined: a deployment-defined type
- * neither redefines `mission_resource_access` nor declares a transformation
- * capability, which this server implements for no type but that one.
+ * never redefines `mission_resource_access`.
+ *
+ * @spec mission#transformation-capabilities, mission-base#subset (Stage 3 W1a
+ * RC3, D1424): "The AS MUST NOT narrow, delegate, or project to `scope` an
+ * entry of a type for which it has not declared the corresponding
+ * capability." A type that supplies a `subset` comparison declares
+ * `narrowing`, exactly `{"narrowing": true}`; a type that declares it
+ * supplies one; and no type declares `delegation` or `projection`, which
+ * this server implements for `mission_resource_access` alone. A
+ * `resourceKeyed` member, where present, is a boolean (Stage 3 W1a
+ * closeout, D1435 call 4).
  */
 export function deploymentTypesViolation(types: DeploymentDefinedTypes): string | undefined {
   for (const [type, definition] of Object.entries(types)) {
     if (type === MISSION_RESOURCE_ACCESS_TYPE || type.length === 0) {
       return `${JSON.stringify(type)} cannot be configured as a deployment-defined authorization_details type`;
     }
-    if (Object.hasOwn(definition.metadata, "mission_transformation_capabilities")) {
-      return `the deployment-defined type ${type} declares transformation capabilities, which this server implements for ${MISSION_RESOURCE_ACCESS_TYPE} alone`;
+    if (definition.resourceKeyed !== undefined && typeof definition.resourceKeyed !== "boolean") {
+      return `the deployment-defined type ${type} declares a resourceKeyed member that is not a boolean`;
+    }
+    const compares = definition.subset !== undefined;
+    if (compares && typeof definition.subset !== "function") {
+      return `the deployment-defined type ${type} supplies a subset comparison that is not a function`;
+    }
+    if (!Object.hasOwn(definition.metadata, "mission_transformation_capabilities")) {
+      if (compares) {
+        return `the deployment-defined type ${type} supplies a subset comparison but does not declare narrowing in its mission_transformation_capabilities`;
+      }
+      continue;
+    }
+    const declared = definition.metadata.mission_transformation_capabilities as unknown;
+    const capabilities =
+      declared !== null && typeof declared === "object" && !Array.isArray(declared)
+        ? Object.keys(declared as Record<string, unknown>)
+        : undefined;
+    const other = capabilities?.find((c) => c !== "narrowing");
+    if (capabilities === undefined || other !== undefined) {
+      return `the deployment-defined type ${type} declares ${other === undefined ? "transformation capabilities that are not an object" : `the ${other} capability`}, which this server implements for ${MISSION_RESOURCE_ACCESS_TYPE} alone`;
+    }
+    if ((declared as Record<string, unknown>).narrowing !== true) {
+      return `the deployment-defined type ${type} declares mission_transformation_capabilities other than {"narrowing": true}`;
+    }
+    if (!compares) {
+      return `the deployment-defined type ${type} declares narrowing but supplies no subset comparison`;
     }
   }
   return undefined;
@@ -341,7 +413,9 @@ export function deploymentTypesViolation(types: DeploymentDefinedTypes): string 
  * (@spec mission#transformation-capabilities, the first carrier). A type
  * `declared` does not name carries no member, so each capability falls
  * through to the next carrier. `additional`, the deployment-defined types
- * (#2019), follow with their own metadata entries, which declare nothing.
+ * (#2019), follow with their own metadata entries, as configured: each
+ * declares `narrowing` exactly where it supplies a subset comparison, and
+ * nothing else ({@link deploymentTypesViolation}, Stage 3 W1a RC3, D1424).
  */
 export function authorizationDetailsTypesMetadata(
   declared?: Readonly<Record<string, Readonly<Record<string, JsonValue>>>>,
@@ -362,6 +436,85 @@ export function authorizationDetailsTypesMetadata(
   };
 }
 
+const NO_ROUNDED_INTEGERS: ReadonlySet<string> = new Set();
+
+/**
+ * @spec resource-access#entry-validation, child-delegation#fanout,
+ * derivation-limits#requested-limit (#2096): whether `value`, the member at
+ * `at`, is an exact authorization limit as written: a safe integer (RFC 7493
+ * Section 2.2) whose text, where intake still holds it, is an integer too.
+ * `roundedIntegers` holds the JSON Pointers of the numbers binary64 read as
+ * integers though their text is not one (`RoundedInteger`). A larger
+ * integer, or a fraction rounded to an integer, would be enforced as a limit
+ * the client did not write: 9007199254740995 reads as 9007199254740996.
+ */
+export function isExactLimit(value: unknown, at: string, roundedIntegers: ReadonlySet<string>): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && !roundedIntegers.has(at);
+}
+
+/**
+ * @spec resource-access#entry-validation, child-delegation#fanout (#2096):
+ * the delegation limits an entry carries, each an exact limit at its floor.
+ * One reader for every route that takes them from a client.
+ */
+const DELEGATION_LIMITS = {
+  max_depth: { at: "/delegation/max_depth", floor: 0, refusal: "delegation.max_depth must be a non-negative integer" },
+  max_children: {
+    at: "/delegation/children/max_children",
+    floor: 1,
+    refusal: "delegation.children.max_children must be a positive integer",
+  },
+  max_child_depth: {
+    at: "/delegation/children/max_child_depth",
+    floor: 1,
+    refusal: "delegation.children.max_child_depth must be a positive integer",
+  },
+} as const;
+
+function limitRefusal(
+  member: keyof typeof DELEGATION_LIMITS,
+  value: unknown,
+  roundedIntegers: ReadonlySet<string>,
+): string | undefined {
+  const limit = DELEGATION_LIMITS[member];
+  return isExactLimit(value, limit.at, roundedIntegers) && value >= limit.floor ? undefined : limit.refusal;
+}
+
+const objectOrUndefined = (v: unknown): Record<string, unknown> | undefined =>
+  v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;
+
+/**
+ * @spec resource-access#entry-validation, child-delegation#fanout (#2096,
+ * D1404): the refusal of a requested entry's delegation limit, read as the
+ * entry schema reads it, for a route that does not apply the whole schema
+ * (Token Exchange narrowing). A member absent, or a `delegation` or
+ * `children` that is not an object, is left to that route's own rules.
+ * @spec mission#other-types (#2096, D1405): the limits are this type's, so an
+ * entry of any other type, a deployment-defined one included, is left to its
+ * own type's definition, as {@link refusedMemberInRequest} and
+ * {@link malformedMatcherInRequest} leave it.
+ */
+export function delegationLimitViolation(
+  entry: unknown,
+  roundedIntegers: ReadonlySet<string> = NO_ROUNDED_INTEGERS,
+): string | undefined {
+  if (objectOrUndefined(entry)?.type !== MISSION_RESOURCE_ACCESS_TYPE) return undefined;
+  const d = objectOrUndefined(objectOrUndefined(entry)?.delegation);
+  if (d === undefined) return undefined;
+  if (d.max_depth !== undefined) {
+    const refused = limitRefusal("max_depth", d.max_depth, roundedIntegers);
+    if (refused) return refused;
+  }
+  const ch = objectOrUndefined(d.children);
+  if (ch === undefined) return undefined;
+  for (const member of ["max_children", "max_child_depth"] as const) {
+    if (ch[member] === undefined) continue;
+    const refused = limitRefusal(member, ch[member], roundedIntegers);
+    if (refused) return refused;
+  }
+  return undefined;
+}
+
 /**
  * Schema-conformance check for one `mission_resource_access` object
  * (draft-zehavi §5: the published schema "MUST validate exactly one
@@ -372,7 +525,10 @@ export function authorizationDetailsTypesMetadata(
  * (SUPPORTED_AUTHORIZATION_DETAILS_TYPES) before calling this — it assumes
  * `type` is already `mission_resource_access` and does not re-check it.
  */
-export function validateMissionResourceAccessSchema(entry: unknown): string | undefined {
+export function validateMissionResourceAccessSchema(
+  entry: unknown,
+  roundedIntegers: ReadonlySet<string> = NO_ROUNDED_INTEGERS,
+): string | undefined {
   if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
     return "authorization_details entry must be an object";
   }
@@ -525,9 +681,8 @@ export function validateMissionResourceAccessSchema(entry: unknown): string | un
       return "delegation must be an object";
     }
     const d = e.delegation as Record<string, unknown>;
-    if (typeof d.max_depth !== "number" || !Number.isInteger(d.max_depth) || d.max_depth < 0) {
-      return "delegation.max_depth must be a non-negative integer";
-    }
+    const depthRefused = limitRefusal("max_depth", d.max_depth, roundedIntegers);
+    if (depthRefused) return depthRefused;
     // @spec resource-access#matching-allowed-delegates (#1373): the shared
     // matcher rule, applied before derivation can rebuild a matcher without a
     // member it does not recognize.
@@ -542,19 +697,15 @@ export function validateMissionResourceAccessSchema(entry: unknown): string | un
         return "delegation.children must be an object";
       }
       const ch = d.children as Record<string, unknown>;
-      if (
-        ch.max_children !== undefined &&
-        (typeof ch.max_children !== "number" || !Number.isInteger(ch.max_children) || ch.max_children < 0)
-      ) {
-        return "delegation.children.max_children must be a non-negative integer";
-      }
-      if (
-        ch.max_child_depth !== undefined &&
-        (typeof ch.max_child_depth !== "number" ||
-          !Number.isInteger(ch.max_child_depth) ||
-          ch.max_child_depth < 1)
-      ) {
-        return "delegation.children.max_child_depth must be a positive integer";
+      // @spec child-delegation#fanout (#2096): each a positive integer. An
+      // entry that permits no child carries no `children`. A Token Exchange
+      // request is read by the same limits (delegationLimitViolation); the
+      // fan-out checks still refuse every child under a zero an entry
+      // carries.
+      for (const member of ["max_children", "max_child_depth"] as const) {
+        if (ch[member] === undefined) continue;
+        const refused = limitRefusal(member, ch[member], roundedIntegers);
+        if (refused) return refused;
       }
       if (ch.child_creation_policy !== undefined && !isActivationPolicyRef(ch.child_creation_policy)) {
         return "delegation.children.child_creation_policy must be an activation policy reference (id, version, digest)";

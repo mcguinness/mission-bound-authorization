@@ -55,11 +55,11 @@ path. Subscribers are classified rather than each given retry state. The
 Signals subscriber's synchronous journal insert is its durable acceptance and
 its unique event key makes a redelivery a no-op. The Status List republisher
 rebuilds from the authoritative record set. The continuation anchors and
-handles and the delegation families are not subscribers: they are tables on
-the kernel database, and the kernel writes them in its committing
-transactions. The activating commit roots a Mission's anchor and initial handle
-with the record, and the terminal commit marks every anchor, handle and family
-of the Mission terminal beside the tombstone, so a commit that is never
+handles are not subscribers: they are tables on the kernel database, and the
+kernel writes them in its committing transactions. The activating commit
+roots a Mission's anchor and initial handle with the record, and the
+terminal commit marks every anchor and handle of the Mission terminal beside
+the tombstone, so a commit that is never
 published still leaves the projections right, and nothing is rebuilt from the
 outbox. A subscriber whose effect leaves the process gets a
 durable delivery row with attempts and a next-retry time, drained by an
@@ -386,20 +386,25 @@ What a process restart keeps, for the AS's state and the state it depends on.
 launchers (`server.ts`, `pnpm as-native` and `pnpm issuance-only`) run the
 kernel in memory unless `MISSION_KERNEL_STORE=<absolute path>` names its file,
 which requires a key ring (`MISSION_KEY_RING`), so that what the kept kernel
-issued or signed still verifies after a restart, and a recovery witness
+issued or signed still verifies after a restart; a recovery witness
 (`MISSION_KERNEL_WITNESS`), so that a restored older store is refused rather than
-resumed ([Restore admission](#restore-admission)). That is recovery for one
-process on one host.
+resumed ([Restore admission](#restore-admission)); and the provider's
+cookie-signing keys (`MISSION_COOKIE_KEYS`), so that a cookie naming an approval
+interaction begun before a restart still verifies after it. That is recovery for
+one process on one host.
 
 | State | Where it lives | Across a restart |
 |---|---|---|
 | Mission records, lifecycle events and deliveries, tombstones, creation idempotency, lifecycle responses | Kernel database | Durable on the file-backed kernel |
-| Continuation anchors and handles, delegation families | Kernel database | Durable on the file-backed kernel; a lineage terminated before the restart stays terminal |
+| Continuation anchors and handles | Kernel database | Durable on the file-backed kernel; a lineage terminated before the restart stays terminal |
 | Approval reservations, one per interaction decided (#916) | Kernel database | Durable on the file-backed kernel, though the interaction each reserves is not (oidc-provider's memory adapter). Each is pruned once older than the interaction lifetime (3600 seconds) plus the declared clock skew, never less than oidc-provider's 15-second clock tolerance: every lapsed one at open, at most 100 on each reservation (#1922). A committed decision's identifier is its Mission's `approval_event_id`, which is never pruned |
+| What decided each approval (#2095): the channel (`interactive` or `service`), for a service decision the authenticated approval service, and when | Kernel database (`approval_decision_provenance`), written in the transaction that creates the Mission | Durable on the file-backed kernel and never pruned: the interaction and the decision's recorded response lapse, this does not. It is not a member of the Mission Record or of any token, token response or introspection response. Witnesses: `headless-decision-provenance.test.ts` |
 | Join evidence events, one per Join Assertion minted (#1560) | Kernel database, written before the assertion is returned | Durable on the file-backed kernel; each is kept until the `retain_until` written when it was recorded (its Mission's expiry plus the declared audit retention: `auditRetentionSeconds`, else 7776000 seconds), which a reboot never recomputes, and boot recovery deletes only events past it |
 | `mission-request-provenance` replay pairs and acceptance records, where the type is enabled (#1963) | Kernel database (`request_provenance_pairs`) | Durable on the file-backed kernel: after a restart a committed assertion is refused as replay and its acceptance record is found, until the later of its `exp` plus the clock-skew allowance and its retention; a reservation in flight at a crash holds its pair until `exp` plus the allowance, while a settlement whose write fails rolls back and releases its reservations. The pushed request a record names is the provider's, and is lost. Witnesses: `request-provenance-restart.test.ts` |
 | A deferred submission's evidence entries as presented, assertion included, and the reference it was accepted under (`expansion_deferrals.evidence_json` and `acceptance_ref`, #939 slice 3a; `mission_approval_deferrals.evidence_json` and `acceptance_ref` at PAR) | Kernel database | Durable on the file-backed kernel, and kept for the deferral row's lifetime: they are not cleared when the deferral activates, is refused or expires, and no deferral row is removed. The activation resumes each entry of a type that relies on its acceptance record from them; a missing or mismatched record refuses the activation `access_denied`, as does, at the expansion, an entry of a type the deployment has since withdrawn. Minimizing what a terminal row keeps, without weakening activation, exact recovery or the replay horizon, is #2082. Witnesses: `request-provenance-creation.test.ts`, `request-provenance-deferred.test.ts` |
-| Provider Grants, refresh tokens, authorization codes, sessions, interactions | oidc-provider's memory adapter (no adapter is configured) | Lost, and not reconstructible from the kernel: refresh continuity is not established. A recovered family whose grant is gone is refused `invalid_grant` |
+| Provider Grants, refresh tokens, authorization codes, sessions, interactions | oidc-provider's memory adapter (no adapter is configured) | Lost, and not reconstructible from the kernel: refresh continuity is not established. The same loss happens without a restart: the adapter is an LRU of 1000 entries with no expiry, so an entry not read again is evicted after 1000 to 2000 later writes |
+| Provider cookie keys (interaction, resume and session cookies) | `cookieKeys` (the first signs, each verifies); absent, 32 random bytes at each start. The shipped launchers read them from the file `MISSION_COOKIE_KEYS` names, one key of at least 32 characters per line, which `MISSION_KERNEL_STORE` requires | Kept when configured, else regenerated at each start. The Approver's sessions are in memory, so an approval decision delivered again exactly as before after a restart is refused 401. Delivered again by the Approver signed in again: with regenerated keys the earlier interaction cookie no longer verifies, and it is refused as for an unknown interaction (400 `invalid_request`); with kept keys it receives the first decision's recorded response until the interaction's original deadline, never at or after it, and the code in that response names a credential the restarted provider never held, so its redemption is refused `invalid_grant`. None creates a Mission or yields a grant. The response is the first outcome; that its code does not survive the restart is a limit of the provider's state, not of the outcome, and until the provider's state is durable an assembly with a kept kernel advertises no Mission metadata member (`mission_supported` and each layer's). Witnesses: `approval-retry-restart.test.ts` |
+| The association of each Mission-bound refresh token and authorization code with its grant (#2095): the SHA-256 digest of the credential, never its value; its client, sender bindings and `exp`; whether it was replaced or consumed; for a code its `redirect_uri`, PKCE challenge and granted resource indicators | Kernel database (`mission_credential_associations`), written when the provider stores the credential (a held approval's code once its Mission commits, before the code is released) | Durable on the file-backed kernel. After a restart, once the record DELETE removed the provider Grant, or once a refresh token's own expiry passed with its Mission's, a credential presented under an ended Mission is still recognized: once its presenter passes the checks before the gate it is refused `invalid_grant` with `mission_error`, and a replaced refresh token or consumed code is refused bare. The association also decides reuse: under a Mission that has not ended, a replaced refresh token or a redeemed code the provider lost is refused bare `invalid_grant` once its presenter passes the checks oidc-provider makes before its own reuse check, and the lineage is revoked and the Mission ends `revoked`, as when the provider still holds it; a presenter that fails a check revokes nothing. An RFC 7009 revocation by its own client of a refresh token the provider lost, replaced or not, ends its lineage as reuse does; another confidential client presenting it is refused `invalid_request`, as the provider refuses a token it holds, and a public client, a code or an unknown value receives 200; none of these changes anything. No refresh continuity follows: a refresh token not yet replaced that the provider lost is refused bare and cannot continue its Mission. Each of these holds within one process when the memory adapter evicts the credential and its Grant under load. Each row is kept until the credential's `exp` plus the declared audit retention (`auditRetentionSeconds`, else 7776000 seconds), fixed when written: every row past it is deleted at open, at most 16 on each write, and by `prune(now)`. Revocation never deletes a row. Witnesses: `ended-mission-credentials.test.ts`, including its eviction and reuse cases |
 | `missions.grant_id` (the approval binding) | Kernel database | Durable, but names a provider Grant that is gone |
 | Mission-bound grant index | Its own in-memory database, deliberately off the kernel's | Lost with the grants it classifies |
 | Token issuance index, which is also the delegation accounting (#869): each designation's and delegated token's kind, depth, actor chain, designee and designator key | Its own in-memory database, also when the kernel is file-backed | Deliberately invalidated: introspection of an earlier token answers inactive, an earlier designation is not redeemable (`invalid_request`), and no earlier token can be designated (`invalid_target`) |
@@ -408,6 +413,26 @@ process on one host.
 | Access tokens | Self-contained JWTs | Verify only while their signing key survives |
 | Durable grant revocations still pending | Kernel database | Attempted at boot; a revocation whose grant was lost with the provider is acknowledged with nothing left to revoke |
 | Signals receiver state: the version high-water, the cached observation, the gap and rematerialization markers, the retained SET and the seen `jti` values | The receiver's store (`ReceiverOptions.store`): in memory by default, or a file the consumer gives it. No shipped service constructs a receiver | Durable when the consumer gives the receiver a file. With a recovery witness (`ReceiverOptions.witness`, a file outside the store's directory tree), a restore of that file from an older backup, or its replacement by an empty one, is detected when the receiver opens, and every Mission is held until a fresh Mission Status read resynchronizes it (#1749). A witnessed store opens only with its witness, and a witness admits one writer (D910) |
+
+Credential guarantees across a restart (D1475). On the file-backed kernel
+the reference implementation keeps two of three guarantees for a Mission's
+opaque credentials:
+
+- Revocation survives a restart: the Mission's own client can revoke a refresh
+  token the restarted provider no longer holds at the RFC 7009 endpoint, and
+  the revocation ends the Mission `revoked`.
+- Replay detection survives a restart: a replaced refresh token or a redeemed
+  code presented again is reuse, which revokes the lineage and ends the
+  Mission `revoked`. Neither a restart nor a response lost in delivery ends a
+  Mission; the later presentation of the consumed credential does.
+- Continued use of an unspent refresh token does not survive a restart: it is
+  refused bare `invalid_grant`, and its Mission stays active with nothing to
+  continue it until it expires or is ended.
+
+The third is a limitation of this implementation, whose provider state is in
+memory, not of the protocol. Durable provider storage is follow-up work; until
+then the reference claims no full credential durability. Witnesses:
+`ended-mission-credentials.test.ts`.
 
 oidc-provider's memory adapter is process-global, so an AS rebuilt in the
 same process still holds the previous provider's grants. A restart test that
@@ -506,16 +531,19 @@ a check at the next guarded transaction, after that write committed.
 | Table | Module | Writes |
 |---|---|---|
 | `missions` | `kernel.ts` | managed (insert, transitions, containment, discharge latch, schedule, status-list slot, supersession, carryover's version check); statement (`bindGrant`, `bindFirstGrant`, the derivation count and its refund) |
-| `approval_reservations` | `kernel.ts` | statement (`reserveApproval`, with its bounded prune of lapsed reservations; the full prune at open) |
+| `approval_reservations` | `kernel.ts` | statement (`reserveApproval` and `recordApprovalOutcome`, the authorization response a resume gave a decision, each with its bounded prune of lapsed reservations; the full prune at open; `sweepExpired`, the scheduled sweep the AS runs on its `expirySweep` interval with no request, approval or restart, which deletes every lapsed reservation and erases every recorded response past its `outcome_expires_at`); boot (the outcome columns' migration) |
+| `approval_decision_provenance` | `kernel.ts` | managed (with the Mission insert at the approval decision) |
+| `lineage_revocations` | `kernel.ts` | statement (`requestLineageRevocation`, before the `revoked` transition it ends the Mission with) |
+| `none_first_deliveries` | `kernel.ts` | statement (`claimFirstDelivery`, `recordFirstDelivery` and `releaseFirstDelivery`: a `none` Mission's first token response at a child grant or Dispatch Handoff redemption, claimed before it is minted, then recorded for replay or released) |
 | `authority_source_bindings` | `source-binding-store.ts` | managed (with the Mission insert; boot reconciliation) |
 | `continuation_anchors`, `continuation_handles` | `continuation-store.ts` | managed (rooting, termination); statement (a continuation hop's `mint`) |
-| `delegation_families` | `delegation-family-store.ts` | managed (termination); statement (`record`, `invalidate`) |
 | `mission_tombstones` | `tombstones.ts` | managed (with the terminal transition); boot (detail pruning) |
 | `lifecycle_events`, `lifecycle_deliveries` | `lifecycle-outbox.ts` | managed (enqueue with the transition); statement (delivery outcomes, after the commit); boot (pruning, migration) |
 | `lifecycle_responses`, `discharge_events` | `lifecycle-idempotency.ts` | managed (claims, discharge records); statement (`record`, expiry purges) |
 | `derivation_reservations` | `derivation-reservations.ts` | managed (reserve, release, reconcile); boot (`recoverAtBoot`) |
 | `activation_policy_snapshots` | `activation-policy-snapshots.ts` | managed (upsert); boot (pruning) |
 | `join_assertion_events` | `join-evidence-store.ts` | statement (`record`); boot (pruning) |
+| `mission_credential_associations` | `credential-associations.ts` | statement (`record` with its bounded prune, `markSpent`, `prune`); managed (`markSpent` with the `revoked` transition when the gate ends a Mission at its code's redemption); boot (pruning) |
 | `discharge_mapping_pins` | `discharge-pin-store.ts` | managed (with the Mission insert) |
 | `discharge_selectors` | `discharge-selector-store.ts` | managed (`selectorFor`) |
 | `approval_governance_records` | `approval-governance.ts` | managed |
@@ -526,7 +554,7 @@ a check at the next guarded transaction, after that write committed.
 | `standing_payment_budget_bindings` | `standing-payment.ts` | managed (`bindBudget`, at template consent) |
 | `standing_payment_admissions`, `standing_payment_dispatches` | `standing-payment.ts` | managed (with the standing-payment instance insert) |
 | `governed_policy_roots`, `governed_policy_consents`, `governed_policy_activations` | `governed-policy-approval.ts` | managed (consent, activation); statement (`withdraw`) |
-| `creation_idempotency` | `creation-idempotency.ts` | managed (reserve, complete, advance); statement (`failReserved`, `completeDelivered`, `recordDelivery`, expiry purge) |
+| `creation_idempotency` | `creation-idempotency.ts` | managed (reserve, complete, advance); statement (`failReserved`, `recordDelivery`, expiry purge) |
 | `expansion_deferrals`, `progressive_refusals` | `deferred.ts` (`ExpansionDeferralStore`) | managed (redemption); statement (open, approve, deny, cancel, polls, refusals) |
 | `carryover_reservations`, `carryover_results`, `carryover_replacements` | `carryover.ts` | managed (reserve, consume, retain); statement (`cancel`) |
 | `mission_approval_deferrals` | `mission-approval-deferral.ts` | managed (open, completion, direct approval); statement (resolve, cancel, polls, delivery claims) |
@@ -555,7 +583,7 @@ Mission of that issuer. Each of these commits as one transaction or not at all:
 
 - a lifecycle transition, its state version and its durable lifecycle event and
   delivery rows, and on a terminal transition the tombstone and the termination
-  of the Mission's continuation lineages and delegation families;
+  of the Mission's continuation lineages;
 - a containment, as a metadata-only commit at a new version;
 - a Child Mission and its parent's fan-out accounting;
 - an expansion's successor activation and the predecessor's supersession, and
@@ -597,6 +625,12 @@ lease and no replica read.
 - **Topology:** one writer on one host. With a recovery witness, a second
   kernel on the same store, or on a copy of it, is refused while one runs. More
   than one writer or host is not supported (#641).
+- **Cookie keys:** instances that share one issuer and answer each other's
+  browser requests need the same `cookieKeys`, or each refuses the others'
+  interaction, resume and session cookies. The same keys are necessary, not
+  sufficient: the interactions and sessions those cookies name live in each
+  process's provider memory, so more than one instance stays unsupported
+  (#641).
 - **Recovery:** a restart on the file-backed kernel with its recovery witness
   ([Restore admission](#restore-admission)). The [Restart
   inventory](#restart-inventory) lists what survives a restart and what is
@@ -779,7 +813,7 @@ Revocation runs after the expiry clock, so an expired Mission records
 `expired`, and a terminal one keeps its recorded termination. The predecessor
 stays superseded: nothing is resurrected and no replacement approval is
 created. The cascade terminates the revoked Mission's children
-(`parent_terminated`), and the delegation-family grant revocations are
+(`parent_terminated`), and the durable deliveries those transitions owe are
 attempted before the AS serves; a failed delivery stays pending for the next
 drain. A successor that its own client later approved from a
 revoked one is not a target, since the defect belongs to one creation

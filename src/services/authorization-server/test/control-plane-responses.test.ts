@@ -44,11 +44,16 @@ import {
   type LifecycleCommit,
   LIFECYCLE_ENDPOINT_KEY,
   LifecycleResponseStore,
+  MISSION_DISCHARGE_SCOPE,
+  MISSION_LIFECYCLE_SCOPE,
+  MISSION_RESUME_SCOPE,
+  MISSION_STATUS_SCOPE,
   MissionKernel,
   type MissionRecord,
   validateMissionIntent,
 } from "../src/index.js";
 import { testAuthoritySourceCatalog } from "./authority-source.helper.js";
+import { type LifecycleTestClient, lifecycleAt, newLifecycleClient } from "./lifecycle-endpoint.helper.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const PORT = 14561;
@@ -59,6 +64,16 @@ let as: BuiltAs;
 let server: Server;
 let approvals = 0;
 let nonces = 0;
+const STOP = { id: "cpr-stop", secret: crypto.randomUUID() };
+
+/** The operator's record DELETE of `missionId`: a revocation. */
+const revokeByRecord = async (missionId: string): Promise<number> =>
+  (
+    await fetch(`${ISSUER}/missions/${encodeURIComponent(missionId)}`, {
+      method: "DELETE",
+      headers: { authorization: `Basic ${Buffer.from(`${STOP.id}:${STOP.secret}`).toString("base64")}` },
+    })
+  ).status;
 const freshNonce = (): string => `nonce-cpr-${(nonces += 1)}`;
 
 const proposal = (): AuthorityEntry[] => [
@@ -94,8 +109,15 @@ const lifecycleOn = (issuer: string, missionId: string, body: unknown): Promise<
     body: JSON.stringify(body),
   });
 
+/** The console's registered Lifecycle client at the record-policy deployment. */
+let consoleClient: LifecycleTestClient;
+
+/**
+ * A Lifecycle request at the advertised endpoint: a deployment with the record
+ * policy serves no development route (D1468).
+ */
 const lifecycle = (missionId: string, body: unknown): Promise<Response> =>
-  lifecycleOn(ISSUER, missionId, body);
+  lifecycleAt(ISSUER, consoleClient, missionId, body);
 
 /**
  * The payload of a signed Lifecycle response. A response recovered after its
@@ -132,7 +154,19 @@ const loseTheResponseBytes = (missionId: string, nonce: string): void => {
 
 describe("control-plane lifecycle response boundary", () => {
   beforeAll(async () => {
-    as = await buildAuthorizationServer({ issuer: ISSUER, allowHeadlessAdjudication: true });
+    consoleClient = await newLifecycleClient("svc:console");
+    as = await buildAuthorizationServer({
+      issuer: ISSUER,
+      allowHeadlessAdjudication: true,
+      // W2 (D1441): a revocation is the record policy's operator DELETE.
+      missionRecords: { clients: [], operators: [{ ...STOP, owners: ["ap-agent"] }] },
+      // The console, a registered Lifecycle client: a deployment with the
+      // record policy serves no development route (D1468).
+      testClients: [consoleClient.metadata],
+      lifecycleClientGrants: {
+        "svc:console": [MISSION_LIFECYCLE_SCOPE, MISSION_RESUME_SCOPE, MISSION_DISCHARGE_SCOPE, MISSION_STATUS_SCOPE],
+      },
+    });
     server = as.provider.listen(PORT);
   });
   afterAll(() => {
@@ -201,10 +235,10 @@ describe("control-plane lifecycle response boundary", () => {
     expect(await retry.json()).toMatchObject({ error: "conflict" });
   });
 
-  it("compares the termination reason: revoke replays byte for byte, a revoke retry with a fresh nonce is idempotent, and complete on the revoked Mission is a conflict (@spec status#idempotency, #705)", async () => {
+  it("compares the termination reason: complete replays byte for byte, a complete retry with a fresh nonce is idempotent, and complete on a Mission the record DELETE revoked is a conflict, the DELETE again 204 (@spec status#idempotency, #705)", async () => {
     const record = approveOnAs();
     const nonce = freshNonce();
-    const first = await lifecycle(record.id, { operation: "revoke", nonce });
+    const first = await lifecycle(record.id, { operation: "complete", nonce });
     expect(first.status).toBe(200);
     const original = await first.text();
     const outcome = signedMission(original) as {
@@ -213,10 +247,10 @@ describe("control-plane lifecycle response boundary", () => {
       version: number;
     };
     expect(outcome.state).toBe("terminated");
-    expect(outcome.termination).toMatchObject({ reason: "revoked", version: outcome.version });
+    expect(outcome.termination).toMatchObject({ reason: "completed", version: outcome.version });
     // Same resulting state AND reason under a fresh nonce: idempotent success
     // reporting the recorded termination, with no new version.
-    const again = await lifecycle(record.id, { operation: "revoke", nonce: freshNonce() });
+    const again = await lifecycle(record.id, { operation: "complete", nonce: freshNonce() });
     expect(again.status).toBe(200);
     expect(signedMission(await again.text())).toMatchObject({
       state: outcome.state,
@@ -224,15 +258,24 @@ describe("control-plane lifecycle response boundary", () => {
       version: outcome.version,
     });
     // Same state, different reason: a conflict, and the cause is unchanged.
-    const completed = await lifecycle(record.id, { operation: "complete", nonce: freshNonce() });
+    // W2 (D1441): the revocation is the record DELETE.
+    const revoked = approveOnAs();
+    expect(await revokeByRecord(revoked.id)).toBe(204);
+    const cause = as.kernel.get(revoked.id);
+    expect(cause?.termination).toMatchObject({ reason: "revoked" });
+    const completed = await lifecycle(revoked.id, { operation: "complete", nonce: freshNonce() });
     expect(completed.status).toBe(409);
     expect(await completed.json()).toMatchObject({
       error: "conflict",
       error_description: "complete is not legal from terminated (revoked)",
     });
-    expect(as.kernel.get(record.id)?.termination).toEqual(outcome.termination);
+    expect(as.kernel.get(revoked.id)?.termination).toEqual(cause?.termination);
+    // The base's DELETE of an ended Mission ends nothing further.
+    expect(await revokeByRecord(revoked.id)).toBe(204);
+    expect(as.kernel.get(revoked.id)?.termination).toEqual(cause?.termination);
+    expect(as.kernel.get(revoked.id)?.version).toBe(cause?.version);
     // The nonce replay returns the stored body byte for byte.
-    const replay = await lifecycle(record.id, { operation: "revoke", nonce });
+    const replay = await lifecycle(record.id, { operation: "complete", nonce });
     expect(replay.status).toBe(200);
     expect(await replay.text()).toBe(original);
   });
@@ -245,8 +288,8 @@ describe("control-plane lifecycle response boundary", () => {
     const original = await first.text();
     // The Mission then moves to a terminal state, from which `suspend` is
     // illegal and re-execution would refuse.
-    expect((await lifecycle(record.id, { operation: "revoke", nonce: freshNonce() })).status).toBe(200);
-    expect(as.kernel.get(record.id)?.termination?.reason).toBe("revoked");
+    expect((await lifecycle(record.id, { operation: "complete", nonce: freshNonce() })).status).toBe(200);
+    expect(as.kernel.get(record.id)?.termination?.reason).toBe("completed");
     const replay = await lifecycle(record.id, { operation: "suspend", nonce });
     expect(replay.status).toBe(200);
     expect(await replay.text()).toBe(original);
@@ -255,25 +298,15 @@ describe("control-plane lifecycle response boundary", () => {
   it("compares a retransmit on its operation members: a regenerated client assertion and another member order still replay (@spec status#idempotency)", async () => {
     const record = approveOnAs();
     const nonce = freshNonce();
-    const assertionType = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
-    const first = await lifecycle(record.id, {
-      operation: "suspend",
-      nonce,
-      client_assertion_type: assertionType,
-      client_assertion: "assertion-one",
-    });
+    const first = await lifecycle(record.id, { operation: "suspend", nonce });
     expect(first.status).toBe(200);
     const original = await first.text();
     expect((await lifecycle(record.id, { operation: "resume", nonce: freshNonce() })).status).toBe(200);
-    // The delayed retry regenerates its client assertion and orders its
-    // members differently. Its operation members are the original's, so it
-    // replays the original `suspend` response and does not re-suspend.
-    const retry = await lifecycle(record.id, {
-      client_assertion: "assertion-two",
-      nonce,
-      client_assertion_type: assertionType,
-      operation: "suspend",
-    });
+    // The delayed retry carries a client assertion of its own (every request
+    // here is authenticated by a fresh one) and orders its members
+    // differently. Its operation members are the original's, so it replays
+    // the original `suspend` response and does not re-suspend.
+    const retry = await lifecycle(record.id, { nonce, operation: "suspend" });
     expect(retry.status).toBe(200);
     expect(await retry.text()).toBe(original);
     expect(as.kernel.get(record.id)?.state).toBe("active");
@@ -411,10 +444,10 @@ describe("control-plane lifecycle expiry under a refused operation", () => {
       .run("2020-01-01T00:00:00Z", record.id);
     commits.length = 0;
 
-    // `revoke` is legal from active and suspended, never from `terminated`, so the
-    // request refuses on the state the expiry just committed.
+    // `complete` is legal from active and suspended, and a conflict on an
+    // `expired` Mission, so the request refuses on the state the expiry just committed.
     const res = await lifecycleOn(EXPIRY_ISSUER, record.id, {
-      operation: "revoke",
+      operation: "complete",
       nonce: freshNonce(),
     });
     expect(res.status).toBe(409);
@@ -441,7 +474,7 @@ describe("control-plane lifecycle expiry under a refused operation", () => {
     // refusal is `stale_version`, not a conflict with the expired state.
     const nonce = freshNonce();
     const stale = await lifecycleOn(EXPIRY_ISSUER, record.id, {
-      operation: "revoke",
+      operation: "complete",
       nonce,
       expected_version: String(record.version),
     });
@@ -455,9 +488,9 @@ describe("control-plane lifecycle expiry under a refused operation", () => {
     ]);
 
     // The version the expiry left is current, so the guard passes and the
-    // transition rule decides: revoke is not legal from `expired`.
+    // transition rule decides: complete is not legal from `expired`.
     const current = await lifecycleOn(EXPIRY_ISSUER, record.id, {
-      operation: "revoke",
+      operation: "complete",
       nonce: freshNonce(),
       expected_version: String(record.version + 1),
     });

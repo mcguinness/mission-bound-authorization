@@ -338,7 +338,7 @@ A Consent Disclosure object has these members:
   otherwise. A string. The commitment to the normalized verified
   provenance the Mission records as `submission_evidence`: the
   issuance profile's anchor envelope with `typ`
-  `mission-submission-provenance` and `value` the
+  `mission-submission-evidence-v1` and `value` the
   `submission_evidence` array, canonicalized with JCS {{RFC8785}},
   hashed with SHA-256, and encoded like `consent_rendering_hash`
   ({{consent-rendering-hash}}). Raw evidence artifacts stay out of
@@ -1863,6 +1863,9 @@ encoding difference to resolve before interoperating.
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- Changes requirements (#2094). Use the shared evidence-array anchor. Recompute
+  affected disclosures before signing.
 
 - Editorial: the rung-check pointer in Rendering-Assurance Rungs Above
   the Floor cites steps 7 and 9 of Integrity and Verification. No

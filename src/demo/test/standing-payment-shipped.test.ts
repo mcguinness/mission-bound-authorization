@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 import { generateKeyPair } from "jose";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { ALL_PROVIDER_CAPABILITIES, mintActivationPolicyRef } from "@mission/authorization-server";
-import { DEV_SERVICE_TOKEN, type StandingPaymentDeployment } from "@mission/demo-data";
+import type { StandingPaymentDeployment } from "@mission/demo-data";
 import { CANONICAL_RESOURCE, credentialAuthorityFrom, type DecisionEvidence, type TokenFacts } from "@mission/mcp-payments";
 import { type BudgetCounterState, budgetCounterId, Fga, RUNTIME_POSTURE, type RuntimePosture } from "@mission/pdp";
 import { APPROVAL_RENDER_REVISION_HEADER, type ApprovalConsole } from "../src/approval-console.js";
@@ -122,7 +122,7 @@ async function propose(stack: DemoStack, t: ProposalTerms = {}) {
   const as = authServer(stack);
   const proposed = await fetch(`${as.asUrl}/templates/proposals`, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
+    headers: { "content-type": "application/json", "x-service-token": as.operatorServiceToken },
     body: JSON.stringify({
       template_version: `sp-shipped-${randomUUID()}`,
       ceiling: [

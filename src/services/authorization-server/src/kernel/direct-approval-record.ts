@@ -20,7 +20,7 @@ import { createHash } from "node:crypto";
 import { approvalPolicyDigest, authorityHash, canonicalize, isRfc3339Instant, type JsonValue } from "@mission/core";
 import { type ApprovalFloorPolicy, loadApprovalFloor } from "@mission/demo-data";
 import type { Database } from "@mission/store";
-import { evaluateApprovalFloor } from "./approval-floor.js";
+import { evaluateApprovalFloor, isWriteBearing } from "./approval-floor.js";
 import {
   type AgrAssertion,
   type ApprovalGovernanceRecord,
@@ -32,6 +32,7 @@ import {
 } from "./approval-governance.js";
 import type { ApprovalBasisDirect, AuthorityEntry, MissionRecord } from "./types.js";
 import { resolvedAnchors } from "./anchors.js";
+import { intentAnchorOf } from "./intent-extension.js";
 
 /** The default identifier of the direct approval rule. */
 export const DIRECT_APPROVAL_RULE_ID = "urn:mission:direct-approval-rule";
@@ -198,7 +199,8 @@ export function evaluateDirectApprovalRule(
   }
   const writes = new Set(rule.write_actions);
   const evaluated = [...inputs.authority, ...(inputs.ceiling ?? [])];
-  if (evaluated.some((e) => e.actions.some((a) => writes.has(a))) && (subject === approver || !grants?.write)) {
+  // An entry naming no action, its `actions` absent or empty, may write (Stage 3 W1a review, D1435).
+  if (isWriteBearing(evaluated, writes) && (subject === approver || !grants?.write)) {
     return { decision: "deny", reason: "write-bearing authority needs a distinct Approver holding write" };
   }
   const floor = evaluateApprovalFloor(
@@ -235,7 +237,9 @@ export function buildDirectApprovalRecord(
   };
   // @spec mission#integrity-anchors (#1917, D1061): the Mission's anchors,
   // recorded or implied, computed at approval whether or not retained.
-  const { intent_hash, authority_hash } = resolvedAnchors(mission);
+  const { authority_hash } = resolvedAnchors(mission);
+  // @spec intent#record (#2095, D1415): the record commits the intent anchor.
+  const intent_hash = intentAnchorOf(mission, "a direct approval record");
   return {
     approval_event_id: mission.approval_event_id,
     mission: { issuer: mission.issuer, intent_hash, authority_hash },

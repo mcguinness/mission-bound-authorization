@@ -63,6 +63,7 @@ import {
   readAnswer,
 } from "./lifecycle-endpoint.helper.js";
 import { EARLIER_EXPIRES_AT, FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
+import { actorClients } from "./actor-profiles.helper.js";
 
 const PORT = 14798;
 const ISSUER = `http://localhost:${PORT}`;
@@ -164,6 +165,9 @@ beforeAll(async () => {
       homeTenantClient.metadata,
       danaClient.metadata,
       withdrawableClient.metadata,
+      // Another client a Mission is approved for, registered as a client
+      // issued refresh tokens (D1411).
+      ...actorClients("agent-A1"),
     ],
     lifecycleClientGrants: {
       [consoleClient.clientId]: [MISSION_LIFECYCLE_SCOPE],
@@ -236,7 +240,7 @@ describe("Mission Lifecycle endpoint transport and client authentication (@spec 
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           mission_id: m.id,
-          operation: "revoke",
+          operation: "suspend",
           nonce: nonce(),
           client_assertion_type: CLIENT_ASSERTION_TYPE,
           client_assertion: await lifecycleClientAssertion(ISSUER, consoleClient),
@@ -248,7 +252,7 @@ describe("Mission Lifecycle endpoint transport and client authentication (@spec 
     const repeatedNonce = nonce();
     const repeated = new URLSearchParams({
       mission_id: m.id,
-      operation: "revoke",
+      operation: "complete",
       nonce: repeatedNonce,
       client_assertion_type: CLIENT_ASSERTION_TYPE,
       client_assertion: await lifecycleClientAssertion(ISSUER, consoleClient),
@@ -269,7 +273,7 @@ describe("Mission Lifecycle endpoint transport and client authentication (@spec 
 
   it("refuses a request with no credential, a client secret, Basic or an access token invalid_client (HTTP 400) with no challenge", async () => {
     const m = approve();
-    const members = { mission_id: m.id, operation: "revoke", nonce: nonce() };
+    const members = { mission_id: m.id, operation: "suspend", nonce: nonce() };
     // Each foreign credential rides beside an otherwise valid client
     // assertion: the request is not authenticated by exactly one accepted
     // mechanism, so it is refused rather than authenticated by the assertion.
@@ -306,7 +310,7 @@ describe("Mission Lifecycle endpoint transport and client authentication (@spec 
     // private-key-JWT client authentication carries both parameters, the type
     // with the jwt-bearer value.
     const m = approve();
-    const members = { mission_id: m.id, operation: "revoke", nonce: nonce() };
+    const members = { mission_id: m.id, operation: "suspend", nonce: nonce() };
     const answers = [
       await postLifecycleForm(ISSUER, {
         ...members,
@@ -375,7 +379,7 @@ describe("Mission Lifecycle endpoint transport and client authentication (@spec 
 
   it("refuses an assertion without exp or jti, one living past the replay window, a replayed jti, a foreign signature and an unregistered client", async () => {
     const m = approve();
-    const members = () => ({ mission_id: m.id, operation: "revoke", nonce: nonce() });
+    const members = () => ({ mission_id: m.id, operation: "resume", nonce: nonce() });
     const replayed = await lifecycleClientAssertion(ISSUER, consoleClient, { jti: `jti-${crypto.randomUUID()}` });
     const first = await op({ mission_id: m.id, operation: "suspend", nonce: nonce() }, replayed);
     expect(first.status, first.text).toBe(200);
@@ -402,7 +406,7 @@ describe("Mission Lifecycle endpoint client-assertion algorithms (@spec status#m
     const meta = await discovery(ISSUER);
     expect(meta.mission_lifecycle_endpoint_auth_signing_alg_values_supported).not.toContain("ES384");
     // A validly signed ES384 assertion from a client whose registered key is ES384.
-    const es384 = await lifecycleRequest(ISSUER, es384Client, { mission_id: m.id, operation: "revoke", nonce: nonce() });
+    const es384 = await lifecycleRequest(ISSUER, es384Client, { mission_id: m.id, operation: "suspend", nonce: nonce() });
     expect(es384.status, es384.text).toBe(400);
     expect(es384.json?.error).toBe("invalid_client");
     // An unsecured (`alg` none) assertion naming the console client.
@@ -416,7 +420,7 @@ describe("Mission Lifecycle endpoint client-assertion algorithms (@spec status#m
       exp: now + 60,
       jti: crypto.randomUUID(),
     })}.`;
-    const none = await op({ mission_id: m.id, operation: "revoke", nonce: nonce() }, unsecured);
+    const none = await op({ mission_id: m.id, operation: "suspend", nonce: nonce() }, unsecured);
     expect(none.status, none.text).toBe(400);
     expect(none.json?.error).toBe("invalid_client");
     expect(as.kernel.get(m.id)?.state).toBe("active");
@@ -437,8 +441,8 @@ describe("Mission Lifecycle endpoint authorization and request members (@spec st
     const m = approve();
     for (const client of [ungrantedClient, readerClient]) {
       const n = nonce();
-      const unauthorized = await lifecycleRequest(ISSUER, client, { mission_id: m.id, operation: "revoke", nonce: n });
-      const unknown = await lifecycleRequest(ISSUER, consoleClient, { mission_id: UNKNOWN, operation: "revoke", nonce: n });
+      const unauthorized = await lifecycleRequest(ISSUER, client, { mission_id: m.id, operation: "suspend", nonce: n });
+      const unknown = await lifecycleRequest(ISSUER, consoleClient, { mission_id: UNKNOWN, operation: "suspend", nonce: n });
       expect(unauthorized.status, unauthorized.text).toBe(404);
       expect(unauthorized.json).toEqual({
         error: "not_found",
@@ -455,14 +459,14 @@ describe("Mission Lifecycle endpoint authorization and request members (@spec st
   it("refuses an absent or malformed nonce invalid_request with no nonce echoed, and an absent mission_id with it echoed", async () => {
     const m = approve();
     for (const bad of [undefined, "", "n".repeat(256)]) {
-      const refused = await op({ mission_id: m.id, operation: "revoke", ...(bad === undefined ? {} : { nonce: bad }) });
+      const refused = await op({ mission_id: m.id, operation: "suspend", ...(bad === undefined ? {} : { nonce: bad }) });
       expect(refused.status, refused.text).toBe(400);
       expect(refused.json?.error).toBe("invalid_request");
       expect(Object.hasOwn(refused.json ?? {}, "nonce")).toBe(false);
       expect(typeof refused.json?.error_description).toBe("string");
     }
     const n = nonce();
-    const noMission = await op({ operation: "revoke", nonce: n });
+    const noMission = await op({ operation: "suspend", nonce: n });
     expect(noMission.status, noMission.text).toBe(400);
     expect(noMission.json).toMatchObject({ error: "invalid_request", nonce: n });
     expect(as.kernel.get(m.id)?.state).toBe("active");
@@ -490,7 +494,7 @@ describe("Mission Lifecycle endpoint authorization and request members (@spec st
     // Authentication precedes member validation: unauthenticated, an
     // over-long nonce is the authentication failure's to answer.
     for (const overLong of ["n".repeat(256), astral.repeat(256)]) {
-      const unauthenticated = await postLifecycleForm(ISSUER, { mission_id: m.id, operation: "revoke", nonce: overLong });
+      const unauthenticated = await postLifecycleForm(ISSUER, { mission_id: m.id, operation: "suspend", nonce: overLong });
       expect(unauthenticated.status, unauthenticated.text).toBe(400);
       expect(unauthenticated.json?.error).toBe("invalid_client");
     }
@@ -501,7 +505,7 @@ describe("Mission Lifecycle endpoint authorization and request members (@spec st
     const m = approve();
     const before = as.kernel.get(m.id);
     for (const members of [
-      { operation: "revoke", suspend_until: EARLIER_EXPIRES_AT, on_expiry: "revoke" },
+      { operation: "complete", suspend_until: EARLIER_EXPIRES_AT, on_expiry: "revoke" },
       { operation: "suspend", suspend_until: EARLIER_EXPIRES_AT },
       { operation: "suspend", on_expiry: "resume" },
       { operation: "suspend", suspend_until: "next tuesday", on_expiry: "resume" },
@@ -564,30 +568,30 @@ describe("Mission Lifecycle endpoint authorization and request members (@spec st
     expect(stale.json).toMatchObject({ error: "stale_version", nonce: n });
     expect(as.kernel.get(m.id)?.state).toBe("active");
     expect(as.kernel.get(m.id)?.version).toBe(m.version);
-    const current = await op({ mission_id: m.id, operation: "revoke", nonce: nonce(), expected_version: String(m.version) });
+    const current = await op({ mission_id: m.id, operation: "suspend", nonce: nonce(), expected_version: String(m.version) });
     expect(current.status, current.text).toBe(200);
-    const revokedAt = as.kernel.get(m.id)?.version as number;
-    // An idempotent `revoke` under a stale guard is refused, not answered as success.
+    const suspendedAt = as.kernel.get(m.id)?.version as number;
+    // An idempotent `suspend` under a stale guard is refused, not answered as success.
     const idempotentButStale = await op({
       mission_id: m.id,
-      operation: "revoke",
+      operation: "suspend",
       nonce: nonce(),
       expected_version: String(m.version),
     });
     expect(idempotentButStale.status, idempotentButStale.text).toBe(409);
     expect(idempotentButStale.json?.error).toBe("stale_version");
-    expect(as.kernel.get(m.id)?.version).toBe(revokedAt);
+    expect(as.kernel.get(m.id)?.version).toBe(suspendedAt);
   });
 
   it("refuses an operation not legal from the current state 409 conflict, echoing the nonce and leaving the Mission unchanged", async () => {
     const m = approve();
-    expect((await op({ mission_id: m.id, operation: "revoke", nonce: nonce() })).status).toBe(200);
+    expect((await op({ mission_id: m.id, operation: "complete", nonce: nonce() })).status).toBe(200);
     const n = nonce();
-    const conflict = await op({ mission_id: m.id, operation: "complete", nonce: n });
+    const conflict = await op({ mission_id: m.id, operation: "suspend", nonce: n });
     expect(conflict.status, conflict.text).toBe(409);
     expect(conflict.json).toMatchObject({ error: "conflict", nonce: n });
     expect(typeof conflict.json?.error_description).toBe("string");
-    expect(as.kernel.get(m.id)?.termination?.reason).toBe("revoked");
+    expect(as.kernel.get(m.id)?.termination?.reason).toBe("completed");
   });
 
   it("parses the schedule members only on suspend, and only as a complete pair", () => {
@@ -615,7 +619,33 @@ describe("Mission Lifecycle authorization for the acting party, operation and Mi
     ).rejects.toThrow(/unknown operation discharge/);
   });
 
-  it("answers a client holding the lifecycle grant for another tenant exactly as it answers an unknown Mission: revoke, complete on a revoked Mission and a stale expected_version alike, leaving the Mission unchanged; a client whose policy names the Mission's tenant acts on it", async () => {
+  it("refuses at boot a lifecycle policy naming `revoke`, which the endpoint does not serve, whether the policy is a lifecycle grant entry or a lifecycle client registration (D1463, D1441)", async () => {
+    await expect(
+      buildAuthorizationServer({
+        issuer: "http://localhost:1",
+        lifecycleClientGrants: {
+          [consoleClient.clientId]: { grants: [MISSION_LIFECYCLE_SCOPE], operations: ["suspend", "revoke"] },
+        },
+      }),
+    ).rejects.toThrow(/^lifecycleClientGrants: \S+ names unknown operation revoke$/);
+    const registered = await newLifecycleClient("lc-revoke-policy");
+    await expect(
+      buildAuthorizationServer({
+        issuer: "http://localhost:1",
+        lifecycleClients: [
+          {
+            client_id: registered.clientId,
+            client_name: registered.metadata.client_name as string,
+            jwks: registered.metadata.jwks as { keys: Record<string, unknown>[] },
+            grants: [MISSION_LIFECYCLE_SCOPE],
+            operations: ["revoke"],
+          },
+        ],
+      }),
+    ).rejects.toThrow(/^lifecycleClientGrants: \S+ names unknown operation revoke$/);
+  });
+
+  it("answers a client holding the lifecycle grant for another tenant exactly as it answers an unknown Mission: complete, resume on a completed Mission and a stale expected_version alike, leaving the Mission unchanged; a client whose policy names the Mission's tenant acts on it", async () => {
     const m = approve();
     const before = as.kernel.get(m.id);
     const shape = (a: LifecycleAnswer) => ({
@@ -626,8 +656,9 @@ describe("Mission Lifecycle authorization for the acting party, operation and Mi
       json: a.json,
     });
     const n = nonce();
-    const refused = await lifecycleRequest(ISSUER, tenantClient, { mission_id: m.id, operation: "revoke", nonce: n });
-    const unknown = await lifecycleRequest(ISSUER, tenantClient, { mission_id: UNKNOWN, operation: "revoke", nonce: n });
+    // Each refusal names its own operation, so each is proved alone.
+    const refused = await lifecycleRequest(ISSUER, tenantClient, { mission_id: m.id, operation: "complete", nonce: n });
+    const unknown = await lifecycleRequest(ISSUER, tenantClient, { mission_id: UNKNOWN, operation: "complete", nonce: n });
     expect(refused.status, refused.text).toBe(404);
     expect(refused.json).toEqual({
       error: "not_found",
@@ -646,24 +677,24 @@ describe("Mission Lifecycle authorization for the acting party, operation and Mi
     expect(stale.status, stale.text).toBe(404);
     expect(stale.json?.error).toBe("not_found");
     expect(as.kernel.get(m.id)).toEqual(before);
-    // `complete` on a Mission the console revoked, which it is refused 409 conflict.
-    const revoked = approve();
-    expect((await op({ mission_id: revoked.id, operation: "revoke", nonce: nonce() })).status).toBe(200);
-    const revokedBefore = as.kernel.get(revoked.id);
-    const conflict = await op({ mission_id: revoked.id, operation: "complete", nonce: nonce() });
+    // `resume` on a Mission the console completed, which it is refused 409 conflict.
+    const completed = approve();
+    expect((await op({ mission_id: completed.id, operation: "complete", nonce: nonce() })).status).toBe(200);
+    const completedBefore = as.kernel.get(completed.id);
+    const conflict = await op({ mission_id: completed.id, operation: "resume", nonce: nonce() });
     expect(conflict.json?.error).toBe("conflict");
-    const complete = await lifecycleRequest(ISSUER, tenantClient, {
-      mission_id: revoked.id,
-      operation: "complete",
+    const resume = await lifecycleRequest(ISSUER, tenantClient, {
+      mission_id: completed.id,
+      operation: "resume",
       nonce: nonce(),
     });
-    expect(complete.status, complete.text).toBe(404);
-    expect(complete.json?.error).toBe("not_found");
-    expect(as.kernel.get(revoked.id)).toEqual(revokedBefore);
+    expect(resume.status, resume.text).toBe(404);
+    expect(resume.json?.error).toBe("not_found");
+    expect(as.kernel.get(completed.id)).toEqual(completedBefore);
     // A client whose policy names this tenant acts on the same Mission.
-    const acted = await lifecycleRequest(ISSUER, homeTenantClient, { mission_id: m.id, operation: "revoke", nonce: nonce() });
+    const acted = await lifecycleRequest(ISSUER, homeTenantClient, { mission_id: m.id, operation: "suspend", nonce: nonce() });
     expect(acted.status, acted.text).toBe(200);
-    expect(as.kernel.get(m.id)?.termination?.reason).toBe("revoked");
+    expect(as.kernel.get(m.id)?.state).toBe("suspended");
   });
 
   it("scopes a client's lifecycle grant to the Subject and the requesting client its policy names, refusing every other Mission as an unknown one", async () => {
@@ -689,7 +720,7 @@ describe("Mission Lifecycle endpoint processing order (@spec status#lifecycle-pr
       { mission_id: m.id, operation: "rename", nonce: nonce() },
       { mission_id: m.id, operation: "suspend", nonce: nonce(), on_expiry: "resume" },
       { mission_id: m.id, operation: "discharge", nonce: nonce(), event_type: "close", event_id: "not a valid event id" },
-      { mission_id: UNKNOWN, operation: "revoke", nonce: nonce() },
+      { mission_id: UNKNOWN, operation: "complete", nonce: nonce() },
     ]) {
       const refused = await postLifecycleForm(ISSUER, members);
       expect(refused.status, `${JSON.stringify(members)}: ${refused.text}`).toBe(400);
@@ -701,7 +732,7 @@ describe("Mission Lifecycle endpoint processing order (@spec status#lifecycle-pr
   it("authorizes a retransmit before deduplication: after the client's grant is withdrawn, the same nonce and members under a fresh assertion get the not-found response, not the replayed success, and the success replays once the grant returns", async () => {
     const m = approve();
     const n = nonce();
-    const members = { mission_id: m.id, operation: "revoke", nonce: n };
+    const members = { mission_id: m.id, operation: "suspend", nonce: n };
     const first = await lifecycleRequest(ISSUER, withdrawableClient, members);
     expect(first.status, first.text).toBe(200);
     const withdrawn = withdrawableGrants.splice(0);
@@ -745,7 +776,7 @@ describe("Mission Lifecycle endpoint processing order (@spec status#lifecycle-pr
   it("retains nothing for a refusal decided before deduplication, so a committed success whose bytes were lost survives a refused retransmit and is recovered once the grant returns", async () => {
     const m = approve();
     const n = nonce();
-    const members = { mission_id: m.id, operation: "revoke", nonce: n };
+    const members = { mission_id: m.id, operation: "suspend", nonce: n };
     const first = await lifecycleRequest(ISSUER, withdrawableClient, members);
     expect(first.status, first.text).toBe(200);
     // The crash after the commit and before the bytes were retained.
@@ -771,10 +802,10 @@ describe("Mission Lifecycle endpoint processing order (@spec status#lifecycle-pr
 });
 
 describe("Mission Lifecycle endpoint signed state-only response (@spec status#mission-status-response, status#mission-lifecycle-endpoint, #1191)", () => {
-  it("answers revoke with the signed state-only Mission Status Response: requester aud and sub, the request's nonce, and every required member", async () => {
+  it("answers complete with the signed state-only Mission Status Response: requester aud and sub, the request's nonce, and every required member", async () => {
     const m = approve();
     const n = nonce();
-    const res = await op({ mission_id: m.id, operation: "revoke", nonce: n, reason: "incident 42" });
+    const res = await op({ mission_id: m.id, operation: "complete", nonce: n, reason: "incident 42" });
     expect(res.status, res.text).toBe(200);
     expect(res.contentType).toBe("application/mission-status-response+jwt");
     expect(res.cacheControl).toBe("no-store");
@@ -794,7 +825,7 @@ describe("Mission Lifecycle endpoint signed state-only response (@spec status#mi
       id: m.id,
       issuer: ISSUER,
       state: "terminated",
-      termination: { reason: "revoked", version: record.version },
+      termination: { reason: "completed", version: record.version },
       version: record.version,
       expires_at: record.expires_at,
     });
@@ -849,10 +880,25 @@ describe("Mission Lifecycle endpoint retries (@spec status#idempotency, control-
     expect(divergent.json).toMatchObject({ error: "invalid_request", nonce: n });
   });
 
+  it("a fresh complete of a completed Mission succeeds with no new transition: the current state, the version unchanged and no lifecycle event", async () => {
+    const m = approve();
+    const first = await op({ mission_id: m.id, operation: "complete", nonce: nonce() });
+    expect(first.status, first.text).toBe(200);
+    const events = () =>
+      (as.kernel.db.prepare("SELECT COUNT(*) AS n FROM lifecycle_events WHERE mission_id = ?").get(m.id) as { n: number }).n;
+    const version = as.kernel.get(m.id)?.version;
+    const before = events();
+    const again = await op({ mission_id: m.id, operation: "complete", nonce: nonce() });
+    expect(again.status, again.text).toBe(200);
+    expect((await verifySigned(again.text)).mission).toMatchObject({ state: "terminated", termination: { reason: "completed" }, version });
+    expect(as.kernel.get(m.id)?.version).toBe(version);
+    expect(events()).toBe(before);
+  });
+
   it("recovers a committed response whose bytes were lost at its original observation: the same iat, exp and fresh_until", async () => {
     const m = approve();
     const n = nonce();
-    const first = await op({ mission_id: m.id, operation: "revoke", nonce: n });
+    const first = await op({ mission_id: m.id, operation: "suspend", nonce: n });
     expect(first.status, first.text).toBe(200);
     const original = decodeStatusResponse(first.text).payload;
     // The crash after the commit and before the bytes were retained.
@@ -863,7 +909,7 @@ describe("Mission Lifecycle endpoint retries (@spec status#idempotency, control-
       )
       .run(LIFECYCLE_ENDPOINT_KEY, consoleClient.clientId, m.id, n);
     await new Promise((r) => setTimeout(r, 1100));
-    const recovered = await op({ mission_id: m.id, operation: "revoke", nonce: n });
+    const recovered = await op({ mission_id: m.id, operation: "suspend", nonce: n });
     expect(recovered.status, recovered.text).toBe(200);
     const payload = await verifySigned(recovered.text);
     expect(payload.iat).toBe(original.iat);
@@ -901,7 +947,7 @@ describe("Mission Lifecycle endpoint transient failures (@spec status#idempotenc
     vi.spyOn(LifecycleResponseStore.prototype, "find").mockImplementationOnce(() => {
       throw new Error("SQLITE_BUSY: database is locked");
     });
-    const failed = await op({ mission_id: m.id, operation: "revoke", nonce: n });
+    const failed = await op({ mission_id: m.id, operation: "suspend", nonce: n });
     expect(failed.status, failed.text).toBe(503);
     expect(failed.json?.error).toBe("unavailable");
     expect(retainedRow(consoleClient.clientId, m.id, n)).toBeUndefined();
@@ -910,11 +956,11 @@ describe("Mission Lifecycle endpoint transient failures (@spec status#idempotenc
 
   it("answers an unknown Mission not_found at authorization, before deduplication, retaining nothing, so the same-nonce retry is processed afresh and answers the same 404 (#1535)", async () => {
     const n = nonce();
-    const unknown = await op({ mission_id: UNKNOWN, operation: "revoke", nonce: n });
+    const unknown = await op({ mission_id: UNKNOWN, operation: "suspend", nonce: n });
     expect(unknown.status, unknown.text).toBe(404);
     expect(unknown.json).toMatchObject({ error: "not_found", nonce: n });
     expect(retainedRow(consoleClient.clientId, UNKNOWN, n)).toBeUndefined();
-    const retry = await op({ mission_id: UNKNOWN, operation: "revoke", nonce: n });
+    const retry = await op({ mission_id: UNKNOWN, operation: "suspend", nonce: n });
     expect(retry.status).toBe(404);
     expect(retry.text).toBe(unknown.text);
     expect(retainedRow(consoleClient.clientId, UNKNOWN, n)).toBeUndefined();
@@ -1071,7 +1117,7 @@ describe("Mission Lifecycle parsing, repeated parameters and authentication prec
 
   it("refuses a body that cannot be parsed invalid_request, with a valid credential or none: another media type, a malformed escape, invalid UTF-8, an oversized body", async () => {
     const m = approve();
-    const members: Array<[string, string]> = [["mission_id", m.id], ["operation", "revoke"], ["nonce", nonce()]];
+    const members: Array<[string, string]> = [["mission_id", m.id], ["operation", "suspend"], ["nonce", nonce()]];
     const cases: Array<[string, () => Promise<LifecycleAnswer>]> = [
       ["JSON with a valid assertion", async () => postRaw(ENDPOINT, JSON.stringify(Object.fromEntries([...members, ...(await authPairs())])), "application/json")],
       ["JSON with no credential", async () => postRaw(ENDPOINT, JSON.stringify(Object.fromEntries(members)), "application/json")],
@@ -1093,7 +1139,7 @@ describe("Mission Lifecycle parsing, repeated parameters and authentication prec
   it("refuses a repeated client authentication parameter invalid_client, using no occurrence, though each would authenticate", async () => {
     const m = approve();
     const n = nonce();
-    const members: Array<[string, string]> = [["mission_id", m.id], ["operation", "revoke"], ["nonce", n]];
+    const members: Array<[string, string]> = [["mission_id", m.id], ["operation", "suspend"], ["nonce", n]];
     const first = await lifecycleClientAssertion(ISSUER, consoleClient);
     const cases: Array<[string, Array<[string, string]>]> = [
       ["client_assertion twice", [...members, ["client_assertion_type", CLIENT_ASSERTION_TYPE], ["client_assertion", first], ["client_assertion", await lifecycleClientAssertion(ISSUER, consoleClient)]]],
@@ -1110,13 +1156,13 @@ describe("Mission Lifecycle parsing, repeated parameters and authentication prec
     // admitted, so it still authenticates the operation sent with it once (#1613).
     const once = await postRaw(ENDPOINT, formOf([...members, ["client_assertion_type", CLIENT_ASSERTION_TYPE], ["client_assertion", first]]));
     expect(once.status, once.text).toBe(200);
-    expect(as.kernel.get(m.id)?.state).toBe("terminated");
+    expect(as.kernel.get(m.id)?.state).toBe("suspended");
   });
 
   it("authenticates before validating repeated request parameters: invalid_client for a bad or absent credential, invalid_request for a good one, and invalid_client when an authentication parameter repeats too", async () => {
     const m = approve();
     const n = nonce();
-    const repeatedOperation: Array<[string, string]> = [["mission_id", m.id], ["operation", "suspend"], ["operation", "revoke"], ["nonce", n]];
+    const repeatedOperation: Array<[string, string]> = [["mission_id", m.id], ["operation", "suspend"], ["operation", "complete"], ["nonce", n]];
     const { privateKey: foreignKey } = await generateKeyPair("ES256");
     await withoutMissionTouched(m.id, async () => {
       const noCredential = await postRaw(ENDPOINT, formOf(repeatedOperation));
@@ -1144,7 +1190,7 @@ describe("Mission Lifecycle parsing, repeated parameters and authentication prec
         expect(answer.json, label).toMatchObject({ error: "invalid_request", nonce: n });
       }
       // A repeated nonce is refused and never echoed: neither occurrence is used.
-      const twoNonces = await postRaw(ENDPOINT, formOf([["mission_id", m.id], ["operation", "revoke"], ["nonce", n], ["nonce", nonce()], ...(await authPairs())]));
+      const twoNonces = await postRaw(ENDPOINT, formOf([["mission_id", m.id], ["operation", "suspend"], ["nonce", n], ["nonce", nonce()], ...(await authPairs())]));
       expect(twoNonces.status, twoNonces.text).toBe(400);
       expect(twoNonces.json?.error).toBe("invalid_request");
       expect(twoNonces.json?.nonce).toBeUndefined();
@@ -1178,7 +1224,7 @@ describe("Mission Lifecycle endpoint client authentication methods (@spec status
 
   it("answers a shared-secret method (client_secret_basic, client_secret_post, client_secret_jwt) and none exactly as a request that presented no credential, leaving the Mission unchanged", async () => {
     const m = approve();
-    const members = { mission_id: m.id, operation: "revoke", nonce: nonce() };
+    const members = { mission_id: m.id, operation: "suspend", nonce: nonce() };
     const outcome = (a: LifecycleAnswer) => ({ status: a.status, error: a.json?.error, nonce: a.json?.nonce, challenge: a.wwwAuthenticate });
     const absent = outcome(await postLifecycleForm(ISSUER, members));
     expect(absent).toEqual({ status: 400, error: "invalid_client", nonce: members.nonce, challenge: null });

@@ -10,8 +10,13 @@
  *
  * - State: the PDP reads each referenced Mission over the AS's signed Mission
  *   Status (`MissionStatusResolver`), configured from what the AS publishes
- *   (its metadata, `mission_status_endpoint`, `mission_max_stale_seconds` and
- *   Status keys), as the client `pdp_client_id` (private-key JWT). Every
+ *   (its metadata: `mission_status_supported`, `mission_record_endpoint`,
+ *   `token_endpoint`, `mission_max_stale_seconds`, and its Status keys). It
+ *   reads by the signed GET at the record endpoint only (W2 slice 5, D1447):
+ *   an AS whose metadata selects any other transport is refused at
+ *   composition, and no failed read falls back. It is the client
+ *   `pdp_client_id`, with an endpoint token (`mission:read`) it obtains by
+ *   the client credentials grant, authenticating by private-key JWT. Every
  *   decision reads within its action class's staleness window and every
  *   commit-phase decision reads fresh (`ownReadDecide`); the signed `iat` is
  *   the observation point and the read's reliance bound caps the permit.
@@ -46,6 +51,7 @@ import {
   missionStatusIssuer,
   ownReadDecide,
   privateKeyJwtClient,
+  relocatedReadEndpoint,
   RUNTIME_POSTURE,
   type RuntimePosture,
 } from "@mission/pdp";
@@ -71,8 +77,8 @@ export interface SeparatedAsNativeOptions {
   statement?: RuntimePosture;
   /** The resolver's clock. */
   resolverNow?: () => Date;
-  /** Override the advertised Status endpoint (a test points it at a proxy). */
-  statusEndpoint?: string;
+  /** Relocate the advertised record endpoint, the signed GET kept (a test points it at a proxy or a double). */
+  recordEndpoint?: string;
 }
 
 /** The separated configuration's resource side: everything it assembles, and no kernel. */
@@ -95,15 +101,17 @@ export async function composeSeparatedAsNative(opts: SeparatedAsNativeOptions): 
   const statement = opts.statement ?? separatedStatement(RUNTIME_POSTURE);
   const now = opts.resolverNow;
   // @spec status#mission-status (#1724 D5), #831 C2: the issuer's metadata,
-  // read at its URL and refused unless it names that issuer; the Status
-  // endpoint it advertises; and its Status keys held through its jwks_uri,
-  // the trusted Status kids only.
+  // read at its URL and refused unless it names that issuer and declares
+  // signed Mission Status; the record endpoint it advertises; and its Status
+  // keys held through its jwks_uri, the trusted Status kids only.
   const statusIssuer = await missionStatusIssuer(issuer, {
-    read: async (url: string) => (await fetch(url)).json(),
+    read: async (url: string) => (await fetch(url, { redirect: "error" })).json(),
     location: issuer,
     kids: trustedKids(TOPOLOGY.keys.asStatus),
     algs: [TOPOLOGY.keys.asStatus.alg],
     ...(now ? { now: () => now().getTime() } : {}),
+    // A development composition: its AS listens on a loopback address (D1475).
+    allowLoopbackHttp: true,
   });
   const metadata = statusIssuer.metadata as { issuer: string; mission_max_stale_seconds: number };
   const pdpKey = opts.pdpKey;
@@ -118,7 +126,7 @@ export async function composeSeparatedAsNative(opts: SeparatedAsNativeOptions): 
   });
   const resolver = new MissionStatusResolver({
     issuer: metadata.issuer,
-    statusEndpoint: opts.statusEndpoint ?? statusIssuer.statusEndpoint,
+    transport: opts.recordEndpoint === undefined ? statusIssuer.transport : relocatedReadEndpoint(statusIssuer.transport, opts.recordEndpoint),
     audience: CANONICAL_RESOURCE,
     keys: statusIssuer.keys,
     client,
@@ -126,6 +134,8 @@ export async function composeSeparatedAsNative(opts: SeparatedAsNativeOptions): 
     timeoutMs: config.state_source.timeout_ms,
     maxResponseBytes: config.state_source.max_response_bytes,
     ...(now ? { now } : {}),
+    // A development composition: its AS listens on a loopback address (D1478).
+    allowLoopbackHttp: true,
   });
 
   // @spec txn-authorization#two-phase-expiry: the resource publishes its

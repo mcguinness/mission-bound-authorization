@@ -9,7 +9,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import type { LifecycleClientRegistration } from "@mission/authorization-server";
 import type { StatusClientRegistration } from "../mas-pilot/mas-as.js";
 import type { ApproverLoginConfig } from "./as-server.js";
 
@@ -20,12 +19,13 @@ export interface SeparatedAsProcessOptions {
   /** The configuration file the process reads. */
   configPath: string;
   statusClients: readonly StatusClientRegistration[];
-  lifecycleClient: LifecycleClientRegistration;
+  /** The record operator's HTTP Basic secret (`AS_NATIVE_SEPARATED_RECORD_OPERATOR_SECRET`, W2 slice 5). */
+  recordOperatorSecret: string;
   approverLogin: ApproverLoginConfig;
   /** The signing keys: a key ring with its binding record (with `kernelStore`, Missions survive a restart), or ephemeral keys. */
   keyRing?: { ring: string; bindings: string };
-  /** The kernel's file and its recovery witness, which require `keyRing`. */
-  kernelStore?: { file: string; witness: string };
+  /** The kernel's file, its recovery witness and its cookie-key file (`MISSION_COOKIE_KEYS`), which require `keyRing`. */
+  kernelStore?: { file: string; witness: string; cookieKeys: string };
   /** The process clock's offset from real time at start (operator channel; `setClockOffset` moves it). */
   clockOffsetMs?: number;
 }
@@ -56,20 +56,28 @@ export async function startSeparatedAsProcess(opts: SeparatedAsProcessOptions): 
     "MISSION_EPHEMERAL_KEYS",
     "MISSION_KERNEL_STORE",
     "MISSION_KERNEL_WITNESS",
+    "MISSION_COOKIE_KEYS",
     "AS_NATIVE_SEPARATED_EXIT_WITH_PARENT",
     "AS_NATIVE_SEPARATED_CLOCK_OFFSET_MS",
+    "AS_NATIVE_SEPARATED_RECORD_OPERATOR_SECRET",
   ]) {
     delete env[name];
   }
   Object.assign(env, {
     AS_NATIVE_SEPARATED_CONFIG: opts.configPath,
     AS_NATIVE_SEPARATED_STATUS_CLIENTS: JSON.stringify(opts.statusClients),
-    AS_NATIVE_SEPARATED_LIFECYCLE_CLIENT: JSON.stringify(opts.lifecycleClient),
+    AS_NATIVE_SEPARATED_RECORD_OPERATOR_SECRET: opts.recordOperatorSecret,
     AS_NATIVE_SEPARATED_APPROVER_LOGIN: JSON.stringify(opts.approverLogin),
     ...(opts.keyRing
       ? { MISSION_KEY_RING: opts.keyRing.ring, MISSION_KEY_BINDINGS: opts.keyRing.bindings }
       : { MISSION_EPHEMERAL_KEYS: "1" }),
-    ...(opts.kernelStore ? { MISSION_KERNEL_STORE: opts.kernelStore.file, MISSION_KERNEL_WITNESS: opts.kernelStore.witness } : {}),
+    ...(opts.kernelStore
+      ? {
+          MISSION_KERNEL_STORE: opts.kernelStore.file,
+          MISSION_KERNEL_WITNESS: opts.kernelStore.witness,
+          MISSION_COOKIE_KEYS: opts.kernelStore.cookieKeys,
+        }
+      : {}),
     ...(opts.clockOffsetMs !== undefined ? { AS_NATIVE_SEPARATED_CLOCK_OFFSET_MS: String(opts.clockOffsetMs) } : {}),
   });
   const child = spawn(process.execPath, ["--import", TSX_LOADER, SERVE_ENTRY], { env, stdio: ["ignore", "pipe", "pipe", "ipc"] });

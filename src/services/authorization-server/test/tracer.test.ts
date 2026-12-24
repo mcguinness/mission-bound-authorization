@@ -3,12 +3,16 @@
  * DPoP token -> minimal PDP evaluation -> get_invoice through an MCP
  * skeleton, plus introspection, signed Status, and lifecycle gating on the
  * wire. The PDP and MCP pieces here are throwaway-grade by design.
+ *
+ * W2 (D1441): the assembly adopts a record policy. ap-agent reads its
+ * Mission by the signed Mission Status read at the Mission Record endpoint,
+ * and the revocation is the record policy's operator DELETE.
  */
 
 import { renderedRevision, TEST_APPROVAL_PRINCIPALS, trustedApprovalHeaders } from "./approval-fixture.js";
 
 import { createServer, type Server } from "node:http";
-import { CANONICAL_RESOURCE, DEV_SERVICE_TOKEN, INVOICES, MISSION_MAX_STALE_SECONDS } from "@mission/demo-data";
+import { CANONICAL_RESOURCE, INVOICES, MISSION_MAX_STALE_SECONDS } from "@mission/demo-data";
 import {
   calculateJwkThumbprint,
   createRemoteJWKSet,
@@ -20,12 +24,15 @@ import {
   SignJWT,
 } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { buildAuthorizationServer, type AuthorityEntry, type BuiltAs } from "../src/index.js";
+import { buildAuthorizationServer, type AuthorityEntry, type BuiltAs, MISSION_LIFECYCLE_SCOPE, MISSION_STATUS_SCOPE } from "../src/index.js";
+import { type LifecycleTestClient, lifecycleAt, newLifecycleClient } from "./lifecycle-endpoint.helper.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const PORT = 14400;
 const ISSUER = `http://localhost:${PORT}`;
 const REDIRECT_URI = "http://localhost:9999/cb";
+const LIFETIME_S = 3600;
+const STOP = { id: "tracer-stop", secret: crypto.randomUUID() };
 
 let as: BuiltAs;
 let asServer: Server;
@@ -135,9 +142,24 @@ let mcpServer: Server;
 let accessToken = "";
 let refreshToken = "";
 let missionId = "";
+/** The console, a registered Lifecycle client: a record-policy deployment serves no development route (D1468). */
+let lifecycleConsole: LifecycleTestClient;
 
 beforeAll(async () => {
-  as = await buildAuthorizationServer({ issuer: ISSUER, allowHeadlessAdjudication: true, serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS });
+  lifecycleConsole = await newLifecycleClient("svc:console");
+  as = await buildAuthorizationServer({
+    issuer: ISSUER,
+    allowHeadlessAdjudication: true,
+    serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
+    testClients: [lifecycleConsole.metadata],
+    missionRecords: {
+      clients: [{ id: "ap-agent", scopes: ["mission:read"], audiences: [CANONICAL_RESOURCE] }],
+      operators: [{ ...STOP, owners: ["ap-agent"] }],
+    },
+    // The owner reads its Missions' audience projection, which needs the
+    // Status read grant beside its record grant (D1460 R-F1).
+    lifecycleClientGrants: { "ap-agent": [MISSION_STATUS_SCOPE], "svc:console": [MISSION_LIFECYCLE_SCOPE] },
+  });
   asServer = as.provider.listen(PORT);
   clientKey = (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey;
   dpopKeys = await generateKeyPair("ES256", { extractable: true });
@@ -185,6 +207,7 @@ describe("M1 tracer slice", () => {
         code_challenge: challenge,
         code_challenge_method: "S256",
         login_hint: "alice",
+        mission_expires_in: String(LIFETIME_S),
         mission_intent: intent,
         authorization_details: authorizationDetails,
         client_assertion: await clientAssertion(),
@@ -295,10 +318,26 @@ describe("M1 tracer slice", () => {
   });
 
   it("the signed Status endpoint returns a verifiable mission-status-response+jwt", async () => {
-    const res = await fetch(
-      `${ISSUER}/missions/${missionId}/status?audience=${encodeURIComponent(CANONICAL_RESOURCE)}&nonce=n-1`,
-      { headers: { "x-service-token": DEV_SERVICE_TOKEN } },
-    );
+    // The Mission's own client's endpoint token, by the client credentials grant.
+    const endpoint = await fetch(`${ISSUER}/token`, {
+      method: "POST",
+      body: new URLSearchParams({
+        grant_type: "client_credentials",
+        resource: `${ISSUER}/missions`,
+        scope: "mission:read",
+        client_assertion: await clientAssertion(),
+        client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      }),
+    });
+    expect(endpoint.status).toBe(200);
+    const res = await fetch(`${ISSUER}/missions/${encodeURIComponent(missionId)}`, {
+      headers: {
+        authorization: `Bearer ${((await endpoint.json()) as { access_token: string }).access_token}`,
+        accept: "application/mission-status-response+jwt",
+        "mission-nonce": "tracer-nonce-0001",
+        "mission-audience": CANONICAL_RESOURCE,
+      },
+    });
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("application/mission-status-response+jwt");
     const jws = await res.text();
@@ -310,7 +349,7 @@ describe("M1 tracer slice", () => {
     expect(protectedHeader.typ).toBe("mission-status-response+jwt");
     const mission = payload.mission as { state: string; fresh_until: string };
     expect(mission.state).toBe("active");
-    expect(payload.nonce).toBe("n-1");
+    expect(payload.nonce).toBe("tracer-nonce-0001");
     // @spec status#mission-status-caching freshness cap, status#status-operational —
     // the advertised `mission_max_stale_seconds` ceiling is consumed here:
     // `fresh_until` is never later than `iat` plus that value.
@@ -319,14 +358,10 @@ describe("M1 tracer slice", () => {
     expect(Number(payload.exp)).toBeLessThanOrEqual(Number(payload.iat) + ceiling);
   });
 
-  it("suspend gates refresh with invalid_grant; resume restores issuance", async () => {
+  it("suspend gates refresh with mission_refused suspended; resume restores issuance", async () => {
     // The state the signed Lifecycle response reports (@spec status#mission-lifecycle-endpoint).
     const lifecycle = async (operation: string): Promise<string> => {
-      const res = await fetch(`${ISSUER}/missions/${missionId}/lifecycle`, {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
-        body: JSON.stringify({ operation, nonce: crypto.randomUUID() }),
-      });
+      const res = await lifecycleAt(ISSUER, lifecycleConsole, missionId, { operation, nonce: crypto.randomUUID() });
       return (decodeJwt(await res.text()) as { mission: { state: string } }).mission.state;
     };
     expect(await lifecycle("suspend")).toBe("suspended");
@@ -334,16 +369,16 @@ describe("M1 tracer slice", () => {
     let res = await tokenRequest({ grant_type: "refresh_token", refresh_token: refreshToken });
     let body = (await res.json()) as {
       error?: string;
-      mission_error?: string;
+      mission_error?: string; mission_refusal?: string;
       refresh_token?: string;
       access_token?: string;
     };
     expect(res.status).toBe(400);
-    expect(body.error).toBe("invalid_grant");
+    expect(body.error).toBe("mission_refused");
     // @spec status#mission-lifecycle-endpoint — a suspended Mission's refusal
     // carries Mission Status's `suspended`, never `revoked`, so the client
     // can tell a `resume` lifts it (@see gateErrorToMissionError).
-    expect(body.mission_error).toBe("suspended");
+    expect(body.mission_refusal).toBe("suspended");
 
     expect(await lifecycle("resume")).toBe("active");
     res = await tokenRequest({ grant_type: "refresh_token", refresh_token: refreshToken });
@@ -354,30 +389,25 @@ describe("M1 tracer slice", () => {
   });
 
   it("revocation destroys the grant: refresh fails and introspection reports the state", async () => {
-    const res1 = await fetch(`${ISSUER}/missions/${missionId}/lifecycle`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
-      body: JSON.stringify({ operation: "revoke", nonce: crypto.randomUUID() }),
+    // @spec mission-base#management (W2, D1441): the operator's DELETE ends
+    // the Mission, reason revoked, and removes its OAuth Grant.
+    const res1 = await fetch(`${ISSUER}/missions/${encodeURIComponent(missionId)}`, {
+      method: "DELETE",
+      headers: { authorization: `Basic ${Buffer.from(`${STOP.id}:${STOP.secret}`).toString("base64")}` },
     });
-    // @spec status#mission-lifecycle-endpoint, mission#termination: the
-    // lifecycle outcome reports `terminated` with its `termination` beside it.
-    expect((decodeJwt(await res1.text()) as { mission: unknown }).mission).toMatchObject({
+    expect(res1.status).toBe(204);
+    expect(as.kernel.get(missionId)).toMatchObject({
       state: "terminated",
       termination: { reason: "revoked", version: expect.any(Number) },
     });
 
     const res2 = await tokenRequest({ grant_type: "refresh_token", refresh_token: refreshToken });
     expect(res2.status).toBe(400);
-    // This demo deployment satisfies "revocation stops refresh" by destroying
-    // the underlying OAuth Grant directly on a terminal transition (the
-    // lifecycle route above), so refresh fails via oidc-provider's own grant
-    // lookup, never reaching gateDerivation/MissionGrantError: no
-    // `mission_error` is expected on THIS path (@spec mission#issuance-gating
-    // is satisfied either way; @see mission#error-mapping.mission-error-wire-carrier
-    // for the path that does carry it, exercised where the Mission's own
-    // `derivation_limit` gates a still-valid grant).
-    const res2Body = (await res2.json()) as { error?: string; mission_error?: string };
+    // @spec mission-base#gating: the DELETE removed the Grant, and the
+    // refresh token's recorded Mission association still names the ending.
+    const res2Body = (await res2.json()) as { error?: string; mission_error?: string; mission_refusal?: string };
     expect(res2Body.error).toBe("invalid_grant");
+    expect(res2Body.mission_error).toBe("revoked");
 
     const res3 = await fetch(`${ISSUER}/introspect`, {
       method: "POST",
@@ -392,12 +422,14 @@ describe("M1 tracer slice", () => {
     expect(body.mission?.termination?.reason).toBe("revoked");
   });
 
-  it("AS metadata advertises mission_bound_authorization_supported, the adapter introspection endpoint, and the mission_max_stale_seconds ceiling", async () => {
+  it("AS metadata advertises the Mission Record endpoint in place of mission_bound_authorization_supported, the adapter introspection endpoint, and the mission_max_stale_seconds ceiling", async () => {
     const meta = (await (await fetch(`${ISSUER}/.well-known/openid-configuration`)).json()) as Record<
       string,
       unknown
     >;
-    expect(meta.mission_bound_authorization_supported).toBe(true);
+    // W2 (D1441): a record composition advertises the base's endpoint, not the retiring flag.
+    expect(meta.mission_record_endpoint).toBe(`${ISSUER}/missions`);
+    expect(Object.hasOwn(meta, "mission_bound_authorization_supported")).toBe(false);
     expect(meta.mission_max_stale_seconds).toBe(300);
     expect(meta.introspection_endpoint).toBe(`${ISSUER}/introspect`);
     expect(meta.pushed_authorization_request_endpoint).toBe(`${ISSUER}/request`);
@@ -443,7 +475,7 @@ describe("M1 tracer slice", () => {
  * and nothing short-circuits before MissionGrantError/grant.error runs.
  */
 describe("mission_error wire carriage: derivations_exhausted (@spec mission#error-mapping)", () => {
-  it("a Mission capped at requested_derivation_limit 1 refuses its second derivation with invalid_grant + mission_error=derivations_exhausted", async () => {
+  it("a Mission capped at requested_derivation_limit 1 refuses its second derivation with mission_refused + mission_refusal=derivations_exhausted", async () => {
     const verifier = "cap-verifier-0123456789-0123456789-0123456789";
     const challenge = Buffer.from(
       await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)),
@@ -470,6 +502,7 @@ describe("mission_error wire carriage: derivations_exhausted (@spec mission#erro
         code_challenge: challenge,
         code_challenge_method: "S256",
         login_hint: "alice",
+        mission_expires_in: String(LIFETIME_S),
         mission_intent: intent,
         authorization_details: authorizationDetails,
         client_assertion: await clientAssertion(),
@@ -521,9 +554,9 @@ describe("mission_error wire carriage: derivations_exhausted (@spec mission#erro
       grant_type: "refresh_token",
       refresh_token: firstBody.refresh_token as string,
     });
-    const secondBody = (await second.json()) as { error?: string; mission_error?: string };
+    const secondBody = (await second.json()) as { error?: string; mission_error?: string; mission_refusal?: string };
     expect(second.status, JSON.stringify(secondBody)).toBe(400);
-    expect(secondBody.error).toBe("invalid_grant");
-    expect(secondBody.mission_error).toBe("derivations_exhausted");
+    expect(secondBody.error).toBe("mission_refused");
+    expect(secondBody.mission_refusal).toBe("derivations_exhausted");
   });
 });

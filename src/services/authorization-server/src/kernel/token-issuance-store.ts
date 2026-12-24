@@ -5,21 +5,20 @@
  * A stateless `at+jwt` access token carries no stored per-token record (unlike
  * a refresh token, which the oidc-provider adapter persists and can be looked
  * up by its own `grantId`), so introspection has no way to recover WHICH
- * grant/family actually minted a presented access token. Checking the
- * Mission's own approval `grant_id` instead (the pre-fix behavior) is wrong
- * for a per-delegation async-delegation family: its access tokens are minted
- * under their OWN `grantId` (@spec continuation#transport-async), so
- * destroying or invalidating that family leaves its already-issued tokens
- * introspecting as `active: true` against the Mission's still-live approval
- * grant. This store closes that gap: EVERY access-token mint records (iss,
- * jti) -> the grantId it was ACTUALLY minted under, so individual revocation
- * can check the credential's own grant/family, never a different one that
+ * grant actually minted a presented access token. Checking the Mission's own
+ * approval `grant_id` instead (the pre-fix behavior) is wrong for a token
+ * minted under another grant of the same Mission (a Dispatch handoff or
+ * delivery grant): destroying that grant would leave its already-issued
+ * tokens introspecting as `active: true` against the Mission's still-live
+ * approval grant. This store closes that gap: EVERY access-token mint records
+ * (iss, jti) -> the grantId it was ACTUALLY minted under, so individual
+ * revocation can check the credential's own grant, never a different one that
  * happens to share the Mission.
  *
  * Recorded via a single provider-level hook (`access_token.issued` /
  * `access_token.saved`, buildProvider), not per mint call site: every AT mint
- * path (the standard authorization_code/refresh_token grant, async-
- * delegation, deferred, child, mission-dispatch/expansion) funnels through
+ * path (the standard authorization_code/refresh_token grant, the token
+ * exchanges, deferred, child, mission-dispatch/expansion) funnels through
  * `provider.AccessToken#save()`, which oidc-provider's base token model
  * always emits from — so this ONE subscription covers every current and
  * future mint path without per-callsite wiring.

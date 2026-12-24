@@ -291,7 +291,9 @@ describe("legacy rows read fail closed and normalized (#705 witness 3)", () => {
     raw(reasonless.id, "state = 'terminated', termination_json = ?", JSON.stringify({ terminated_at: T0 }));
     raw(stray.id, "termination_json = ?", JSON.stringify({ reason: "revoked", terminated_at: T0, version: 2 }));
 
-    expect(kernel.get(unknown.id)).toMatchObject({ state: "terminated", termination: { reason: "quantum_supervened" } });
+    // A state value this issuer never writes is not a reason (#2095): it reads as the unreadable sentinel.
+    expect(kernel.get(unknown.id)?.state).toBe("terminated");
+    expect(kernel.get(unknown.id)?.termination).toEqual({ reason: "unknown" });
     expect(kernel.get(malformed.id)?.termination).toEqual({ reason: "unknown" });
     expect(kernel.get(reasonless.id)?.termination).toEqual({ reason: "unknown" });
     // A termination stored beside a non-terminal state is inconsistent: terminated.
@@ -300,9 +302,12 @@ describe("legacy rows read fail closed and normalized (#705 witness 3)", () => {
       expect(gateReason(() => kernel.gateActive(record.id))).toBe("mission_not_active");
       expect(kernel.observedRecord(record.id)?.state).toBe("terminated");
     }
-    // An unrecognized or unreadable reason carries no mission_error.
+    // Fail closed on unreadable evidence without inventing a reason (#2095):
+    // neither an unrecognized state nor an unreadable termination is sent as
+    // mission_error.
     expect(gateErrorToMissionError("mission_not_active", kernel.observedRecord(unknown.id))).toBeUndefined();
     expect(gateErrorToMissionError("mission_not_active", kernel.observedRecord(malformed.id))).toBeUndefined();
+    expect(gateErrorToMissionError("mission_not_active", kernel.observedRecord(reasonless.id))).toBeUndefined();
   });
 
   it("reads a legacy tombstone's terminal state as terminated with that reason", () => {
@@ -415,6 +420,49 @@ describe("an earlier recorded cause is preserved (#705 witness 5)", () => {
     const revoked = kernel.transition(child.id, "revoke");
     kernel.transition(parent.id, "revoke");
     expect(kernel.get(child.id)?.termination).toEqual(revoked.termination);
+  });
+});
+
+describe("an accepted lineage revocation ends the Mission before its transition commits (@spec mission-base#lifecycle, mission-base#gating, #2095, D1383 P0)", () => {
+  it("while the termination write fails, the Mission and its child read terminated (revoked at the request's instant, parent_terminated) at every gate, an expires_at passing later does not replace the Mission's revoked, and the next read once writes succeed commits it", () => {
+    const parent = approve("2026-07-01T01:00:00Z");
+    const child = childOf(parent.id, "child-agent", "2026-07-01T01:00:00Z");
+    kernel.bindGrant(parent.id, "lineage-grant-1");
+    failTerminationWrites();
+    kernel.requestLineageRevocation("lineage-grant-1");
+    const revoked = { reason: "revoked", terminated_at: "2026-07-01T00:00:00.000Z" };
+    expect(kernel.get(parent.id)?.state).toBe("active");
+    expect(kernel.observedRecord(parent.id)?.termination).toEqual(revoked);
+    expect(gateReason(() => kernel.gateActive(parent.id))).toBe("mission_not_active");
+    expect(gateErrorToMissionError("mission_not_active", kernel.observedRecord(parent.id))).toBe("revoked");
+    expect(kernel.observedRecord(child.id)?.termination?.reason).toBe("parent_terminated");
+    expect(gateReason(() => kernel.gateActive(child.id))).toBe("mission_not_active");
+    clock = new Date("2026-07-01T02:00:00Z");
+    expect(kernel.observedRecord(parent.id)?.termination).toEqual(revoked);
+    expect(kernel.get(parent.id)?.state).toBe("active");
+
+    restoreTerminationWrites();
+    expect(kernel.currentRecord(parent.id)?.termination).toMatchObject(revoked);
+    expect(kernel.get(parent.id)?.state).toBe("terminated");
+    expect(kernel.get(parent.id)?.termination).toMatchObject(revoked);
+    // The child's own expiry, passed by then, outranks the cascade (witness 6).
+    expect(kernel.get(child.id)?.state).toBe("terminated");
+  });
+
+  it("a request at or after expires_at leaves the Mission expired, and a recorded termination keeps its reason", () => {
+    const late = approve("2026-07-01T01:00:00Z");
+    kernel.bindGrant(late.id, "lineage-grant-2");
+    clock = new Date("2026-07-01T01:00:00Z");
+    kernel.requestLineageRevocation("lineage-grant-2");
+    expect(kernel.observedRecord(late.id)?.termination?.reason).toBe("expired");
+    expect(kernel.currentRecord(late.id)?.termination?.reason).toBe("expired");
+
+    const completed = approve();
+    kernel.bindGrant(completed.id, "lineage-grant-3");
+    const ended = kernel.transition(completed.id, "complete");
+    kernel.requestLineageRevocation("lineage-grant-3");
+    expect(kernel.observedRecord(completed.id)?.termination).toEqual(ended.termination);
+    expect(kernel.currentRecord(completed.id)?.termination).toEqual(ended.termination);
   });
 });
 
@@ -674,7 +722,7 @@ describe("the Approval Context Manifest keeps its digest (#705 witness 10)", () 
     expect(approvalContextCommitment(ISS, manifest)).toBe("sha-256:3Z35U6yX7gpeQadv34CVadHIYUGgWFW-rvhFfXNk6j8");
     // And for a real record: the manifest's approver IS the consent principal.
     const real = approve();
-    expect(real).not.toHaveProperty("approver");
+    expect(real.approver).toEqual(real.approval_basis.consent_principal);
     expect(approvalContextManifest(kernel.approvalContextInput(real)).approver).toEqual(
       real.approval_basis.consent_principal,
     );

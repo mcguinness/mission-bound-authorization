@@ -217,7 +217,12 @@ export {
   entryCoversFacts,
   entryMatchesAction,
   parseCredentialAuthority,
+  type RegisteredAuthorityEntry,
 } from "./credential-authority.js";
+export {
+  type CredentialDestinationOptions,
+  credentialDestination,
+} from "./credential-destination.js";
 export {
   type ActorCredentialEntry,
   CHAIN_DIGEST_TYP,
@@ -388,6 +393,14 @@ export {
   type PrincipalMappingResolver,
 } from "./origin-principal.js";
 export {
+  locationsInclude,
+  type RegisteredEntryType,
+  type RegisteredEntryTypes,
+  registeredDefinitionViolation,
+  registeredSubset,
+  registeredTypeOf,
+} from "./registered-entry-types.js";
+export {
   isResourceContractRef,
   RESOURCE_CONTRACT_MEMBERS,
   type ResourceContractRef,
@@ -443,7 +456,15 @@ export {
   splitScope,
   unenforcedConstraintRefusal,
 } from "./scope-projection.js";
-export { DuplicateMemberError, parseStrictJson } from "./strict-json.js";
+export {
+  DuplicateMemberError,
+  isIntegerText,
+  type JsonPathSegment,
+  jsonPointer,
+  parseJsonLocatingDuplicates,
+  parseStrictJson,
+  type RoundedInteger,
+} from "./strict-json.js";
 export {
   ACCEPT_TXN_CHALLENGE_HEADER,
   acceptsTxnChallenge,

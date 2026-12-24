@@ -21,6 +21,8 @@ import {
   type AuthorityEntry,
   type AuthoritySourceCatalog,
   type CapabilitySourceResolver,
+  ChildDelegationError,
+  createChildMission,
   eligibleGovernedPolicyConsents,
   evaluateGovernedPolicyRules,
   type GovernedActivation,
@@ -40,12 +42,14 @@ import {
   governedPolicyConsentDisclosure,
   recordGovernedPolicyConsent,
   type RegisteredActivationPolicy,
+  resolvedAnchors,
   signApprovalGovernanceRecord,
   type UnsignedApprovalGovernanceRecord,
   validateMissionIntent,
   verifyApprovalGovernanceRecord,
   withdrawGovernedPolicyConsent,
 } from "../src/index.js";
+import { SwitchableRenewal } from "./renewal-forms.helper.js";
 
 /**
  * @spec approval-governance#governed-policy: the `governed_policy`
@@ -156,6 +160,7 @@ const makeKernel = (
     resourceContracts?: ResourceContractDeclarations;
     policy?: unknown;
     narrowing?: NarrowingDeclaration;
+    renewal?: SwitchableRenewal;
   } = {},
 ) =>
   new MissionKernel({
@@ -170,6 +175,7 @@ const makeKernel = (
     ...(opts.entryAudiences ? { entryAudiences: opts.entryAudiences } : {}),
     ...(opts.resourceContracts ? { resourceContracts: opts.resourceContracts } : {}),
     ...(opts.narrowing ? { narrowing: opts.narrowing } : {}),
+    ...(opts.renewal ? { renewal: opts.renewal.resolve } : {}),
     now,
   });
 
@@ -872,7 +878,7 @@ describe("governed policy activation (@spec approval-governance#governed-policy-
     const kernel = makeKernel({ doc: rootDoc({ rules: { max_entries: 3, require_purpose: true } }) });
     const c = consent(kernel);
     expect(outcome(() => activate(kernel, c.consent_id))).toBe("policy_refused");
-    const { mission } = activate(kernel, c.consent_id, { intent: intent({ purpose: "Quarter-end close" }) });
+    const { mission } = activate(kernel, c.consent_id, { intent: intent({ purpose: "urn:example:purpose:quarter-end-close" }) });
     const recheck = recheckGovernedActivation(kernel, mission.id);
     expect(recheck.reproduced).toBe(true);
     expect(recheck.decision).toEqual({ decision: "approve", authority: mission.authority_set });
@@ -1264,7 +1270,7 @@ describe("re-checking an evaluation (@spec approval-governance#re-check)", () =>
 
   it("step 5: refuses a replay that does not approve, approves another Authority Set, or counts other than contributing", () => {
     const denied = makeKernel({ doc: rootDoc({ rules: { max_entries: 3, require_purpose: true } }) });
-    const d = activate(denied, consent(denied).consent_id, { intent: intent({ purpose: "Quarter-end close" }) }).mission;
+    const d = activate(denied, consent(denied).consent_id, { intent: intent({ purpose: "urn:example:purpose:quarter-end-close" }) }).mission;
     denied.db
       .prepare("UPDATE governed_policy_activations SET inputs_json = json_set(inputs_json, '$.purpose_present', json('false'))")
       .run();
@@ -1368,6 +1374,81 @@ describe("governed activation retains child-actor provenance (@spec child-delega
     expect(children.allowed_child_actors).toEqual([{ sub_profile: "ai_agent" }]);
     expect(mission.child_actor_provenance).toEqual(["policy"]);
     expect(kernel.get(mission.id)?.child_actor_provenance).toEqual(["policy"]);
+  });
+});
+
+// @spec child-delegation#fanout (#2096, D1407): the root-ceiling derivation of
+// an activation is given the policy derivation's provenance, so a grant the
+// policy derivation left out, a child-less one included, is never restored
+// from the root ceiling. The activation commits, its commitment is over what
+// it records, and the final subset assertions still hold.
+describe("a governed activation keeps the absence of a grant its policy derivation decided (@spec child-delegation#fanout, #2096, D1407)", () => {
+  const policyWith = (map: (e: AuthorityEntry) => AuthorityEntry) => ({
+    ...DERIVATION_POLICY,
+    ceiling: DEPLOYMENT_CEILING.map((e) => (e.resource === RESOURCE && e.delegation ? map(e) : e)),
+  });
+  const withChildren = (children: Record<string, unknown>) =>
+    policyWith((e) => ({ ...e, delegation: { ...(e.delegation as NonNullable<AuthorityEntry["delegation"]>), children } }));
+  /** A root ceiling granting delegation and a child under a limit of 3. */
+  const granting = {
+    ...readEntry(),
+    delegation: { max_depth: 2, allowed_delegates: [{ sub_profile: "ai_agent" }], children: { max_children: 3, max_child_depth: 2 } },
+  } as AuthorityEntry;
+  const activatedUnder = (policy: unknown) => {
+    const kernel = makeKernel({ policy, doc: rootDoc({ authority_ceiling: [granting] }) });
+    const { mission } = activate(kernel, consent(kernel).consent_id);
+    expect(mission.authority_set.length).toBeGreaterThan(0);
+    expect(resolvedAnchors(mission).authority_hash).toBe(authorityHash(ISS, mission.authority_set as never));
+    expect(kernel.get(mission.id)?.authority_set).toEqual(mission.authority_set);
+    return { kernel, mission };
+  };
+  /** Why a child under `mission` is refused, or undefined when it is created. */
+  const childRefusal = (kernel: MissionKernel, mission: MissionRecord): string | undefined => {
+    try {
+      createChildMission(kernel, {
+        parentId: mission.id,
+        intent: intent(),
+        proposedAuthority: [{ ...readEntry(["payments:invoice.read"]) }],
+        childActor: { sub: "child-agent", sub_profile: "ai_agent" },
+      });
+      return undefined;
+    } catch (e) {
+      expect(e).toBeInstanceOf(ChildDelegationError);
+      return (e as ChildDelegationError).reason;
+    }
+  };
+  const delegationOf = (e: AuthorityEntry) => e.delegation as Record<string, unknown> | undefined;
+
+  for (const [name, children] of [
+    ["a max_children of 0", { max_children: 0, max_child_depth: 2, allowed_child_actors: [{ sub_profile: "ai_agent" }] }],
+    ["a max_child_depth of 0", { max_children: 5, max_child_depth: 0 }],
+  ] as const) {
+    it(`a policy granting ${name} under a root ceiling granting 3: the activated Mission carries no children, keeps its ordinary delegation, and a child is refused`, () => {
+      const { kernel, mission } = activatedUnder(withChildren(children));
+      for (const e of mission.authority_set) {
+        expect(delegationOf(e)?.children, "the root ceiling's grant is not restored").toBeUndefined();
+        expect(delegationOf(e)?.max_depth).toBe(2);
+        expect(delegationOf(e)?.allowed_delegates).toEqual([{ sub_profile: "ai_agent" }]);
+      }
+      expect(childRefusal(kernel, mission)).toBe("delegation_not_permitted");
+    });
+  }
+
+  it("a policy granting no delegation under a root ceiling granting it: the activated Mission carries none", () => {
+    const { kernel, mission } = activatedUnder(policyWith(({ delegation: _none, ...e }) => e as AuthorityEntry));
+    for (const e of mission.authority_set) expect(e.delegation).toBeUndefined();
+    expect(childRefusal(kernel, mission)).toBe("delegation_not_permitted");
+  });
+
+  it("the policy's positive grant under the root ceiling's 3: the activated Mission carries the lesser value", () => {
+    const { mission } = activatedUnder(DERIVATION_POLICY);
+    for (const e of mission.authority_set) {
+      expect(delegationOf(e)).toEqual({
+        max_depth: 2,
+        allowed_delegates: [{ sub_profile: "ai_agent" }],
+        children: { max_children: 3, max_child_depth: 2, allowed_child_actors: [{ sub_profile: "ai_agent" }] },
+      });
+    }
   });
 });
 
@@ -1584,5 +1665,22 @@ describe("an unrecognized stored approval basis type (@spec mission#record-princ
     expect(recheck()).toMatchObject({ rechecked: false, step: 5, reason: expect.stringMatching(KIND) });
     expect(kernel.get(mission.id)?.state).toBe("active");
     expect(kernel.checkDerivation(mission.id).state).toBe("active");
+  });
+});
+
+describe("a governed activation's renewal form is decided for its client by the ordinary rules (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411)", () => {
+  it("a client the policy lets end its own Missions and issued no refresh tokens gets a none Mission; a client that can be given no form is refused unauthorized_client, committing nothing (@spec mission-base#creation-paths, #2095, D1411)", () => {
+    const renewal = new SwitchableRenewal({ "svc-agent": "none" });
+    const kernel = makeKernel({ renewal });
+    const c = consent(kernel);
+    clockMs = T0 + 60_000;
+    const { mission } = activate(kernel, c.consent_id);
+    expect(kernel.renewalOf(mission.id)).toEqual({ form: "none", ending: { client_id: "svc-agent", breadth: "client-wide" } });
+
+    const refusing = makeKernel({ renewal: new SwitchableRenewal({ "svc-agent": "neither" }) });
+    const r = consent(refusing);
+    expect(outcome(() => activate(refusing, r.consent_id))).toBe("intent:unauthorized_client");
+    nothingCommitted(refusing);
+    expect(activationRows(refusing)).toBe(0);
   });
 });

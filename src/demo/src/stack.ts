@@ -5,6 +5,7 @@
  * surfaces exercise the identical enforcement path.
  */
 
+import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { IssuerKeys } from "@mission/core";
@@ -78,6 +79,8 @@ import { ResourceAuthorizationServer } from "@mission/ras";
 import { SaasMcpServer } from "@mission/mcp-saas";
 import { signStatement, TransparencyService, type Receipt, type SignedStatement } from "@mission/transparency";
 import { ConsoleBff } from "@mission/console-bff";
+import { protectedConsoleOperations } from "./console-operations.js";
+import { agentRevocationEvidence } from "./revocation-evidence.js";
 import type { AccessRequestService } from "@mission/access-request";
 import { openResourcePolicyStore, type ResourcePolicyStore } from "./resource-policy-store.js";
 import { type ApprovalConsole, type ApproverLogin, recordApproverLogin, type UpstreamApprovalConsole } from "./approval-console.js";
@@ -97,21 +100,21 @@ export const ISS = TOPOLOGY.issuers.as;
 export const RAS_ISS = TOPOLOGY.issuers.ras;
 
 /**
- * D332: the AS capabilities the as-native target enables beyond the always-on
- * issuance profile: exactly the issuance-only floor's set (#873), whose
- * optional capability is `lifecycle-revoke`, plus `transaction-authorization`,
- * where the remittance action-bound approval redeems its challenge. The
- * floor's set also keeps Introspection, Revocation propagation and Derivation
- * Limits on, as they were before each became a capability (#2018). Every
- * other optional capability is off, and so are the dev ordinary-token route
- * (`dev-token`) and dev ordinary issuance.
+ * D332, as W2 slice 6 amends it (D1441 F): the AS capabilities the as-native
+ * target enables beyond the always-on issuance profile: Introspection,
+ * Revocation propagation and Derivation Limits, on as they were before each
+ * became a capability (#2018), plus `transaction-authorization`, where the
+ * remittance action-bound approval redeems its challenge. The target adopts
+ * the record policy, and its record operator ends a Mission with the
+ * `DELETE` at the Mission Record endpoint. Every other optional capability
+ * is off, and so are the dev
+ * ordinary-token route (`dev-token`) and dev ordinary issuance.
  * `src/docs/initial-runtime-deployment.md` §2 and §9 state the set.
  */
 export const AS_NATIVE_CAPABILITIES: ReadonlySet<ProviderCapability> = new Set<ProviderCapability>([
   "introspection",
   "revocation-propagation",
   "derivation-limits",
-  "lifecycle-revoke",
   "transaction-authorization",
 ]);
 
@@ -128,6 +131,15 @@ export interface AuthServerExtras {
   childClientJwk: Record<string, unknown>;
   /** Trusted console/driver only. Never included in agent dependencies or tool results. */
   approverServiceToken: string;
+  /**
+   * @spec status#mission-status-authentication (D1466): the operator's service
+   * token for the AS's administrative routes (Mission Templates, the dev
+   * ordinary-token route), generated at this boot and registered explicitly
+   * with no operational grant: it authorizes no Lifecycle operation, no
+   * discharge and no Status read. The record policy loads no shipped
+   * development principal. Trusted console/driver only.
+   */
+  operatorServiceToken: string;
   /**
    * @spec mission#approval-authentication (#826, D425) — the trusted
    * console's Approver on the browser approval surface: Bob. A high-risk
@@ -163,8 +175,20 @@ export interface AuthServerExtras {
    * private-key-JWT credential at the advertised Mission Lifecycle endpoint. It
    * generated its own key; the AS holds only the public half and binds the
    * `mission_lifecycle` grant to this client alone. Trusted console only.
+   * Absent under the `as-native` target, which serves no Lifecycle endpoint
+   * (W2 slice 6).
    */
-  lifecycleConsole: LifecycleConsoleCredentials;
+  lifecycleConsole?: LifecycleConsoleCredentials;
+  /**
+   * @spec mission-base#management (W2 route retirement, D1441 B and C): the
+   * composition's record operator, which ends a Mission of `ap-agent` by its
+   * identifier with HTTP Basic at the Mission Record endpoint and holds no
+   * other authority, no read included. Evidence is read separately, by
+   * `ap-agent`'s own endpoint token. `demo-record-operator` in the shared
+   * composition; `as-native-record-operator` under the `as-native` target
+   * (W2 slice 6). Trusted console only.
+   */
+  recordOperator: { id: string; secret: string };
   /** AROP Deferred Token Response store (drive open/approve/deny headlessly). */
   deferrals: DeferralStore;
   ras: ResourceAuthorizationServer;
@@ -198,6 +222,14 @@ export interface AuthServerExtras {
    * on.
    */
   capabilities?: ReadonlySet<ProviderCapability>;
+  /**
+   * @spec mission-base#lifecycle (W2, D1460 T-F2): the capabilities whose
+   * surfaces the AS serves, as the AS reports it
+   * (`BuiltAs.servedCapabilities`), beside the configured set: under the
+   * record policy RFC 7009 token revocation is served though the set leaves
+   * it off.
+   */
+  servedCapabilities: ReadonlySet<ProviderCapability>;
   /**
    * Whether the AS armed its dev ordinary-token route, as the AS reports it
    * (`BuiltAs.devOrdinaryIssuance`). False on the `as-native` target (D332)
@@ -444,6 +476,14 @@ export async function composeStack(opts: {
    * every request. Absent: the shared demo composition, unchanged.
    */
   target?: "as-native";
+  /**
+   * @spec mission-base#management (W2 slice 6, D1441 D): under the
+   * `as-native` target, the record operator's HTTP Basic secret, at least 32
+   * characters. Absent, the composition generates one; the launcher always
+   * gives it (`MISSION_RECORD_OPERATOR_SECRET`). The shared composition
+   * always generates its own.
+   */
+  recordOperatorSecret?: string;
   /**
    * @spec request-provenance#capture, request-provenance#verification (#939
    * slice 2b-2, D1221): under the `as-native` target only, start the demo
@@ -749,6 +789,7 @@ export async function composeStack(opts: {
       ],
     ]);
     const approverServiceToken = crypto.randomUUID();
+    const operatorServiceToken = crypto.randomUUID();
     const approvalSessions = new ApprovalSessionStore();
     // @spec mission#approval-authentication (#1320, D496): the as-native
     // target's Approver logs in through an upstream OpenID Provider, a party
@@ -813,7 +854,20 @@ export async function composeStack(opts: {
     // fresh decision reads this AS's kernel through `viewFor`.
     const transactionAuthorization = paymentsTransactionAuthorization({ challengeIssuers, ars, viewFor: (missionId) => viewFor(missionId) });
     operationProfiles = transactionAuthorization.operationProfiles;
-    const lifecycleConsole = await constructing(() => newLifecycleConsole());
+    // The as-native target serves no Lifecycle endpoint (W2 slice 6), so it
+    // registers no Lifecycle console.
+    const lifecycleConsole = asNative ? undefined : await constructing(() => newLifecycleConsole());
+    // @spec mission-base#management (W2 route retirement, D1441 B; slice 6,
+    // D1441 F): each composition adopts the record policy whole. `ap-agent`,
+    // whose registration already lists client_credentials, reads its own
+    // Missions; one operator ends them. docs/record-policy-migration.md
+    // records what the policy changes in each.
+    if (opts.recordOperatorSecret !== undefined && (!asNative || opts.recordOperatorSecret.length < 32)) {
+      throw new Error("recordOperatorSecret is given only under the as-native target, at least 32 characters");
+    }
+    const recordOperator = asNative
+      ? { id: "as-native-record-operator", secret: opts.recordOperatorSecret ?? randomBytes(32).toString("base64url") }
+      : { id: "demo-record-operator", secret: randomBytes(32).toString("base64url") };
     const kernelStore = opts.kernelStore;
     if (kernelStore) await constructing(() => mkdirSync(dirname(kernelStore.file), { recursive: true }));
     const as = await constructing(() => buildAuthorizationServer({
@@ -823,6 +877,8 @@ export async function composeStack(opts: {
       ...(approverIdp
         ? {
             approverLogin: {
+              // The demo's provider listens on a loopback address (D1478).
+              allowLoopbackHttp: true,
               issuer: approverIdp.issuer,
               clientId: approverIdp.client.clientId,
               clientSecret: approverIdp.client.clientSecret,
@@ -834,8 +890,10 @@ export async function composeStack(opts: {
         : {}),
       // @spec status#lifecycle-authorization: one dedicated lifecycle console
       // holds the lifecycle grant; no other client does.
-      lifecycleClients: [lifecycleConsole.registration],
+      ...(lifecycleConsole ? { lifecycleClients: [lifecycleConsole.registration] } : {}),
+      missionRecords: { clients: [{ id: "ap-agent", scopes: ["mission:read"] }], operators: [{ ...recordOperator, owners: ["ap-agent"] }] },
       serviceTokenPrincipals: {
+        [operatorServiceToken]: { principal_id: "svc:operator-console", scopes: [] },
         [approverServiceToken]: { principal_id: "svc:approver-console", scopes: [MISSION_APPROVAL_SCOPE],
           approver: { sub: "bob", acr: "mfa", auth_time: Math.floor(Date.now() / 1000) } },
       },
@@ -965,6 +1023,7 @@ export async function composeStack(opts: {
     let ras: ResourceAuthorizationServer;
     try {
       ras = new ResourceAuthorizationServer({
+        authorizeRelease: (issuer, id) => kernel.gateActive(id).issuer === issuer,
         localCeiling: RAS_LOCAL_POLICY.ceiling,
         localPolicyVersion: RAS_LOCAL_POLICY.policy_version,
         issuer: RAS_ISS,
@@ -989,7 +1048,7 @@ export async function composeStack(opts: {
           version: "v1",
           entries: [
             {
-              origin: { iss: ISS, sub: "alice" },
+              origin: { iss: asUrl, sub: "alice" },
               local_sub: "alice-ledgercloud",
               observed_at: "2020-01-01T00:00:00Z",
               valid_until: "2099-01-01T00:00:00Z",
@@ -1027,12 +1086,14 @@ export async function composeStack(opts: {
       agentClientJwk: as.agentClientJwk,
       childClientJwk: as.childClientJwk,
       approverServiceToken,
+      operatorServiceToken,
       approverConsole: approverAccount
         ? { upstream: { account: approverAccount, secondFactor: "code" } }
         : { sessions: approvalSessions, login: approverLogin },
       ...(approverIdp ? { approverProvider: { issuer: approverIdp.issuer, logins: approverIdp.logins } } : {}),
       ...(requestIntake && originatorAccount ? { requestIntake: { service: requestIntake, originator: originatorAccount } } : {}),
-      lifecycleConsole: lifecycleConsole.credentials,
+      ...(lifecycleConsole ? { lifecycleConsole: lifecycleConsole.credentials } : {}),
+      recordOperator,
       deferrals: as.deferrals,
       ras,
       saas,
@@ -1066,6 +1127,7 @@ export async function composeStack(opts: {
         ]);
       },
       ...(as.capabilities ? { capabilities: as.capabilities } : {}),
+      servedCapabilities: as.servedCapabilities,
       devOrdinaryIssuance: as.devOrdinaryIssuance,
       signingKeyMode: as.signingKeyMode,
     };
@@ -1195,8 +1257,29 @@ export async function composeStack(opts: {
     retainedEvidence.set(stmt.digest, ev);
   };
 
+  // @spec mission-base#management, status#mission-lifecycle-endpoint (D1460
+  // C-F1): the operator console's lifecycle operations go to the protected
+  // surfaces only: the record operator's DELETE with a separately authorized
+  // evidence read, and the Lifecycle endpoint under the lifecycle console's
+  // own credential. Without an authorization server, or without a lifecycle
+  // console (the as-native target), the console offers no lifecycle operation.
+  const consoleAs = authServer;
+  const consoleLifecycle = consoleAs?.lifecycleConsole;
+  const operations =
+    consoleAs && consoleLifecycle
+      ? protectedConsoleOperations({
+          issuer: consoleAs.asUrl,
+          recordOperator: consoleAs.recordOperator,
+          lifecycleConsole: consoleLifecycle,
+          evidence: () => agentRevocationEvidence(consoleAs.asUrl, consoleAs.agentClientJwk, { allowLoopbackHttp: true }),
+          trustedKids: [TOPOLOGY.keys.asStatus.kid],
+          // The shared demo runs on loopback: a development deployment (D1468).
+          allowLoopbackHttp: true,
+        })
+      : undefined;
   const bff = new ConsoleBff({
     kernel,
+    ...(operations ? { operations } : {}),
     ars,
     transparency,
     retrieveEvidence: (_m, digest) => retainedEvidence.get(digest),

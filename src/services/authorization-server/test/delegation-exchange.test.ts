@@ -32,6 +32,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { audienceCollision, resourceAudiences } from "../src/adapters/audience-separation.js";
 import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
+import { DESIGNATION_TOKEN_TYPE } from "../src/adapters/delegation-exchange.js";
 import {
   ALL_PROVIDER_CAPABILITIES,
   buildAuthorizationServer,
@@ -206,13 +207,18 @@ function storeCookies(res: Response, jar: Map<string, string>): void {
 const cookieHeader = (jar: Map<string, string>) => [...jar.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
 
 /** PAR, approval and code exchange as ap-agent: an active Mission and its access token. */
-async function baseMission(
+/** The PKCE verifier of every approval here. */
+const CODE_VERIFIER = "delegation-exchange-verifier-0123456789-0123456789-01";
+
+/** An approved Mission's authorization code for ap-agent, not yet redeemed. */
+async function approvedCode(
   h: Harness,
   authority: unknown[] = [delegable()],
   targets: string[] = [RESOURCE],
-): Promise<{ missionId: string; accessToken: string; refreshToken: string }> {
+  expiresAt = "2027-01-01T00:00:00Z", // date-literal: controlled-clock
+): Promise<string> {
   const jar = new Map<string, string>();
-  const verifier = "delegation-exchange-verifier-0123456789-0123456789-01";
+  const verifier = CODE_VERIFIER;
   const challenge = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))).toString("base64url");
   const par = await fetch(`${h.issuer}/request`, {
     method: "POST",
@@ -225,7 +231,7 @@ async function baseMission(
       code_challenge: challenge,
       code_challenge_method: "S256",
       login_hint: "alice",
-      mission_intent: JSON.stringify({ intent: { goal: "Read Acme invoices", target_resources: targets, expires_at: "2027-01-01T00:00:00Z" } }),
+      mission_intent: JSON.stringify({ intent: { goal: "Read Acme invoices", target_resources: targets, expires_at: expiresAt } }),
       authorization_details: JSON.stringify(authority),
       client_assertion: await assertion(h, "ap-agent"),
       client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
@@ -252,14 +258,26 @@ async function baseMission(
     storeCookies(res, jar);
     location = res.headers.get("location") as string;
   }
-  const code = new URL(location).searchParams.get("code") as string;
-  const tok = await token(h, "ap-agent", dpop.get("ap-agent") as Keys, {
+  return new URL(location).searchParams.get("code") as string;
+}
+
+/** ap-agent redeems an authorization code under its own DPoP key. */
+const redeemCode = (h: Harness, code: string) =>
+  token(h, "ap-agent", dpop.get("ap-agent") as Keys, {
     grant_type: "authorization_code",
     code,
     redirect_uri: REDIRECT_URI,
-    code_verifier: verifier,
+    code_verifier: CODE_VERIFIER,
     resource: RESOURCE,
   });
+
+async function baseMission(
+  h: Harness,
+  authority: unknown[] = [delegable()],
+  targets: string[] = [RESOURCE],
+  expiresAt = "2027-01-01T00:00:00Z", // date-literal: controlled-clock
+): Promise<{ missionId: string; accessToken: string; refreshToken: string }> {
+  const tok = await redeemCode(h, await approvedCode(h, authority, targets, expiresAt));
   expect(tok.status, JSON.stringify(tok.body)).toBe(200);
   const accessToken = tok.body.access_token as string;
   return {
@@ -275,7 +293,7 @@ const designate = (h: Harness, subjectToken: string, designee: string, client: C
     grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
     subject_token: subjectToken,
     subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-    requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+    requested_token_type: DESIGNATION_TOKEN_TYPE,
     audience: designee,
     ...extra,
   });
@@ -285,7 +303,7 @@ const redeem = (h: Harness, designation: string, client: Client = SUBAGENT, keys
   const params: Record<string, string> = {
     grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
     subject_token: designation,
-    subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+    subject_token_type: DESIGNATION_TOKEN_TYPE,
     requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
     resource: RESOURCE,
     ...extra,
@@ -293,6 +311,10 @@ const redeem = (h: Harness, designation: string, client: Client = SUBAGENT, keys
   for (const p of omit) delete params[p];
   return token(h, client, keys ?? (dpop.get(client) as Keys), params);
 };
+
+/** A narrowing exchange (@spec mission-base#exchange, #2095): ap-agent narrows `subjectToken` for RESOURCE. */
+const narrowing = (h: Harness, subjectToken: string) =>
+  redeem(h, subjectToken, "ap-agent", undefined, { subject_token_type: ACCESS_TOKEN_TOKEN_TYPE });
 
 async function introspect(h: Harness, tokenValue: string, principal: readonly [string, string] = RS_PAYMENTS): Promise<Body> {
   const res = await fetch(`${h.issuer}/introspect`, {
@@ -319,47 +341,6 @@ async function delegatedToSubagent(h: Harness, authority?: unknown[]) {
   const delegated = await redeem(h, designation.body.access_token as string);
   expect(delegated.status, JSON.stringify(delegated.body)).toBe(200);
   return { ...base, designation: designation.body.access_token as string, delegated: delegated.body.access_token as string };
-}
-
-/** The agent's async-family access token (handle, then family) for a fresh Mission. */
-async function familyToken(h: Harness): Promise<{ missionId: string; familyToken: string; familyGrant: string; refreshToken: string }> {
-  const { missionId, accessToken } = await baseMission(h);
-  const agent = dpop.get("ap-agent") as Keys;
-  const handle = await token(h, "ap-agent", agent, {
-    grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-    subject_token: accessToken,
-    subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-    requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-    audience: "ap-agent",
-  });
-  expect(handle.status, JSON.stringify(handle.body)).toBe(200);
-  const family = await token(h, "ap-agent", agent, {
-    grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-    request_refresh_token: "true",
-    subject_token: handle.body.access_token as string,
-    subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-    resource: RESOURCE,
-    creation_request_id: crypto.randomUUID(),
-  });
-  expect(family.status, JSON.stringify(family.body)).toBe(200);
-  const tokenValue = family.body.access_token as string;
-  const familyGrant = h.as.tokenIssuanceStore.resolve(h.issuer, jtiOf(tokenValue))?.grantId as string;
-  return { missionId, familyToken: tokenValue, familyGrant, refreshToken: family.body.refresh_token as string };
-}
-
-/** RFC 7009: ap-agent revokes `tokenValue` (a refresh token) at the revocation endpoint. */
-async function revokeRefreshToken(h: Harness, tokenValue: string): Promise<number> {
-  const res = await fetch(`${h.issuer}/token/revocation`, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      token: tokenValue,
-      token_type_hint: "refresh_token",
-      client_assertion: await assertion(h, "ap-agent"),
-      client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
-    }).toString(),
-  });
-  return res.status;
 }
 
 /**
@@ -525,54 +506,6 @@ describe("delegation by designation: the agent designates, the sub-agent redeems
     expect(derivations(on, missionId)).toBe(before + 2);
   });
 
-  it("under an async family: each exchange counts exactly one derivation, and invalidating the family refuses both and inactivates the delegated token", async () => {
-    const { missionId, familyToken: subject, familyGrant } = await familyToken(on);
-    expect(on.as.delegationFamilyStore.wasEverFamily(familyGrant)).toBe(true);
-    const before = derivations(on, missionId);
-    const designation = await designate(on, subject, SUBAGENT);
-    expect(designation.status, JSON.stringify(designation.body)).toBe(200);
-    expect(derivations(on, missionId)).toBe(before + 1);
-    const delegated = await redeem(on, designation.body.access_token as string);
-    expect(delegated.status, JSON.stringify(delegated.body)).toBe(200);
-    expect(derivations(on, missionId)).toBe(before + 2);
-    expect((await introspect(on, delegated.body.access_token as string)).active).toBe(true);
-
-    on.as.delegationFamilyStore.invalidate(familyGrant);
-    expect(on.as.kernel.get(missionId)?.state).toBe("active");
-    expect(await introspect(on, delegated.body.access_token as string)).toEqual({ active: false });
-    const again = await redeem(on, designation.body.access_token as string);
-    expect(again.status).toBe(400);
-    expect(again.body.error).toBe("invalid_request");
-    const fresh = await designate(on, subject, SUBAGENT);
-    expect(fresh.status).toBe(400);
-    expect(fresh.body.error).toBe("invalid_request");
-    expect(derivations(on, missionId)).toBe(before + 2);
-  });
-
-  it("RFC 7009 revocation of the family's refresh token refuses new designations and pending redemptions and inactivates the delegated token", async () => {
-    const { missionId, familyToken: subject, familyGrant, refreshToken } = await familyToken(on);
-    const redeemed = (await designate(on, subject, SUBAGENT)).body.access_token as string;
-    const delegated = await redeem(on, redeemed);
-    expect(delegated.status, JSON.stringify(delegated.body)).toBe(200);
-    const pending = (await designate(on, subject, SUBAGENT)).body.access_token as string;
-    expect(await introspect(on, delegated.body.access_token as string)).toMatchObject({ active: true });
-
-    expect(await revokeRefreshToken(on, refreshToken)).toBe(200);
-    expect(await on.as.provider.Grant.find(familyGrant)).toBeUndefined();
-    expect(on.as.delegationFamilyStore.resolve(familyGrant)).toBeDefined();
-    expect(on.as.kernel.get(missionId)?.state).toBe("active");
-    const before = derivations(on, missionId);
-
-    expect(await introspect(on, delegated.body.access_token as string)).toEqual({ active: false });
-    const again = await redeem(on, pending);
-    expect(again.status).toBe(400);
-    expect(again.body.error).toBe("invalid_request");
-    const fresh = await designate(on, subject, SUBAGENT);
-    expect(fresh.status).toBe(400);
-    expect(fresh.body.error).toBe("invalid_request");
-    expect(derivations(on, missionId)).toBe(before);
-  });
-
   it("revoking the approval grant while the Mission stays active refuses both exchanges and inactivates the delegated token", async () => {
     const { missionId, designation, delegated, accessToken } = await delegatedToSubagent(on);
     const grantId = on.as.kernel.get(missionId)?.grant_id as string;
@@ -649,14 +582,20 @@ describe("who presents which proof (@spec mission#designation, mission#delegatio
     expect(derivations(on, missionId)).toBe(before);
   });
 
-  it("a designation cannot itself be designated: it carries no key its holder could prove", async () => {
+  it("a designation cannot itself be designated: under its own type it is refused before anything is read, and presented as an access token it carries no key its holder could prove", async () => {
     const { missionId, accessToken } = await baseMission(on);
     const designation = (await designate(on, accessToken, SUBAGENT)).body.access_token as string;
     const before = derivations(on, missionId);
+    // @spec mission-base#exchange-types, mission#designation (#2095, D1386).
+    const ownType = await designate(on, designation, SECOND, SUBAGENT, undefined, { subject_token_type: DESIGNATION_TOKEN_TYPE });
+    expect(ownType.status).toBe(400);
+    expect(ownType.body.error).toBe("invalid_request");
+    expect(ownType.body.error_description).toBe("a designation is requested with an access token as subject_token");
     const res = await designate(on, designation, SECOND, SUBAGENT);
     expect(res.status).toBe(400);
     expect(res.body.error).toBe("invalid_request");
-    expect(res.body.error_description).toMatch(/sender-constrained/);
+    expect(res.body.error_description).toMatch(/not sender-constrained/);
+    expect(res.body.access_token).toBeUndefined();
     expect(derivations(on, missionId)).toBe(before);
   });
 
@@ -719,13 +658,16 @@ describe("who presents which proof (@spec mission#designation, mission#delegatio
     expect(derivations(on, missionId)).toBe(before);
   });
 
-  it("an access token issued for resource access is not a designation, even presented by an eligible delegate", async () => {
+  it("an access token issued for resource access is not a designation: presented under the designation token type by an eligible delegate, it is refused invalid_request", async () => {
     const { missionId, accessToken } = await baseMission(on);
     const before = derivations(on, missionId);
+    // @spec mission#delegated-exchange, mission-base#exchange step 1 (#2095,
+    // D1386): the credential is not of the type its subject_token_type names.
     const res = await redeem(on, accessToken);
     expect(res.status).toBe(400);
     expect(res.body.error).toBe("invalid_request");
-    expect(res.body.error_description).toMatch(/not a designation naming the requesting client/);
+    expect(res.body.error_description).toBe("subject_token is not a designation naming the requesting client");
+    expect(res.body.access_token).toBeUndefined();
     expect(derivations(on, missionId)).toBe(before);
   });
 
@@ -753,12 +695,22 @@ describe("who presents which proof (@spec mission#designation, mission#delegatio
     expect(res.body.error_description).toMatch(/resource/);
   });
 
-  it("a designation is no handle and no async subject: both exchanges refuse it", async () => {
+  it("a designation request naming its holder's own client is refused invalid_target, and a designation presented with request_refresh_token is refused invalid_request", async () => {
     const { accessToken } = await baseMission(on);
     const designation = (await designate(on, accessToken, SUBAGENT)).body.access_token as string;
+    // @spec mission#designation (#2095, D1386): a designation names another client.
     const handle = await designate(on, designation, SUBAGENT, SUBAGENT);
     expect(handle.status).toBe(400);
-    expect(handle.body.error).toBe("invalid_request");
+    expect(handle.body.error).toBe("invalid_target");
+    expect(handle.body.error_description).toBe("a designation names a client other than the requesting client");
+    // The same refusal for the requester's own valid access token: the
+    // audience is checked with the request's parameters, before the subject
+    // token is verified, as the other audience refusals are.
+    const own = await designate(on, accessToken, "ap-agent");
+    expect(own.status).toBe(400);
+    expect(own.body.error).toBe("invalid_target");
+    expect(own.body.error_description).toBe("a designation names a client other than the requesting client");
+    expect(own.body.access_token).toBeUndefined();
     const family = await token(on, SUBAGENT, dpop.get(SUBAGENT) as Keys, {
       grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
       request_refresh_token: "true",
@@ -795,18 +747,16 @@ describe("authority bounds every exchange from the credential and the Mission as
     const { missionId, accessToken } = await baseMission(on, [broadReads()]);
     const recorded = (on.as.kernel.get(missionId)?.authority_set as Body[])[0] as Body;
     expect((recorded.actions as string[]).sort()).toEqual(["payments:invoice.list", "payments:invoice.read"]);
-    // The issuer narrows the credential at the async-delegation exchange: a
-    // family token carrying one of the Mission's two actions.
+    // The issuer narrows the credential at the narrowing exchange
+    // (@spec mission-base#exchange, #2095): a token carrying one of the
+    // Mission's two actions.
     const agent = dpop.get("ap-agent") as Keys;
-    const handle = await designate(on, accessToken, "ap-agent");
-    expect(handle.status, JSON.stringify(handle.body)).toBe(200);
     const narrow = await token(on, "ap-agent", agent, {
       grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-      request_refresh_token: "true",
-      subject_token: handle.body.access_token as string,
+      subject_token: accessToken,
       subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
       resource: RESOURCE,
-      creation_request_id: crypto.randomUUID(),
       authorization_details: JSON.stringify([{ ...recorded, actions: ["payments:invoice.read"] }]),
     });
     expect(narrow.status, JSON.stringify(narrow.body)).toBe(200);
@@ -956,23 +906,21 @@ describe("delegation depth from the AS's accounting (@spec mission#delegation-co
 });
 
 describe("each redemption validates the grant state backing the designated credential (@spec mission#delegated-exchange, mission#grant-binding-related, #1503 finding 11)", () => {
-  it("a self-exchanged token keeps the grant it was derived under: revoking the approval grant refuses a pending redemption and a new designation, counting nothing", async () => {
+
+  it("a narrowed token keeps the grant it was derived under: revoking the approval grant refuses a pending redemption and a new designation, counting nothing", async () => {
     const { missionId, accessToken } = await baseMission(on);
-    // A no-actor self-exchange (the delegation handle) returns only an access
-    // token, so it establishes no new grant lineage, though it rides a
-    // provider Grant of its own.
-    const handle = await designate(on, accessToken, "ap-agent");
-    expect(handle.status, JSON.stringify(handle.body)).toBe(200);
-    const narrowed = handle.body.access_token as string;
+    // The narrowing exchange returns only an access token, so it establishes
+    // no new grant lineage: the token rides the grant the presented one did.
+    const narrowedRes = await narrowing(on, accessToken);
+    expect(narrowedRes.status, JSON.stringify(narrowedRes.body)).toBe(200);
+    const narrowed = narrowedRes.body.access_token as string;
     const pending = (await designate(on, narrowed, SUBAGENT)).body.access_token as string;
     const delegated = await redeem(on, pending);
     expect(delegated.status, JSON.stringify(delegated.body)).toBe(200);
 
     const approvalGrant = on.as.kernel.get(missionId)?.grant_id as string;
-    const handleGrant = on.as.tokenIssuanceStore.resolve(on.issuer, jtiOf(narrowed))?.grantId as string;
-    expect(handleGrant).not.toBe(approvalGrant);
+    expect(on.as.tokenIssuanceStore.resolve(on.issuer, jtiOf(narrowed))?.grantId).toBe(approvalGrant);
     await (await on.as.provider.Grant.find(approvalGrant))?.destroy();
-    expect(await on.as.provider.Grant.find(handleGrant)).toBeDefined();
     expect(on.as.kernel.get(missionId)?.state).toBe("active");
     const before = derivations(on, missionId);
 
@@ -1003,41 +951,28 @@ describe("each redemption validates the grant state backing the designated crede
     expect(derivations(on, missionId)).toBe(before);
   });
 
-  it("a handle minted at any depth of consecutive self-exchanges stays designatable, and still falls with the approval grant (#1601 review)", async () => {
+  it("a token narrowed nine times stays designatable, and still falls with the approval grant (#1601 review)", async () => {
     const { missionId, accessToken } = await baseMission(on);
-    let handle = accessToken;
+    let narrowed = accessToken;
     for (let depth = 1; depth <= 9; depth++) {
-      const next = await designate(on, handle, "ap-agent");
-      expect(next.status, `self-exchange ${depth}: ${JSON.stringify(next.body)}`).toBe(200);
-      handle = next.body.access_token as string;
+      const next = await narrowing(on, narrowed);
+      expect(next.status, `narrowing ${depth}: ${JSON.stringify(next.body)}`).toBe(200);
+      narrowed = next.body.access_token as string;
     }
-    const designated = await designate(on, handle, SUBAGENT);
+    const designated = await designate(on, narrowed, SUBAGENT);
     expect(designated.status, JSON.stringify(designated.body)).toBe(200);
 
     await (await on.as.provider.Grant.find(on.as.kernel.get(missionId)?.grant_id as string))?.destroy();
     const before = derivations(on, missionId);
-    const refused = await designate(on, handle, SUBAGENT);
+    const refused = await designate(on, narrowed, SUBAGENT);
     expect(refused.status, JSON.stringify(refused.body)).toBe(400);
     expect(refused.body.error).toBe("invalid_request");
     expect(derivations(on, missionId)).toBe(before);
   });
-
-  it("a backing chain that revisits a grant is corrupt state and fails closed (#1601 review)", async () => {
-    const { missionId, accessToken } = await baseMission(on);
-    const handle = (await designate(on, accessToken, "ap-agent")).body.access_token as string;
-    const approvalGrant = on.as.kernel.get(missionId)?.grant_id as string;
-    const handleGrant = on.as.tokenIssuanceStore.resolve(on.issuer, jtiOf(handle))?.grantId as string;
-    expect(on.as.kernel.missionBoundGrants.resolve(handleGrant)?.backingGrantId).toBe(approvalGrant);
-    // Both grants stay live; only the forged link back makes the chain a cycle.
-    on.as.kernel.missionBoundGrants.db.prepare("UPDATE mission_bound_grants SET backing_grant_id = ? WHERE grant_id = ?").run(handleGrant, approvalGrant);
-    const refused = await designate(on, handle, SUBAGENT);
-    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
-    expect(refused.body.error).toBe("invalid_request");
-  });
 });
 
-describe("a designation's expiry bounds its redemption, not the delegated token's lifetime (@spec mission#designation, mission#token-authentication-lifetime, #1503 finding 11)", () => {
-  it("a designation pinned to its presented token's expiry is redeemed for a delegated token that outlives both, within the Mission", async () => {
+describe("a delegated token expires no later than its designation (@spec mission#designation, mission-base#exchange, #1503 finding 11, #2095, D1386)", () => {
+  it("a designation pinned to its presented token's expiry is redeemed for a delegated token that ends with it, never later than the designation or the presented token (owner review P0, #2095, D1386)", async () => {
     const { missionId, accessToken } = await baseMission(on);
     const presentedExp = decodeJwt(accessToken).exp as number;
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -1051,8 +986,11 @@ describe("a designation's expiry bounds its redemption, not the delegated token'
       const delegated = await redeem(on, designation.body.access_token as string);
       expect(delegated.status, JSON.stringify(delegated.body)).toBe(200);
       const exp = decodeJwt(delegated.body.access_token as string).exp as number;
-      expect(exp).toBeGreaterThan(designationExp);
-      expect(exp).toBeGreaterThan(presentedExp);
+      // 20 seconds remain, well within the access-token lifetime, so only the
+      // designation's own expiry bounds the delegated token.
+      expect(exp).toBe(designationExp);
+      expect(exp).toBeLessThanOrEqual(presentedExp);
+      expect(delegated.body.expires_in).toBe(20);
       expect(exp).toBeLessThanOrEqual(Date.parse(on.as.kernel.get(missionId)?.expires_at as string) / 1000);
     } finally {
       vi.useRealTimers();
@@ -1082,6 +1020,241 @@ describe("lifetimes are absolute across the request (@spec mission#designation, 
     expect(res.body.error).toBe("invalid_request");
     expect(res.body.error_description).toMatch(/designation has expired/);
     expect(derivations(on, missionId)).toBe(before);
+  });
+});
+
+/** Run `request` with the whole clock (`Date.now()` and `new Date()`) stopped at `ms`. */
+async function stoppedAt<T>(ms: number, request: () => Promise<T>): Promise<T> {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(ms);
+  try {
+    return await request();
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+describe("an ended Mission takes precedence over the subject token's own expiry or revocation (@spec mission-base#exchange steps 4 and 5, #2095)", () => {
+  /** Expect a refusal with neither Mission member and `description`. */
+  const ownValidity = (res: { status: number; body: Body }, description: string | RegExp) => {
+    expect(res.status, JSON.stringify(res.body)).toBe(400);
+    expect(res.body.error).toBe("invalid_request");
+    expect(res.body.error_description).toMatch(description);
+    expect(res.body.mission_error).toBeUndefined();
+    expect(res.body.mission_refusal).toBeUndefined();
+  };
+  /** Expect the revoked Mission's refusal. */
+  const revoked = (res: { status: number; body: Body }) => {
+    expect(res.status, JSON.stringify(res.body)).toBe(400);
+    expect(res.body.error).toBe("invalid_request");
+    expect(res.body.mission_error).toBe("revoked");
+    expect(res.body.mission_refusal).toBeUndefined();
+  };
+
+  it("designation: an expired presented token is refused for its expiry under an active Mission, and with mission_error revoked under a revoked one, counting nothing", async () => {
+    const { missionId, accessToken } = await baseMission(on);
+    const after = ((decodeJwt(accessToken).exp as number) + 5) * 1000;
+    const before = derivations(on, missionId);
+    ownValidity(await stoppedAt(after, () => designate(on, accessToken, SUBAGENT)), "subject_token has expired");
+    on.as.kernel.transition(missionId, "revoke");
+    revoked(await stoppedAt(after, () => designate(on, accessToken, SUBAGENT)));
+    expect(derivations(on, missionId)).toBe(before);
+  });
+
+  it("designation: a presented token whose grant no longer exists is refused for it under an active Mission, and with mission_error revoked under a revoked one, counting nothing", async () => {
+    const active = await baseMission(on);
+    await (await on.as.provider.Grant.find(on.as.kernel.get(active.missionId)?.grant_id as string))?.destroy();
+    ownValidity(await designate(on, active.accessToken, SUBAGENT), "the presented token's grant is no longer valid");
+    const ended = await baseMission(on);
+    await (await on.as.provider.Grant.find(on.as.kernel.get(ended.missionId)?.grant_id as string))?.destroy();
+    on.as.kernel.transition(ended.missionId, "revoke");
+    const before = derivations(on, ended.missionId);
+    revoked(await designate(on, ended.accessToken, SUBAGENT));
+    expect(derivations(on, ended.missionId)).toBe(before);
+  });
+
+  it("the token's own expiry precedes the subset rule (steps 5 and 6): with the Mission's authority contained to nothing, an expired presented token or designation is refused for its expiry, never invalid_target", async () => {
+    const { missionId, accessToken } = await baseMission(on, [broadReads()]);
+    const designation = (await designate(on, accessToken, SUBAGENT)).body.access_token as string;
+    contain(on, missionId, ["payments:invoice.list", "payments:invoice.read"]);
+    expect(on.as.kernel.get(missionId)?.state).toBe("active");
+    // Control: unexpired, each is refused by the subset rule.
+    expect((await designate(on, accessToken, SUBAGENT)).body.error).toBe("invalid_target");
+    expect((await redeem(on, designation)).body.error).toBe("invalid_target");
+    const presentedAfter = ((decodeJwt(accessToken).exp as number) + 5) * 1000;
+    ownValidity(await stoppedAt(presentedAfter, () => designate(on, accessToken, SUBAGENT)), "subject_token has expired");
+    const designationAfter = ((decodeJwt(designation).exp as number) + 5) * 1000;
+    ownValidity(await stoppedAt(designationAfter, () => redeem(on, designation)), "the designation has expired");
+  });
+
+  it("delegated exchange: an expired designation is refused for its expiry under an active Mission, and with mission_error revoked under a revoked one, counting nothing", async () => {
+    const { missionId, accessToken } = await baseMission(on);
+    const designation = (await designate(on, accessToken, SUBAGENT)).body.access_token as string;
+    const after = ((decodeJwt(designation).exp as number) + 5) * 1000;
+    const before = derivations(on, missionId);
+    ownValidity(await stoppedAt(after, () => redeem(on, designation)), "the designation has expired");
+    on.as.kernel.transition(missionId, "revoke");
+    revoked(await stoppedAt(after, () => redeem(on, designation)));
+    expect(derivations(on, missionId)).toBe(before);
+  });
+
+  it("delegated exchange: a designation whose source grant no longer exists is refused for it under an active Mission, and with mission_error revoked under a revoked one, counting nothing", async () => {
+    const active = await baseMission(on);
+    const activeDesignation = (await designate(on, active.accessToken, SUBAGENT)).body.access_token as string;
+    await (await on.as.provider.Grant.find(on.as.kernel.get(active.missionId)?.grant_id as string))?.destroy();
+    ownValidity(await redeem(on, activeDesignation), "the designation's source grant is no longer valid");
+    const ended = await baseMission(on);
+    const endedDesignation = (await designate(on, ended.accessToken, SUBAGENT)).body.access_token as string;
+    await (await on.as.provider.Grant.find(on.as.kernel.get(ended.missionId)?.grant_id as string))?.destroy();
+    on.as.kernel.transition(ended.missionId, "revoke");
+    const before = derivations(on, ended.missionId);
+    revoked(await redeem(on, endedDesignation));
+    expect(derivations(on, ended.missionId)).toBe(before);
+  });
+});
+
+describe("under one second of lifetime left, the designation and the delegated exchange issue nothing (@spec mission#mission-bound-tokens, mission#issuance-gating, #2095)", () => {
+  /**
+   * A Mission ending 30.95 s after a whole second S, issued at S + 0.1 s: its
+   * access token is clamped to expire at S + 30, so 20 ms before then the
+   * token is still unexpired while the Mission has 0.97 s left.
+   */
+  async function shortMission() {
+    const s = Math.floor(Date.now() / 1000);
+    const expiryMs = (s + 30) * 1000 + 950;
+    const base = await stoppedAt(s * 1000 + 100, () => baseMission(on, [delegable()], [RESOURCE], new Date(expiryMs).toISOString()));
+    expect(decodeJwt(base.accessToken).exp).toBe(s + 30);
+    return { ...base, lastSecond: expiryMs - 970 };
+  }
+
+  it("a designation under a Mission still active with under one second left is refused invalid_request with neither Mission member, a token-lifetime condition (D1384 G), counting nothing; the Mission stays active", async () => {
+    const { missionId, accessToken, lastSecond } = await shortMission();
+    const before = derivations(on, missionId);
+    const res = await stoppedAt(lastSecond, () => designate(on, accessToken, SUBAGENT));
+    expect(res.status, JSON.stringify(res.body)).toBe(400);
+    expect(res.body.error).toBe("invalid_request");
+    expect(res.body).not.toHaveProperty("mission_error");
+    expect(res.body).not.toHaveProperty("mission_refusal");
+    expect(res.body).not.toHaveProperty("access_token");
+    expect(on.as.kernel.get(missionId)?.state).toBe("active");
+    expect(derivations(on, missionId)).toBe(before);
+  });
+
+  it("a delegated exchange under a Mission still active with under one second left is refused invalid_request with neither Mission member, a token-lifetime condition (D1384 G), counting nothing", async () => {
+    const { missionId, accessToken, lastSecond } = await shortMission();
+    const designation = await designate(on, accessToken, SUBAGENT);
+    expect(designation.status, JSON.stringify(designation.body)).toBe(200);
+    const before = derivations(on, missionId);
+    const res = await stoppedAt(lastSecond, () => redeem(on, designation.body.access_token as string));
+    expect(res.status, JSON.stringify(res.body)).toBe(400);
+    expect(res.body.error).toBe("invalid_request");
+    expect(res.body).not.toHaveProperty("mission_error");
+    expect(res.body).not.toHaveProperty("mission_refusal");
+    expect(res.body).not.toHaveProperty("access_token");
+    expect(on.as.kernel.get(missionId)?.state).toBe("active");
+    expect(derivations(on, missionId)).toBe(before);
+  });
+
+  it("a designation of a presented token with under one second left, under a live Mission, is refused invalid_request with no Mission member, counting nothing; with a second and a half left it designates until that token's expiry", async () => {
+    const { missionId, accessToken } = await baseMission(on);
+    const exp = decodeJwt(accessToken).exp as number;
+    const before = derivations(on, missionId);
+    const late = await stoppedAt(exp * 1000 - 500, () => designate(on, accessToken, SUBAGENT));
+    expect(late.status, JSON.stringify(late.body)).toBe(400);
+    expect(late.body.error).toBe("invalid_request");
+    expect(late.body.error_description).toMatch(/no lifetime left/);
+    expect(Object.keys(late.body).sort()).toEqual(["error", "error_description"]);
+    expect(derivations(on, missionId)).toBe(before);
+
+    const inTime = await stoppedAt(exp * 1000 - 1_500, () => designate(on, accessToken, SUBAGENT));
+    expect(inTime.status, JSON.stringify(inTime.body)).toBe(200);
+    expect(decodeJwt(inTime.body.access_token as string).exp).toBe(exp);
+  });
+});
+
+describe("the last second of a Mission (@spec mission#mission-bound-tokens, mission-base#gating, #2095, D1384 G)", () => {
+  /** The whole second E 30 s from now, and the instant a Mission ending at E is approved. */
+  const wholeSecondEnd = (): { endMs: number; approvedAt: number } => {
+    const end = (Math.floor(Date.now() / 1000) + 30) * 1000;
+    return { endMs: end, approvedAt: end - 30_000 };
+  };
+
+  /** A Mission ending at the whole second E, approved and redeemed at E - 30 s: its tokens expire at E. */
+  async function wholeSecondMission() {
+    const { endMs, approvedAt } = wholeSecondEnd();
+    const base = await stoppedAt(approvedAt, () => baseMission(on, [delegable()], [RESOURCE], new Date(endMs).toISOString()));
+    expect(decodeJwt(base.accessToken).exp).toBe(endMs / 1000);
+    return { ...base, endMs };
+  }
+
+  const refreshAs = (refreshToken: string) =>
+    token(on, "ap-agent", dpop.get("ap-agent") as Keys, { grant_type: "refresh_token", refresh_token: refreshToken });
+
+  /**
+   * A token-lifetime refusal: the request's condition, with neither Mission
+   * member and no token. oidc-provider describes every `invalid_grant` alike,
+   * so only an `invalid_request` names the condition.
+   */
+  const expectLifetimeRefusal = (res: { status: number; body: Body }, error: string) => {
+    expect(res.status, JSON.stringify(res.body)).toBe(400);
+    expect(res.body.error).toBe(error);
+    if (error === "invalid_request") expect(res.body.error_description).toContain("no token lifetime fits");
+    expect(res.body).not.toHaveProperty("mission_error");
+    expect(res.body).not.toHaveProperty("mission_refusal");
+    expect(res.body).not.toHaveProperty("access_token");
+  };
+
+  it("Token Exchange: 999 ms before expires_at no lifetime fits, refused invalid_request with neither Mission member and nothing counted; 1,000 ms before, the same token narrows to a token expiring at expires_at; at expires_at, and from the first instant after it, the Mission's expiry refuses with mission_error expired", async () => {
+    const { missionId, accessToken, endMs } = await wholeSecondMission();
+    const before = derivations(on, missionId);
+    expectLifetimeRefusal(await stoppedAt(endMs - 999, () => narrowing(on, accessToken)), "invalid_request");
+    expect(derivations(on, missionId)).toBe(before);
+    expect(on.as.kernel.get(missionId)?.state).toBe("active");
+
+    const inTime = await stoppedAt(endMs - 1000, () => narrowing(on, accessToken));
+    expect(inTime.status, JSON.stringify(inTime.body)).toBe(200);
+    expect(decodeJwt(inTime.body.access_token as string).exp).toBe(endMs / 1000);
+
+    const atDeadline = await stoppedAt(endMs, () => narrowing(on, accessToken));
+    expect(atDeadline.status, JSON.stringify(atDeadline.body)).toBe(400);
+    expect(atDeadline.body.error).toBe("invalid_request");
+    expect(atDeadline.body.mission_error).toBe("expired");
+
+    const other = await wholeSecondMission();
+    const after = await stoppedAt(other.endMs + 1, () => narrowing(on, other.accessToken));
+    expect(after.status, JSON.stringify(after.body)).toBe(400);
+    expect(after.body.error).toBe("invalid_request");
+    expect(after.body.mission_error).toBe("expired");
+  });
+
+  it("refresh: 999 ms before expires_at the refresh is refused invalid_grant with neither Mission member, consuming nothing and counting nothing; 1,000 ms before, the same refresh token refreshes, its access and rotated refresh tokens expiring at expires_at; at expires_at that refresh token has expired with its Mission", async () => {
+    const { missionId, refreshToken, endMs } = await wholeSecondMission();
+    const before = derivations(on, missionId);
+    expectLifetimeRefusal(await stoppedAt(endMs - 999, () => refreshAs(refreshToken)), "invalid_grant");
+    expect(derivations(on, missionId)).toBe(before);
+    const kept = (await on.as.provider.RefreshToken.find(refreshToken, { ignoreExpiration: true } as never)) as unknown as { consumed?: unknown };
+    expect(kept.consumed).toBeUndefined();
+
+    const inTime = await stoppedAt(endMs - 1000, () => refreshAs(refreshToken));
+    expect(inTime.status, JSON.stringify(inTime.body)).toBe(200);
+    expect(decodeJwt(inTime.body.access_token as string).exp).toBe(endMs / 1000);
+    const rotated = inTime.body.refresh_token as string;
+    const stored = (await on.as.provider.RefreshToken.find(rotated, { ignoreExpiration: true } as never)) as unknown as { exp: number };
+    expect(stored.exp).toBe(endMs / 1000);
+
+    const atDeadline = await stoppedAt(endMs, () => refreshAs(rotated));
+    expect(atDeadline.status, JSON.stringify(atDeadline.body)).toBe(400);
+    expect(atDeadline.body.error).toBe("invalid_grant");
+  });
+
+  it("the code redemption: 999 ms before expires_at it is refused invalid_grant with neither Mission member, twice, the code unspent; 1,000 ms before, the same code redeems for an access token expiring at expires_at", async () => {
+    const { endMs, approvedAt } = wholeSecondEnd();
+    const code = await stoppedAt(approvedAt, () => approvedCode(on, [delegable()], [RESOURCE], new Date(endMs).toISOString()));
+    expectLifetimeRefusal(await stoppedAt(endMs - 999, () => redeemCode(on, code)), "invalid_grant");
+    expectLifetimeRefusal(await stoppedAt(endMs - 999, () => redeemCode(on, code)), "invalid_grant");
+    const inTime = await stoppedAt(endMs - 1000, () => redeemCode(on, code));
+    expect(inTime.status, JSON.stringify(inTime.body)).toBe(200);
+    expect(decodeJwt(inTime.body.access_token as string).exp).toBe(endMs / 1000);
   });
 });
 
@@ -1190,17 +1363,17 @@ describe("a designation authorizes no resource access (@spec mission#designation
 });
 
 describe("the exchange selector (@spec mission#delegation)", () => {
-  it("with delegation on, an audience naming the requester itself is still the delegation handle", async () => {
-    const { accessToken } = await baseMission(on);
+  it("with delegation on, an audience naming the requester itself selects no delegation: the narrowing exchange refuses a client audience invalid_target, issuing and counting nothing", async () => {
+    const { missionId, accessToken } = await baseMission(on);
+    const before = derivations(on, missionId);
     const res = await designate(on, accessToken, "ap-agent");
-    expect(res.status, JSON.stringify(res.body)).toBe(200);
-    const t = decodeJwt(res.body.access_token as string) as Body;
-    expect(t.aud).toBe("ap-agent");
-    expect((t.cnf as { jkt: string }).jkt).toBe(await jktOf(dpop.get("ap-agent") as Keys));
-    expect(t.may_act).toBeUndefined();
+    expect(res.status, JSON.stringify(res.body)).toBe(400);
+    expect(res.body.error).toBe("invalid_target");
+    expect(res.body.access_token).toBeUndefined();
+    expect(derivations(on, missionId)).toBe(before);
   });
 
-  it("with delegation on, each Expansion parameter still selects Expansion", async () => {
+  it("with delegation on, a designation presented with an Expansion parameter is refused before either exchange runs", async () => {
     const { accessToken } = await baseMission(on);
     const designation = (await designate(on, accessToken, SUBAGENT)).body.access_token as string;
     for (const [param, value] of [
@@ -1274,17 +1447,30 @@ describe("the JWT customizer backstop on a real delegated mint (@spec mission#rs
 });
 
 describe("runtime enablement is opt-in (@spec mission#conformance, D449)", () => {
-  it("with no capability set, delegation is off and both shapes route as before", async () => {
+  it("with no capability set, delegation is off: a designation request is refused before any token is read, and an audience naming another client is only a narrowing target", async () => {
     const { missionId, accessToken } = await baseMission(off);
     const before = derivations(off, missionId);
     const designation = await designate(off, accessToken, SUBAGENT);
     expect(designation.status).toBe(400);
-    expect(designation.body.error).toBe("invalid_target");
-    expect(designation.body.error_description).toMatch(/delegation handle's audience/);
+    expect(designation.body.error).toBe("invalid_request");
+    expect(designation.body.error_description).toMatch(/\(delegation\) is not enabled/);
+    const target = await designate(off, accessToken, SUBAGENT, undefined, undefined, { requested_token_type: ACCESS_TOKEN_TOKEN_TYPE });
+    expect(target.status).toBe(400);
+    expect(target.body.error).toBe("invalid_target");
+    // @spec intent#ceiling: as a narrowing target, the client identifier is
+    // refused by the Intent's audience bound, which opens the subset step.
+    expect(target.body.error_description).toMatch(/is not among the Mission Intent's target_resources/);
+    expect(derivations(off, missionId)).toBe(before);
+  });
+
+  it("with no capability set, delegation is off: a redemption under the designation token type is refused before any token is read", async () => {
+    const { missionId, accessToken } = await baseMission(off);
+    const before = derivations(off, missionId);
     const redemption = await redeem(off, accessToken);
     expect(redemption.status).toBe(400);
     expect(redemption.body.error).toBe("invalid_request");
-    expect(redemption.body.error_description).toMatch(/creation_request_id required/);
+    expect(redemption.body.error_description).toMatch(/\(delegation\) is not enabled/);
+    expect(redemption.body.access_token).toBeUndefined();
     expect(derivations(off, missionId)).toBe(before);
   });
 
@@ -1533,7 +1719,8 @@ describe("the delegated exchange carries only the entries approved for the reque
       const agent = dpop.get("ap-agent") as Keys;
       const pending = mapped.as.expansionDeferrals.open({
         predecessorId: base.missionId,
-        intent: validateMissionIntent(JSON.stringify({ goal: "Read and schedule Acme invoices", target_resources: [RESOURCE], expires_at: "2027-01-01T00:00:00Z" })),
+        // @spec intent#ceiling: the origin audience the delegated token is for is among the targets.
+        intent: validateMissionIntent(JSON.stringify({ goal: "Read and schedule Acme invoices", target_resources: [RESOURCE, ORIGIN_AUDIENCE], expires_at: "2027-01-01T00:00:00Z" })), // date-literal: controlled-clock
         proposedAuthority: [delegable(), schedule] as never,
         clientId: "ap-agent",
         jkt: await jktOf(agent),
@@ -1632,7 +1819,9 @@ describe("a designation keeps its entries' resource-audience associations, and i
   });
 
   it("a redemption for a resource audience the carried entry is not approved for is refused invalid_target, issuing nothing and counting nothing, while the same designation redeems for its approved audience", async () => {
-    const { missionId, accessToken } = await baseMission(h);
+    // @spec intent#ceiling: the origin audience is among the Intent's targets,
+    // so the refusal below is the approved-audience rule's.
+    const { missionId, accessToken } = await baseMission(h, undefined, [RESOURCE, ORIGIN_AUDIENCE]);
     expect(approvedAudiencesOf(missionId, "payments:invoice.read")).toEqual([RESOURCE]);
     const payments = mapping.audiences[RESOURCE] as Record<string, unknown>;
     // The mapping then names the payments origin, Mission-aware: the read
@@ -1735,7 +1924,7 @@ describe("the delegated exchange authenticates the designated client (@spec miss
   const redemption = (designation: string): Record<string, string> => ({
     grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
     subject_token: designation,
-    subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+    subject_token_type: DESIGNATION_TOKEN_TYPE,
     requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
     resource: RESOURCE,
   });
@@ -1885,15 +2074,13 @@ describe("delegation declared without narrowing: a delegated token carries an en
     const entries = entriesOf(accessToken);
     expect(entries).toHaveLength(2);
     const reads = entries.find((e) => (e.actions as string[]).includes("payments:invoice.read")) as Body;
-    const handle = await designate(h, accessToken, "ap-agent");
-    expect(handle.status, JSON.stringify(handle.body)).toBe(200);
+    // Narrowed at the narrowing exchange (@spec mission-base#exchange, #2095).
     const credential = await token(h, "ap-agent", dpop.get("ap-agent") as Keys, {
       grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-      request_refresh_token: "true",
-      subject_token: handle.body.access_token as string,
+      subject_token: accessToken,
       subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
       resource: RESOURCE,
-      creation_request_id: crypto.randomUUID(),
       authorization_details: JSON.stringify([reads]),
     });
     expect(credential.status, JSON.stringify(credential.body)).toBe(200);
@@ -2051,5 +2238,112 @@ describe("a designation and its redemption carry the entry's resource contract r
     expect(delegated.status, JSON.stringify(delegated.body)).toBe(200);
     expect(referencesOf(delegated.body.access_token as string)).toEqual([undefined]);
     expect(approvedReferences(base.missionId)).toEqual([undefined]);
+  });
+});
+
+/**
+ * @spec mission#designation, mission#delegated-exchange,
+ * mission-base#exchange-types, mission-base#another-client (#2095, D1386): the
+ * designation is its own token type. It selects designation as
+ * `requested_token_type` and the delegated exchange as `subject_token_type`;
+ * an `audience` never selects either.
+ */
+describe("the designation token type selects designation and its redemption (@spec mission#designation, mission-base#exchange-types, #2095, D1386)", () => {
+  it("the designation response names its own type: issued_token_type mission-designation, token_type N_A", async () => {
+    const { accessToken } = await baseMission(on);
+    const res = await designate(on, accessToken, SUBAGENT);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.issued_token_type).toBe(DESIGNATION_TOKEN_TYPE);
+    expect(res.body.token_type).toBe("N_A");
+  });
+
+  it("a designation presented as an access token is refused invalid_request, issuing and counting nothing; under its own type the same designation redeems", async () => {
+    const { missionId, accessToken } = await baseMission(on);
+    const designation = (await designate(on, accessToken, SUBAGENT)).body.access_token as string;
+    const before = derivations(on, missionId);
+    const mistyped = await redeem(on, designation, SUBAGENT, undefined, { subject_token_type: ACCESS_TOKEN_TOKEN_TYPE });
+    expect(mistyped.status).toBe(400);
+    expect(mistyped.body.error).toBe("invalid_request");
+    expect(mistyped.body.error_description).toBe(
+      "a designation is presented with subject_token_type mission-designation, not as an access token",
+    );
+    expect(mistyped.body.access_token).toBeUndefined();
+    expect(derivations(on, missionId)).toBe(before);
+    const control = await redeem(on, designation);
+    expect(control.status, JSON.stringify(control.body)).toBe(200);
+    expect(control.body.issued_token_type).toBe(ACCESS_TOKEN_TOKEN_TYPE);
+  });
+
+  it("a delegated exchange issues only an access token: a designation subject requesting a designation or a JWT is refused invalid_request, counting nothing", async () => {
+    const { missionId, accessToken } = await baseMission(on);
+    const designation = (await designate(on, accessToken, SUBAGENT)).body.access_token as string;
+    const before = derivations(on, missionId);
+    const again = await redeem(on, designation, SUBAGENT, undefined, { requested_token_type: DESIGNATION_TOKEN_TYPE });
+    expect(again.status).toBe(400);
+    expect(again.body.error).toBe("invalid_request");
+    expect(again.body.error_description).toBe("a designation is requested with an access token as subject_token");
+    const jwt = await redeem(on, designation, SUBAGENT, undefined, { requested_token_type: "urn:ietf:params:oauth:token-type:jwt" });
+    expect(jwt.status).toBe(400);
+    expect(jwt.body.error).toBe("invalid_request");
+    expect(jwt.body.error_description).toBe("a delegated exchange issues an access token");
+    expect(derivations(on, missionId)).toBe(before);
+    expect((await redeem(on, designation)).status).toBe(200);
+  });
+
+  it("unsupported combinations are refused invalid_request before anything is read or counted: a designation request or a redemption carrying another exchange's selector, or request_refresh_token", async () => {
+    const { missionId, accessToken } = await baseMission(on);
+    const designation = (await designate(on, accessToken, SUBAGENT)).body.access_token as string;
+    const before = derivations(on, missionId);
+    const intent = JSON.stringify({ intent: { goal: "expand", target_resources: [RESOURCE], expires_at: new Date(Date.now() + 3_600_000).toISOString() } });
+    const designating = await designate(on, accessToken, SECOND, undefined, undefined, { mission_intent: intent });
+    expect(designating.status).toBe(400);
+    expect(designating.body.error).toBe("invalid_request");
+    expect(designating.body.error_description).toBe("a designation request cannot be combined with mission_intent");
+    const redeeming = await redeem(on, designation, SUBAGENT, undefined, { mission_intent: intent });
+    expect(redeeming.status).toBe(400);
+    expect(redeeming.body.error).toBe("invalid_request");
+    expect(redeeming.body.error_description).toBe("a delegated exchange cannot be combined with mission_intent");
+    const refreshing = await redeem(on, designation, SUBAGENT, undefined, { request_refresh_token: "true" });
+    expect(refreshing.status).toBe(400);
+    expect(refreshing.body.error).toBe("invalid_request");
+    expect(refreshing.body.refresh_token).toBeUndefined();
+    expect(derivations(on, missionId)).toBe(before);
+    expect((await redeem(on, designation)).status).toBe(200);
+  });
+
+  it("an access-token exchange whose audience names a client identifier is the same narrowing refusal, invalid_target, before and after that client is registered", async () => {
+    // The same deployment with no test client registered: SECOND names no client.
+    const unregistered = await harness(14889, { capabilities: new Set([...ALL_PROVIDER_CAPABILITIES, "delegation"]), testClients: [] });
+    try {
+      const ask = async (h: Harness) => {
+        const { missionId, accessToken } = await baseMission(h);
+        const counted = derivations(h, missionId);
+        const res = await designate(h, accessToken, SECOND, undefined, undefined, { requested_token_type: ACCESS_TOKEN_TOKEN_TYPE });
+        expect(derivations(h, missionId)).toBe(counted);
+        return { status: res.status, error: res.body.error, error_description: res.body.error_description, access_token: res.body.access_token };
+      };
+      expect(await unregistered.as.provider.Client.find(SECOND)).toBeUndefined();
+      expect(await on.as.provider.Client.find(SECOND)).toBeDefined();
+      const beforeRegistration = await ask(unregistered);
+      const afterRegistration = await ask(on);
+      expect(beforeRegistration.status).toBe(400);
+      expect(beforeRegistration.error).toBe("invalid_target");
+      expect(beforeRegistration.access_token).toBeUndefined();
+      expect(afterRegistration).toEqual(beforeRegistration);
+    } finally {
+      unregistered.server.close();
+    }
+  });
+
+  it("the designation response and the delegated exchange's response carry no refresh_token (@spec mission-base#exchange, Stage 3 W1a C4)", async () => {
+    const { accessToken } = await baseMission(on);
+    const designation = await designate(on, accessToken, SUBAGENT);
+    expect(designation.status, JSON.stringify(designation.body)).toBe(200);
+    expect(designation.body.issued_token_type).toBe(DESIGNATION_TOKEN_TYPE);
+    expect(designation.body).not.toHaveProperty("refresh_token");
+    const delegated = await redeem(on, designation.body.access_token as string);
+    expect(delegated.status, JSON.stringify(delegated.body)).toBe(200);
+    expect(delegated.body.issued_token_type).toBe(ACCESS_TOKEN_TOKEN_TYPE);
+    expect(delegated.body).not.toHaveProperty("refresh_token");
   });
 });

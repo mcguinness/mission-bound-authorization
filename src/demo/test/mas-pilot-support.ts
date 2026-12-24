@@ -212,3 +212,44 @@ export async function handshakeStatus(pilot: MasPilotParts, credential: Credenti
   await res.arrayBuffer();
   return res.status;
 }
+
+/**
+ * @spec mission-base#management, status#mission-status-request (W2 slice 4,
+ * D1447): a signed Mission Status read at the MAS's record endpoint, as the
+ * client whose fresh private-key-JWT assertions `assertion` signs: an endpoint
+ * token by the client credentials grant (`mission:read`, the record endpoint
+ * as its resource), then the signed GET for `audience` under a fresh nonce.
+ * The token request's refusal answers in place of the read.
+ */
+export async function signedStatusAs(
+  issuer: string,
+  assertion: () => Promise<string>,
+  missionId: string,
+  audience: string = CANONICAL_RESOURCE,
+): Promise<{ status: number; text: string; tokenStatus: number }> {
+  const records = `${issuer}/missions`;
+  const tokenRes = await fetch(`${issuer}/token`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "client_credentials",
+      resource: records,
+      scope: "mission:read",
+      client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      client_assertion: await assertion(),
+    }).toString(),
+  });
+  const grant = (await tokenRes.json()) as { access_token?: string };
+  if (tokenRes.status !== 200 || typeof grant.access_token !== "string") {
+    return { status: tokenRes.status, text: JSON.stringify(grant), tokenStatus: tokenRes.status };
+  }
+  const res = await fetch(`${records}/${encodeURIComponent(missionId)}`, {
+    headers: {
+      authorization: `Bearer ${grant.access_token}`,
+      accept: "application/mission-status-response+jwt",
+      "mission-nonce": Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url"),
+      "mission-audience": audience,
+    },
+  });
+  return { status: res.status, text: await res.text(), tokenStatus: 200 };
+}

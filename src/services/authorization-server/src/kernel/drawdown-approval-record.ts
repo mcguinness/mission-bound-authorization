@@ -43,6 +43,7 @@ import {
   assertContributing,
   type UnsignedApprovalGovernanceRecord,
 } from "./approval-governance.js";
+import { isWriteBearing } from "./approval-floor.js";
 import type { MissionKernel } from "./kernel.js";
 import {
   ceilingConsentHash,
@@ -59,6 +60,7 @@ import {
 } from "./progressive.js";
 import type { ApprovalBasisCeilingDrawdown, AuthorityEntry, MissionRecord } from "./types.js";
 import { resolvedAnchors } from "./anchors.js";
+import { intentAnchorOf } from "./intent-extension.js";
 
 /** The default identifier of the ceiling-drawdown recording rule. */
 export const DRAWDOWN_RECORDING_RULE_ID = "urn:mission:ceiling-drawdown-recording-rule";
@@ -302,7 +304,8 @@ export function drawdownGovernanceGate(
     !rule.consent.subjects.includes(subject) ||
     !activators?.includes(principal) ||
     (subject !== principal && !grants?.approves_for.includes(subject)) ||
-    (consent.authority.some((e) => e.actions.some((a) => writes.has(a))) && (subject === principal || !grants?.write))
+    // An entry naming no action, its `actions` absent or empty, may write (D1435).
+    (isWriteBearing(consent.authority, writes) && (subject === principal || !grants?.write))
   ) {
     return no("governance_consent_ineligible");
   }
@@ -346,7 +349,9 @@ export function buildDrawdownRecord(
   };
   // @spec mission#integrity-anchors (#1917, D1061): the Mission's anchors,
   // recorded or implied, computed at approval whether or not retained.
-  const { intent_hash, authority_hash } = resolvedAnchors(mission);
+  const { authority_hash } = resolvedAnchors(mission);
+  // @spec intent#record (#2095, D1415): the record commits the intent anchor.
+  const intent_hash = intentAnchorOf(mission, "a drawdown approval record");
   return {
     approval_event_id: mission.approval_event_id,
     mission: { issuer: mission.issuer, intent_hash, authority_hash },

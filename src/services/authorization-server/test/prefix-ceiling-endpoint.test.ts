@@ -10,8 +10,8 @@
  * classifies the derived entry through the shared matcher, and the issued
  * token carries the derived entry. The payments write ceiling stays `exact`,
  * so a `prefix` request against an `exact` grant naming the same resource is
- * refused. A containment selector through the lifecycle endpoint reaches an
- * entry approved beneath the `prefix` ceiling.
+ * refused. A containment selector through the advertised Mission Lifecycle
+ * endpoint reaches an entry approved beneath the `prefix` ceiling.
  */
 
 const hoisted = await vi.hoisted(async () => {
@@ -43,7 +43,6 @@ import type { Server } from "node:http";
 import {
   CONTAINMENT_POLICY,
   DERIVATION_POLICY,
-  DEV_SERVICE_TOKEN,
   pinnedToCurrentContract,
   SCOPE_PROJECTION,
   TOPOLOGY,
@@ -51,9 +50,9 @@ import {
 import { exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
-import { type AuthorityEntry, type BuiltAs, buildAuthorizationServer } from "../src/index.js";
+import { type AuthorityEntry, type BuiltAs, buildAuthorizationServer, MISSION_LIFECYCLE_SCOPE } from "../src/index.js";
 import { renderedRevision, TEST_APPROVAL_PRINCIPALS, trustedApprovalHeaders } from "./approval-fixture.js";
-import { delegationHandleParams } from "./delegation-handle.helper.js";
+import { type LifecycleTestClient, lifecycleAt, newLifecycleClient } from "./lifecycle-endpoint.helper.js";
 import { LATER_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const PORT = 14940;
@@ -77,6 +76,8 @@ type Json = Record<string, unknown>;
 let as: BuiltAs;
 let server: Server;
 let clientKey: CryptoKey;
+/** The registered Lifecycle client that sends `contain` at the advertised endpoint (D1475). */
+let soc: LifecycleTestClient;
 
 async function clientAssertion(): Promise<string> {
   return new SignJWT({})
@@ -235,18 +236,15 @@ const schedule = (resource_match?: "prefix"): AuthorityEntry =>
     constraints: { max_amount: { amount: "500.00", currency: "USD" }, vendors: ["acme"] },
   }) as AuthorityEntry;
 
-/** The async-delegation Token Exchange over the base token's delegation handle. */
+/** The narrowing Token Exchange of the base access token (@spec mission-base#exchange, #2095). */
 async function exchange(base: string, keys: Keys, requested: AuthorityEntry[]): Promise<{ status: number; body: Json }> {
-  const handle = await token(delegationHandleParams(base, "ap-agent"), keys);
-  expect(handle.status, JSON.stringify(handle.body)).toBe(200);
   return token(
     {
       grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-      request_refresh_token: "true",
-      subject_token: handle.body.access_token as string,
+      subject_token: base,
       subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
       resource: RESOURCE,
-      creation_request_id: crypto.randomUUID(),
       authorization_details: JSON.stringify(requested),
     },
     keys,
@@ -258,11 +256,14 @@ const resourcesOf = (entries: readonly AuthorityEntry[] | undefined) =>
   (entries ?? []).map((e) => ({ resource: e.resource, ...(e.resource_match ? { resource_match: e.resource_match } : {}) }));
 
 beforeAll(async () => {
+  soc = await newLifecycleClient("svc:soc");
   as = await buildAuthorizationServer({
     issuer: ISSUER,
     allowHeadlessAdjudication: true,
     serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
     scopeProjection: MAPPING,
+    testClients: [soc.metadata],
+    lifecycleClientGrants: { "svc:soc": [MISSION_LIFECYCLE_SCOPE] },
   });
   server = as.provider.listen(PORT);
   await new Promise<void>((r) => server.once("listening", () => r()));
@@ -347,12 +348,10 @@ describe("a finer entry pairs with the resource that serves it through the share
   });
 
   it("the audience-scoped Mission Status response lists the finer entry for the payments audience and nothing for another audience", async () => {
+    // The signed response the kernel builds for an audience-scoped read.
     const scoped = async (audience: string) => {
-      const res = await fetch(`${ISSUER}/missions/${issued.missionId}/status?audience=${encodeURIComponent(audience)}`, {
-        headers: { "x-service-token": DEV_SERVICE_TOKEN },
-      });
-      expect(res.status).toBe(200);
-      return claims(await res.text()).authorization_details as AuthorityEntry[];
+      const jws = await as.kernel.signedStatus(issued.missionId, { audience, requester: "rs-payments", caller: "rs-payments" });
+      return claims(jws).authorization_details as AuthorityEntry[];
     };
     expect(resourcesOf(await scoped(RESOURCE))).toEqual([{ resource: INV1 }]);
     expect(await scoped(DERIVATION_POLICY.ceiling[2]?.resource as string)).toEqual([]);
@@ -400,7 +399,7 @@ describe("a prefix request is never within an exact grant naming the same resour
   });
 });
 
-describe("containment beside a configured prefix ceiling, through the lifecycle endpoint (@spec containment#selector-matching, #1463)", () => {
+describe("containment beside a configured prefix ceiling, through the advertised Mission Lifecycle endpoint (@spec containment#selector-matching, #1463, D1475)", () => {
   const LIST = "payments:invoice.list";
   const READ = "payments:invoice.read";
   const both = (resource: string): AuthorityEntry =>
@@ -411,16 +410,13 @@ describe("containment beside a configured prefix ceiling, through the lifecycle 
       constraints: { vendors: ["acme"] },
     }) as AuthorityEntry;
 
+  /** `contain` from the registered Lifecycle client, form-encoded, `event` and `remove` JSON-encoded. */
   const contain = (missionId: string, event_id: string, remove: unknown[]) =>
-    fetch(`${ISSUER}/missions/${missionId}/lifecycle`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
-      body: JSON.stringify({
-        nonce: crypto.randomUUID(),
-        operation: "contain",
-        event: { type: "anomaly.detected", source: "svc:soc", observed_at: new Date().toISOString(), event_id },
-        remove,
-      }),
+    lifecycleAt(ISSUER, soc, missionId, {
+      nonce: crypto.randomUUID(),
+      operation: "contain",
+      event: { type: "anomaly.detected", source: "svc:soc", observed_at: new Date().toISOString(), event_id },
+      remove,
     });
 
   const refreshedActions = async (issued: { rt: string; keys: Keys }) => {

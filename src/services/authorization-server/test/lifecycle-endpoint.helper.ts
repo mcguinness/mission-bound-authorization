@@ -143,6 +143,38 @@ export async function lifecycleRequest(
   });
 }
 
+/**
+ * @spec status#mission-lifecycle-endpoint (D1468): a request at the advertised
+ * endpoint for a test written against the retired development route, which a
+ * deployment with the record policy does not serve. `body` is that route's
+ * JSON-shaped body: a string member is sent as it is and any other value
+ * JSON-encoded, as a form carries it; `mission_id` is the body's, or
+ * `missionId`. `client` signs a fresh assertion; `null` sends none.
+ */
+export async function lifecycleAt(
+  issuer: string,
+  client: LifecycleTestClient | null,
+  missionId: string,
+  body: unknown,
+): Promise<Response> {
+  const form = new URLSearchParams();
+  const members = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
+  if (members.mission_id === undefined) form.append("mission_id", missionId);
+  for (const [name, value] of Object.entries(members)) {
+    if (value === undefined) continue;
+    form.append(name, typeof value === "string" ? value : JSON.stringify(value));
+  }
+  if (client) {
+    form.append("client_assertion_type", CLIENT_ASSERTION_TYPE);
+    form.append("client_assertion", await lifecycleClientAssertion(issuer, client));
+  }
+  return fetch(`${issuer}${LIFECYCLE_ENDPOINT_PATH}`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: form.toString(),
+  });
+}
+
 export async function readAnswer(res: Response): Promise<LifecycleAnswer> {
   const text = await res.text();
   const contentType = res.headers.get("content-type") ?? "";

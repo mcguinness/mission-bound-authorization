@@ -37,6 +37,14 @@ normative:
   RFC9449:
   RFC9700:
   RFC9728:
+  I-D.draft-mcguinness-oauth-mission-base:
+    title: "OAuth 2.0 Mission"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
   I-D.draft-mcguinness-oauth-mission:
     title: "Mission-Bound Authorization for OAuth 2.0"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission.html
@@ -316,9 +324,9 @@ deployment requires Mission governance for the protected operation and
 neither reference is established, the PEP MUST refuse. An external
 reference never substitutes for the claim where the protected resource
 requires Mission-bound tokens: a resource that advertises
-`mission_bound_authorization_required` rejects a token that lacks the
-`mission` claim ({{I-D.draft-mcguinness-oauth-mission}}, Section
-"Protected Resource Metadata"), whatever reference the deployment could
+`mission_required` rejects a token that lacks the
+`mission` claim ({{I-D.draft-mcguinness-oauth-mission-base}}, Section
+"Resource Server Enforcement"), whatever reference the deployment could
 establish externally.
 
 ## Boundary and Audience {#boundary-audience}
@@ -560,9 +568,8 @@ the refresh cycle gated on live Mission state conform to the runtime
 core's Credential-lifetime freshness rule as its two forms, each at
 the token lifetime as its revocation latency floor. Where a path
 mints from an earlier observation without a fresh check, such as an
-issuance grant redeemed at a consuming AS without a Mission-state
-integration ({{I-D.draft-mcguinness-oauth-mission-issuance-grant}}),
-the observation's age adds to the token lifetime. Either form
+attenuated root accepted on an active-state check alone, the
+observation's age adds to the token lifetime. Either form
 conforms only while, on every issuance, refresh, and exchange path,
 the age of the observation a token is minted from plus the token
 lifetime stays within the published staleness bound
@@ -732,6 +739,8 @@ The Mission-bound token claims this document maps are registered by
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- Changes requirements (#2094). Use the base resource declaration.
 
 - Mission State Sources follows the runtime core's Credential-lifetime
   freshness rule: token-lifetime expiry and state-gated refresh

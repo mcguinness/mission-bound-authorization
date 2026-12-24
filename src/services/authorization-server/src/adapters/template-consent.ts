@@ -177,7 +177,6 @@ export function templateConsentDisclosure(
   dispatchPolicies: DispatchPolicies | undefined,
   opts: {
     issuer: string;
-    asyncDelegation: boolean;
     capabilityResolver?: CapabilitySourceResolver;
     /** @spec mission-template#prohibited-classes (#813): the `standing-payment-dispatch` capability is on. */
     standingPayment?: boolean;
@@ -318,7 +317,6 @@ export function templateConsentDisclosure(
     ...(opts.derivationLimits === false ? { derivationLimits: false } : {}),
     figures: renderedChildMaxima(body.ceiling, proposal.child_derivation_figure.finite),
     held: opts.perChild.held,
-    asyncDelegation: opts.asyncDelegation,
   });
   const undisclosed = opts.derivationLimits === false ? undefined : childGrants.find((g) => g.undisclosed)?.undisclosed;
   if (undisclosed) return { refusal: undisclosed };
@@ -336,7 +334,7 @@ export function templateConsentDisclosure(
         ...(opts.derivationLimits === false
           ? []
           : [
-              ...standingConsentLines(maximum, "dispatched instance", { asyncDelegation: opts.asyncDelegation }),
+              ...standingConsentLines(maximum, "dispatched instance"),
               `Each dispatched instance establishes and counts its own limit, so this consent admits up to ${body.max_active} such limits at once, and more over time.`,
             ]),
       ],
