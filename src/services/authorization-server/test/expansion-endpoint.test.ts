@@ -3383,4 +3383,24 @@ describe("a DPoP nonce challenge at the token endpoint takes nothing, and the re
     expect(body.error).toBe("authorization_pending");
     expect(body.deferral_code).toBeTruthy();
   });
+  it("a challenge admits no jti: the retry with the supplied nonce may carry the challenged proof's jti, and is issued", async () => {
+    // The nonce check precedes jti admission (D1472), so a challenged proof
+    // takes no replay-cache slot and does not spend its jti.
+    const pred = await issuePredecessor(["payments:invoice.read"]);
+    const params = {
+      grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+      subject_token: pred.accessToken,
+      subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      resource: RESOURCE,
+    };
+    const jti = crypto.randomUUID();
+    const challenged = await sendProof(params, await rawProof({ iat: nowS(), jti }));
+    expect(challenged.status).toBe(400);
+    expect(((await challenged.json()) as { error?: string }).error).toBe("use_dpop_nonce");
+    const nonce = challenged.headers.get("dpop-nonce") as string;
+    const ok = await sendProof(params, await rawProof({ iat: nowS(), jti, nonce }));
+    const body = (await ok.json()) as { access_token?: string };
+    expect(ok.status, JSON.stringify(body)).toBe(200);
+  });
 });
