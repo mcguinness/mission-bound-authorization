@@ -2465,6 +2465,36 @@ resolution and date; never delete them.
   credential with the Mission-bound token, keeping sender constraints. Dynamic
   designation by the current holder still needs the designation grant. A future
   extension, not in #2095. Opened 2026-12-14 (D1386).
+- **O-42. Status and Control Plane 401 and 503 error codes.** The Status
+  error table names `unauthorized` for 401 and `unavailable` for 503. The
+  record endpoint answers 401 `invalid_token`, and while a rollback leaves
+  the kernel uncertain it answers 503 `temporarily_unavailable`
+  (`refuseWhileUncertain`), where control-plane#rollback and the Status table
+  disagree. Owner: a Status and Control Plane specification follow-up, before
+  release. Opened 2026-12-23 (D1466 R5-R3, D1478 K7 (3) and K8).
+- **O-43. Authorization-dependent timing at the record endpoint.** Under
+  `missions` coverage, a known Mission outside the caller's coverage costs a
+  client lookup and a kernel read, and an unknown one stops at the client
+  lookup. The Status Anti-Oracle text says an AS SHOULD keep response timing
+  from distinguishing them. Owner: reference AS hardening, before release.
+  Opened 2026-12-23 (D1466 R5-R4, D1478 K8).
+- **O-44. Constructed OAuth client endpoint URLs.** The OAuth client builds
+  endpoint URLs from the issuer (`oauth-client.ts`, `estate-client.ts`,
+  `issuance-only.ts`) instead of reading them from metadata, and
+  `mission-confirmation.ts` pins paths. Owner: the client migration, W5.
+  Opened 2026-12-23 (D1468, D1478 K8).
+- **O-45. DPoP error codes on seven custom-grant refusals.** Seven refusals
+  of a missing DPoP proof answer `invalid_request` where the handoff and
+  exchange legs answer `invalid_dpop_proof`: `deferred-mission-approval.ts`
+  (two), `handleDeferredGrant` (two), `handleChildJwtBearerGrant`,
+  `handleMissionDispatchGrant` and `cross-org-grant.ts`. Owner: the
+  reference AS, W3. Opened 2026-12-23 (D1475 (5), D1478 K8).
+- **O-46. Expansion approval identifier.** An Expansion successor's
+  `approval_event_id` is built from the deferral code its client holds, so
+  the record policy's approval-event restriction does not hide it from that
+  client; it correlates only that client's own Missions (W2 closure F7). An
+  independently allocated `approval_event_id` is preferred. Owner: Expansion,
+  W3. Opened 2026-12-23 (D1478 K6 and K8).
 
 ### Resolved
 
