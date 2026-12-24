@@ -7,6 +7,8 @@
  * embedded credentials. A refused endpoint refuses the resolver at
  * configuration, before any request; neither request follows a redirect.
  */
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { createLocalJWKSet } from "jose";
 import { describe, expect, it } from "vitest";
 import { MissionStatusResolver, type MissionStatusResolverOptions, type StatusTransport } from "../src/index.js";
@@ -90,5 +92,42 @@ describe("the Mission Status client sends its credentials only to an accepted de
     expect(sent).toEqual([]);
     await resolverWith(loopback, http, { allowLoopbackHttp: true }).resolve(ref);
     expect(sent.map((s) => s.url)).toEqual(["http://localhost:8080/token"]);
+  });
+
+  it("sends its client assertion to the token endpoint only: a 307 from the token endpoint is not followed, so the assertion reaches no other server", async () => {
+    const otherSaw: string[] = [];
+    const listen = (handler: Parameters<typeof createServer>[1]) =>
+      new Promise<{ server: Server; base: string }>((resolve) => {
+        const server = createServer(handler);
+        server.listen(0, "127.0.0.1", () => resolve({ server, base: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }));
+      });
+    const other = await listen((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (c: Buffer) => chunks.push(c));
+      req.on("end", () => {
+        otherSaw.push(`${req.method} ${req.url} ${Buffer.concat(chunks).toString("utf8")}`);
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ access_token: "from-the-other-server", token_type: "Bearer", expires_in: 60 }));
+      });
+    });
+    const as = await listen((req, res) => {
+      res.writeHead(307, { location: `${other.base}/token` });
+      res.end();
+    });
+    try {
+      // The redirect is real: a request that follows it carries its body to the other server.
+      await fetch(`${as.base}/token`, { method: "POST", body: "control" });
+      expect(otherSaw).toEqual(["POST /token control"]);
+      otherSaw.length = 0;
+      const transport: StatusTransport = { kind: "signed-get", recordEndpoint: `${as.base}/missions`, tokenEndpoint: `${as.base}/token` };
+      const resolved = await resolverWith(transport, fetch, { allowLoopbackHttp: true }).resolve(ref);
+      expect(resolved).toMatchObject({ ok: false });
+      expect(otherSaw).toEqual([]);
+    } finally {
+      for (const { server } of [other, as]) {
+        server.closeAllConnections();
+        server.close();
+      }
+    }
   });
 });
