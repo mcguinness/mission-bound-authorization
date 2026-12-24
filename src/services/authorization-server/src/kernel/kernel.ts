@@ -498,10 +498,10 @@ CREATE TABLE IF NOT EXISTS lineage_revocations (
 CREATE TABLE IF NOT EXISTS mission_transition_attributions (
   mission_id TEXT NOT NULL,
   version INTEGER NOT NULL,
-  operation TEXT NOT NULL CHECK (operation IN ('revoke', 'suspend', 'resume', 'complete')),
+  operation TEXT NOT NULL,
   cause TEXT NOT NULL CHECK (cause IN ('request', 'schedule')),
   acting_party TEXT,
-  acting_party_kind TEXT CHECK (acting_party_kind IN ('client', 'operator', 'service-principal')),
+  acting_party_kind TEXT,
   authorized_by TEXT,
   committed_at TEXT NOT NULL,
   PRIMARY KEY (mission_id, version),
