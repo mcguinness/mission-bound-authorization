@@ -212,9 +212,14 @@ export class EndedMissionCredentials {
    * association is a refresh token issued to the authenticated client
    * revokes that lineage as the provider revokes one it holds, a replaced
    * token included (the provider's store returns a consumed token too),
-   * under the binding check the provider makes for an attested client. Every
-   * other presentation keeps the route's 200: an unknown value, another
-   * client's token, or a code. A token past its own `exp` is past its
+   * under the binding check the provider makes for an attested client.
+   * Another confidential client presenting that token is refused
+   * `invalid_request`, as the provider refuses it for a token it holds
+   * (lib/helpers/defaults.js 9.10.0), so the answer does not depend on what
+   * the provider's memory still holds (D1478 K3); a public client presenting
+   * it keeps the route's 200, as the provider answers it. Every other
+   * presentation keeps the route's 200: an unknown value, or a code, and it
+   * changes nothing. A token past its own `exp` is past its
    * Mission's `expires_at`, and the lineage revocation keeps that Mission's
    * `expired`. A revocation the kernel cannot record throws, and is not
    * answered as done.
@@ -235,7 +240,16 @@ export class EndedMissionCredentials {
       const client = ctx.oidc.client as unknown as PresentingClient | undefined;
       if (typeof token !== "string" || !token || !client) return;
       const held = this.deps.store.find(credentialDigest(token));
-      if (held?.kind !== "refresh_token" || held.clientId !== client.clientId) return;
+      if (held?.kind !== "refresh_token") return;
+      if (held.clientId !== client.clientId) {
+        if (client.clientAuthMethod === "none") return;
+        // Outside the route's error handler, so rendered as it renders the
+        // provider's own refusal of a held token.
+        const refused = new errors.InvalidRequest("client is not authorized to revoke the presented token");
+        ctx.status = refused.statusCode;
+        ctx.body = { error: refused.message, error_description: refused.error_description };
+        return;
+      }
       if (client.clientAuthMethod === "attest_jwt_client_auth") {
         try {
           await checkAttestBinding(ctx, held);

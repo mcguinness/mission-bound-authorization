@@ -14,7 +14,8 @@
  * | A code whose request names a `resource` the code was not granted | `invalid_target`, no Mission member, and the code is not consumed |
  * | Under a Mission that has not ended, a replaced refresh token or a redeemed code the provider has lost | bare `invalid_grant`, as reuse: the lineage is revoked and the Mission ends `revoked` |
  * | An RFC 7009 revocation by its own client of a refresh token the provider has lost, replaced or not | 200: the lineage is revoked and the Mission ends `revoked` unless it has already ended |
- * | The same token at RFC 7009 from another client, or an unknown value | 200, and nothing changes |
+ * | The same token at RFC 7009 from another confidential client, held or lost | `invalid_request`, and nothing changes |
+ * | The same token at RFC 7009 from a public client, or an unknown value | 200, and nothing changes |
  *
  * Each row holds on the record DELETE that removes the provider Grant, on
  * one whose Grant removal fails, and across a restart of the AS on the same
@@ -704,6 +705,11 @@ async function reuseWhenRemovalFails(): Promise<void> {
 
 const REVOCATION_ENDPOINT = `${ISSUER}/token/revocation`;
 const ACCEPTED = { status: 200, body: "" };
+/** The provider's refusal of a confidential client presenting another client's refresh token (D1478 K3). */
+const NOT_OWNER = {
+  status: 400,
+  body: JSON.stringify({ error: "invalid_request", error_description: "client is not authorized to revoke the presented token" }),
+};
 
 /** An RFC 7009 revocation of `value` as `client` at the revocation endpoint the AS advertises. */
 async function revoke7009(value: string, client: Client = AGENT): Promise<{ status: number; body: string }> {
@@ -722,8 +728,9 @@ const ending = (missionId: string) => [as.kernel.get(missionId)?.state, as.kerne
  * R5-T2 (D1466, D1470): an unreplaced refresh token of an active Mission the
  * provider has lost, by load (with every entry written before it, or alone
  * while its Grant stays) or by a restart. Its association is retained; an
- * unknown value, an authorization code, and the token from another client,
- * confidential or public, change nothing; its own client's revocation
+ * unknown value, an authorization code, and the token from another client
+ * change nothing, another confidential client refused `invalid_request` and a
+ * public client answered 200 (D1478 K3); its own client's revocation
  * revokes the lineage, removes the Grant the provider still held, and ends
  * that Mission alone.
  */
@@ -750,7 +757,7 @@ async function revocationAfterLoss(loss: "eviction" | "restart" | "partial-evict
   const before = standings();
   expect(await revoke7009("not-a-token-this-authorization-server-issued")).toEqual(ACCEPTED);
   expect(await revoke7009(pending.code)).toEqual(ACCEPTED);
-  expect(await revoke7009(target.refreshToken, OTHER)).toEqual(ACCEPTED);
+  expect(await revoke7009(target.refreshToken, OTHER)).toEqual(NOT_OWNER);
   expect(await revoke7009(target.refreshToken, PUBLIC)).toEqual(ACCEPTED);
   expect(standings()).toEqual(before);
   expect(await revoke7009(target.refreshToken)).toEqual(ACCEPTED);
@@ -1294,6 +1301,32 @@ describe("an RFC 7009 revocation of a refresh token that load evicted from the p
 
   it("eviction: a revocation the kernel cannot record is refused 500 and ends nothing; the retry ends the Mission revoked", async () => {
     await unrecordedRevocationAfterLoss("eviction");
+  });
+});
+
+describe("another client presenting a recognized refresh token at RFC 7009 gets the same answer whether the provider holds the token, load evicted it, or a restart lost it (@spec mission-base#lifecycle, #2095, D1478 K3)", () => {
+  beforeAll(async () => {
+    setStorage(await providerStore());
+  });
+
+  it("held, evicted and restarted alike: another confidential client is refused invalid_request, a public client and an unknown value are answered 200, and nothing changes; its own client's revocation then ends the Mission revoked", async () => {
+    const target = await lineage();
+    const before = standing(target.missionId);
+    for (const phase of ["held", "eviction", "restart"] as const) {
+      if (phase === "held") {
+        expect(await as.provider.RefreshToken.find(target.refreshToken), phase).toBeDefined();
+      } else {
+        await settle(phase);
+        expect(await as.provider.RefreshToken.find(target.refreshToken, { ignoreExpiration: true }), phase).toBeUndefined();
+      }
+      expect(await revoke7009(target.refreshToken, OTHER), phase).toEqual(NOT_OWNER);
+      expect(await revoke7009(target.refreshToken, PUBLIC), phase).toEqual(ACCEPTED);
+      expect(await revoke7009("not-a-token-this-authorization-server-issued", OTHER), phase).toEqual(ACCEPTED);
+      expect(standing(target.missionId), phase).toEqual(before);
+      expect(as.kernel.credentialAssociations.find(credentialDigest(target.refreshToken)), phase).toMatchObject({ clientId: AGENT, spent: false });
+    }
+    expect(await revoke7009(target.refreshToken)).toEqual(ACCEPTED);
+    expect(ending(target.missionId)).toEqual(["terminated", "revoked"]);
   });
 });
 
