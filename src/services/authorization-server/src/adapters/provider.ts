@@ -999,6 +999,7 @@ import {
   type ContinuationReplay,
   handleTokenExchangeGrant,
   pollDeferredExpansion,
+  REFRESH_TOKEN_TOKEN_TYPE,
   refuseContinuationGate,
   type SubjectResolver,
   TOKEN_EXCHANGE_GRANT_TYPE,
@@ -8482,16 +8483,22 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // with `completion_mode`.
       const expansionDeferred = enabled("expansion") && opts.expansionDeferrals !== undefined;
       if (deferredCodes || expansionDeferred) meta.deferred_token_response_supported = true;
-      // DTR -00 Section 7.4 (Discovery): an AS that supports deferral lists
-      // the deferral-code token type its revocation endpoint accepts (the
-      // cancellation), so a client can rely on it. The revocation endpoint is
-      // served wherever Deferred Mission Approval or a deferred expansion is.
-      if (deferredCodes || expansionDeferred) {
+      // DTR -00 Section 12.5: the token type URIs the revocation endpoint
+      // accepts, listed only where it is served. It revokes refresh tokens
+      // (RFC 7009; this AS always serves the refresh grant) and, where
+      // Deferred Mission Approval or a deferred expansion is served, cancels
+      // a deferral, so a client can rely on that (Section 7.4). The
+      // access-token type is not listed (D1478 K7).
+      if (capabilityServed(opts, "token-revocation")) {
         const listed = Array.isArray(meta.revocation_endpoint_token_type_values_supported)
           ? (meta.revocation_endpoint_token_type_values_supported as unknown[])
           : [];
         meta.revocation_endpoint_token_type_values_supported = [
-          ...new Set([...listed, DEFERRAL_CODE_TOKEN_TYPE]),
+          ...new Set([
+            ...listed,
+            REFRESH_TOKEN_TOKEN_TYPE,
+            ...(deferredCodes || expansionDeferred ? [DEFERRAL_CODE_TOKEN_TYPE] : []),
+          ]),
         ];
       }
       // @spec status#as-metadata, discharge#discharge-receipt — the response-signing

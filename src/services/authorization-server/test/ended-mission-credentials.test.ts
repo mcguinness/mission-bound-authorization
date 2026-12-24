@@ -711,12 +711,15 @@ const NOT_OWNER = {
   body: JSON.stringify({ error: "invalid_request", error_description: "client is not authorized to revoke the presented token" }),
 };
 
+/** The refresh-token type URI (RFC 8693 Section 3), as revocation metadata lists it. */
+const REFRESH_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:refresh_token";
+
 /** An RFC 7009 revocation of `value` as `client` at the revocation endpoint the AS advertises. */
-async function revoke7009(value: string, client: Client = AGENT): Promise<{ status: number; body: string }> {
+async function revoke7009(value: string, client: Client = AGENT, hint = "refresh_token"): Promise<{ status: number; body: string }> {
   const res = await fetch(REVOCATION_ENDPOINT, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ token: value, token_type_hint: "refresh_token", ...(await clientAuth(client)) }).toString(),
+    body: new URLSearchParams({ token: value, token_type_hint: hint, ...(await clientAuth(client)) }).toString(),
   });
   return { status: res.status, body: await res.text() };
 }
@@ -1327,6 +1330,19 @@ describe("another client presenting a recognized refresh token at RFC 7009 gets 
     }
     expect(await revoke7009(target.refreshToken)).toEqual(ACCEPTED);
     expect(ending(target.missionId)).toEqual(["terminated", "revoked"]);
+  });
+});
+
+describe("the revocation endpoint advertises the token types it accepts (@spec mission-base#lifecycle, #2095, D1478 K7)", () => {
+  it("discovery lists the refresh-token type URI alone, no access-token type and no deferral code where deferral is not served; its own client's revocation hinted with that URI ends the Mission revoked", async () => {
+    const meta = (await (await fetch(`${ISSUER}/.well-known/openid-configuration`)).json()) as Record<string, unknown>;
+    expect(meta.revocation_endpoint).toBe(REVOCATION_ENDPOINT);
+    expect(meta).not.toHaveProperty("deferred_token_response_supported");
+    expect(meta.revocation_endpoint_token_type_values_supported).toEqual([REFRESH_TOKEN_TYPE]);
+    const target = await lineage();
+    expect(await revoke7009(target.refreshToken, AGENT, REFRESH_TOKEN_TYPE)).toEqual(ACCEPTED);
+    expect(ending(target.missionId)).toEqual(["terminated", "revoked"]);
+    expectEnded(await refresh(target.refreshToken, target.keys), "revoked");
   });
 });
 

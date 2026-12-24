@@ -62,6 +62,17 @@ async function assembled(capabilities: ProviderCapability[], extra: Record<strin
   }
   // Each divergent capability is reported served exactly where its surface is.
   expect(as.servedCapabilities.has("token-revocation")).toBe(typeof meta.revocation_endpoint === "string");
+  // DTR -00 Section 12.5 (D1478 K7): the revocation endpoint's token types are
+  // listed exactly where it is served: the refresh-token type, and the
+  // deferral code exactly where deferral is advertised; never an access-token type.
+  if (typeof meta.revocation_endpoint === "string") {
+    expect(meta.revocation_endpoint_token_type_values_supported).toEqual([
+      "urn:ietf:params:oauth:token-type:refresh_token",
+      ...(meta.deferred_token_response_supported === true ? ["urn:ietf:params:oauth:token-type:deferral-code"] : []),
+    ]);
+  } else {
+    expect(meta).not.toHaveProperty("revocation_endpoint_token_type_values_supported");
+  }
   expect(as.servedCapabilities.has("transaction-authorization")).toBe(typeof meta.transaction_authorization_endpoint === "string");
   // The dev ordinary-token route, called by an authenticated service: 501
   // temporarily_unavailable exactly where it is not served.
