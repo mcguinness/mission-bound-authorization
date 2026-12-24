@@ -182,6 +182,8 @@ export async function composeSeparatedMasPilot(opts: SeparatedMasPilotOptions): 
         audience: config.separated_mas.pdp_client_id,
         caller,
         timeoutMs: source.timeout_ms,
+        // A development composition: its MAS listens on a loopback address (D1478).
+        allowLoopbackHttp: true,
       }),
     };
     if (opts.wrapAssertionSource) joinAssertion.source = opts.wrapAssertionSource(joinAssertion.source);
