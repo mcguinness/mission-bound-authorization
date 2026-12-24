@@ -477,12 +477,21 @@ it('preserves the first authenticated ending including before code exchange', as
     for (const cause of ['completed', 'abandoned', 'withdrawn']) {
       const p = await f.approve();
       expect((await f.report(p.id, cause, 'stranger')).status).toBe(403);
-      expect(
-        (await f.report(p.id, cause, cause === 'withdrawn' ? 'manager' : 'agent')).status,
-      ).toBe(204);
+      const reporter = cause === 'withdrawn' ? 'manager' : 'agent';
+      expect((await f.report(p.id, cause, reporter)).status).toBe(204);
       expect(await p.redeem()).toMatchObject({ error: 'invalid_grant', mission_error: 'revoked' });
-      await f.end(p.id);
-      expect((await f.get(p.id)).termination.cause).toBe(cause);
+      // The first cause, its authenticated source and its time are recorded,
+      // and a later DELETE replaces none of them (mission-base#lifecycle, D1478 F14).
+      const first = (await f.get(p.id)).termination;
+      expect(first).toEqual({
+        reason: 'revoked',
+        cause,
+        reporter,
+        terminated_at: new Date(f.now() * 1000).toISOString(),
+      });
+      f.advance(1);
+      expect((await f.end(p.id)).status).toBe(204);
+      expect((await f.get(p.id)).termination).toEqual(first);
     }
   } finally {
     await f.close();
