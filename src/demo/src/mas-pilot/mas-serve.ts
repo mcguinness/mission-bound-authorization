@@ -149,6 +149,8 @@ try {
             introspectionSecret: joinIntrospectionSecret,
             actorRecords,
             scopeBindings: scopeBindingsFromEnv(process.env).ledger,
+            // The pilot's estate runs on loopback, as its console does.
+            allowLoopbackHttp: true,
             now,
           }),
         }
