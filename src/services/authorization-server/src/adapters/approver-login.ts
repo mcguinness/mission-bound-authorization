@@ -296,7 +296,8 @@ export class ApproverLoginRelyingParty {
         redirect_uri: this.redirectUri,
         code_verifier: login.verifier,
       }).toString(),
-      redirect: "error",
+      // A 3xx is no answer: refused below as any status but 200.
+      redirect: "manual",
     });
     const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     if (!res.ok) throw new ApproverLoginError(`the provider refused the code exchange: ${String(body.error ?? res.status)}`);

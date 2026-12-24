@@ -13,7 +13,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ApproverLoginRelyingParty, type ApproverLoginOptions } from "../src/adapters/approver-login.js";
+import { ApproverLoginError, ApproverLoginRelyingParty, type ApproverLoginOptions } from "../src/adapters/approver-login.js";
 
 const CLIENT_ID = "approval-surface";
 const CLIENT_SECRET = "approval-surface-secret";
@@ -166,7 +166,7 @@ describe("the Approver login reaches its provider only at an accepted destinatio
     await fetch(`${provider.base}/token`, { method: "POST", body: "control" });
     expect(targetSaw.map((s) => s.body)).toEqual(["control"]);
     reset();
-    await expect(startAndComplete(relyingParty())).rejects.toThrow();
+    await expect(startAndComplete(relyingParty())).rejects.toThrow(new ApproverLoginError("the provider refused the code exchange: 307"));
     expect(providerSaw).toEqual(["GET /.well-known/openid-configuration", "POST /token"]);
     expect(targetSaw).toEqual([]);
   });
