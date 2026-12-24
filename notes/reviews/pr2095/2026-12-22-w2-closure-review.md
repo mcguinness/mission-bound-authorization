@@ -86,6 +86,62 @@ D1475 accepted the restart limitation and lost-response reuse, kept the stricter
 
 Remaining W2 sequence (D1475): the final independent closure review, with an explicit disposition for every outstanding checklist item, and the complete verification suite and the exhibit at the final reviewed head.
 
+## Step 4: the final independent review (D1475 (7))
+
+Three cold reviewers read `139b355fb`: traceability and the checklist (A); authorization and security of `25cb54c5a..139b355fb` (B); commitment disclosure and historical-key verification (C). Each finding below was reproduced by a run (a scratch test or a mutant, each restored) or by reading the cited code, and every quoted sentence was checked in its draft. Classes: **Blocking**, a conformance or authorization defect; **Limitation**, correct but incomplete, where the draft requires no more; **Deferred**, an owner deferral; **Evidence gap**, probably right but with no assertion that would catch its violation, or a ledger claim stronger than its tests.
+
+### The checklist
+
+| Item | Disposition |
+|---|---|
+| 1, eight Status rows | Closed for seven (`ab26adbc2`; five stay partial under D1466). `status.auth.duplicate-auth-fields-refused` stays partial, an **Evidence gap**: the record endpoint reads only `Bearer` and refuses a bound token, so it never reads a repeated `DPoP` field. |
+| 2, DPoP and durability | Closed by D1470 steps 2 and 3 and D1475 (1), (2), (5) and (6). Residuals: no resource server issues `DPoP-Nonce` (**Limitation**, no row); no test presents a `jkt` or `x5t#S256` token to the record endpoint, which refuses it 401 (mission-record.ts:259) (**Evidence gap**). |
+| 3, step 5, worktrees, D1422 gate | Step 5 and the worktree check are closed (D1465). The gate closes with the verification at the final reviewed head. |
+| 4, carryover release | Closed, `9f9284840`. |
+| 5, commitment disclosure | Reviewed by C across every emitting surface; findings F5 and F7. No Blocking finding. |
+| 6, D1441 items 1 and 8 | Item 1, a **Limitation**: the record `DELETE` records `revoked` with no acting party (mission-record.ts:349). The Status acting-party MUST governs `suspend`, `resume` and `complete` (status.md:1146, :1189), and the base says the `DELETE` response "does not establish which request ended it" (base.md:1188). The base's "records the authenticated source of each report" applies where a specification distinguishes ending causes, and a `DELETE` has the one reason. Item 8 joins F2: `readEndpoint`, like the advertised record and token endpoints, is held only to URL syntax. |
+| 7, exhibit | `pnpm exhibit` at `139b355fb`: exit 0, 33 of 33 (a pre-check). It runs again at the final reviewed head. |
+| 8, owner items (1), (2), (4) | (1) `verifiedConfiguration` reads the configured set (provider.ts:8531-8545), a **Limitation** that errs conservative: a set naming `token-revocation` beside the record policy withholds `mission_supported`. (2) `revocation_endpoint_token_type_values_supported` lists only the deferral-code type, a **Limitation**. (4) The Status error table's `unauthorized` against the record endpoint's 401 `invalid_token` (status.md:302-303, :712) is a draft question; the row's stale note is corrected (`141dafd4a`). All three are unruled. |
+| 9, consumer issuer and historical keys | Closed for the shared resolver by D1475 (3)'s mutants, with the historical set's `iss` now witnessed (F11). The Lifecycle client's issuer check (lifecycle-client.ts:110) has no witness, an **Evidence gap**. |
+| 10, 78 against 147 | Reconciled. The table's 147 rows are exactly the union of the probe's 105, the static pass's 41 and the 21 of D1440's rows the probe did not reach; D1440's 78 are 57 of the 105 plus those 21. All 147 ids exist at `139b355fb`. No row outside the table cites a test reaching a retired route except as a refusal witness. The 14-file query behind the 78 was not recorded (an **Evidence gap** of provenance only); the generator and its inputs are committed (`9bfa8c8c7`). |
+| 11, mutant count | Closed by D1465. |
+
+### Findings
+
+| # | Class | Finding | Evidence |
+|---|---|---|---|
+| F1 | **Blocking**, outside W2 | The MAS pilot's Join Assertion deployment reads the estate's metadata with no issuer check and follows redirects, then sends its introspection client secret and the acting token to the `introspection_endpoint` that document names and verifies under its `jwks_uri`. RFC 8414 Section 3.3: "If these values are not identical, the data contained in the response MUST NOT be used." | mas-pilot/mas-join-assertions.ts:84-101, since `9d56c53cc` (#1454), W4's Join Assertion path. Reproduced: an estate serving another issuer's metadata, and one answering 302, each sent `Basic` for `mas-join-introspector` and the token to the other server. |
+| F2 | Limitation | The PDP's Status client sends its client assertion to the metadata's `token_endpoint` and its endpoint token to the `mission_record_endpoint`, or a configured `readEndpoint`, each held only to URL syntax; it follows no redirect. Status: "The consumer sends HTTPS GET"; `status.request.signed-read-get` is partial for it. A non-conformant issuer or configuration is needed. | mission-status-resolver.ts:670-681, :809, :862. |
+| F3 | Limitation | The revocation console's metadata URL is not held to `credentialDestination`, as the Lifecycle client's (D1470) and the resolver's (D1475) are; the record endpoint it yields is. A cleartext metadata read can be rewritten to name another `https` record endpoint, which then receives the operator's credential. | revocation-evidence.ts:217-229. |
+| F4 | Limitation, unruled | At the RFC 7009 fallback another confidential client presenting a lost refresh token gets 200; while the provider holds the token, oidc-provider answers it `invalid_request` (defaults.js:211-217). Nothing is revoked either way. RFC 7009 Section 2.1: "If this validation fails, the request is refused and the client is informed of the error". D1473 disclosed the 200; no ruling covers the difference. | ended-mission-credentials.ts:238. |
+| F5 | Limitation | `authority_hash` reaches callers outside `provenanceDisclosed` on surfaces companion drafts define: the Join Assertion (authority-server.md: "The MAS MAY additionally include `authority_hash` as an audit anchor") and the `parent` of a child creation, its recovery and Carryover retrieval (child-delegation.md:830, :1168). record-policy-migration.md states the policy without that scope. | adapters/join-assertion.ts:401; continuation-grant.ts:1903, :2200, :2378. |
+| F6 | Limitation | A Status consumer configured before the issuer's first compromise holds no historical key set until it is configured again; the `jwks_uri` bound (status.md:1922) still holds. The deployment document said otherwise and is corrected (`03ab59e9b`). | mission-status-resolver.ts:224; provider.ts:8505. |
+| F7 | Limitation | An Expansion successor's `approval_event_id` is `apev_` and the `deferral_code` its client holds, so the record policy's `approvalEvent` restriction does not hide it from that client; it correlates only that client's own Missions. Not new in W2. | provider.ts:8325. |
+| F8 | Limitation | Key retrievals outside the shared resolver take configured or constructed URLs and are outside D1475 (3): key-roles.ts, `createRemoteJWKSet` in mixed-rs, plain-rs, approver-login and the transaction-challenge keys, issuance-only.ts and stack.ts. F1 covers the pilot's. | Not reviewed in depth. |
+| F9 | Evidence gap, fixed | A challenged proof's jti was not shown unadmitted: jti admission moved above the nonce check survived the five nonce witnesses. | `78b6e83f8`; that mutant is killed only by the new test. |
+| F10 | Evidence gap, fixed | The two compositions' metadata reads were not witnessed refusing a redirect (D1475 (3)). | `78b6e83f8`; each read set to follow is killed by the target-never-requested assertion. |
+| F11 | Evidence gap, fixed | `status.historical-key-set.consumer-validates-signer`: the expected `iss` was unwitnessed (dropping it survived), and the observation listed "a key the set lists", an AS duty (status.md:1757-1758); a first-seen set listing its own signer is accepted. | `78b6e83f8`, `141dafd4a`: witness added, observation narrowed, coverage unchanged. |
+| F12 | Evidence gap | `status.signing-keys.retention-audit-horizon` and `status.signing-keys.compromised-withdrawn` record no mutant, though their assertions support them. | Their ledger notes. |
+| F13 | Evidence gap, fixed | Two rows cited tests reaching the development Lifecycle route without saying so (`base.gating.replay-revocation`, `status.discharge.selector-disclosure-scope`), and `status.auth.challenge-token-scheme`'s note was stale. | `141dafd4a`. |
+| F14 | Evidence gap | The base's ending paragraph (base.md:1035-1041: the first cause and time, the authenticated source, "A failed attempt or restart alone establishes no intent to abandon", accepted effects) has no ledger rows, since `d31b4dc2d`. | A ledger query. |
+| F15 | Deferred, no artifact | D1466's 503 code and timing, D1468's constructed client endpoint URLs and D1475 (5)'s seven DPoP codes are tracked only in this record. | |
+
+Held, rechecked: C's two clauses of `status.response.authority-hash-disclosure`. The Lifecycle confirmation's coverage leg is implied by the operation's own authorization (`mayPerform` checks the same `missions` through `withinLifecycleMissionScope`), so dropping it there is equivalent; the forwarded envelope shares the witnessed call (provider.ts:11044) and differs only in its id, the equivalence D1463 accepted. B held the RFC 7009 fallback's ownership, token kinds, absence of an oracle, attestation check, rotation concurrency and expiry; the reuse presenters' check order; the nonce check's order, error path and reach; the key retrieval's checks and the reach of `allowLoopbackHttp`; and found nothing in the range weakening a check that existed at `25cb54c5a`. C held every other commitment surface it listed, the AS side of the historical key set and the consumer's handling of a learned compromise.
+
+### For Karl
+
+1. F1: fix in W2 before closure. The pilot reads the estate's metadata with `redirect: "error"`, refuses it unless `issuer` is the configured estate, and holds `jwks_uri` and `introspection_endpoint` to `credentialDestination`, with a witness per case. It is W4's code, but the reference sends a client secret on metadata it never validated.
+2. F2 and F3: fix in W2, applying `credentialDestination` to the resolver's record, token and read endpoints and to the revocation console's metadata URL, with each caller's `allowLoopbackHttp`: the D1468, D1470 and D1475 (3) safeguard.
+3. F4: answer a confidential non-owner `invalid_request` at the fallback, as oidc-provider does for a held token; a public client keeps the 200.
+4. F5: scope the record-policy table to the Status surfaces and name the two companion surfaces, rather than gate members the drafts permit or require.
+5. Item 6.1, F6, F7 and F8: accept as limitations, naming the `DELETE`'s missing acting party in record-policy-migration.md.
+6. Owner items: accept (1) as conservative; for (2), also list `refresh_token` and `access_token` where the endpoint accepts them; defer (4) with R5-R3 as a Status draft question.
+7. F12 and F14: run the two missing mutants, and add stated rows for the base's ending paragraph, the restart sentence citing the D1475 (2) witness.
+8. Item 1's partial row: keep it partial with a scope note (the endpoint reads no DPoP). Item 2's bound token: add the negative test.
+9. F15 and D1475 (5): confirm the owners; nothing is filed.
+
+After the rulings the fixes land as one batch, a cold re-review reads `139b355fb` to that head, and the full suite, the exhibit, collect, family, gate and CI run at it: the final reviewed head.
+
 ## The traceability checklist
 
 The checklist's gaps, most significant first, with what happened to each.
