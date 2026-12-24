@@ -24,6 +24,8 @@ let targetBase = "";
 /** The issuer the target's metadata names: the one each composition expects. */
 let named = "";
 const targetHits: string[] = [];
+/** What the redirecting server was asked: the positive control that the read reached it. */
+const redirectHits: string[] = [];
 
 const listen = (s: Server): Promise<string> =>
   new Promise((resolve) => s.listen(0, "127.0.0.1", () => resolve(`http://127.0.0.1:${(s.address() as AddressInfo).port}`)));
@@ -36,6 +38,7 @@ beforeAll(async () => {
   });
   targetBase = await listen(target);
   redirecting = createServer((req, res) => {
+    redirectHits.push(req.url ?? "");
     res.writeHead(302, { location: `${targetBase}${req.url ?? "/"}` });
     res.end();
   });
@@ -55,6 +58,7 @@ describe("a composition's issuer metadata read follows no redirect (@spec status
     const config = { ...shipped, authorization_server: { ...shipped.authorization_server, host: "127.0.0.1", port: Number(new URL(redirectingBase).port) } };
     named = separatedAsIssuer(config);
     targetHits.length = 0;
+    redirectHits.length = 0;
     await expect(
       composeSeparatedAsNative({
         config,
@@ -64,6 +68,7 @@ describe("a composition's issuer metadata read follows no redirect (@spec status
         pdpKey: {},
       }),
     ).rejects.toThrow();
+    expect(redirectHits).toEqual(["/.well-known/openid-configuration"]);
     expect(targetHits).toEqual([]);
   });
 
@@ -71,6 +76,7 @@ describe("a composition's issuer metadata read follows no redirect (@spec status
     const config = loadMasPilotConfig();
     named = config.mission_issuer;
     targetHits.length = 0;
+    redirectHits.length = 0;
     await expect(
       composeSeparatedMasPilot({
         openfga: { apiUrl: "http://unused.test", presharedKey: "unused" },
@@ -80,6 +86,7 @@ describe("a composition's issuer metadata read follows no redirect (@spec status
         mas: { url: redirectingBase, pdpKey: {} },
       }),
     ).rejects.toThrow();
+    expect(redirectHits).toEqual(["/.well-known/openid-configuration"]);
     expect(targetHits).toEqual([]);
   });
 });
