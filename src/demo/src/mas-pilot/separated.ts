@@ -196,6 +196,8 @@ export async function composeSeparatedMasPilot(opts: SeparatedMasPilotOptions): 
     timeoutMs: source.timeout_ms,
     maxResponseBytes: source.max_response_bytes,
     ...(resolverNow ? { now: resolverNow } : {}),
+    // A development composition: its MAS listens on a loopback address (D1478).
+    allowLoopbackHttp: true,
   });
   const parts = await assembleMasPilot(opts, config, {
     missionIssuer: metadata.issuer,

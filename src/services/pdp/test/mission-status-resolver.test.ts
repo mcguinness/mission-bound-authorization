@@ -246,6 +246,7 @@ function resolver(extra: Partial<MissionStatusResolverOptions> & { readEndpoint?
     timeoutMs: 1000,
     maxResponseBytes: 16 * 1024,
     now: () => new Date(clockMs),
+    allowLoopbackHttp: true,
     ...options,
   });
 }
@@ -1132,6 +1133,7 @@ describe("MissionStatusResolver over the signed GET (@spec status#mission-status
         timeoutMs: 300,
         maxResponseBytes: 16 * 1024,
         now: () => new Date(clockMs),
+        allowLoopbackHttp: true,
       });
       expect(r.transportKind, name).toBe("signed-get");
       expect(await r.resolve(ref), name).toMatchObject({ ok: false, reason, detail });

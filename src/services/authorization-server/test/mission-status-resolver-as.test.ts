@@ -171,6 +171,7 @@ function resolver(extra: Partial<MissionStatusResolverOptions> = {}, via?: strin
     maxResponseBytes: 64 * 1024,
     now: clock,
     ...(via === undefined ? {} : { fetch: relayedThrough(via) }),
+    allowLoopbackHttp: true,
     ...extra,
   });
 }

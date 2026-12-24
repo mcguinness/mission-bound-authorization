@@ -159,6 +159,8 @@ export interface MissionStatusResolverOptions {
   now?: () => Date;
   /** The HTTP client. Defaults to the global `fetch`. */
   fetch?: typeof fetch;
+  /** Development only: also accept the token, record and read endpoints at `http` on a literal loopback host (D1478). */
+  allowLoopbackHttp?: boolean;
 }
 
 export interface ResolveOptions {
@@ -667,16 +669,26 @@ export class MissionStatusResolver {
     if (!opts.client?.clientId) throw new Error("MissionStatusResolver: a client credential is required");
     const transport = opts.transport;
     if (transport?.kind === "signed-get") {
-      if (!URL.canParse(transport.recordEndpoint) || !URL.canParse(transport.tokenEndpoint)) {
-        throw new Error("MissionStatusResolver: recordEndpoint and tokenEndpoint must be URLs");
-      }
+      // @spec status#mission-status-authentication, mission-base#management
+      // (D1478 K2): the client assertion goes only to the token endpoint, and
+      // the endpoint token only to the record or read endpoint, each a
+      // destination this consumer accepts (`credentialDestination`: `https`,
+      // or `http` at a literal loopback host where `allowLoopbackHttp` is set,
+      // and no embedded credentials). Neither request follows a redirect.
+      const destination = { allowLoopbackHttp: opts.allowLoopbackHttp === true };
       for (const [name, value] of [
         ["recordEndpoint", transport.recordEndpoint],
+        ["tokenEndpoint", transport.tokenEndpoint],
         ["readEndpoint", transport.readEndpoint],
       ] as const) {
-        if (value === undefined) continue;
-        if (!URL.canParse(value)) throw new Error(`MissionStatusResolver: ${name} must be a URL`);
-        const at = new URL(value);
+        if (value === undefined && name === "readEndpoint") continue;
+        try {
+          credentialDestination(value, `the ${name}`, destination);
+        } catch (e) {
+          throw new Error(`MissionStatusResolver: ${e instanceof Error ? e.message : String(e)}`);
+        }
+        if (name === "tokenEndpoint") continue;
+        const at = new URL(value as string);
         if (at.search !== "" || at.hash !== "") throw new Error(`MissionStatusResolver: ${name} must carry no query or fragment`);
       }
       if (!MISSION_AUDIENCE_SYNTAX.test(opts.audience)) {

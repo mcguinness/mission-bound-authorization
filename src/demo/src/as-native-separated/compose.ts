@@ -134,6 +134,8 @@ export async function composeSeparatedAsNative(opts: SeparatedAsNativeOptions): 
     timeoutMs: config.state_source.timeout_ms,
     maxResponseBytes: config.state_source.max_response_bytes,
     ...(now ? { now } : {}),
+    // A development composition: its AS listens on a loopback address (D1478).
+    allowLoopbackHttp: true,
   });
 
   // @spec txn-authorization#two-phase-expiry: the resource publishes its
