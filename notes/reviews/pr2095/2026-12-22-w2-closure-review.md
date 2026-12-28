@@ -146,6 +146,56 @@ No ruling needed, in the final batch: F12's two mutants; stated rows for the bas
 
 After the rulings the fixes land as one batch with these, a cold re-review reads `139b355fb` to that head, and the full suite, the exhibit, collect, family, gate and CI run at it: the final reviewed head. The commits `139b355fb..9dc008ed9` and this revision are interim and have had no independent read.
 
+## After D1478
+
+D1478 approved K1 to K9 with amendments, made K1, K2 and K5 blocking for W2 closure, and directed the approved changes and the F12 and F14 evidence work as one batch of separately reviewable commits. Each mutant below was applied to a committed head, killed by a named assertion, and restored with `git checkout`.
+
+- **K1, the MAS pilot's Join Assertion deployment** (`35852c811`). It reads the estate's metadata with no redirect, refuses it unless `issuer` is the configured estate, holds the metadata URL, `jwks_uri` and `introspection_endpoint` to `credentialDestination`, and retrieves keys with no redirect; `mas-serve.ts` sets the loopback allowance. Witnesses (`mas-pilot-join-deployment.test.ts`): a server posing as the estate, with an issuer mismatch, a metadata 302 and its control, `0.0.0.0` and userinfo endpoints, a key-retrieval redirect and its control, and an http estate without the allowance; none receives a credential or the acting token. Mutants: ISSUER, METAREDIRECT, INTRODEST, JWKSDEST, KEYREDIRECT, METADEST.
+- **K2, the common destination policy.** Each witness refuses before any credential or acting token reaches the untrusted destination. No ledger row states these safeguards; they are recorded here, as D1475's were.
+  - The PDP's Status client (`ea19cb64c`, `46f4850c1`): the record, token and read endpoints are held at construction, and a token request answered 307 sends nothing onward. Mutants: SKIP for each endpoint, LOOPBACKALWAYS, TOKFOLLOW.
+  - The revocation console's metadata URL (`c080f4926`). Mutant: CONSOLEMETA.
+  - The approver login (`cb0d67fd3`, `91d6ec1eb`): the metadata URL is checked and read with no redirect, `issuer` is compared, and `authorization_endpoint`, `token_endpoint` and `jwks_uri` are held to the policy. The code exchange takes a 3xx as no answer (401), so the client secret never follows one; the browser's authorization redirect is unchanged. Mutants: METAREDIRECT, METADEST, ENDPOINTDEST, three SKIP, TOKENREDIRECT.
+  - **A fifth site, found with K2** (`5264570fb`): the PEP's Join Assertion client sent the acting token and its client assertion through a 307 (reproduced before the fix). It now holds `mission_join_assertion_endpoint` to the policy at construction and follows no redirect. Mutants: JOINDEST, JOINREDIRECT.
+- **K3** (`170e88216`, `edcb80056`). At the RFC 7009 fallback a confidential non-owner presenting a recognized refresh token is refused `invalid_request` whether the provider holds the token, load evicted it or a restart lost it, in one witness; a public client keeps 200; unknown tokens, client isolation and the attestation check are unchanged. Mutants: NONOWNER200, PUBLICREFUSED.
+- **K4** (`cc9c6c423`). record-policy-migration.md scopes `authority_hash` to the Status surfaces and names the Join Assertion's audit anchor and a Child Mission's `parent` as companion surfaces outside the policy.
+- **K5** (`c72813cf2`, `85c098ce1`, `7f460b39f`, `96f3102c8`). The kernel records the authenticated acting party of each committed `suspend`, `resume`, `complete` and record `DELETE` in `mission_transition_attributions`, written in the transaction that commits the transition. A scheduled transition is recorded as the schedule's, authorized by the party that committed the schedule. Attributions survive restart and the replay window; a retry, another party's repeat and a repeated `DELETE` keep the original; no response discloses them. New row `status.lifecycle.acting-party-recorded`, partial. Mutants: NOREC_REQUEST, NOREC_SCHEDULE, SCHED_AS_REQUEST, NOREC_REPLACE, OUTSIDE_TX, DELETE_NO_PARTY, LIFECYCLE_NO_PARTY, RECORD_EVERY_REQUEST, TEMP_TABLE, DISCLOSE_JSON, KIND_ALWAYS_CLIENT.
+  - Commits that record no acting party: an RFC 7009 lineage revocation (the client's report, KF1), reuse detection, a refused first issuance through a code, the authority reconciler, expiry (its deadline is the record), a child's cascade, and `discharge` and `contain`, whose acting party lives only in the replay record and the signed envelope (KF3).
+- **K7 (2)** (`5cbbd3861`). `revocation_endpoint_token_type_values_supported` (DTR -00 Section 12.5, an array of token type URIs) lists the refresh-token type wherever the RFC 7009 endpoint is served, and the deferral code where deferral is; no access-token type. Witnesses: `served-capabilities.test.ts` checks the exact list, or its absence, in every composition it builds; in `ended-mission-credentials.test.ts` the record-policy composition lists the refresh-token type alone, and a revocation hinted with it ends the Mission. Mutants: ADD_ACCESS, NO_REFRESH, DEFERRAL_ALWAYS, GATE_ON_DEFERRAL, ALWAYS. No row: this is metadata accuracy under DTR.
+- **K8** (`fa9d0a665`, on main): PLAN issue log O-42 to O-46.
+- **K9** (`8c92e94b4`, `235d53b4c`). The issuer's listed-signer prohibition keeps its evidence on `status.historical-key-set.signed`. Its witness now also presents other material under a listed kid; dropping the kid leg had survived. Mutants: NO_SIGNER_CHECK, KID_ONLY, MATERIAL_ONLY.
+- **F12** (`384497bdc`, `493783850`). Killed by the two rows' cited tests: the retention deadline from the audit horizon alone, from the longest Mission lifetime alone, or not waited for; an overlap generation unpublished; a compromised generation missing from the historical set; a compromised generation left published; compromising the active generation as a no-op that leaves it signing.
+- **F14** (`a75b020d9`, `f8e5da6f5` and the last commit). Four rows for base.md:1035-1041. `base.lifecycle.first-cause-preserved` and `base.lifecycle.no-abandonment-inferred` are tested (mutants: EXPIRY_REPLACES, FX_OVERWRITE, FX_TIME_MOVES, LOST_AS_ABANDONMENT, and K5's RECORD_EVERY_REQUEST). `base.lifecycle.ending-source-recorded` is partial (its witnessed part killed EXPIRY_AT_OBSERVATION and FX_REPORTER_LOST) and `base.lifecycle.ending-keeps-accepted-effects` is todo. Both are AS `stated` rows of the base, which the reference claims through `mission_supported`, so the advertisement gate fails at the commit that adds them, the batch's last, until KF1 and KF2 are ruled; every earlier commit holds every gate.
+- **Smaller items.** The Lifecycle client's issuer check is witnessed (`00f4c096b`, `c97595d05`; removing the check fails only the new test). The record endpoint's refusal of a `jkt`- or `x5t#S256`-bound token is witnessed with an unbound control (`84adf330d`; mutants ACCEPT_JKT, ACCEPT_X5T). `status.auth.duplicate-auth-fields-refused` stays partial with its scope stated (`8ee7b6bfb`).
+
+### For Karl, from the F14 rows
+
+- **KF1, the source of an RFC 7009 report.** The reference distinguishes completion, administrative termination and expiry, and records the source of a `complete` and a `DELETE` (K5), but not of an RFC 7009 revocation, which ends the Mission on the client's report. Recording it is a design choice: a confidential client is authenticated, while a public client's revocation proves only possession of the refresh token. Recommended: record the confidential client as the acting party, and a public client's revocation as a holder's report naming its client id with no authentication claimed. Stage the party when the revocation is accepted (`requestLineageRevocation`), commit it with the termination, and cover both the provider-held path and the retained-association fallback. Until then the row is partial and `mission_supported` overclaims.
+- **KF2, "Ending does not undo accepted effects."** No reference test observes, at the AS, an effect accepted before an ending surviving it. The PEP's outcome reconciler does at the resource (`outcome-reconciler.test.ts`: a wire committed before termination stays in the ledger and its outcome is recorded). Recommended: classify the sentence as the resource server's, or as a statement about the specification, and cite that witness. Keeping it an AS row needs an AS-side effect to observe, which the base does not name.
+- **KF3, `discharge` and `contain`.** The Status acting-party MUST covers every Lifecycle operation; these two keep theirs only for the replay window. Recommended: extend the attribution table to both (it accepts a new operation without a rebuild), as audit policy beyond D1478's list.
+
+### Dispositions after D1478
+
+| Item | Disposition |
+|---|---|
+| Checklist 1 | Closed; `status.auth.duplicate-auth-fields-refused` partial with its scope stated. |
+| Checklist 2 | Closed; the bound-token refusal witnessed. Resource servers issuing no `DPoP-Nonce` stays a Limitation with no row. |
+| Checklist 3 | Closes with the verification at the final reviewed head. |
+| Checklist 4, 5, 9, 11 | Closed. |
+| Checklist 6 | Item 1 by K5; item 8 by K2. |
+| Checklist 7 | Runs at the final reviewed head. |
+| Checklist 8 | (1) accepted, K7 (1); (2) fixed, K7 (2); (4) deferred to O-42. |
+| Checklist 10 | Reconciled; the provenance gap is accepted. |
+| F1, F2, F3 | Fixed, K1 and K2. |
+| F4, F5 | Fixed, K3 and K4. |
+| F6 | Accepted Limitation, K6. |
+| F7 | Accepted Limitation, tracked for W3 (O-46). |
+| F8 | The approver login is fixed (K2). Key retrievals at configured or constructed URLs (the PEP's role key resolvers, mixed-rs, plain-rs, issuance-only.ts, stack.ts, as-server.ts) stay a Limitation, unassigned. |
+| F9, F10, F11, F13 | Fixed before D1478; F11's narrowing confirmed by K9. |
+| F12 | Fixed. |
+| F14 | Two rows tested; two open on KF1 and KF2. |
+| F15 | Assigned by K8 (O-42 to O-46). |
+| F16 | Resolved by K5. |
+
 ## The traceability checklist
 
 The checklist's gaps, most significant first, with what happened to each.
