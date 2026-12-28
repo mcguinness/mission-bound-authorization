@@ -127584,21 +127584,29 @@
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "lifecycle",
    "text": "Ending does not undo accepted effects.",
-   "role": "AS",
+   "role": "RS",
    "strength": "stated",
    "applicability": {
     "kind": "unconditional"
    },
    "profiles": [],
-   "surface": "lifecycle-endpoint",
+   "surface": "resource-operation",
    "assertion": "no-side-effect",
    "observation": {
-    "normative": "ending a Mission reverses no effect a resource accepted under it before the ending"
+    "normative": "ending a Mission reverses no effect a resource accepted under it before the ending",
+    "local": "A wire the resource committed before the Mission's termination stays in its ledger unchanged and unreversed; a new effect under the terminated Mission is refused mission_inactive and commits nothing; reconciliation records the committed wire's outcome completed, with no second effect."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1478 (W2 closure F14). No reference test observes, at the AS, an effect accepted before an ending surviving it; the PEP's outcome reconciler witnesses it at the resource. The row's role is put to the owner (closure record KF2)."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/mcp-payments/test/outcome-reconciler.test.ts",
+     "name": "the declared outcome reconciler runs the reconciliation (@spec runtime#evidence outcome reconciliation, #1103) > a Mission terminated while an outcome is unresolved admits no new effect under it, and reconciliation still records the outcome of the wire already initiated (@spec runtime#evidence, #1176)",
+     "level": "endpoint",
+     "surface": "resource-operation"
+    }
+   ],
+   "notes": "D1478 (W2 closure F14); D1480 KF2: the resource server's requirement, at the execution boundary, not the AS's. Mutants: the ending deleting the committed wire (DELETE_ON_END) and the ending reversing it through the resource's own reversal (REVERSE_ON_END) each fail the witness; REVERSE_ON_END survived it until the witness compared the ledger and the reversals before and after reconciliation."
   },
   {
    "id": "base.management.mixed-credentials",
