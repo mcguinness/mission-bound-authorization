@@ -127415,6 +127415,106 @@
    "notes": "The sentence binds every party that learns a Mission's state; this row tracks the client. Independent HTTP fixture, #2095. The only witness is the independent bounded-work fixture (src/demo/test/bounded-work), not the reference. Stage 3 W1a (D1424): `terminated` with a known or an unrecognized reason ends the work and it never resumes, while another state only pauses it. Cross-implementation [X] (Stage 3 W1a C, D1424): the independent fixture's parties against the reference authorization server in its base-only configuration with Token Exchange alone (base-only-independent.test.ts): a record or introspection response reporting `terminated`, with a reason the client does not recognize included, ends the work for good."
   },
   {
+   "id": "base.lifecycle.first-cause-preserved",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "lifecycle",
+   "text": "When the authorization server ends a Mission it preserves the first cause and time.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "once a Mission has ended, a later ending of any kind leaves the first ending's cause and time as recorded",
+    "local": "Reference: the recorded termination (reason and terminated_at) is unchanged when expires_at passes after a revoke or a complete, when an RFC 7009 lineage revocation follows a complete, and when a child's parent later terminates; the recorded acting party of the ending transition is unchanged by a retry, another party's repeated operation and a repeated DELETE. Fixture: the first reported cause, its reporter and its time are unchanged by a later DELETE."
+   },
+   "level": "unit",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/lifecycle-termination.test.ts",
+     "name": "an earlier recorded cause is preserved (#705 witness 5) > a Mission terminated revoked keeps its reason after expires_at passes, at every gate",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/lifecycle-termination.test.ts",
+     "name": "an earlier recorded cause is preserved (#705 witness 5) > a Mission terminated completed keeps its reason after expires_at passes, at every gate",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/lifecycle-termination.test.ts",
+     "name": "an earlier recorded cause is preserved (#705 witness 5) > a terminated child keeps its own reason when its parent later terminates",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/lifecycle-termination.test.ts",
+     "name": "an accepted lineage revocation ends the Mission before its transition commits (@spec mission-base#lifecycle, mission-base#gating, #2095, D1383 P0) > a request at or after expires_at leaves the Mission expired, and a recorded termination keeps its reason",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/suspension-schedule.test.ts",
+     "name": "the acting party of each committed transition is recorded with the commit (@spec status#lifecycle-authorization, mission-base#management, D1478 K5) > keeps the original attribution through a retry, a repeated operation by another party, a repeated DELETE, and a retry after the replay window has passed",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "preserves the first authenticated ending including before code exchange",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "answers a repeated DELETE with 204 and keeps the first termination",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "D1478 (W2 closure F14): the base's ending paragraph had no rows since d31b4dc2d. Several causes can share one reason, so the cause is the reason with the recorded acting party in the reference, and the cause and reporter in the independent fixture [F]. Mutants: expiry replacing a recorded termination fails the #705 witnesses; K5's RECORD_EVERY_REQUEST (a repeat overwriting the attribution) fails the K5 witness; the fixture overwriting an ending, or moving its time on a later DELETE, fails the fixture's."
+  },
+  {
+   "id": "base.lifecycle.no-abandonment-inferred",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "lifecycle",
+   "text": "A failed attempt or restart alone establishes no intent to abandon.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "token-endpoint",
+   "assertion": "no-side-effect",
+   "observation": {
+    "normative": "an AS restart, a refused presentation and a rotation whose response the client never receives each leave an active Mission active with its version unchanged",
+    "local": "Across a restart the Mission keeps its state and version, and its unreplaced refresh token, which the restarted provider no longer holds, is refused bare twice and ends nothing; a rotation whose response is lost ends nothing until the consumed token is presented again, which is reuse."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "a restart or a lost response alone ends no Mission; an unspent refresh token does not survive a restart (@spec mission-base#gating, mission-base#lifecycle, #2095, D1475) > restart: an active Mission keeps its state and version across a restart; its refresh token not yet replaced, which the restarted provider no longer holds, is refused bare invalid_grant twice and ends nothing; its own client's RFC 7009 revocation then ends it revoked",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ended-mission-credentials.test.ts",
+     "name": "a restart or a lost response alone ends no Mission; an unspent refresh token does not survive a restart (@spec mission-base#gating, mission-base#lifecycle, #2095, D1475) > a rotation whose response the client never receives ends nothing: the Mission stays active until the consumed refresh token is presented again, which is reuse and ends it revoked",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "D1478 (W2 closure F14), the D1475 (2) witnesses. Mutant: treating a presented refresh token the provider no longer holds as reuse fails the restart witness."
+  },
+  {
    "id": "base.management.mixed-credentials",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "management",
