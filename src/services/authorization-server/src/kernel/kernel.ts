@@ -3701,7 +3701,15 @@ export class MissionKernel {
    */
   supersedeInCallerTx(
     successorId: string,
-    opts: { terminatedAt?: string } = {},
+    opts: {
+      terminatedAt?: string;
+      /**
+       * D1480 KF3: the authenticated client whose request activates the
+       * successor, and the party accountable for the approval decision,
+       * recorded with the predecessor's supersession.
+       */
+      attribution?: { actingParty: TransitionActingParty; authorizedBy: string };
+    } = {},
   ): { predecessorId: string } | undefined {
     const successor = this.get(successorId);
     if (!successor?.predecessor) return undefined;
@@ -3729,6 +3737,14 @@ export class MissionKernel {
       )
       .run(JSON.stringify(termination), pred.id, pred.version);
     if (res.changes !== 1) return undefined;
+    if (opts.attribution) {
+      this.recordAttribution(pred.id, pred.version + 1, committedAt, {
+        cause: "request",
+        operation: "supersede",
+        actingParty: opts.attribution.actingParty,
+        authorizedBy: opts.attribution.authorizedBy,
+      });
+    }
     const fresh = this.get(pred.id);
     if (fresh) this.emitCommit(fresh, "active", false, committedAt);
     // @spec child-delegation#cascade — `superseded` is a TERMINAL cascade

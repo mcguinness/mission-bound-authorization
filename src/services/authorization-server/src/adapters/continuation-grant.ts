@@ -2949,7 +2949,8 @@ export async function pollDeferredExpansion(
 
   let r: ReturnType<typeof store.redeem>;
   try {
-    r = store.redeem(deferralCode, activation);
+    // D1480 KF3: the authenticated presenter, recorded with the supersession.
+    r = store.redeem(deferralCode, { ...activation, activatingClient: client.clientId });
   } catch (e) {
     // @spec child-delegation#carryover-commit — the approval authenticated a
     // Carryover Manifest this deployment can no longer execute. That is a

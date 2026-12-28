@@ -60,6 +60,7 @@ import {
 } from "./subject-possession.helper.js";
 import { commitAtNextIssue, commitDuringDrain, expectFenceRefusal } from "./release-fence.helper.js";
 import { CHILD_JWT_BEARER_GRANT_TYPE } from "../src/adapters/child-grant.js";
+import type { MissionRecord } from "../src/kernel/types.js";
 import {
   ACCESS_TOKEN_TOKEN_TYPE,
   JWT_TOKEN_TYPE,
@@ -922,6 +923,22 @@ describe("expansion wire: DEFERRED widening via the DTR substrate (@spec expansi
     expect(as.kernel.get(successorId)?.predecessor).toBe(pred.missionId);
     // The predecessor is superseded on the successor's first redemption.
     expect(as.kernel.get(pred.missionId)?.termination?.reason).toBe("superseded");
+    // D1480 KF3 (reference audit policy): the supersession records the client
+    // whose poll activated the successor apart from the Approver accountable
+    // for the approval decision, with the commit that ended the predecessor.
+    const superseded = as.kernel.get(pred.missionId) as MissionRecord;
+    expect(as.kernel.transitionAttributions(pred.missionId)).toEqual([
+      {
+        version: superseded.version,
+        operation: "supersede",
+        cause: "request",
+        actingParty: { id: "ap-agent", kind: "client" },
+        authorizedBy: JSON.stringify({ iss: ISSUER, sub: "bob" }),
+        committedAt: expect.any(String),
+      },
+    ]);
+    expect(superseded.termination?.version).toBe(superseded.version);
+    expect(as.kernel.transitionAttributions(successorId)).toEqual([]);
     // @spec mission#grant-binding, expansion#successor-expiry (issue #647) —
     // the resolving poll IS the creation-completing body, so it carries the
     // successor's identifier and its committed effective expiry, verbatim.
@@ -1216,8 +1233,50 @@ describe("expansion wire: DEFERRED widening via the DTR substrate (@spec expansi
       expect(eventCount(pred.missionId)).toBe(eventsBefore);
       expect(as.kernel.outbox.pendingEventCount()).toBe(0);
       expect(as.kernel.db.prepare("SELECT redeemed, completion_released FROM expansion_deferrals WHERE deferral_code = ?").get(body.deferral_code)).toEqual({ redeemed: 0, completion_released: 0 });
+      // ... and no attribution of the supersession that rolled back (D1480 KF3).
+      expect(as.kernel.transitionAttributions(pred.missionId)).toEqual([]);
     } finally { as.kernel.db.exec("DROP TRIGGER test_refuse_retirement"); }
     expect((await pollExpansion(body.deferral_code)).status).toBe(200);
+    expect(as.kernel.transitionAttributions(pred.missionId)).toMatchObject([
+      { version: (before as MissionRecord).version + 1, operation: "supersede", actingParty: { id: "ap-agent", kind: "client" } },
+    ]);
+  });
+
+  it("a supersession whose attribution cannot be recorded commits nothing: no successor, no supersession, the deferral unredeemed; the retry commits both once (D1480 KF3)", async () => {
+    const pred = await issuePredecessor(["payments:invoice.read"]);
+    const opened = await expandViaExchange(pred.accessToken, "Attributed supersession", ["payments:invoice.read", "payments:remittance.send"]);
+    const body = await opened.json() as { deferral_code: string };
+    approveDeferral(body.deferral_code);
+    const before = as.kernel.get(pred.missionId) as MissionRecord;
+    as.kernel.db.exec("CREATE TEMP TRIGGER test_refuse_supersede_attribution BEFORE INSERT ON mission_transition_attributions WHEN NEW.operation = 'supersede' BEGIN SELECT RAISE(ABORT, 'attribution fault'); END");
+    let fired = false;
+    try {
+      const refused = await pollExpansion(body.deferral_code);
+      // The store refuses inside the activation transaction: a server error,
+      // which the retry below shows was the injected fault.
+      expect({ status: refused.status, body: await refused.json() }).toEqual({
+        status: 500,
+        body: { error: "server_error", error_description: expect.any(String) },
+      });
+      fired = true;
+      expect(as.kernel.get(pred.missionId)).toEqual(before);
+      expect(as.kernel.db.prepare("SELECT count(*) AS n FROM missions WHERE predecessor = ?").get(pred.missionId)).toEqual({ n: 0 });
+      expect(as.kernel.db.prepare("SELECT redeemed FROM expansion_deferrals WHERE deferral_code = ?").get(body.deferral_code)).toEqual({ redeemed: 0 });
+      expect(as.kernel.transitionAttributions(pred.missionId)).toEqual([]);
+    } finally { as.kernel.db.exec("DROP TRIGGER test_refuse_supersede_attribution"); }
+    expect(fired).toBe(true);
+    expect((await pollExpansion(body.deferral_code)).status).toBe(200);
+    expect(as.kernel.get(pred.missionId)?.termination?.reason).toBe("superseded");
+    expect(as.kernel.transitionAttributions(pred.missionId)).toEqual([
+      {
+        version: before.version + 1,
+        operation: "supersede",
+        cause: "request",
+        actingParty: { id: "ap-agent", kind: "client" },
+        authorizedBy: JSON.stringify({ iss: ISSUER, sub: "bob" }),
+        committedAt: expect.any(String),
+      },
+    ]);
   });
 
   it("round 4 (#639 review): a committed activation is recovered on re-poll, never converted to access_denied", async () => {
@@ -1249,6 +1308,8 @@ describe("expansion wire: DEFERRED widening via the DTR substrate (@spec expansi
     const recoveredId = (decodeJwt(sb.access_token as string) as { mission: { id: string } }).mission.id;
     expect(recoveredId).toBe(successorId);
     expect(as.kernel.get(pred.missionId)?.termination?.reason).toBe("superseded");
+    // The recovery commits no second supersession, so records no second attribution (D1480 KF3).
+    expect(as.kernel.transitionAttributions(pred.missionId)).toHaveLength(1);
     // The replayed outbox events all published (idempotent drain).
     expect(as.kernel.outbox.pendingEventCount()).toBe(0);
   });

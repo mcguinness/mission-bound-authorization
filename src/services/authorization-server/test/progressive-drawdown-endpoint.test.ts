@@ -1035,6 +1035,20 @@ describe("policy-adjudicated drawdown (@spec progressive#in-ceiling-expansion)",
     expect(successor.state).toBe("active");
     expect(successor.predecessor).toBe(pred.missionId);
     expect(as.kernel.get(pred.missionId)?.termination).toMatchObject({ reason: "superseded", successor: successor.id });
+    // D1480 KF3 (reference audit policy): the supersession records the
+    // requesting client apart from the ceiling's consenting Approver, the
+    // party accountable for the approval decision the policy applied.
+    expect(as.kernel.transitionAttributions(pred.missionId)).toEqual([
+      {
+        version: predecessor.version + 1,
+        operation: "supersede",
+        cause: "request",
+        actingParty: { id: "ap-agent", kind: "client" },
+        authorizedBy: JSON.stringify(predecessor.approval_basis.consent_principal),
+        committedAt: expect.any(String),
+      },
+    ]);
+    expect(predecessor.approval_basis.consent_principal.sub).not.toBe("ap-agent");
     const op = as.creationIdempotency.find("ap-agent", crid);
     expect(op?.state).toBe("completed");
     expect(op?.missionId).toBe(successor.id);
@@ -1384,6 +1398,35 @@ describe("approval_event_id per drawdown reservation (@spec progressive#in-ceili
     expect(activatingCommits(first.mission_id)).toHaveLength(1);
     // @spec progressive#audit-linkage (#1438): the recovery counts nothing again.
     expect(as.kernel.get(first.mission_id)?.drawdown_count).toBe(1);
+    // ... and records no second supersession (D1480 KF3).
+    expect(as.kernel.transitionAttributions(pred.missionId)).toHaveLength(1);
+  });
+
+  it("a drawdown whose supersession cannot be attributed commits nothing: no successor, the predecessor active, nothing reserved; the same creation_request_id then completes with one attribution (D1480 KF3)", async () => {
+    const pred = await issueMission(READ, ceilingOf());
+    const predecessor = as.kernel.get(pred.missionId) as MissionRecord;
+    const crid = crypto.randomUUID();
+    const before = as.kernel.allMissions().length;
+    as.kernel.db.exec("CREATE TEMP TRIGGER test_refuse_drawdown_attribution BEFORE INSERT ON mission_transition_attributions WHEN NEW.operation = 'supersede' BEGIN SELECT RAISE(ABORT, 'attribution fault'); END");
+    let res: Response;
+    try {
+      res = await tokenRequest(expansionParams(pred.accessToken, crid, READ_LIST));
+    } finally {
+      as.kernel.db.exec("DROP TRIGGER test_refuse_drawdown_attribution");
+    }
+    const body = (await res.json()) as Record<string, unknown>;
+    // The fault aborts the creation transaction; the retry below shows it was the injected one.
+    expect({ status: res.status, error: body.error }).toEqual({ status: 500, error: "server_error" });
+    expect(body).not.toHaveProperty("access_token");
+    expect(as.kernel.allMissions().length).toBe(before);
+    expect(as.kernel.get(pred.missionId)).toEqual(predecessor);
+    expect(as.kernel.transitionAttributions(pred.missionId)).toEqual([]);
+    expect(as.creationIdempotency.find("ap-agent", crid)?.state).not.toBe("completed");
+    const completed = await drawdown(pred.accessToken, crid, READ_LIST);
+    expect(as.kernel.get(pred.missionId)?.termination).toMatchObject({ reason: "superseded", successor: completed.mission_id });
+    expect(as.kernel.transitionAttributions(pred.missionId)).toMatchObject([
+      { version: predecessor.version + 1, operation: "supersede", actingParty: { id: "ap-agent", kind: "client" } },
+    ]);
   });
 
   it("drawdown_count counts committed policy-adjudicated drawdowns, and each successor's adjudication names the drawdown policy evaluated", async () => {
@@ -1625,6 +1668,22 @@ describe("ceiling re-consent (@spec progressive#ceiling-reconsent, progressive#c
       activation: { policy_id: "drawdown-std", policy_version: "1" },
     });
     expect(s2.drawdown_count).toBe((rootRecord.drawdown_count ?? 0) + 1);
+    // D1480 KF3 (reference audit policy): each supersession names the
+    // requesting client and, apart from it, the party accountable for the
+    // approval decision. The human-approved successor's is its own Approver
+    // (alice); the drawdown's is the ceiling's consenting Approver (bob),
+    // never the predecessor's own Approver.
+    const requested = (version: number, approver: { iss: string; sub: string }) => ({
+      version,
+      operation: "supersede",
+      cause: "request",
+      actingParty: { id: "ap-agent", kind: "client" },
+      authorizedBy: JSON.stringify(approver),
+      committedAt: expect.any(String),
+    });
+    expect(as.kernel.transitionAttributions(root.missionId)).toEqual([requested(rootRecord.version + 1, ALICE)]);
+    expect(as.kernel.transitionAttributions(s1.id)).toEqual([requested(s1.version + 1, rootRecord.approval_basis.consent_principal)]);
+    expect(rootRecord.approval_basis.consent_principal).not.toEqual(ALICE);
   });
 
   it("a re-consent naming a version whose content changed since the ceiling was consented is refused at the decision, which records nothing and leaves the deferral pending (@spec progressive#sec-drawdown-policy, #1017)", async () => {

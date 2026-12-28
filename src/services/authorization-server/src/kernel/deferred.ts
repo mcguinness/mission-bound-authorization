@@ -1479,7 +1479,14 @@ export class ExpansionDeferralStore {
    */
   redeem(
     deferralCode: string,
-    activation?: { submissionEvidence?: IntentSubmissionEvidenceFact[] },
+    activation?: {
+      submissionEvidence?: IntentSubmissionEvidenceFact[];
+      /**
+       * D1480 KF3: the authenticated client presenting the deferral code,
+       * recorded with the predecessor's supersession beside the Approver.
+       */
+      activatingClient?: string;
+    },
   ):
     | DeferralPending
     | DeferralSlowDown
@@ -1669,7 +1676,7 @@ export class ExpansionDeferralStore {
     // other creation paths refuse it.
     let noRenewalForm = false;
     try {
-      txOut = this.redeemInTransaction(row, intent, recorded, approver, submissionEvidence, creationRequestId);
+      txOut = this.redeemInTransaction(row, intent, recorded, approver, submissionEvidence, creationRequestId, activation?.activatingClient);
       predecessorRefused = txOut === undefined;
     } catch (e) {
       // @spec child-delegation#carryover-commit — a carryover refusal rolls the
@@ -1718,6 +1725,7 @@ export class ExpansionDeferralStore {
     approver: { iss: string; sub: string },
     submissionEvidence: IntentSubmissionEvidenceFact[] | undefined,
     creationRequestId: string | undefined,
+    activatingClient: string | undefined,
   ): { successor: MissionRecord; predecessorId: string; carryover?: ApplyCarryoverOutcome } | undefined {
     return withTransaction(this.kernel.db, () => {
       // Read-only effective-active re-check inside the transaction (nothing is
@@ -1853,10 +1861,19 @@ export class ExpansionDeferralStore {
       // from state that has since moved. @spec child-delegation#cascade: when
       // carryover already terminated the subtree, the predecessor records the
       // same instant its rows did.
-      const cas = this.kernel.supersedeInCallerTx(
-        res.successor.id,
-        cascadeAt ? { terminatedAt: cascadeAt } : {},
-      );
+      const cas = this.kernel.supersedeInCallerTx(res.successor.id, {
+        ...(cascadeAt ? { terminatedAt: cascadeAt } : {}),
+        // D1480 KF3: the client whose request activates the successor, apart
+        // from the Approver accountable for the approval decision.
+        ...(activatingClient
+          ? {
+              attribution: {
+                actingParty: { id: activatingClient, kind: "client" as const },
+                authorizedBy: JSON.stringify({ iss: approver.iss, sub: approver.sub }),
+              },
+            }
+          : {}),
+      });
       // Single-writer SQLite makes a lost CAS unreachable after the in-tx
       // check; the throw is the invariant's tripwire, and it rolls the
       // successor back rather than ever leaving both lineages live.

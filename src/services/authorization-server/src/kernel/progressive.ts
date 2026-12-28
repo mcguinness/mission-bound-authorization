@@ -1830,7 +1830,18 @@ export function createCeilingDrawdownInCallerTx(kernel: MissionKernel, input: Ce
     audiences: { inherited: successorAudiences },
     renewal,
   });
-  if (!kernel.supersedeInCallerTx(id)) {
+  // D1480 KF3: the requesting client, apart from the consent principal whose
+  // ceiling consent the drawdown policy applied, the party accountable for
+  // the approval decision.
+  const consent = ceilingConsentPrincipal(predecessor);
+  if (
+    !kernel.supersedeInCallerTx(id, {
+      attribution: {
+        actingParty: { id: input.activationActor.sub, kind: "client" },
+        authorizedBy: JSON.stringify({ iss: consent.iss, sub: consent.sub }),
+      },
+    })
+  ) {
     throw new Error("ceiling drawdown predecessor supersession failed inside the creation transaction");
   }
   if (governed) kernel.retainDrawdownRecordInCallerTx(id, governed);
