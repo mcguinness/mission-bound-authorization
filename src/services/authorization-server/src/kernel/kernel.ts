@@ -3896,8 +3896,9 @@ export class MissionKernel {
    * `terminated_at` (one instant for the whole cascade, never each
    * generation's commit time), and `origin` / `origin_reason` naming the
    * ancestor whose termination started it. Precedence: the child is observed
-   * first, and a child whose own `expires_at` has passed terminates with its
-   * own cause, `expired`, never `parent_terminated`.
+   * first, as {@link observe} reports it, and a child whose own lineage
+   * revocation was accepted, or whose own `expires_at` has passed, terminates
+   * with that cause, its own, never `parent_terminated`.
    *
    * Transitivity is carried by setState's own terminal gate: terminating a
    * child re-enters this method for its children, in generation order
@@ -5716,9 +5717,19 @@ export class MissionKernel {
    * The record holds until that transition commits ({@link observe}).
    */
   requestLineageRevocation(grantId: string, source?: LineageRevocationSource): void {
-    // @spec mission-base#lifecycle (D1480 KF1): the request's source is
-    // staged with it, in the same statement. The first request stands: a
-    // repeat changes neither its time nor its source.
+    // @spec mission-base#lifecycle (D1480 KF1): the first reported ending
+    // stands. A Mission that already reads ended by another cause (its
+    // expiry, or an ancestor's ending not yet committed) stages nothing, so
+    // a later report never changes its cause, time or attribution. An
+    // unreadable ancestor proves no ending: the request is staged, failing
+    // closed, and holds once the ancestor reads again.
+    const record = this.findByGrant(grantId);
+    if (record && !this.observeLineageRevocation(record)) {
+      const observed = this.observe(record);
+      if (observed.state === "terminated" && observed.termination?.reason !== UNKNOWN_TERMINATION_REASON) return;
+    }
+    // The request's source is staged with it, in the same statement. The
+    // first request stands: a repeat changes neither its time nor its source.
     const party = source?.cause === "request" ? source.actingParty : undefined;
     this.db
       .prepare(

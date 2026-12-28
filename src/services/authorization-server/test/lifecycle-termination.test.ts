@@ -518,6 +518,49 @@ describe("a child's pending lineage revocation outranks its parent's ending, and
       { version: child.version + 1, operation: "revoke", cause: "reuse", committedAt: LATER },
     ]);
   });
+
+  it("a revocation reported once the Mission already reads ended through its parent stages nothing: the child keeps parent_terminated at the parent's instant, with no attribution", () => {
+    const parent = approve();
+    kernel.bindGrant(parent.id, "parent-lineage-1");
+    const child = childOf(parent.id);
+    kernel.bindGrant(child.id, "child-lineage-3");
+    // The parent's revocation is accepted and not yet committed.
+    kernel.requestLineageRevocation("parent-lineage-1", { cause: "reuse", operation: "revoke" });
+    const projected = kernel.observedRecord(child.id)?.termination;
+    expect(projected).toMatchObject({ reason: "parent_terminated", terminated_at: REVOKED_AT, parent: parent.id });
+    // Later the child's client reports a revocation, staged and then
+    // committed as the provider's revokeLineage does.
+    clock = new Date(LATER);
+    kernel.requestLineageRevocation("child-lineage-3", {
+      cause: "request",
+      operation: "token-revocation",
+      actingParty: { id: "child-agent", kind: "client" },
+    });
+    expect(kernel.observedRecord(child.id)?.termination).toEqual(projected);
+    expect(() => kernel.transition(child.id, "revoke")).toThrow();
+    expect(kernel.get(child.id)?.termination).toEqual({ ...projected, version: child.version + 1 });
+    // The parent's own commit, when it lands, leaves the child as it was.
+    expect(kernel.currentRecord(parent.id)?.termination).toMatchObject({ reason: "revoked", terminated_at: REVOKED_AT });
+    expect(kernel.get(child.id)?.termination).toEqual({ ...projected, version: child.version + 1 });
+    expect(kernel.transitionAttributions(child.id)).toEqual([]);
+  });
+
+  it("a revocation reported while an ancestor cannot be read is staged all the same, failing closed: once the parent reads again, the child reads revoked at its request", () => {
+    const parent = approve();
+    const child = childOf(parent.id);
+    kernel.bindGrant(child.id, "child-lineage-4");
+    const setParent = (sets: string, ...args: unknown[]) =>
+      kernel.db.prepare(`UPDATE missions SET ${sets} WHERE id = ?`).run(...args, parent.id);
+    setParent("state = 'terminated', termination_json = ?", "{not json");
+    expect(kernel.observedRecord(child.id)?.termination).toEqual({ reason: "unknown" });
+    kernel.requestLineageRevocation("child-lineage-4", {
+      cause: "request",
+      operation: "token-revocation",
+      actingParty: { id: "child-agent", kind: "client" },
+    });
+    setParent("state = 'active', termination_json = NULL");
+    expect(kernel.observedRecord(child.id)?.termination).toEqual({ reason: "revoked", terminated_at: REVOKED_AT });
+  });
 });
 
 describe("a child's own expiry outranks its parent's termination (#705 witness 6, ordinary cascade)", () => {

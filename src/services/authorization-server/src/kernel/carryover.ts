@@ -1820,7 +1820,8 @@ export function applyCarryoverInCallerTx(
   // predecessor's supersession records (returned as `terminatedAt` so the
   // supersession CAS stamps the same one), and `origin` naming the
   // predecessor whose `superseded` termination started the cascade. A row
-  // whose own `expires_at` has passed terminates `expired` instead.
+  // whose own lineage revocation was accepted terminates `revoked`, and one
+  // whose own `expires_at` has passed `expired`, instead.
   const cascadeAt = kernel.nowDate().toISOString();
   const cascade = {
     terminatedAt: cascadeAt,
