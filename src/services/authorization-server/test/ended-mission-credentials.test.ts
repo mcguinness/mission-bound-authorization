@@ -1614,6 +1614,62 @@ describe("the source of each lineage revocation is recorded with the commit that
     expect(recorded(reused.missionId)).toEqual(reuseRecorded);
   });
 
+  it("a due suspension schedule commits before a later report: a due revoke keeps its deadline and the schedule's attribution, and after a due resume the report ends the Mission as the client's", async () => {
+    const schedule = (on_expiry: "revoke" | "resume") => ({
+      suspend_until: new Date(Date.now() + 30_000).toISOString(),
+      on_expiry,
+      committing_party: "svc:ops",
+    });
+    const revoking = await lineage();
+    const revokeAt = schedule("revoke");
+    as.kernel.transition(revoking.missionId, "suspend", { schedule: revokeAt });
+    const suspended = versionOf(revoking.missionId);
+    const resuming = await lineage();
+    as.kernel.transition(resuming.missionId, "suspend", { schedule: schedule("resume") });
+    const held = versionOf(resuming.missionId);
+    // Both deadlines pass, and nothing applies either schedule before the reports.
+    controlledClock.advance(60_000);
+    expect(await revoke7009(revoking.refreshToken)).toEqual(ACCEPTED);
+    expect(as.kernel.get(revoking.missionId)?.termination).toEqual({ reason: "revoked", terminated_at: revokeAt.suspend_until, version: suspended + 1 });
+    expect(recorded(revoking.missionId)).toEqual([
+      { version: suspended + 1, operation: "revoke", cause: "schedule", authorizedBy: "svc:ops", committedAt: expect.any(String) },
+    ]);
+    const reportedFrom = Date.now();
+    expect(await revoke7009(resuming.refreshToken)).toEqual(ACCEPTED);
+    const reportedBy = Date.now();
+    expect(ending(resuming.missionId)).toEqual(["terminated", "revoked"]);
+    const reportedAt = Date.parse(as.kernel.get(resuming.missionId)?.termination?.terminated_at as string);
+    expect(reportedAt).toBeGreaterThanOrEqual(reportedFrom);
+    expect(reportedAt).toBeLessThanOrEqual(reportedBy);
+    expect(recorded(resuming.missionId)).toEqual([
+      { version: held + 1, operation: "resume", cause: "schedule", authorizedBy: "svc:ops", committedAt: expect.any(String) },
+      report(AGENT, "client", held + 2),
+    ]);
+  });
+
+  it("a report on a Mission whose due revocation schedule cannot be written is not answered as done; the retry commits the schedule's revocation at its deadline, as the schedule's", async () => {
+    const issued = await lineage();
+    const until = new Date(Date.now() + 30_000).toISOString();
+    as.kernel.transition(issued.missionId, "suspend", { schedule: { suspend_until: until, on_expiry: "revoke", committing_party: "svc:ops" } });
+    const suspended = versionOf(issued.missionId);
+    controlledClock.advance(60_000);
+    const fired = failNextAttribution();
+    const refused = await revoke7009(issued.refreshToken);
+    vi.restoreAllMocks();
+    expect(fired()).toBe(true);
+    expect(refused).toEqual({ status: 500, body: JSON.stringify({ error: "server_error", error_description: "oops! something went wrong" }) });
+    const grantId = as.kernel.get(issued.missionId)?.grant_id as string;
+    const staged = () => as.kernel.db.prepare("SELECT COUNT(*) AS n FROM lineage_revocations WHERE grant_id = ?").get(grantId);
+    expect(staged()).toEqual({ n: 0 });
+    expect(as.kernel.get(issued.missionId)).toMatchObject({ state: "suspended", version: suspended });
+    expect(await revoke7009(issued.refreshToken)).toEqual(ACCEPTED);
+    expect(as.kernel.get(issued.missionId)?.termination).toEqual({ reason: "revoked", terminated_at: until, version: suspended + 1 });
+    expect(staged()).toEqual({ n: 0 });
+    expect(recorded(issued.missionId)).toEqual([
+      { version: suspended + 1, operation: "revoke", cause: "schedule", authorizedBy: "svc:ops", committedAt: expect.any(String) },
+    ]);
+  });
+
   it("expiry records no attribution, its deadline being the record; a revocation reported at or after expires_at records none and leaves the Mission expired", async () => {
     const expiring = await lineage();
     pastExpiry(expiring.missionId);

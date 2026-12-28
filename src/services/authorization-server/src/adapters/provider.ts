@@ -1846,8 +1846,10 @@ export function buildProvider(opts: AdapterOptions): Provider {
   /**
    * @spec mission-base#gating, mission-base#lifecycle (#2095): end the
    * Mission whose approval grant is `grantId` `revoked`, once its lineage is
-   * revoked, unless its stored state is already terminated. The request is
-   * recorded first, so the end holds when the transition cannot commit.
+   * revoked, unless it already ended: the kernel applies the clock first and
+   * records nothing for a Mission that then reads ended by another cause,
+   * whose ending stands. Otherwise the request is recorded first, so the end
+   * holds when the transition cannot commit.
    * Shared by the `grant.revoked` listener and the reuse the credential
    * associations detect ({@link lineageReuse}).
    */
@@ -1858,9 +1860,9 @@ export function buildProvider(opts: AdapterOptions): Provider {
     try {
       kernel.transition(record.id, "revoke");
     } catch {
-      // The recorded request already ends the Mission at every read, and
-      // the next read commits it; a Mission that expired first keeps
-      // `expired`.
+      // A recorded request already ends the Mission at every read, and the
+      // next read commits it; a Mission that had already ended keeps that
+      // ending, which the clock committed or every read still reports.
     }
   };
   /**

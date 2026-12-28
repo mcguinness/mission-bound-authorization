@@ -29,6 +29,7 @@ import {
   LifecycleConflictError,
   type LifecycleCommit,
   MissionKernel,
+  MissionStateUnavailableError,
   type MissionRecord,
   STATUS_INVALID,
   STATUS_SUSPENDED,
@@ -564,33 +565,91 @@ describe("a child's pending lineage revocation outranks its parent's ending, and
     }
   });
 
-  it("a revocation reported once the Mission already reads ended through its parent stages nothing: the child keeps parent_terminated at the parent's instant, with no attribution", () => {
+  const stagedFor = (...grants: string[]) =>
+    (
+      kernel.db
+        .prepare(`SELECT COUNT(*) AS n FROM lineage_revocations WHERE grant_id IN (${grants.map(() => "?").join(", ")})`)
+        .get(...grants) as { n: number }
+    ).n;
+  const report = (grantId: string, id: string) =>
+    kernel.requestLineageRevocation(grantId, { cause: "request", operation: "token-revocation", actingParty: { id, kind: "client" } });
+
+  it("a revocation reported once the Mission already reads ended through an ancestor stages nothing: a child's report and a grandchild's reuse, while no ending can be written, leave both parent_terminated at the parent's instant, unattributed", () => {
     const parent = approve();
     kernel.bindGrant(parent.id, "parent-lineage-1");
     const child = childOf(parent.id);
     kernel.bindGrant(child.id, "child-lineage-3");
+    const grandchild = childOf(child.id, "grandchild-agent");
+    kernel.bindGrant(grandchild.id, "grandchild-lineage-1");
     // The parent's revocation is accepted and not yet committed.
     kernel.requestLineageRevocation("parent-lineage-1", { cause: "reuse", operation: "revoke" });
     const projected = kernel.observedRecord(child.id)?.termination;
     expect(projected).toMatchObject({ reason: "parent_terminated", terminated_at: REVOKED_AT, parent: parent.id });
-    // Later the child's client reports a revocation, staged and then
-    // committed as the provider's revokeLineage does.
+    // Later, while no ending can be written, the child's client reports a
+    // revocation and the grandchild's credential is reused, each staged and
+    // then committed as the provider's revokeLineage does.
     clock = new Date(LATER);
-    kernel.requestLineageRevocation("child-lineage-3", {
-      cause: "request",
-      operation: "token-revocation",
-      actingParty: { id: "child-agent", kind: "client" },
-    });
-    expect(kernel.observedRecord(child.id)?.termination).toEqual(projected);
+    failTerminationWrites();
+    report("child-lineage-3", "child-agent");
+    kernel.requestLineageRevocation("grandchild-lineage-1", { cause: "reuse", operation: "revoke" });
     expect(() => kernel.transition(child.id, "revoke")).toThrow();
-    expect(kernel.get(child.id)?.termination).toEqual({ ...projected, version: child.version + 1 });
-    // The parent's own commit, when it lands, leaves the child as it was.
+    expect(() => kernel.transition(grandchild.id, "revoke")).toThrow();
+    expect(kernel.observedRecord(child.id)?.termination).toEqual(projected);
+    restoreTerminationWrites();
+    expect(stagedFor("child-lineage-3", "grandchild-lineage-1")).toBe(0);
+    // The parent's commit, when it lands, carries both down at its instant.
     expect(kernel.currentRecord(parent.id)?.termination).toMatchObject({ reason: "revoked", terminated_at: REVOKED_AT });
     expect(kernel.get(child.id)?.termination).toEqual({ ...projected, version: child.version + 1 });
+    expect(kernel.get(grandchild.id)?.termination).toMatchObject({ reason: "parent_terminated", terminated_at: REVOKED_AT, parent: child.id });
     expect(kernel.transitionAttributions(child.id)).toEqual([]);
+    expect(kernel.transitionAttributions(grandchild.id)).toEqual([]);
   });
 
-  it("a revocation reported while an ancestor cannot be read is staged all the same, failing closed: once the parent reads again, the child reads revoked at its request", () => {
+  it("an ancestor's due revocation schedule commits before a grandchild's later report, carrying the lineage at the deadline, unattributed", () => {
+    const DEADLINE = "2026-07-01T00:00:30.000Z";
+    const parent = approve();
+    const child = childOf(parent.id);
+    const grandchild = childOf(child.id, "grandchild-agent");
+    kernel.bindGrant(grandchild.id, "grandchild-lineage-7");
+    kernel.transition(parent.id, "suspend", { schedule: { suspend_until: DEADLINE, on_expiry: "revoke", committing_party: "svc:ops" } });
+    expect(kernel.get(grandchild.id)?.state).toBe("suspended");
+    clock = new Date(LATER);
+    report("grandchild-lineage-7", "grandchild-agent");
+    expect(kernel.get(parent.id)?.termination).toMatchObject({ reason: "revoked", terminated_at: DEADLINE });
+    expect(kernel.get(child.id)?.termination).toMatchObject({ reason: "parent_terminated", terminated_at: DEADLINE, parent: parent.id });
+    expect(kernel.get(grandchild.id)?.termination).toMatchObject({ reason: "parent_terminated", terminated_at: DEADLINE, parent: child.id });
+    expect(() => kernel.transition(grandchild.id, "revoke")).toThrow();
+    expect(stagedFor("grandchild-lineage-7")).toBe(0);
+    expect(kernel.transitionAttributions(grandchild.id)).toEqual([]);
+  });
+
+  it("a due schedule that cannot be applied refuses the report: nothing is staged, and the retry commits the schedule's revocation at its deadline, as the schedule's", () => {
+    const DEADLINE = "2026-07-01T00:00:30.000Z";
+    const m = approve();
+    kernel.bindGrant(m.id, "lineage-grant-scheduled");
+    kernel.transition(m.id, "suspend", { schedule: { suspend_until: DEADLINE, on_expiry: "revoke", committing_party: "svc:ops" } });
+    const suspended = (kernel.get(m.id) as MissionRecord).version;
+    clock = new Date(LATER);
+    failTerminationWrites();
+    try {
+      expect(() => report("lineage-grant-scheduled", "agent")).toThrow(MissionStateUnavailableError);
+    } finally {
+      restoreTerminationWrites();
+    }
+    expect(stagedFor("lineage-grant-scheduled")).toBe(0);
+    report("lineage-grant-scheduled", "agent");
+    expect(kernel.get(m.id)?.termination).toEqual({ reason: "revoked", terminated_at: DEADLINE, version: suspended + 1 });
+    expect(stagedFor("lineage-grant-scheduled")).toBe(0);
+    expect(kernel.transitionAttributions(m.id).at(-1)).toEqual({
+      version: suspended + 1,
+      operation: "revoke",
+      cause: "schedule",
+      authorizedBy: "svc:ops",
+      committedAt: LATER,
+    });
+  });
+
+  it("a revocation reported while an ancestor cannot be read is staged all the same, failing closed: the child reads revoked at its request at once, and still once the parent reads again", () => {
     const parent = approve();
     const child = childOf(parent.id);
     kernel.bindGrant(child.id, "child-lineage-4");
@@ -603,6 +662,7 @@ describe("a child's pending lineage revocation outranks its parent's ending, and
       operation: "token-revocation",
       actingParty: { id: "child-agent", kind: "client" },
     });
+    expect(kernel.observedRecord(child.id)?.termination).toEqual({ reason: "revoked", terminated_at: REVOKED_AT });
     setParent("state = 'active', termination_json = NULL");
     expect(kernel.observedRecord(child.id)?.termination).toEqual({ reason: "revoked", terminated_at: REVOKED_AT });
   });

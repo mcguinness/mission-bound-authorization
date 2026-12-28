@@ -5710,21 +5710,29 @@ export class MissionKernel {
   }
 
   /**
-   * @spec mission-base#lifecycle, mission-base#gating (#2095, D1383 P0): record
-   * that the AS accepted the revocation of the grant lineage `grantId`, before
-   * the Mission's `revoked` transition commits. One statement, no compare-and-
-   * set: a write that fails throws, so the revocation is not answered as done.
-   * The record holds until that transition commits ({@link observe}).
+   * @spec mission-base#lifecycle, mission-base#gating (#2095, D1383 P0, D1480
+   * KF1): accept the revocation of the grant lineage `grantId`, recorded
+   * before the Mission's `revoked` transition commits, so the end holds when
+   * that commit fails ({@link observe}). The first reported ending stands:
+   * the clock is applied first along the lineage, root first, so whatever is
+   * already due commits with its own cause, time and attribution (an
+   * ancestor's or the Mission's expiry, accepted revocation or due suspension
+   * schedule), and a Mission that then reads ended by another cause records
+   * nothing. A due schedule that cannot be applied raises
+   * {@link MissionStateUnavailableError} and nothing is recorded, so the
+   * report is not answered as done. An unreadable ancestor proves no ending:
+   * the request is recorded, failing closed, and the Mission reads revoked at
+   * once. The record is one statement, no compare-and-set: a write that fails
+   * throws.
    */
   requestLineageRevocation(grantId: string, source?: LineageRevocationSource): void {
-    // @spec mission-base#lifecycle (D1480 KF1): the first reported ending
-    // stands. A Mission that already reads ended by another cause (its
-    // expiry, or an ancestor's ending not yet committed) stages nothing, so
-    // a later report never changes its cause, time or attribution. An
-    // unreadable ancestor proves no ending: the request is staged, failing
-    // closed, and holds once the ancestor reads again.
-    const record = this.findByGrant(grantId);
-    if (record && !this.observeLineageRevocation(record)) {
+    const found = this.findByGrant(grantId);
+    if (found && !this.observeLineageRevocation(found)) {
+      for (const id of this.lineageRootFirst(found)) {
+        const stored = this.get(id);
+        if (stored) this.applyExpiry(stored);
+      }
+      const record = this.get(found.id) ?? found;
       const observed = this.observe(record);
       if (observed.state === "terminated" && observed.termination?.reason !== UNKNOWN_TERMINATION_REASON) return;
     }
@@ -5736,6 +5744,20 @@ export class MissionKernel {
         "INSERT OR IGNORE INTO lineage_revocations (grant_id, requested_at, cause, operation, acting_party, acting_party_kind) VALUES (?, ?, ?, ?, ?, ?)",
       )
       .run(grantId, this.now().toISOString(), source?.cause ?? null, source?.operation ?? null, party?.id ?? null, party?.kind ?? null);
+  }
+
+  /**
+   * The ids of `record`'s lineage, root first and `record` last, through at
+   * most the 64 ancestors {@link observe} walks.
+   */
+  private lineageRootFirst(record: MissionRecord): string[] {
+    const ids = [record.id];
+    let parentId = record.parent?.id;
+    for (let depth = 0; parentId && depth <= 64; depth += 1) {
+      ids.unshift(parentId);
+      parentId = this.get(parentId)?.parent?.id;
+    }
+    return ids;
   }
 
   /**
