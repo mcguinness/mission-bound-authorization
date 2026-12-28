@@ -1249,6 +1249,25 @@ describe("a due schedule whose transition cannot be persisted (@spec status#miss
  * response discloses the record.
  */
 describe("the acting party of each committed transition is recorded with the commit (@spec status#lifecycle-authorization, mission-base#management, D1478 K5)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** Fail the next attribution insert once, as a storage fault would; the returned probe says whether it fired. */
+  function failNextAttribution(): () => boolean {
+    const db = as.kernel.db;
+    const prepare = db.prepare.bind(db);
+    let failed = false;
+    vi.spyOn(db, "prepare").mockImplementation(((sql: string) => {
+      if (!failed && sql.includes("INSERT INTO mission_transition_attributions")) {
+        failed = true;
+        throw new Error("SQLITE_IOERR: disk I/O error");
+      }
+      return prepare(sql);
+    }) as typeof db.prepare);
+    return () => failed;
+  }
+
   /** The owner's endpoint token with `mission:end`, by the client credentials grant. */
   async function ownerEndToken(): Promise<string> {
     const assertion = await new SignJWT({})
@@ -1356,23 +1375,13 @@ describe("the acting party of each committed transition is recorded with the com
   });
 
   it("commits the attribution with the transition: when it cannot be written, neither the Lifecycle transition nor the record DELETE commits, and the retry records it", async () => {
-    const db = as.kernel.db;
-    const prepare = db.prepare.bind(db);
-    const failOnce = () => {
-      let failed = false;
-      vi.spyOn(db, "prepare").mockImplementation(((sql: string) => {
-        if (!failed && sql.includes("INSERT INTO mission_transition_attributions")) {
-          failed = true;
-          throw new Error("SQLITE_IOERR: disk I/O error");
-        }
-        return prepare(sql);
-      }) as typeof db.prepare);
-    };
     const m = approve();
-    failOnce();
+    let fired = failNextAttribution();
     const refused = await op(deputy, { mission_id: m.id, operation: "suspend" });
     vi.restoreAllMocks();
-    expect(refused.status, refused.text).not.toBe(200);
+    expect(fired()).toBe(true);
+    expect(refused.status, refused.text).toBe(503);
+    expect(JSON.parse(refused.text)).toMatchObject({ error: "unavailable" });
     expect(stored(as.kernel, m.id)).toMatchObject({ state: "active", version: m.version });
     expect(events(as.kernel, m.id).filter((e) => e.state === "suspended")).toEqual([]);
     expect(as.kernel.transitionAttributions(m.id)).toEqual([]);
@@ -1380,10 +1389,11 @@ describe("the acting party of each committed transition is recorded with the com
     expect(as.kernel.transitionAttributions(m.id)).toMatchObject([requested(m.version + 1, "suspend", deputy.clientId, "client")]);
 
     const r = approve();
-    failOnce();
+    fired = failNextAttribution();
     const deleted = await revoke(r.id);
     vi.restoreAllMocks();
-    expect(deleted).not.toBe(204);
+    expect(fired()).toBe(true);
+    expect(deleted).toBe(503);
     expect(stored(as.kernel, r.id)).toMatchObject({ state: "active", version: r.version });
     expect(as.kernel.transitionAttributions(r.id)).toEqual([]);
     expect(await revoke(r.id)).toBe(204);
@@ -1391,26 +1401,16 @@ describe("the acting party of each committed transition is recorded with the com
   });
 
   it("commits a schedule's replacement and a due schedule's transition with their attributions: when the attribution cannot be written, the replacement is refused and the due transition is retried, neither committing until it records (D1478 K5, re-review)", async () => {
-    const db = as.kernel.db;
-    const prepare = db.prepare.bind(db);
-    const failOnce = () => {
-      let failed = false;
-      vi.spyOn(db, "prepare").mockImplementation(((sql: string) => {
-        if (!failed && sql.includes("INSERT INTO mission_transition_attributions")) {
-          failed = true;
-          throw new Error("SQLITE_IOERR: disk I/O error");
-        }
-        return prepare(sql);
-      }) as typeof db.prepare);
-    };
     const m = approve();
     expect((await op(deputy, { mission_id: m.id, operation: "suspend", suspend_until: at(60), on_expiry: "resume" })).status).toBe(200);
     const first = [expect.objectContaining(requested(m.version + 1, "suspend", deputy.clientId, "client"))];
     // A replacing suspend whose attribution fails commits no replacement.
-    failOnce();
+    let fired = failNextAttribution();
     const replacing = await op(operator, { mission_id: m.id, operation: "suspend", suspend_until: at(120), on_expiry: "resume" });
     vi.restoreAllMocks();
-    expect(replacing.status, replacing.text).not.toBe(200);
+    expect(fired()).toBe(true);
+    expect(replacing.status, replacing.text).toBe(503);
+    expect(JSON.parse(replacing.text)).toMatchObject({ error: "unavailable" });
     expect(stored(as.kernel, m.id)).toMatchObject({ state: "suspended", version: m.version + 1 });
     expect(as.kernel.get(m.id)?.schedule).toMatchObject({ committing_party: deputy.clientId });
     expect(as.kernel.transitionAttributions(m.id)).toEqual(first);
@@ -1418,9 +1418,10 @@ describe("the acting party of each committed transition is recorded with the com
     const second = [...first, expect.objectContaining(requested(m.version + 2, "suspend", operator.clientId, "client"))];
     expect(as.kernel.transitionAttributions(m.id)).toEqual(second);
     // The due schedule's transition, its attribution failing once, commits nothing; the retry commits both.
-    failOnce();
+    fired = failNextAttribution();
     await clock.advance(120_000);
     vi.restoreAllMocks();
+    expect(fired()).toBe(true);
     expect(stored(as.kernel, m.id)).toMatchObject({ state: "suspended", version: m.version + 2 });
     expect(as.kernel.transitionAttributions(m.id)).toEqual(second);
     await clock.advance(1_000);
