@@ -5747,8 +5747,8 @@ export class MissionKernel {
   }
 
   /**
-   * The ids of `record`'s lineage, root first and `record` last, through at
-   * most the 64 ancestors {@link observe} walks.
+   * The ids of `record`'s lineage, root first and `record` last, through the
+   * same ancestors {@link observe} walks (at most 65).
    */
   private lineageRootFirst(record: MissionRecord): string[] {
     const ids = [record.id];

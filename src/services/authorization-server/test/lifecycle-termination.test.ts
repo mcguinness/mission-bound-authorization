@@ -616,6 +616,7 @@ describe("a child's pending lineage revocation outranks its parent's ending, and
     clock = new Date(LATER);
     report("grandchild-lineage-7", "grandchild-agent");
     expect(kernel.get(parent.id)?.termination).toMatchObject({ reason: "revoked", terminated_at: DEADLINE });
+    expect(kernel.transitionAttributions(parent.id).at(-1)).toMatchObject({ operation: "revoke", cause: "schedule", authorizedBy: "svc:ops" });
     expect(kernel.get(child.id)?.termination).toMatchObject({ reason: "parent_terminated", terminated_at: DEADLINE, parent: parent.id });
     expect(kernel.get(grandchild.id)?.termination).toMatchObject({ reason: "parent_terminated", terminated_at: DEADLINE, parent: child.id });
     expect(() => kernel.transition(grandchild.id, "revoke")).toThrow();

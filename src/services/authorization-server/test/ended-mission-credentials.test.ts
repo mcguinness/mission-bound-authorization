@@ -1629,6 +1629,8 @@ describe("the source of each lineage revocation is recorded with the commit that
     const held = versionOf(resuming.missionId);
     // Both deadlines pass, and nothing applies either schedule before the reports.
     controlledClock.advance(60_000);
+    expect(as.kernel.get(revoking.missionId)).toMatchObject({ state: "suspended", version: suspended });
+    expect(as.kernel.get(resuming.missionId)).toMatchObject({ state: "suspended", version: held });
     expect(await revoke7009(revoking.refreshToken)).toEqual(ACCEPTED);
     expect(as.kernel.get(revoking.missionId)?.termination).toEqual({ reason: "revoked", terminated_at: revokeAt.suspend_until, version: suspended + 1 });
     expect(recorded(revoking.missionId)).toEqual([
