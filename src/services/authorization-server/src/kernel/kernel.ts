@@ -4015,11 +4015,13 @@ export class MissionKernel {
    * row's termination is `parent_terminated` with its immediate `parent`, the
    * cascade's one instant and `origin` (`cascade`, the ancestor whose
    * supersession started it), plus `carried_to` exactly when `carriedTo` names
-   * a committed replacement. Precedence (D1482): the carryover's cascade is
-   * the row's ancestor ending, and the shared precedence selects among it and
-   * the row's own endings at this decision instant ({@link ownEndings}): an
-   * own ending at or before the cascade's instant terminates the row with
-   * that cause, time and attribution.
+   * a committed replacement. Precedence (D1482): the carryover's cascade and
+   * the row's own parent's ending are its ancestor endings, and the shared
+   * precedence selects among them and the row's own endings at this decision
+   * instant ({@link ownEndings}): an own ending at or before the cascade's
+   * instant terminates the row with that cause, time and attribution, and a
+   * parent that ended first by a cause of its own gives the row its instant
+   * and origin (child-delegation#child-state).
    */
   carryTerminalInCallerTx(
     record: MissionRecord,
@@ -4045,7 +4047,16 @@ export class MissionKernel {
           ...(outcome.carriedTo ? { carried_to: outcome.carriedTo } : {}),
         },
       };
-      const ending = earliestEnding([...this.ownEndings(record, at), carried]) ?? carried;
+      // The row's own parent may have ended first, by a cause of its own:
+      // then the row takes that parent's instant and origin. At equal
+      // instants the carried cascade, listed first, keeps `carried_to`.
+      const parentEnding = this.ancestorEnding(record, at, 0);
+      const ending =
+        earliestEnding([
+          ...this.ownEndings(record, at),
+          carried,
+          ...(parentEnding && parentEnding !== "unreadable" ? [parentEnding] : []),
+        ]) ?? carried;
       const termination: Termination = { ...ending.termination, version: record.version + 1 };
       // setState's guarded CAS, verbatim: the transition is admitted from the
       // stored row, never the caller's snapshot, and clears any schedule.

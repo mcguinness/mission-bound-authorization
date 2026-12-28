@@ -1242,6 +1242,35 @@ describe("Child Mission Carryover with the switch turned off (@spec child-delega
     ).toMatchObject({ state: "approved", redeemed: 0 });
   });
 
+  it("a grandchild under a child whose own revocation fell due before completion ends at its parent's instant, with its parent as origin, whether completion or a read decides it first (child-delegation#child-state, D1482)", () => {
+    const start = Date.parse("2026-07-01T00:00:00Z");
+    const deadline = new Date(start + 20_000).toISOString();
+    for (const readFirst of [false, true]) {
+      clock = new Date(start);
+      kernel = mkKernel();
+      const pred = approvePredecessor();
+      const child = addChild(pred.id, "child-a");
+      const grandchild = addChild(child.id, "grandchild-a");
+      kernel.transition(child.id, "suspend", { schedule: { suspend_until: deadline, on_expiry: "revoke", committing_party: "svc:ops" } });
+      const run = openApproved(pred.id, { config: config({ exclusionPolicy: DISCLOSED }) });
+      clock = new Date(start + 30_000);
+      if (readFirst) kernel.currentRecord(grandchild.id);
+      const out = redeem(run);
+      expect("error" in out, `readFirst=${readFirst}`).toBe(false);
+      const childEnd = kernel.get(child.id) as MissionRecord;
+      expect(childEnd.termination, `readFirst=${readFirst}`).toEqual({ reason: "revoked", terminated_at: deadline, version: child.version + 2 });
+      expect(kernel.transitionAttributions(child.id).at(-1)).toMatchObject({ cause: "schedule", authorizedBy: "svc:ops" });
+      expect(kernel.get(grandchild.id)?.termination, `readFirst=${readFirst}`).toEqual({
+        reason: "parent_terminated",
+        terminated_at: deadline,
+        parent: child.id,
+        origin: child.id,
+        origin_reason: "revoked",
+        version: grandchild.version + 2,
+      });
+    }
+  });
+
   it("one redemption is one decision: on a clock that advances at every reading, the successor, its replacement, the carried row, the predecessor's supersession and the evidence record one instant (D1482)", () => {
     let t = Date.parse("2026-07-01T00:00:00Z");
     let ticking = false;

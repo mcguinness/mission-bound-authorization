@@ -1831,7 +1831,8 @@ function applyCarryoverAtDecision(
   // supersession CAS stamps the same one), and `origin` naming the
   // predecessor whose `superseded` termination started the cascade. A row
   // whose own lineage revocation was accepted terminates `revoked`, and one
-  // whose own `expires_at` has passed `expired`, instead.
+  // whose own `expires_at` has passed `expired`, instead; one whose own
+  // ending, or its parent's, came first ends with that ending (D1482).
   const cascadeAt = kernel.nowDate().toISOString();
   const cascade = {
     terminatedAt: cascadeAt,
