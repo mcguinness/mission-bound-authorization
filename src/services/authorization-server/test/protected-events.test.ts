@@ -152,7 +152,7 @@ describe("protected-event ingestion: JWS source verification -> deterministic co
     expect(as.kernel.get(m.id)?.version).toBe(m.version + 1);
   });
 
-  it("a protected event whose containment cannot be attributed commits nothing: no narrowing, no version, no attribution; the retry commits both once (D1480 KF3)", async () => {
+  it("a protected event whose containment cannot be attributed changes nothing on the Mission: no narrowing, no version, no attribution; the retry commits both once (D1480 KF3)", async () => {
     const m = approve();
     const before = as.kernel.get(m.id) as MissionRecord;
     as.kernel.db.exec("CREATE TEMP TRIGGER test_refuse_event_contain_attribution BEFORE INSERT ON mission_transition_attributions WHEN NEW.operation = 'contain' BEGIN SELECT RAISE(ABORT, 'attribution fault'); END");
