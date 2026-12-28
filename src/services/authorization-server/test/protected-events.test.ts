@@ -152,6 +152,32 @@ describe("protected-event ingestion: JWS source verification -> deterministic co
     expect(as.kernel.get(m.id)?.version).toBe(m.version + 1);
   });
 
+  it("a protected event whose containment cannot be attributed commits nothing: no narrowing, no version, no attribution; the retry commits both once (D1480 KF3)", async () => {
+    const m = approve();
+    const before = as.kernel.get(m.id) as MissionRecord;
+    as.kernel.db.exec("CREATE TEMP TRIGGER test_refuse_event_contain_attribution BEFORE INSERT ON mission_transition_attributions WHEN NEW.operation = 'contain' BEGIN SELECT RAISE(ABORT, 'attribution fault'); END");
+    try {
+      const refused = await post(m.id, await sign(soc, eventPayload(m.id, "content.tainted_read", "svc:soc", "ev-attr-fault-1")));
+      // The endpoint answers a fault outside its named refusals as it always
+      // has, unknown_mission; what matters here is that nothing committed.
+      expect(refused).toEqual({ status: 404, body: { error: "protected_event_rejected", rejection_reason: "unknown_mission" } });
+    } finally { as.kernel.db.exec("DROP TRIGGER test_refuse_event_contain_attribution"); }
+    expect(as.kernel.get(m.id)).toEqual(before);
+    expect(as.kernel.transitionAttributions(m.id)).toEqual([]);
+    const retry = await post(m.id, await sign(soc, eventPayload(m.id, "content.tainted_read", "svc:soc", "ev-attr-fault-1")));
+    expect(retry.status, JSON.stringify(retry.body)).toBe(200);
+    expect(retry.body.containment_version).toBe(1);
+    expect(as.kernel.transitionAttributions(m.id)).toEqual([
+      {
+        version: before.version + 1,
+        operation: "contain",
+        cause: "request",
+        actingParty: { id: "svc:soc", kind: "event-source" },
+        committedAt: expect.any(String),
+      },
+    ]);
+  });
+
   it("authenticated event, unknown event_type -> 422, no version bump, rejected record (advisory stamped)", async () => {
     const m = approve();
     const before = as.kernel.get(m.id)?.version;

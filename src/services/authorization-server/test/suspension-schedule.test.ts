@@ -1612,7 +1612,7 @@ describe("the acting party of each committed transition is recorded with the com
     }
   });
 
-  it("rebuilds the earlier attribution table in one transaction: an open that fails while copying the rows changes nothing, and the next open keeps every row (D1480 KF1, KF3)", async () => {
+  it("rebuilds the earlier attribution table in one transaction: an open whose copy fails leaves every row in the earlier table, and the next open rebuilds it keeping every row (D1480 KF1, KF3)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "mission-attribution-rebuild-fault-"));
     const file = join(dir, "kernel.db");
     const issuer = "http://localhost:14843";

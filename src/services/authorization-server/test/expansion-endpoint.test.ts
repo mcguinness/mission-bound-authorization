@@ -1291,6 +1291,8 @@ describe("expansion wire: DEFERRED widening via the DTR substrate (@spec expansi
       ["client_id", "committed_at", "created_at", "event_id", "expires_at", "id", "issuer", "prior_state", "state", "termination", "version"],
     ]);
     expect(terminal[0]?.termination).toEqual(superseded.termination);
+    const stored = as.kernel.db.prepare("SELECT termination_json FROM missions WHERE id = ?").get(pred.missionId) as { termination_json: string };
+    expect(JSON.parse(stored.termination_json)).toEqual(superseded.termination);
   });
 
   it("a deferral-retirement fault rolls back successor, supersession and outbox as one transaction", async () => {
