@@ -532,6 +532,7 @@ a check at the next guarded transaction, after that write committed.
 | Table | Module | Writes |
 |---|---|---|
 | `missions` | `kernel.ts` | managed (insert, transitions, containment, discharge latch, schedule, status-list slot, supersession, carryover's version check); statement (`bindGrant`, `bindFirstGrant`, the derivation count and its refund) |
+| `mission_transition_attributions` | `kernel.ts` | managed (with the transition it attributes: a request's `suspend`, `resume`, `complete` or record `DELETE`, a schedule's replacement, and a due schedule's transition); never pruned (D1478 K5) |
 | `approval_reservations` | `kernel.ts` | statement (`reserveApproval` and `recordApprovalOutcome`, the authorization response a resume gave a decision, each with its bounded prune of lapsed reservations; the full prune at open; `sweepExpired`, the scheduled sweep the AS runs on its `expirySweep` interval with no request, approval or restart, which deletes every lapsed reservation and erases every recorded response past its `outcome_expires_at`); boot (the outcome columns' migration) |
 | `approval_decision_provenance` | `kernel.ts` | managed (with the Mission insert at the approval decision) |
 | `lineage_revocations` | `kernel.ts` | statement (`requestLineageRevocation`, before the `revoked` transition it ends the Mission with) |

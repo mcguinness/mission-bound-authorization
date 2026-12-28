@@ -436,6 +436,7 @@ const KERNEL_TABLE_INVENTORY = [
   "mission_credential_associations",
   "mission_deferred_authorization_codes",
   "mission_tombstones",
+  "mission_transition_attributions",
   "missions",
   "none_first_deliveries",
   "progressive_refusals",
