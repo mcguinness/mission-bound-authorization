@@ -602,4 +602,39 @@ describe("the Mission Record endpoint refuses a valid access token the AS issued
     const own = await raw(url(main, missionId), { authorization: await token(main, "owner"), accept: SIGNED, "mission-nonce": nonce(), "mission-audience": RESOURCE });
     expect(own.status, own.text).toBe(200);
   });
+
+  it("refuses a record endpoint token bound to a key, by DPoP (jkt) or by certificate (x5t#S256), though it carries mission:read and its client owns the Mission: 401 with the invalid_token challenge, alike for the Mission and an unknown identifier, reading no Mission; minted the same way unbound, it reads the Mission (@spec mission-base#management, W2 closure item 2)", async () => {
+    const missionId = mission(main).id;
+    const provider = main.as.provider;
+    const ResourceServer = (provider as unknown as { ResourceServer: new (identifier: string, data: unknown) => unknown }).ResourceServer;
+    const client = await provider.Client.find(CLIENT);
+    if (!client) throw new Error(`${CLIENT} is registered`);
+    const audience = `${main.issuer}/missions`;
+    // Minted as the client credentials grant mints a record endpoint token:
+    // opaque, ap-agent's, mission:read, for the record endpoint.
+    const mint = async (binding: Record<string, string>) => {
+      const minted = new provider.ClientCredentials({ client, scope: "mission:read" });
+      Object.assign(minted, binding);
+      (minted as unknown as { resourceServer: unknown }).resourceServer = new ResourceServer(audience, {
+        audience,
+        scope: "mission:read",
+        accessTokenFormat: "opaque",
+        accessTokenTTL: 300,
+      });
+      return minted.save();
+    };
+    for (const [member, value] of [["jkt", "A".repeat(43)], ["x5t#S256", "B".repeat(43)]] as const) {
+      const bound = await mint({ [member]: value });
+      const found = await provider.ClientCredentials.find(bound);
+      expect(found?.isValid, member).toBe(true);
+      expect(found?.clientId, member).toBe(CLIENT);
+      expect(found?.aud, member).toBe(audience);
+      expect(found?.scopes.has("mission:read"), member).toBe(true);
+      expect((found as unknown as Record<string, unknown>)[member], member).toBe(value);
+      await refusedAsUnusable(missionId, `Bearer ${bound}`);
+    }
+    const unbound = await mint({});
+    const own = await raw(url(main, missionId), { authorization: `Bearer ${unbound}`, accept: SIGNED, "mission-nonce": nonce(), "mission-audience": RESOURCE });
+    expect(own.status, own.text).toBe(200);
+  });
 });
