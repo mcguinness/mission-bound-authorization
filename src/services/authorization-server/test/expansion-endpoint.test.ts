@@ -34,7 +34,7 @@ const FLOOR_SESSIONS = new ApprovalSessionStore();
 
 import { type Server } from "node:http";
 import { intentHash, type JsonValue } from "@mission/core";
-import { APPROVAL_FLOOR, CANONICAL_RESOURCE, contractsRequiring, currentContractRef } from "@mission/demo-data";
+import { APPROVAL_FLOOR, AUTHORITY_SOURCES, CANONICAL_RESOURCE, contractsRequiring, currentContractRef } from "@mission/demo-data";
 import {
   calculateJwkThumbprint,
   compactVerify,
@@ -105,6 +105,14 @@ let apev = 0;
  * never redefines).
  */
 const CARRY_ACTOR = "test-carryover-child";
+/** A TEST-ONLY public client (`none`) that owns a Mission and expands it (D1480 KF3). */
+const PUBLIC_AGENT = "test-public-agent";
+type MissionClient = "ap-agent" | typeof PUBLIC_AGENT;
+/** The client's authentication at the token and PAR endpoints: its assertion, or a public client's identifier. */
+const clientAuthFor = async (client: MissionClient): Promise<Record<string, string>> =>
+  client === PUBLIC_AGENT
+    ? { client_id: PUBLIC_AGENT }
+    : { client_assertion: await clientAssertion(), client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer" };
 let carryActorKey: CryptoKey;
 let carryDpop: DpopKeys;
 
@@ -143,6 +151,7 @@ async function rawProof(claims: Record<string, unknown>, keys: DpopKeys = dpopKe
 async function tokenRequest(
   params: Record<string, string>,
   makeProof?: (extra: Record<string, unknown>) => Promise<string>,
+  client: MissionClient = "ap-agent",
 ): Promise<Response> {
   const htu = `${ISSUER}/token`;
   const proof = makeProof ?? ((extra: Record<string, unknown>) => dpopProof(htu, "POST", extra));
@@ -150,11 +159,7 @@ async function tokenRequest(
     fetch(htu, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", dpop: await proof(extra) },
-      body: new URLSearchParams({
-        ...params,
-        client_assertion: await clientAssertion(),
-        client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
-      }).toString(),
+      body: new URLSearchParams({ ...params, ...(await clientAuthFor(client)) }).toString(),
     });
   let res = await send();
   const nonce = res.headers.get("dpop-nonce");
@@ -217,15 +222,22 @@ const intentJson = (goal: string, _actions: string[], expiresAt: string = FAR_EX
  * approved actions parametrize whether a later expansion widens or is refused
  * as non-widening.
  */
-async function issuePredecessor(actions: string[]): Promise<{ missionId: string; accessToken: string; refreshToken: string }> {
-  const { code, verifier } = await approvedCode(actions);
-  const tok = await tokenRequest({
-    grant_type: "authorization_code",
-    code,
-    redirect_uri: REDIRECT_URI,
-    code_verifier: verifier,
-    resource: RESOURCE,
-  });
+async function issuePredecessor(
+  actions: string[],
+  client: MissionClient = "ap-agent",
+): Promise<{ missionId: string; accessToken: string; refreshToken: string }> {
+  const { code, verifier } = await approvedCode(actions, client);
+  const tok = await tokenRequest(
+    {
+      grant_type: "authorization_code",
+      code,
+      redirect_uri: REDIRECT_URI,
+      code_verifier: verifier,
+      resource: RESOURCE,
+    },
+    undefined,
+    client,
+  );
   const body = (await tok.json()) as { access_token: string; refresh_token: string };
   expect(tok.status, JSON.stringify(body)).toBe(200);
   const claims = decodeJwt(body.access_token) as { mission: { id: string } };
@@ -233,7 +245,7 @@ async function issuePredecessor(actions: string[]): Promise<{ missionId: string;
 }
 
 /** The PAR and interactive approval of `issuePredecessor`, stopping at the Mission authorization code. */
-async function approvedCode(actions: string[]): Promise<{ code: string; verifier: string }> {
+async function approvedCode(actions: string[], client: MissionClient = "ap-agent"): Promise<{ code: string; verifier: string }> {
   const jar = new Map<string, string>();
   const verifier = "expansion-endpoint-verifier-0123456789-0123456789";
   const challenge = Buffer.from(
@@ -243,7 +255,7 @@ async function approvedCode(actions: string[]): Promise<{ code: string; verifier
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
-      client_id: "ap-agent",
+      client_id: client,
       response_type: "code",
       redirect_uri: REDIRECT_URI,
       resource: RESOURCE,
@@ -253,14 +265,13 @@ async function approvedCode(actions: string[]): Promise<{ code: string; verifier
       mission_intent: intentJson("Pay Acme invoices", actions),
       ...recordPolicyLifetime,
       authorization_details: JSON.stringify(authority(actions)),
-      client_assertion: await clientAssertion(),
-      client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      ...(await clientAuthFor(client)),
     }).toString(),
   });
   expect(par.status, await par.clone().text()).toBe(201);
   const { request_uri } = (await par.json()) as { request_uri: string };
 
-  let res = await fetch(`${ISSUER}/auth?${new URLSearchParams({ client_id: "ap-agent", request_uri })}`, {
+  let res = await fetch(`${ISSUER}/auth?${new URLSearchParams({ client_id: client, request_uri })}`, {
     redirect: "manual",
   });
   storeCookies(res, jar);
@@ -305,19 +316,24 @@ async function expandViaExchange(
   creationRequestId?: string,
   /** The widening submission's requested ceiling; FAR_EXP unless overridden. */
   expiresAt?: string,
+  client: MissionClient = "ap-agent",
 ): Promise<Response> {
-  return tokenRequest({
-    grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-    subject_token: subjectToken,
-    subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-    requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-    login_hint: "alice",
-    mission_intent: intentJson(goal, actions, expiresAt),
-    authorization_details: JSON.stringify(authority(actions)),
-    // @spec expansion#submission — REQUIRED on every initiation.
-    creation_request_id: creationRequestId ?? crypto.randomUUID(),
-    completion_mode: "deferred",
-  });
+  return tokenRequest(
+    {
+      grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+      subject_token: subjectToken,
+      subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      login_hint: "alice",
+      mission_intent: intentJson(goal, actions, expiresAt),
+      authorization_details: JSON.stringify(authority(actions)),
+      // @spec expansion#submission — REQUIRED on every initiation.
+      creation_request_id: creationRequestId ?? crypto.randomUUID(),
+      completion_mode: "deferred",
+    },
+    undefined,
+    client,
+  );
 }
 
 /**
@@ -327,8 +343,9 @@ async function expandViaExchange(
 async function pollExpansion(
   deferralCode: string,
   makeProof?: (extra: Record<string, unknown>) => Promise<string>,
+  client: MissionClient = "ap-agent",
 ): Promise<Response> {
-  return tokenRequest({ grant_type: DEFERRED_GRANT_TYPE, deferral_code: deferralCode }, makeProof);
+  return tokenRequest({ grant_type: DEFERRED_GRANT_TYPE, deferral_code: deferralCode }, makeProof, client);
 }
 
 function approveDeferral(deferralCode: string): void {
@@ -476,7 +493,23 @@ beforeAll(async () => {
       // The shipped profile's child actor, registered as a client issued
       // refresh tokens (D1411).
       ...actorClients("subagent-extractor"),
+      {
+        client_id: PUBLIC_AGENT,
+        client_name: "Public Mission client (D1480 KF3)",
+        grant_types: ["authorization_code", "refresh_token", TOKEN_EXCHANGE_GRANT_TYPE, DEFERRED_GRANT_TYPE],
+        response_types: ["code"],
+        redirect_uris: [REDIRECT_URI],
+        token_endpoint_auth_method: "none",
+        authorization_details_types: ["mission_resource_access"],
+      },
     ],
+    // The public client is a client of Alice's delegated source, as ap-agent is.
+    authoritySources: {
+      ...AUTHORITY_SOURCES,
+      entries: AUTHORITY_SOURCES.entries.map((e) =>
+        e.id === "acme-people" ? { ...e, clients: [...(e.clients ?? []), PUBLIC_AGENT] } : e,
+      ),
+    },
     // The AS ASSERTS this actor's type, exactly as config does for the shipped one.
     actorProfiles: { [CARRY_ACTOR]: "ai_agent" },
     ...over,
@@ -1209,6 +1242,36 @@ describe("expansion wire: DEFERRED widening via the DTR substrate (@spec expansi
     await expectDenied(await pollExpansion(rb.deferral_code as string));
     expect(as.kernel.allMissions().length).toBe(missionCountBefore);
     expect(as.kernel.get(pred.missionId)?.state).toBe("active");
+  });
+
+  it("a public client's activating poll is recorded as the token holder, by its client identifier with no authentication claimed, apart from the Approver (D1480 KF3)", async () => {
+    const pred = await issuePredecessor(["payments:invoice.read"], PUBLIC_AGENT);
+    const opened = await expandViaExchange(
+      pred.accessToken,
+      "Widen to add remittance (public client)",
+      ["payments:invoice.read", "payments:remittance.send"],
+      undefined,
+      undefined,
+      PUBLIC_AGENT,
+    );
+    const ob = (await opened.json()) as { error?: string; deferral_code?: string };
+    expect(opened.status, JSON.stringify(ob)).toBe(400);
+    expect(ob.error).toBe("authorization_pending");
+    approveDeferral(ob.deferral_code as string);
+    const poll = await pollExpansion(ob.deferral_code as string, undefined, PUBLIC_AGENT);
+    expect(poll.status, await poll.clone().text()).toBe(200);
+    const superseded = as.kernel.get(pred.missionId) as MissionRecord;
+    expect(superseded.termination?.reason).toBe("superseded");
+    expect(as.kernel.transitionAttributions(pred.missionId)).toEqual([
+      {
+        version: superseded.version,
+        operation: "supersede",
+        cause: "request",
+        actingParty: { id: PUBLIC_AGENT, kind: "token-holder" },
+        authorizedBy: JSON.stringify({ iss: ISSUER, sub: "bob" }),
+        committedAt: expect.any(String),
+      },
+    ]);
   });
 
   it("a deferral-retirement fault rolls back successor, supersession and outbox as one transaction", async () => {

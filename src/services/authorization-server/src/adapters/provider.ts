@@ -11319,6 +11319,19 @@ export function lineageRevocationSource(ctx: unknown): LineageRevocationSource |
   return {
     cause: "request",
     operation: "token-revocation",
-    actingParty: { id: clientId, kind: oidc.client?.clientAuthMethod === "none" ? "token-holder" : "client" },
+    actingParty: requestingClient({ clientId, clientAuthMethod: oidc.client?.clientAuthMethod }),
   };
+}
+
+/**
+ * @spec mission-base#lifecycle (D1480 KF1, KF3): the party a client's request
+ * names, as far as the AS can establish it: a client that authenticated by its
+ * identifier, and a public client (`none`, or no method) as the holder of the
+ * credential it presented, named by its client identifier with no
+ * authentication claimed. One rule for every attributed operation a client's
+ * request at the token or revocation endpoint commits.
+ */
+export function requestingClient(client: { clientId: string; clientAuthMethod?: unknown }): TransitionActingParty {
+  const unauthenticated = client.clientAuthMethod === undefined || client.clientAuthMethod === "none";
+  return { id: client.clientId, kind: unauthenticated ? "token-holder" : "client" };
 }

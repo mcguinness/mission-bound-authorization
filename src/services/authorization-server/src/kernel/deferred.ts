@@ -70,6 +70,7 @@ import type {
   MissionIntent,
   MissionRecord,
   TerminalWhenCondition,
+  TransitionActingParty,
 } from "./types.js";
 
 export const DEFERRED_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:deferred";
@@ -1482,10 +1483,11 @@ export class ExpansionDeferralStore {
     activation?: {
       submissionEvidence?: IntentSubmissionEvidenceFact[];
       /**
-       * D1480 KF3: the authenticated client presenting the deferral code,
-       * recorded with the predecessor's supersession beside the Approver.
+       * D1480 KF3: the client presenting the deferral code, as the AS can
+       * establish it, recorded with the predecessor's supersession beside
+       * the Approver.
        */
-      activatingClient?: string;
+      activatingParty?: TransitionActingParty;
     },
   ):
     | DeferralPending
@@ -1676,7 +1678,7 @@ export class ExpansionDeferralStore {
     // other creation paths refuse it.
     let noRenewalForm = false;
     try {
-      txOut = this.redeemInTransaction(row, intent, recorded, approver, submissionEvidence, creationRequestId, activation?.activatingClient);
+      txOut = this.redeemInTransaction(row, intent, recorded, approver, submissionEvidence, creationRequestId, activation?.activatingParty);
       predecessorRefused = txOut === undefined;
     } catch (e) {
       // @spec child-delegation#carryover-commit — a carryover refusal rolls the
@@ -1725,7 +1727,7 @@ export class ExpansionDeferralStore {
     approver: { iss: string; sub: string },
     submissionEvidence: IntentSubmissionEvidenceFact[] | undefined,
     creationRequestId: string | undefined,
-    activatingClient: string | undefined,
+    activatingParty: TransitionActingParty | undefined,
   ): { successor: MissionRecord; predecessorId: string; carryover?: ApplyCarryoverOutcome } | undefined {
     return withTransaction(this.kernel.db, () => {
       // Read-only effective-active re-check inside the transaction (nothing is
@@ -1865,10 +1867,10 @@ export class ExpansionDeferralStore {
         ...(cascadeAt ? { terminatedAt: cascadeAt } : {}),
         // D1480 KF3: the client whose request activates the successor, apart
         // from the Approver accountable for the approval decision.
-        ...(activatingClient
+        ...(activatingParty
           ? {
               attribution: {
-                actingParty: { id: activatingClient, kind: "client" as const },
+                actingParty: activatingParty,
                 authorizedBy: JSON.stringify({ iss: approver.iss, sub: approver.sub }),
               },
             }

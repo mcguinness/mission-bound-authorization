@@ -36,6 +36,7 @@ import { type Server } from "node:http";
 import {
   RESOURCE_CONTRACTS,
   APPROVAL_FLOOR,
+  AUTHORITY_SOURCES,
   contractsRequiring,
   CANONICAL_RESOURCE,
   DERIVATION_POLICY,
@@ -121,10 +122,13 @@ const REDIRECT_URI = "http://localhost:9999/cb";
 const RESOURCE = CANONICAL_RESOURCE;
 const FAR_EXP = "2027-01-01T00:00:00Z";
 const SECOND_CLIENT = "agent-A1";
+/** A TEST-ONLY public client of the acme-people source that draws down its own Mission (D1480 KF3). */
+const PUBLIC_CLIENT = "drawdown-public-agent";
 
 type DpopKeys = { privateKey: CryptoKey; publicKey: CryptoKey };
 /** An authenticating client: its id, its private_key_jwt key and kid, and its DPoP key. */
-type Client = { id: string; kid: string; key: CryptoKey; dpop: DpopKeys };
+/** A Mission client: `key` signs its private_key_jwt assertion; null for a public client (`none`). */
+type Client = { id: string; kid: string; key: CryptoKey | null; dpop: DpopKeys };
 
 let as: BuiltAs;
 let asOff: BuiltAs;
@@ -140,6 +144,7 @@ let apClassified: Client;
 let apContract: Client;
 let asContract: BuiltAs;
 let second: Client;
+let publicClient: Client;
 let verifierSeq = 0;
 const commits: LifecycleCommit[] = [];
 /** Each assembly's trusted browser approval login store, by issuer. */
@@ -259,7 +264,17 @@ async function clientAssertion(client: Client, issuer: string): Promise<string> 
     .setIssuedAt()
     .setExpirationTime("2m")
     .setJti(crypto.randomUUID())
-    .sign(client.key);
+    .sign(client.key as CryptoKey);
+}
+
+/** The client's authentication: its private_key_jwt assertion, or a public client's identifier alone. */
+async function clientAuth(client: Client, issuer: string): Promise<Record<string, string>> {
+  return client.key === null
+    ? { client_id: client.id }
+    : {
+        client_assertion: await clientAssertion(client, issuer),
+        client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      };
 }
 
 async function dpopProof(client: Client, htu: string, extra: Record<string, unknown> = {}): Promise<string> {
@@ -283,8 +298,7 @@ async function tokenRequest(
       headers: { "content-type": "application/x-www-form-urlencoded", dpop: await dpopProof(client, htu, extra) },
       body: new URLSearchParams({
         ...params,
-        client_assertion: await clientAssertion(client, issuer),
-        client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+        ...(await clientAuth(client, issuer)),
       }).toString(),
     });
   let res = await send();
@@ -386,8 +400,7 @@ async function authorize(
       mission_intent: intentJson("Pay Acme invoices", opts.intentExtra),
       authorization_details: JSON.stringify(opts.proposal ?? authority(actions)),
       ...opts.parExtra,
-      client_assertion: await clientAssertion(client, issuer),
-      client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      ...(await clientAuth(client, issuer)),
     }).toString(),
   });
   const parBody = (await par.json()) as { request_uri: string };
@@ -554,7 +567,17 @@ beforeAll(async () => {
       jwks: { keys: [secondJwk] },
       authorization_details_types: ["mission_resource_access"],
     },
+    {
+      client_id: PUBLIC_CLIENT,
+      client_name: "A public Mission client of the acme-people source (D1480 KF3)",
+      grant_types: ["authorization_code", "refresh_token", TOKEN_EXCHANGE_GRANT_TYPE],
+      response_types: ["code"],
+      redirect_uris: [REDIRECT_URI],
+      token_endpoint_auth_method: "none",
+      authorization_details_types: ["mission_resource_access"],
+    },
   ];
+  publicClient = { id: PUBLIC_CLIENT, kid: "", key: null, dpop: await generateKeyPair("ES256", { extractable: true }) };
   as = await buildAuthorizationServer({
     issuer: ISSUER,
     approvalSessions: approvalSessions.get(ISSUER) as ApprovalSessionStore,
@@ -564,6 +587,13 @@ beforeAll(async () => {
     onLifecycleCommit: (c) => commits.push(c),
     // The child actor, registered as a client issued refresh tokens (D1411).
     testClients: [...testClients, ...actorClients("subagent-extractor")],
+    // The public client is a client of Alice's delegated source, as ap-agent is.
+    authoritySources: {
+      ...AUTHORITY_SOURCES,
+      entries: AUTHORITY_SOURCES.entries.map((e) =>
+        e.id === "acme-people" ? { ...e, clients: [...(e.clients ?? []), PUBLIC_CLIENT] } : e,
+      ),
+    },
     progressive: PROGRESSIVE,
     // A trusted headless approval service may decide an expansion deferral (#1558).
     allowHeadlessAdjudication: true,
@@ -686,8 +716,7 @@ async function approvalPage(issuer: string, client: Client, intentExtra: Record<
       login_hint: "alice",
       mission_intent: intentJson("Pay Acme invoices", intentExtra),
       authorization_details: JSON.stringify(authority(["payments:invoice.read"])),
-      client_assertion: await clientAssertion(client, issuer),
-      client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      ...(await clientAuth(client, issuer)),
     }).toString(),
   });
   const parBody = (await par.json()) as { request_uri: string };
@@ -1096,6 +1125,24 @@ describe("policy-adjudicated drawdown (@spec progressive#in-ceiling-expansion)",
     const rb = (await refreshed.json()) as { access_token?: string };
     expect(refreshed.status, JSON.stringify(rb)).toBe(200);
     expect(decodeJwt(rb.access_token as string).mission).toMatchObject({ id: successor.id, predecessor: pred.missionId });
+  });
+
+  it("a public client's drawdown is recorded as the token holder, by its client identifier with no authentication claimed, apart from the ceiling's consenting Approver (D1480 KF3)", async () => {
+    const pred = await issueMission(READ, ceilingOf(), { client: publicClient });
+    const predecessor = as.kernel.get(pred.missionId) as MissionRecord;
+    expect(predecessor.client_id).toBe(PUBLIC_CLIENT);
+    const body = await drawdown(pred.accessToken, crypto.randomUUID(), READ_LIST, publicClient);
+    expect(as.kernel.get(pred.missionId)?.termination).toMatchObject({ reason: "superseded", successor: body.mission_id });
+    expect(as.kernel.transitionAttributions(pred.missionId)).toEqual([
+      {
+        version: predecessor.version + 1,
+        operation: "supersede",
+        cause: "request",
+        actingParty: { id: PUBLIC_CLIENT, kind: "token-holder" },
+        authorizedBy: JSON.stringify(predecessor.approval_basis.consent_principal),
+        committedAt: expect.any(String),
+      },
+    ]);
   });
 
   it("keeps the predecessor's subject and authority_source on the successor", async () => {

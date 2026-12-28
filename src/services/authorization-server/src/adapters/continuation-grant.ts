@@ -156,6 +156,7 @@ import {
   requiredEvidenceTypesFor,
   resourceServerInfoFor,
   sourceUnavailableError,
+  requestingClient,
   unreadableLifecycle,
 } from "./provider.js";
 import type { AdapterOptions } from "./provider.js";
@@ -2949,8 +2950,8 @@ export async function pollDeferredExpansion(
 
   let r: ReturnType<typeof store.redeem>;
   try {
-    // D1480 KF3: the authenticated presenter, recorded with the supersession.
-    r = store.redeem(deferralCode, { ...activation, activatingClient: client.clientId });
+    // D1480 KF3: the presenting client, recorded with the supersession.
+    r = store.redeem(deferralCode, { ...activation, activatingParty: requestingClient(client) });
   } catch (e) {
     // @spec child-delegation#carryover-commit — the approval authenticated a
     // Carryover Manifest this deployment can no longer execute. That is a
@@ -3134,6 +3135,8 @@ async function completeCeilingDrawdown(
         ...(d.proposedAuthority ? { proposedAuthority: d.proposedAuthority } : {}),
         ...(d.submissionEvidence?.length ? { submissionEvidence: d.submissionEvidence } : {}),
         activationActor: { iss: opts.issuer, sub: client.clientId },
+        // D1480 KF3: the requesting client, recorded with the supersession.
+        activatingParty: requestingClient(client),
         policy: { ref: adjudication.ref, snapshot: adjudication.snapshot },
         restrictionsAtAdjudication: {
           containment: predecessor.containment?.containment_version ?? 0,

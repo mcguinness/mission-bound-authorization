@@ -75,6 +75,7 @@ import {
   type MissionIntent,
   type MissionRecord,
   TERMINAL_STATES,
+  type TransitionActingParty,
 } from "./types.js";
 
 /** @spec progressive#progressive-authorization: the `ceiling_hash` envelope `typ`. */
@@ -1571,6 +1572,12 @@ export interface CeilingDrawdownInput {
   submissionEvidence?: IntentSubmissionEvidenceFact[];
   /** The requesting client, the basis's `activation_actor`. */
   activationActor: { iss: string; sub: string };
+  /**
+   * D1480 KF3: the requesting client as the AS can establish it, recorded
+   * with the predecessor's supersession. Absent, the supersession records
+   * no attribution.
+   */
+  activatingParty?: TransitionActingParty;
   /** The policy and the held snapshot {@link adjudicateDrawdown} verified. */
   policy: { ref: ActivationPolicyRef; snapshot: RegisteredActivationPolicy };
   /** The predecessor's containment version and discharge-latch count as adjudicated. */
@@ -1836,10 +1843,9 @@ export function createCeilingDrawdownInCallerTx(kernel: MissionKernel, input: Ce
   const consent = ceilingConsentPrincipal(predecessor);
   if (
     !kernel.supersedeInCallerTx(id, {
-      attribution: {
-        actingParty: { id: input.activationActor.sub, kind: "client" },
-        authorizedBy: JSON.stringify({ iss: consent.iss, sub: consent.sub }),
-      },
+      ...(input.activatingParty
+        ? { attribution: { actingParty: input.activatingParty, authorizedBy: JSON.stringify({ iss: consent.iss, sub: consent.sub }) } }
+        : {}),
     })
   ) {
     throw new Error("ceiling drawdown predecessor supersession failed inside the creation transaction");
