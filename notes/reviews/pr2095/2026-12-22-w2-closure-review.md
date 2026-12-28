@@ -164,7 +164,7 @@ D1478 approved K1 to K9 with amendments, made K1, K2 and K5 blocking for W2 clos
 - **K8** (`fa9d0a665`, on main): PLAN issue log O-42 to O-46.
 - **K9** (`8c92e94b4`, `235d53b4c`). The issuer's listed-signer prohibition keeps its evidence on `status.historical-key-set.signed`. Its witness now also presents other material under a listed kid; dropping the kid leg had survived. Mutants: NO_SIGNER_CHECK, KID_ONLY, MATERIAL_ONLY.
 - **F12** (`384497bdc`, `493783850`). Killed by the two rows' cited tests: the retention deadline from the audit horizon alone, from the longest Mission lifetime alone, or not waited for; an overlap generation unpublished; a compromised generation missing from the historical set; a compromised generation left published; compromising the active generation as a no-op that leaves it signing.
-- **F14** (`a75b020d9`, `f8e5da6f5` and the last commit). Four rows for base.md:1035-1041. `base.lifecycle.first-cause-preserved` and `base.lifecycle.no-abandonment-inferred` are tested (mutants: EXPIRY_REPLACES, FX_OVERWRITE, FX_TIME_MOVES, LOST_AS_ABANDONMENT, and K5's RECORD_EVERY_REQUEST). `base.lifecycle.ending-source-recorded` is partial (its witnessed part killed EXPIRY_AT_OBSERVATION and FX_REPORTER_LOST) and `base.lifecycle.ending-keeps-accepted-effects` is todo. Both are AS `stated` rows of the base, which the reference claims through `mission_supported`, so the advertisement gate fails at the commit that adds them, the batch's last, until KF1 and KF2 are ruled; every earlier commit holds the ledger gates. The transaction-inventory witness fails at the 18 commits from `c72813cf2`, which adds K5's table, to `fd6c41447`, and passes from `f348377f5`, which lists it.
+- **F14** (`a75b020d9`, `f8e5da6f5` and the last commit). Four rows for base.md:1035-1041. `base.lifecycle.first-cause-preserved` and `base.lifecycle.no-abandonment-inferred` are tested (mutants: EXPIRY_REPLACES, FX_OVERWRITE, FX_TIME_MOVES, LOST_AS_ABANDONMENT, and K5's RECORD_EVERY_REQUEST). `base.lifecycle.ending-source-recorded` is partial (its witnessed part killed EXPIRY_AT_OBSERVATION and FX_REPORTER_LOST) and `base.lifecycle.ending-keeps-accepted-effects` is todo. Both are AS `stated` rows of the base, which the reference claims through `mission_supported`, so the advertisement gate fails from the commit that adds them (`07328df78`) onward until KF1 and KF2 are ruled; every earlier commit holds the ledger gates. The transaction-inventory witness fails at the 18 commits from `c72813cf2`, which adds K5's table, to `fd6c41447`, and passes from `f348377f5`, which lists it.
 - **Smaller items.** The Lifecycle client's issuer check is witnessed (`00f4c096b`, `c97595d05`; removing the check fails only the new test). The record endpoint's refusal of a `jkt`- or `x5t#S256`-bound token is witnessed with an unbound control (`84adf330d`; mutants ACCEPT_JKT, ACCEPT_X5T). `status.auth.duplicate-auth-fields-refused` stays partial with its scope stated (`8ee7b6bfb`).
 
 ### The independent re-review
@@ -186,11 +186,24 @@ A second cold reviewer read every change after that head, to `726ca18fe`, and fo
 - This record cited pre-reorder commits and claimed every earlier commit held every gate. Corrected here.
 - The atomicity witnesses did not show that their fault fired, and the refusals were checked only as not 200. Each leg now asserts its fault fired; the refused Lifecycle `suspend` and replacement are asserted 503 `unavailable` and the refused `DELETE` 503; and the describe restores its spies after each test (`e953f23bd`). REPLACE_SWALLOW and DUE_SWALLOW stay killed.
 
+### Verification at the final head
+
+At `07328df78`, the batch's head:
+
+- The full suite with live OpenFGA: 599 files, 9,962 passed (149 skipped).
+- `pnpm exhibit`: exit 0, 33 of 33 outcomes as expected.
+- `tsc --build` and `pnpm lint` clean; an ad hoc `tsc -p` over the authorization server's sources and tests reports no error in a changed test file.
+- Collect passes: 3,500 rows (1,936 tested, 450 partial, 1,111 todo, 3 blocked). The advertisement gate and the family check fail on exactly `base.lifecycle.ending-source-recorded` and `base.lifecycle.ending-keeps-accepted-effects`, and pass at `d96498cf7` (3,498 rows).
+- CI: green at `d96498cf7` (five checks); at `07328df78` the two family-manifest jobs fail on those rows and the other three pass.
+
+Commits after `07328df78` change only this record.
+
 ### For Karl, from the F14 rows
 
 - **KF1, the source of an RFC 7009 report.** The reference distinguishes completion, administrative termination and expiry, and records the source of a `complete` and a `DELETE` (K5), but not of an RFC 7009 revocation, which ends the Mission on the client's report. Recording it is a design choice: a confidential client is authenticated, while a public client's revocation proves only possession of the refresh token. Recommended: record the confidential client as the acting party, and a public client's revocation as a holder's report naming its client id with no authentication claimed. Stage the party when the revocation is accepted (`requestLineageRevocation`), commit it with the termination, and cover both the provider-held path and the retained-association fallback. Until then the row is partial and `mission_supported` overclaims.
 - **KF2, "Ending does not undo accepted effects."** No reference test observes, at the AS, an effect accepted before an ending surviving it. The PEP's outcome reconciler does at the resource (`outcome-reconciler.test.ts`: a wire committed before termination stays in the ledger and its outcome is recorded). Recommended: classify the sentence as the resource server's, or as a statement about the specification, and cite that witness. Keeping it an AS row needs an AS-side effect to observe, which the base does not name.
 - **KF3, `discharge` and `contain`.** The Status acting-party MUST covers every Lifecycle operation; these two keep theirs only for the replay window. Recommended: extend the attribution table to both (it accepts a new operation without a rebuild), as audit policy beyond D1478's list.
+- **Beside KF1 and KF3, supersession.** Like a confidential client's RFC 7009 revocation and a refused first issuance through a code, a predecessor's supersession is an unattributed ending that an authenticated client's request commits (an Expansion or drawdown successor's activation). It is none of K5's four operations and not a cause the base's ending paragraph names. Recommended: include it in KF3's extension, recording the requesting client.
 
 ### Dispositions after D1478
 
@@ -198,10 +211,10 @@ A second cold reviewer read every change after that head, to `726ca18fe`, and fo
 |---|---|
 | Checklist 1 | Closed; `status.auth.duplicate-auth-fields-refused` partial with its scope stated. |
 | Checklist 2 | Closed; the bound-token refusal witnessed. Resource servers issuing no `DPoP-Nonce` stays a Limitation with no row. |
-| Checklist 3 | Closes with the verification at the final reviewed head. |
+| Checklist 3 | The verification ran at `07328df78` (below). The D1422 gate stays open on the two F14 rows until KF1 and KF2 are ruled. |
 | Checklist 4, 5, 9, 11 | Closed. |
 | Checklist 6 | Item 1 by K5; item 8 by K2. |
-| Checklist 7 | Runs at the final reviewed head. |
+| Checklist 7 | Closed: `pnpm exhibit` at `07328df78`, exit 0, 33 of 33. |
 | Checklist 8 | (1) accepted, K7 (1); (2) fixed, K7 (2); (4) deferred to O-42. |
 | Checklist 10 | Reconciled; the provenance gap is accepted. |
 | F1, F2, F3 | Fixed, K1 and K2. |
