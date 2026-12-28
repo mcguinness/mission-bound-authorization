@@ -379,7 +379,11 @@ describe("one decision takes one instant, so a deadline crossed while it runs ch
     clock.t = Date.parse(at(60)) - 1;
     clock.tick = 1;
     w.report("cross-report", "parent-agent");
-    w.kernel.transition(m.id, "revoke");
+    // As the provider's revokeLineage does: a refused commit leaves the
+    // decision to the record.
+    try {
+      w.kernel.transition(m.id, "revoke");
+    } catch {}
     clock.tick = 0;
     const ended = w.kernel.get(m.id) as MissionRecord;
     expect(ended.termination).toMatchObject({ reason: "revoked", terminated_at: new Date(Date.parse(at(60)) - 1).toISOString() });
@@ -392,7 +396,9 @@ describe("one decision takes one instant, so a deadline crossed while it runs ch
     const m = w.approve(at(60));
     clock.t = Date.parse(at(60)) - 1;
     clock.tick = 1;
-    w.kernel.transition(m.id, "revoke", { actingParty: { id: "rec-op", kind: "operator" } });
+    try {
+      w.kernel.transition(m.id, "revoke", { actingParty: { id: "rec-op", kind: "operator" } });
+    } catch {}
     clock.tick = 0;
     expect(w.kernel.get(m.id)?.termination).toMatchObject({
       reason: "revoked",
@@ -464,6 +470,31 @@ describe("a pending ending outranks a projected suspension (D1482)", () => {
     w.restoreTerminationWrites();
     expect(w.kernel.currentRecord(child.id)?.termination).toMatchObject({ reason: "revoked", terminated_at: at(0) });
     expect(w.events(child.id).map((e) => e.state)).toEqual(["active", "terminated"]);
+  });
+});
+
+describe("a pending ending is not undone by a parent's resume (D1482)", () => {
+  it("a revocation reported for a child already suspended with its parent, while no ending can be written, keeps the child from being restored: it reads revoked, stays unrestored, and commits revoked at the next read", () => {
+    const w = world();
+    const parent = w.approve();
+    const child = w.childOf(parent.id);
+    w.kernel.bindGrant(child.id, "projected-child");
+    w.kernel.transition(parent.id, "suspend");
+    expect(w.kernel.get(child.id)).toMatchObject({ state: "suspended", projected_from: "active" });
+    w.clock.set(10);
+    w.failTerminationWrites();
+    w.report("projected-child", "child-agent");
+    expect(w.staged("projected-child")).toBe(1);
+    w.clock.set(20);
+    w.kernel.transition(parent.id, "resume");
+    expect(w.kernel.get(child.id)?.state).toBe("suspended");
+    expect(w.kernel.observedRecord(child.id)?.termination).toEqual({ reason: "revoked", terminated_at: at(10) });
+    w.restoreTerminationWrites();
+    expect(w.kernel.currentRecord(child.id)?.termination).toMatchObject({ reason: "revoked", terminated_at: at(10) });
+    expect(w.events(child.id).map((e) => e.state)).toEqual(["active", "suspended", "terminated"]);
+    expect(endingAttributions(w, { child: child.id }).child).toEqual([
+      expect.objectContaining({ operation: "token-revocation", cause: "request", actingParty: { id: "child-agent", kind: "client" } }),
+    ]);
   });
 });
 

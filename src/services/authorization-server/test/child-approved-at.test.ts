@@ -37,7 +37,13 @@ const ISS = "https://as.test";
 const T0 = Date.parse("2026-07-01T00:00:00Z");
 const HOUR = 3_600_000;
 let clockMs = T0;
-const now = () => new Date(clockMs);
+/** Milliseconds the clock advances at each reading; 0 holds it. */
+let tickMs = 0;
+const now = () => {
+  const d = new Date(clockMs);
+  clockMs += tickMs;
+  return d;
+};
 const at = (hours: number) => {
   clockMs = T0 + hours * HOUR;
 };
@@ -54,6 +60,7 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   clockMs = T0;
+  tickMs = 0;
 });
 
 const intentFor = (goal: string) =>
@@ -294,5 +301,29 @@ describe("a child's approved_at follows the root its authority traces to (@spec 
     for (const m of generations(kernel, successor, 2)) {
       expect(approvedAtOf(m)).toBe(iso(T0));
     }
+    // D1482: one drawdown is one decision, so on a clock that advances at
+    // every reading the successor's creation and the predecessor's
+    // supersession record one instant.
+    const second = withTransaction(kernel.db, () => {
+      tickMs = 1;
+      try {
+        return createCeilingDrawdownInCallerTx(kernel, {
+          predecessorId: successor.id,
+          intent: intentFor("Widen to the vendor list"),
+          proposedAuthority: [
+            {
+              ...(read(GRANTS)[0] as AuthorityEntry),
+              actions: ["payments:invoice.read", "payments:invoice.list", "payments:vendor.read"],
+            },
+          ],
+          activationActor: { iss: ISS, sub: "parent-agent" },
+          policy: { ref: successor.drawdown_policy as never, snapshot: POLICY },
+          restrictionsAtAdjudication: { containment: 0, discharge: 0 },
+        });
+      } finally {
+        tickMs = 0;
+      }
+    });
+    expect(kernel.get(successor.id)?.termination).toMatchObject({ reason: "superseded", terminated_at: second.created_at, successor: second.id });
   });
 });

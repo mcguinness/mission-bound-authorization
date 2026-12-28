@@ -7133,7 +7133,8 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         // destruction stays OUTSIDE: it is asynchronous and reaches the
         // provider's own store, so it can neither join nor roll back with this
         // commit.
-        const transitioned = withTransaction(kernel.db, () => {
+        // D1482: the transition and the observation it reports are one decision.
+        const transitioned = kernel.decide(() => withTransaction(kernel.db, () => {
           // @spec status#lifecycle-authorization: the committing party of a
           // schedule is this request's acting party.
           const record = kernel.transition(missionId, lifecycleOperation, {
@@ -7173,7 +7174,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
             disclosure: { statusRead: [], provenance: disclosesProvenance ? [missionId] : [] },
           });
           return { record, observation };
-        });
+        }));
         const record = transitioned.record;
         // Revocation/terminal states also revoke the OAuth grant so refresh
         // fails structurally, not just by gating.

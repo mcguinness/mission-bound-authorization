@@ -1607,6 +1607,11 @@ export interface CeilingDrawdownInput {
  * would exceed it is refused before anything is written.
  */
 export function createCeilingDrawdownInCallerTx(kernel: MissionKernel, input: CeilingDrawdownInput): MissionRecord {
+  // D1482: the successor's creation and the predecessor's supersession are one decision.
+  return kernel.decide(() => createCeilingDrawdownAtDecision(kernel, input));
+}
+
+function createCeilingDrawdownAtDecision(kernel: MissionKernel, input: CeilingDrawdownInput): MissionRecord {
   const predecessor = kernel.get(input.predecessorId);
   if (!predecessor || predecessor.state !== "active" || kernel.observe(predecessor).state !== "active") {
     throw new DrawdownRefusal("predecessor_not_active", "predecessor is not active");
