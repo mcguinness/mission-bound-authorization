@@ -3935,12 +3935,17 @@ export class MissionKernel {
     // reads as unreadable until the parent reads again, then follows it.
     if (terminated.termination?.reason === UNKNOWN_TERMINATION_REASON) return;
     for (const child of children) {
-      const own = observeExpiry(child, nowMs);
+      // The child's own cause first, as {@link observe} reports it: an
+      // accepted revocation of its own lineage, then its expiry. A pending
+      // revocation commits with the source it staged (D1480 KF1).
+      const own = this.observeLineageRevocation(child) ?? observeExpiry(child, nowMs);
+      const lineageSource = this.stagedLineageSource(child);
       this.setState(child, "terminated", {
         termination:
           own.state === "terminated" && own.termination
             ? own.termination
             : parentTerminatedTermination(terminated),
+        ...(lineageSource ? { lineageSource } : {}),
       });
     }
   }
@@ -4000,7 +4005,8 @@ export class MissionKernel {
    * cascade's one instant and `origin` (`cascade`, the ancestor whose
    * supersession started it), plus `carried_to` exactly when `carriedTo` names
    * a committed replacement. Precedence: the row is observed first, and one
-   * whose own `expires_at` has passed terminates `expired`, its own cause.
+   * whose own lineage revocation was accepted, or whose own `expires_at` has
+   * passed, terminates with that cause, its own.
    */
   carryTerminalInCallerTx(
     record: MissionRecord,
@@ -4013,7 +4019,11 @@ export class MissionKernel {
       throw new Error("a carried terminal transition must run inside the completion transaction");
     }
     if (TERMINAL_STATES.has(record.state)) return undefined;
-    const own = observeExpiry(record, this.now().getTime());
+    // The row's own cause first, as {@link observe} reports it and as the
+    // manifest rendered it: an accepted revocation of its own lineage, then
+    // its expiry. A pending revocation commits with its staged source (D1480 KF1).
+    const own = this.observeLineageRevocation(record) ?? observeExpiry(record, this.now().getTime());
+    const lineageSource = this.stagedLineageSource(record);
     const termination: Termination =
       own.state === "terminated" && own.termination
         ? { ...own.termination }
@@ -4036,6 +4046,7 @@ export class MissionKernel {
     if (changed.changes !== 1) {
       throw new LifecycleConflictError(`stale lifecycle version for ${record.id}`);
     }
+    if (lineageSource) this.recordAttribution(record.id, record.version + 1, this.now().toISOString(), lineageSource);
     const fresh = this.get(record.id);
     if (fresh) this.emitCommit(fresh, record.state);
     return fresh;
