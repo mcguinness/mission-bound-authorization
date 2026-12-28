@@ -4431,7 +4431,14 @@ export class MissionKernel {
         `no containment rule for protected-event type '${event.type}'`,
       );
     }
-    return this.contain(id, { event, remove: rule.remove, policyRule: rule.rule_id });
+    // D1480 KF3: the event's source, verified by its signature before this
+    // call, is the party that requested the narrowing.
+    return this.contain(id, {
+      event,
+      remove: rule.remove,
+      policyRule: rule.rule_id,
+      actingParty: { id: event.source, kind: "event-source" },
+    });
   }
 
   /**
@@ -4479,6 +4486,12 @@ export class MissionKernel {
        * idempotent arm, inside the caller's transaction.
        */
       expectedVersion?: number;
+      /**
+       * The authenticated party that requested the narrowing, recorded with
+       * its commit as reference audit policy (D1480 KF3): the Lifecycle
+       * caller, or a protected event's verified source.
+       */
+      actingParty?: TransitionActingParty;
     },
   ): { record: MissionRecord; evidence: ContainmentEvidence } {
     const record = this.applyExpiry(this.mustGet(id));
@@ -4573,6 +4586,14 @@ export class MissionKernel {
         .run(JSON.stringify(next), record.id);
       const committed = this.get(record.id);
       if (!committed) throw new Error(`unknown mission: ${id}`);
+      // D1480 KF3: the requesting party, with the narrowing it commits.
+      if (input.actingParty) {
+        this.recordAttribution(committed.id, committed.version, this.now().toISOString(), {
+          cause: "request",
+          operation: "contain",
+          actingParty: input.actingParty,
+        });
+      }
       this.emitCommit(committed, committed.state, authorityChanged);
       return committed;
     });
@@ -4681,7 +4702,16 @@ export class MissionKernel {
    * stale-version guard: a refusal would delay a safety-reducing operation. The
    * digest selectors and the idempotency rules are the guards instead.
    */
-  discharge(id: string, input: DischargeRequest): { record: MissionRecord; result: DischargeResult } {
+  discharge(
+    id: string,
+    input: DischargeRequest,
+    /**
+     * The authenticated caller, recorded with the latch it commits as
+     * reference audit policy (D1480 KF3), on the Mission whose state changed:
+     * a forwarded discharge's replacement.
+     */
+    opts: { actingParty?: TransitionActingParty } = {},
+  ): { record: MissionRecord; result: DischargeResult } {
     const found = this.get(id);
     if (!found) throw new DischargeNotFoundError("unknown_mission", `unknown mission: ${id}`);
     const record = this.applyExpiry(found);
@@ -4759,7 +4789,7 @@ export class MissionKernel {
       ...(input.evidence_digest !== undefined ? { evidenceDigest: input.evidence_digest } : {}),
       ...(input.observed_at !== undefined ? { observedAt: input.observed_at } : {}),
     };
-    const event = { eventKey, fingerprint, audit, selectors, input };
+    const event = { eventKey, fingerprint, audit, selectors, input, actingParty: opts.actingParty };
 
     // --- forwarding after carryover (@spec discharge#discharge-carryover) ---
     switch (route.kind) {
@@ -4957,6 +4987,7 @@ export class MissionKernel {
       audit: DischargeEventAudit;
       selectors: DischargeTargetForm & { event_id: string };
       input: { event_type: string; event_id: string };
+      actingParty?: TransitionActingParty | undefined;
     },
     forwardedFrom?: { issuer: string; id: string },
     /**
@@ -5031,6 +5062,14 @@ export class MissionKernel {
         // In the SAME transaction as the latch and the version increment
         // (@spec discharge#discharge-commit, "Atomicity").
         this.dischargeEvents.recordInCallerTx(eventKey, fingerprint, result, audit, resolved);
+        // D1480 KF3: the caller, on the Mission whose latch this commits.
+        if (event.actingParty) {
+          this.recordAttribution(committed.id, committed.version, this.now().toISOString(), {
+            cause: "request",
+            operation: "discharge",
+            actingParty: event.actingParty,
+          });
+        }
       },
     );
     return { record: fresh, result };

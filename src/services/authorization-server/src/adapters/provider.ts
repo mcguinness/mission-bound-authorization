@@ -973,6 +973,7 @@ import type {
   IntentSubmissionEvidenceEntry,
   LifecycleOperation,
   LineageRevocationSource,
+  TransitionActingParty,
   MissionIntent,
   MissionRecord,
 } from "../kernel/types.js";
@@ -7028,6 +7029,8 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         await handleDischarge({
           kernel,
           principal,
+          // D1480 KF3: the caller, recorded with the latch it commits.
+          actingParty: { id: principal.principal_id, kind: clientAuthenticated ? "client" : "service-principal" },
           missionId,
           request: discharge,
           nonce,
@@ -7078,6 +7081,8 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
               event: containEvent,
               remove,
               ...(expectedVersion !== undefined ? { expectedVersion } : {}),
+              // D1480 KF3: the caller, recorded with the narrowing.
+              actingParty: { id: principal.principal_id, kind: clientAuthenticated ? "client" : "service-principal" },
             });
             const outcome = {
               id: record.id,
@@ -10940,6 +10945,8 @@ async function finalizeRetainedResponse(
 async function handleDischarge(input: {
   kernel: MissionKernel;
   principal: ServiceTokenPrincipal;
+  /** The authenticated caller, recorded with the latch (D1480 KF3). */
+  actingParty: TransitionActingParty;
   missionId: string;
   /** The request's members, validated by {@link parseDischargeMembers}, with the authenticated authority. */
   request: DischargeRequest;
@@ -11026,7 +11033,7 @@ async function handleDischarge(input: {
     // one unit; the signature is the only work left outside, and it adds no
     // recency of its own.
     const signable = withTransaction(kernel.db, () => {
-      const { record: described, result } = kernel.discharge(missionId, request);
+      const { record: described, result } = kernel.discharge(missionId, request, { actingParty: input.actingParty });
       // @spec discharge#discharge-carryover ("Response") — a forwarded discharge
       // answers a caller NOT authorized for the Mission Status operation on the
       // replacement (the read grant, then the Missions it covers, D1460) with a

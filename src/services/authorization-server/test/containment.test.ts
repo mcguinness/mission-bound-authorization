@@ -921,6 +921,17 @@ describe("lifecycle endpoint operation: contain (end-to-end)", () => {
       containment_version: 1,
     });
 
+    // D1480 KF3 (reference audit policy): the narrowing is attributed to the
+    // authenticated caller, with the commit that narrowed.
+    const contained = {
+      version: 2,
+      operation: "contain",
+      cause: "request",
+      actingParty: { id: "svc:console", kind: "service-principal" },
+      committedAt: expect.any(String),
+    };
+    expect(as.kernel.transitionAttributions(record.id)).toEqual([contained]);
+
     // Idempotent repeat by event_id: no version bump.
     const repeat = await lifecycle(record.id, containBody);
     expect(repeat.status).toBe(200);
@@ -930,6 +941,8 @@ describe("lifecycle endpoint operation: contain (end-to-end)", () => {
       version: 2,
       containment_version: 1,
     });
+    // ... and no second attribution.
+    expect(as.kernel.transitionAttributions(record.id)).toEqual([contained]);
 
     // Terminal state: contain conflicts (mirrors the other operations' 409).
     expect((await lifecycle(record.id, { operation: "complete" })).status).toBe(200);
@@ -939,5 +952,10 @@ describe("lifecycle endpoint operation: contain (end-to-end)", () => {
     });
     expect(conflict.status).toBe(409);
     expect(((await conflict.json()) as { error: string }).error).toBe("conflict");
+    // The refused contain records nothing; the completion is its own entry.
+    expect(as.kernel.transitionAttributions(record.id)).toEqual([
+      contained,
+      { version: 3, operation: "complete", cause: "request", actingParty: { id: "svc:console", kind: "service-principal" }, committedAt: expect.any(String) },
+    ]);
   });
 });

@@ -484,6 +484,18 @@ describe("discharge forwarding after carryover (@spec discharge#discharge-carryo
     const oldAfter = as.kernel.get(child.id) as MissionRecord;
     expect(oldAfter.version).toBe(oldBefore.version);
     expect(oldAfter.discharged).toBeUndefined();
+    // D1480 KF3: the caller is recorded with the latch, on the replacement
+    // whose state changed; the targeted old child records nothing.
+    expect(as.kernel.transitionAttributions(replacement.id)).toEqual([
+      {
+        version: before.version + 1,
+        operation: "discharge",
+        cause: "request",
+        actingParty: { id: CONSOLE.client, kind: "client" },
+        committedAt: expect.any(String),
+      },
+    ]);
+    expect(as.kernel.transitionAttributions(child.id)).toEqual([]);
   });
 
   it("refuses expected_version on a forwarded discharge before resolving its target: the guard binds no record, and neither the old child nor the replacement latches (#1191)", async () => {

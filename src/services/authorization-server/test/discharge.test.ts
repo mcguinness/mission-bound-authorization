@@ -1410,6 +1410,27 @@ describe("the discharge operation on the lifecycle endpoint", () => {
     }
   });
 
+  it("records the acting party with the latch it commits, once: a retransmission and an already_discharged repeat record nothing (D1480 KF3, reference audit policy)", async () => {
+    const record = approveOnAs();
+    const body = dischargeBody(record);
+    expect((await lifecycle(record.id, body)).status).toBe(200);
+    const attributed = [
+      {
+        version: record.version + 1,
+        operation: "discharge",
+        cause: "request",
+        actingParty: { id: "svc:console", kind: "client" },
+        committedAt: expect.any(String),
+      },
+    ];
+    expect(as.kernel.transitionAttributions(record.id)).toEqual(attributed);
+    expect((await lifecycle(record.id, body)).status).toBe(200);
+    const repeat = await lifecycle(record.id, { ...dischargeBody(record), event_id: "close-repeat" });
+    expect(repeat.status).toBe(200);
+    expect((decodeJwt(await repeat.text()).discharge_result as { outcome?: unknown }).outcome).toBe("already_discharged");
+    expect(as.kernel.transitionAttributions(record.id)).toEqual(attributed);
+  });
+
   it("replays the stored signed response verbatim on a byte-identical retransmission", async () => {
     const record = approveOnAs();
     const body = dischargeBody(record);

@@ -138,6 +138,18 @@ describe("protected-event ingestion: JWS source verification -> deterministic co
     expect(joined.containment).toHaveLength(1);
     expect(joined.containment[0]?.policy).toBe(RULE_ID);
     expect(joined.containment[0]?.new_containment_version).toBe(1);
+    // D1480 KF3 (reference audit policy): the narrowing is attributed to the
+    // event's verified source, with the commit that narrowed.
+    expect(as.kernel.transitionAttributions(m.id)).toEqual([
+      {
+        version: (as.kernel.get(m.id) as MissionRecord).version,
+        operation: "contain",
+        cause: "request",
+        actingParty: { id: "svc:soc", kind: "event-source" },
+        committedAt: expect.any(String),
+      },
+    ]);
+    expect(as.kernel.get(m.id)?.version).toBe(m.version + 1);
   });
 
   it("authenticated event, unknown event_type -> 422, no version bump, rejected record (advisory stamped)", async () => {
@@ -228,6 +240,11 @@ describe("protected-event ingestion: JWS source verification -> deterministic co
     expect(second.body.containment_version).toBe(1); // no second bump
     expect(as.kernel.get(m.id)?.containment?.containment_version).toBe(1);
     expect(as.kernel.get(m.id)?.containment?.events).toHaveLength(1);
+    // The repeat commits nothing, so it records no second attribution (D1480 KF3).
+    expect(as.kernel.transitionAttributions(m.id)).toMatchObject([
+      { version: m.version + 1, operation: "contain", actingParty: { id: "svc:soc", kind: "event-source" } },
+    ]);
+    expect(as.kernel.transitionAttributions(m.id)).toHaveLength(1);
   });
 
   it("terminal mission -> 409 + rejected record (known type resolves a rule, then contain refuses)", async () => {
@@ -262,5 +279,16 @@ describe("protected-event ingestion: JWS source verification -> deterministic co
     const retained = as.issuerEvidence.forMission(m.id).containment;
     expect(retained).toHaveLength(1);
     expect(retained[0]?.policy).toBe("manual"); // break-glass, not a rule_id
+    // D1480 KF3: a manual contain is attributed to the authenticated caller,
+    // not to the unverified `source` its body names.
+    expect(as.kernel.transitionAttributions(m.id)).toEqual([
+      {
+        version: m.version + 1,
+        operation: "contain",
+        cause: "request",
+        actingParty: { id: "svc:console", kind: "service-principal" },
+        committedAt: expect.any(String),
+      },
+    ]);
   });
 });

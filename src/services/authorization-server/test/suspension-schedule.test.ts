@@ -1432,12 +1432,19 @@ describe("the acting party of each committed transition is recorded with the com
     ]);
   });
 
-  it("discloses no attribution: the Mission's own signed and JSON reads name none of the parties that acted on it", async () => {
+  it("discloses no attribution: the Mission's own signed and JSON reads name none of the parties that acted on it, and its committed lifecycle events carry no attribution", async () => {
     const m = approve();
     expect((await op(deputy, { mission_id: m.id, operation: "suspend", suspend_until: at(60), on_expiry: "resume" })).status).toBe(200);
     expect((await op(operator, { mission_id: m.id, operation: "resume" })).status).toBe(200);
+    // D1480 KF3: a narrowing's acting party is internal too.
+    const CONTAINER = "svc:contain-desk";
+    as.kernel.contain(m.id, {
+      event: { type: "manual_review", source: "svc:siem", observed_at: clock.at.toISOString(), event_id: `ev-disclose-${m.id}` },
+      remove: [{ resource: CANONICAL_RESOURCE, actions: ["payments:invoice.read"] }],
+      actingParty: { id: CONTAINER, kind: "client" },
+    });
     expect(await revoke(m.id)).toBe(204);
-    expect(as.kernel.transitionAttributions(m.id).length).toBe(3);
+    expect(as.kernel.transitionAttributions(m.id).map((a) => a.operation)).toEqual(["suspend", "resume", "contain", "revoke"]);
     const signed = await statusRead(m.id);
     expect(signed.status).toBe(200);
     const json = await fetch(`${ISSUER}/missions/${encodeURIComponent(m.id)}`, {
@@ -1445,8 +1452,23 @@ describe("the acting party of each committed transition is recorded with the com
     });
     expect(json.status).toBe(200);
     const reads = [JSON.stringify(decodeJwt(signed.text)), await json.text()];
-    for (const party of [deputy.clientId, operator.clientId, STOP.id]) {
+    for (const party of [deputy.clientId, operator.clientId, STOP.id, CONTAINER]) {
       for (const read of reads) expect(read).not.toContain(party);
+    }
+    // The committed events keep the schedule's committing party, as they did
+    // before; the attribution of each commit stays in its own table.
+    const events = as.kernel.db.prepare("SELECT commit_json FROM lifecycle_events WHERE mission_id = ?").all(m.id) as Array<{ commit_json: string }>;
+    // Every commit after the activation has its attribution.
+    expect(events.map((e) => (JSON.parse(e.commit_json) as { version: number }).version)).toEqual([
+      m.version,
+      ...as.kernel.transitionAttributions(m.id).map((a) => a.version),
+    ]);
+    for (const { commit_json } of events) {
+      expect(commit_json).not.toContain(CONTAINER);
+      expect(commit_json).not.toContain(STOP.id);
+      for (const member of ["acting_party", "actingParty", "authorized_by", "authorizedBy", "cause"]) {
+        expect(Object.keys(JSON.parse(commit_json) as object)).not.toContain(member);
+      }
     }
   });
 
