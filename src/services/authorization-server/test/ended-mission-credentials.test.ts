@@ -1456,12 +1456,15 @@ describe("the source of each lineage revocation is recorded with the commit that
   };
   /**
    * The ending as committed carries no attribution (D1480: internal): the
-   * termination holds exactly its reason, time and version, and the one
-   * terminal lifecycle event exactly the members every terminal commit has.
+   * termination, as read and as stored, holds exactly its reason, time and
+   * version, and the one terminal lifecycle event exactly the members every
+   * terminal commit has. The attribution lives in its own table alone.
    */
   const expectUnattributedEnding = (missionId: string, version: number, label = ""): void => {
     const termination = as.kernel.get(missionId)?.termination;
     expect(termination, label).toEqual({ reason: "revoked", terminated_at: expect.any(String), version });
+    const stored = as.kernel.db.prepare("SELECT termination_json FROM missions WHERE id = ?").get(missionId) as { termination_json: string };
+    expect(JSON.parse(stored.termination_json), label).toEqual(termination);
     const terminal = (
       as.kernel.db.prepare("SELECT commit_json FROM lifecycle_events WHERE mission_id = ? ORDER BY seq").all(missionId) as Array<{
         commit_json: string;
