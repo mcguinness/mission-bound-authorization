@@ -1383,10 +1383,12 @@ describe("a restart or a lost response alone ends no Mission; an unspent refresh
   it("a rotation whose response the client never receives ends nothing: the Mission stays active until the consumed refresh token is presented again, which is reuse and ends it revoked", async () => {
     const issued = await lineage();
     await pastRotationPoint(issued.refreshToken);
+    const before = standing(issued.missionId);
+    expect(before).toMatchObject({ state: "active" });
     const lost = await refresh(issued.refreshToken, issued.keys);
     expect(lost.status, JSON.stringify(lost.body)).toBe(200);
     expect(as.kernel.credentialAssociations.find(credentialDigest(issued.refreshToken))?.spent).toBe(true);
-    expect(standing(issued.missionId)).toMatchObject({ state: "active" });
+    expect(standing(issued.missionId)).toEqual(before);
     expectBare(await refresh(issued.refreshToken, issued.keys));
     expect(ending(issued.missionId)).toEqual(["terminated", "revoked"]);
   });
