@@ -1846,10 +1846,11 @@ export function buildProvider(opts: AdapterOptions): Provider {
   /**
    * @spec mission-base#gating, mission-base#lifecycle (#2095): end the
    * Mission whose approval grant is `grantId` `revoked`, once its lineage is
-   * revoked, unless it already ended: the kernel applies the clock first and
-   * records nothing for a Mission that then reads ended by another cause,
-   * whose ending stands. Otherwise the request is recorded first, so the end
-   * holds when the transition cannot commit.
+   * revoked, unless it already ended: the kernel decides the report with the
+   * Mission's other endings at the report's instant (D1482) and records
+   * nothing when an earlier ending wins, which commits with its own time and
+   * attribution. Otherwise the request is recorded first, so the end holds
+   * when the transition cannot commit.
    * Shared by the `grant.revoked` listener and the reuse the credential
    * associations detect ({@link lineageReuse}).
    */

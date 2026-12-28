@@ -444,8 +444,9 @@ describe("a pending ending outranks a projected suspension (D1482)", () => {
     expect(endingAttributions(w, { child: child.id }).child).toEqual([
       expect.objectContaining({ cause: "request", actingParty: { id: "child-agent", kind: "client" } }),
     ]);
+    const ended = w.kernel.get(child.id) as MissionRecord;
     w.kernel.transition(parent.id, "resume");
-    expect(w.kernel.get(child.id)?.state).toBe("terminated");
+    expect(w.kernel.get(child.id)).toMatchObject({ state: "terminated", version: ended.version, termination: ended.termination });
   });
 
   it("while its ending cannot be written, the child is still not suspended: it keeps its stored state, reads revoked, and commits at the next read", () => {

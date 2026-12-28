@@ -29915,7 +29915,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "after a current schedule's deadline, a read, a lifecycle request and a token release each see the state on_expiry produces, whether or not the timer has run: a due schedule is applied before the read answers or the request is judged, the release fence refuses a due revocation of the Mission or an ancestor without committing it, and a due transition that cannot be persisted is answered unavailable, never with the stored state",
-    "local": "applyExpiry projects expiry, then applyDueSchedule commits the owed transition; when that write fails it re-reads the row, re-evaluates a concurrent update and otherwise throws MissionStateUnavailableError (503 unavailable at the signed Mission Status read of the Mission Record endpoint, token endpoint temporarily_unavailable). The release fence reads observedForRelease, a read-only projection of a due revoke over the Mission and its ancestors that writes nothing. Expiry's precedence over a deadline is status.lifecycle.schedule-expiry-governs"
+    "local": "applyExpiry decides the Mission's endings by the shared precedence (D1482) at one instant and commits the winner, or a due resume through applyDueSchedule; when that write fails it re-reads the row, re-evaluates a concurrent update and otherwise throws MissionStateUnavailableError (503 unavailable at the signed Mission Status read of the Mission Record endpoint, token endpoint temporarily_unavailable). The release fence reads observedForRelease, the same read-only precedence over the Mission and its ancestors that every read uses, which writes nothing. Expiry's precedence over a deadline is status.lifecycle.schedule-expiry-governs"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -29985,9 +29985,21 @@
      "name": "issuance fails closed when a due transition cannot be persisted (@spec status#mission-lifecycle-endpoint, mission#issuance-gating, #1659 D771) > refuses a refresh temporarily_unavailable while a due resume cannot be written, consuming nothing, and serves the retry once storage accepts it",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ending-precedence.test.ts",
+     "name": "the earliest ending wins, whichever Mission of the lineage is decided first and by whichever path (D1482) > an earlier child deadline than its parent's: the child ends at its own deadline, as its schedule's, and the grandchild's earlier revocation stands",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ending-precedence.test.ts",
+     "name": "the earliest ending wins, whichever Mission of the lineage is decided first and by whichever path (D1482) > an earlier parent deadline than its child's: the child ends parent_terminated at the parent's deadline, unattributed, and the grandchild's earlier revocation still stands",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1535 finding 11 (D649, -01). Tested (#1659, D771): the release fence projects a due revoke read-only over the Mission and its ancestors, and a due transition whose write fails is answered unavailable at the Status operation and temporarily_unavailable at the token endpoint, signing no stale state. Mutations: a fence that does not project the due revoke fails the exact-deadline and ancestor tests (the token is released; the child release is not refused); answering a failed write from the stored row fails the two Status 503 tests and the refresh 503 test (a signed stale state, and 400 suspended instead of 503). W2 (D1441): the Status read is the owner's signed GET at the Mission Record endpoint, and the same mutation fails both 503 tests there (a signed stale state). The superseded-schedule, expiry-precedence and due-resume tests are controls that pass under both mutations."
+   "notes": "#1535 finding 11 (D649, -01). Tested (#1659, D771): the release fence projects a due revoke read-only over the Mission and its ancestors, and a due transition whose write fails is answered unavailable at the Status operation and temporarily_unavailable at the token endpoint, signing no stale state. Mutations: a fence that does not project the due revoke fails the exact-deadline and ancestor tests (the token is released; the child release is not refused); answering a failed write from the stored row fails the two Status 503 tests and the refresh 503 test (a signed stale state, and 400 suspended instead of 503). W2 (D1441): the Status read is the owner's signed GET at the Mission Record endpoint, and the same mutation fails both 503 tests there (a signed stale state). The superseded-schedule, expiry-precedence and due-resume tests are controls that pass under both mutations. D1482: whichever entry point decides first (the reads in each order, each timer, the release check, the issuance gate, a Status read or an introspection), every read before the rest of the lineage commits reports what it then commits."
   },
   {
    "id": "status.lifecycle.schedule-late-delivery-expiry",
@@ -30020,9 +30032,21 @@
      "level": "endpoint",
      "surface": "lifecycle-endpoint",
      "name": "suspension schedule deadlines (@spec status#mission-lifecycle-endpoint, status#legal-transitions, status#state-machine, #1002) > lets expiry govern a revoke deadline delivered only after expires_at, and keeps a revocation committed before it: terminated expired, or terminated revoked, never rewritten"
+    },
+    {
+     "file": "src/services/authorization-server/test/ending-precedence.test.ts",
+     "name": "late delivery: a schedule first decided at or after expires_at gives way to expiry (status#mission-lifecycle-endpoint, D649, D1482) > a revocation deadline before expires_at, first decided after it, ends the Mission expired at expires_at, not revoked, and its child, with the same expires_at, expired too",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ending-precedence.test.ts",
+     "name": "late delivery: a schedule first decided at or after expires_at gives way to expiry (status#mission-lifecycle-endpoint, D649, D1482) > a revocation deadline whose write failed before expires_at, retried after it, ends expired; an accepted revocation in the same place keeps revoked",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1535 finding 11 (D649, -01; #1638 review), stating the #1246 review ruling on late deliveries. Existing #1002 witnesses, mutation-proved under status.lifecycle.schedule-expiry-governs: applying a due schedule before the expiry clock fails both, and letting the expiry clock rewrite an already-terminal reason fails the late-revoke test."
+   "notes": "#1535 finding 11 (D649, -01; #1638 review), stating the #1246 review ruling on late deliveries. Existing #1002 witnesses, mutation-proved under status.lifecycle.schedule-expiry-governs: applying a due schedule before the expiry clock fails both, and letting the expiry clock rewrite an already-terminal reason fails the late-revoke test. D1482 keeps this exception inside the shared precedence: a schedule is a candidate only while the decision is before expires_at. Dropping that condition fails the D1482 late-delivery witnesses, the carryover witness and the #1002 late-revoke witness. A due revocation schedule whose write fails before expires_at, and whose retry comes after it, ends expired, while an accepted revocation in the same position keeps revoked at its instant: the failed decision recorded nothing."
   },
   {
    "id": "status.lifecycle.schedule-revoke-terminated-at",
@@ -89861,9 +89885,21 @@
      "name": "a carried child's own expiry at completion (@spec child-delegation#carryover-cas, child-delegation#child-state, #1674) > is excluded and recorded expired under a plan committing state changes, while its sibling carries",
      "level": "unit",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ending-precedence.test.ts",
+     "name": "equal effective instants follow the reference order: expiry, then the accepted revocation, then the schedule, then the ancestor (D1482) > a child whose expires_at equals its parent's due revocation deadline ends expired, not parent_terminated",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ending-precedence.test.ts",
+     "name": "carryover decides each row with the same precedence (child-delegation#carryover, D1482) > a row whose own revocation fell due before the carried cascade ends revoked at its deadline, as its schedule's; one whose expires_at passed first ends expired; one whose deadline is later ends parent_terminated at the cascade",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1674: a carried row whose own expiry arrives before the completion commit is excluded and recorded `expired` under a plan committing state changes."
+   "notes": "#1674: a carried row whose own expiry arrives before the completion commit is excluded and recorded `expired` under a plan committing state changes. D1482: in the shared precedence, expiry is first at equal instants. The tie order reversed, or the ancestor first at ties, fails the equal-instant witnesses (ending-precedence.test.ts, lifecycle-termination.test.ts, carryover.test.ts)."
   },
   {
    "id": "child-delegation.child-state.projection-before-materialization",
@@ -89907,7 +89943,7 @@
    "assertion": "refusal",
    "observation": {
     "normative": "a derivation under a Child Mission, at any depth, while an ancestor's state cannot be read and no readable state ends the descendant or refuses the derivation, is refused HTTP 503 temporarily_unavailable with neither mission_error nor mission_refusal, and the presented grant is not consumed, rotated or revoked: the descendant records no termination and keeps its stored state, and the same request, once the ancestor's state reads again, is decided on that state",
-    "local": "the reference AS reads an unreadable stored lifecycle as its sentinel (terminated with an unknown reason) and observes every descendant as that sentinel, never parent_terminated; the token endpoint answers it 503 temporarily_unavailable with Retry-After and keeps the grant, and neither the expiry clock, the gates nor a cascade commits anything for the descendant. A descendant's own termination or expiry still comes first."
+    "local": "the reference AS reads an unreadable stored lifecycle as its sentinel (terminated with an unknown reason) and observes every descendant as that sentinel, never parent_terminated; the token endpoint answers it 503 temporarily_unavailable with Retry-After and keeps the grant, and neither the expiry clock, the gates nor a cascade commits anything for the descendant. A descendant's own termination, expiry, accepted revocation or due revocation schedule still comes first, at its own instant and with its own attribution (D1482)."
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -89929,9 +89965,15 @@
      "name": "the child's JWT-bearer redemption under a parent whose stored lifecycle cannot be read (@spec mission-base#gating, child-delegation#child-state, #2095, D1378) > once the parent reads again as terminated, the same assertion is refused invalid_grant with mission_error parent_terminated and the child is recorded parent_terminated",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ending-precedence.test.ts",
+     "name": "an unreadable ancestor establishes no ending and prevents none (D1482) > a child's own due revocation commits at its deadline, as its schedule's, while its parent cannot be read; a sibling with no ending of its own reads unreadable and nothing is written",
+     "level": "unit",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "D1378 ruling 5 (k5). Witnessed: at the kernel, a child and a grandchild both observe as the unreadable sentinel, never parent_terminated, the gates (gateActive, gateDerivation) refuse, the child's refusal maps to no Mission member, and neither applyExpiry nor a cascade writes or emits anything; at the token endpoint, the child's JWT-bearer redemption is refused 503 temporarily_unavailable with Retry-After and neither member, its stored lifecycle and count unchanged, the same assertion redeems once the parent reads again, and once the parent reads as terminated the child ends parent_terminated. Partial: no endpoint assertion shows the transient answer, with neither member, for a grandchild, or for a refresh or Token Exchange under a Child Mission; those rest on the kernel gate refusal alone. #2095 (cold-read finding 2): re-quoted with the wire response. #2095 (dr4): re-quoted. Not asserted: the precedence of a readable state that ends or refuses the descendant over the unreadable ancestor at the token endpoint, and no rotation (the witness is a JWT-bearer redemption, which rotates nothing). #2095 (cold read of the D1380 wording): re-quoted."
+   "notes": "D1378 ruling 5 (k5). Witnessed: at the kernel, a child and a grandchild both observe as the unreadable sentinel, never parent_terminated, the gates (gateActive, gateDerivation) refuse, the child's refusal maps to no Mission member, and neither applyExpiry nor a cascade writes or emits anything; at the token endpoint, the child's JWT-bearer redemption is refused 503 temporarily_unavailable with Retry-After and neither member, its stored lifecycle and count unchanged, the same assertion redeems once the parent reads again, and once the parent reads as terminated the child ends parent_terminated. Partial: no endpoint assertion shows the transient answer, with neither member, for a grandchild, or for a refresh or Token Exchange under a Child Mission; those rest on the kernel gate refusal alone. #2095 (cold-read finding 2): re-quoted with the wire response. #2095 (dr4): re-quoted. Not asserted: the precedence of a readable state that ends or refuses the descendant over the unreadable ancestor at the token endpoint, and no rotation (the witness is a JWT-bearer redemption, which rotates nothing). #2095 (cold read of the D1380 wording): re-quoted. D1482: at the kernel, the child's own due revocation schedule commits at its deadline under an unreadable parent, and a sibling with no ending of its own stays unwritten; an unreadable ancestor blocking the descendant's own endings fails that witness (ending-precedence.test.ts)."
   },
   {
    "id": "child-delegation.denial-reasons.parent-not-active-code",
@@ -127447,7 +127489,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "once a Mission has ended, a later ending of any kind leaves the first ending's cause and time as recorded",
-    "local": "Reference: the recorded termination (reason and terminated_at) is unchanged when expires_at passes after a revoke or a complete, when an RFC 7009 lineage revocation follows a complete, and when a child's parent later terminates; the recorded acting party of the ending transition is unchanged by a retry, another party's repeated operation and a repeated DELETE. Fixture: the first reported cause, its reporter and its time are unchanged by a later DELETE."
+    "local": "Reference: the recorded termination (reason and terminated_at) is unchanged when expires_at passes after a revoke or a complete, when an RFC 7009 lineage revocation follows a complete, and when a child's parent later terminates; the recorded acting party of the ending transition is unchanged by a retry, another party's repeated operation and a repeated DELETE. Fixture: the first reported cause, its reporter and its time are unchanged by a later DELETE. Among endings no commit has applied, the first is the one with the earliest effective instant (D1482), so an ending decided later never displaces it: a grandchild's accepted revocation stands under its ancestors' later deadlines, and a child's earlier deadline under its parent's later one, whichever Mission is decided first and by whichever path; a recorded termination is unchanged once an unreadable parent reads again, and by the parent's resume."
    },
    "level": "unit",
    "coverage": "tested",
@@ -127493,9 +127535,33 @@
      "name": "answers a repeated DELETE with 204 and keeps the first termination",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ending-precedence.test.ts",
+     "name": "the earliest ending wins, whichever Mission of the lineage is decided first and by whichever path (D1482) > an earlier child deadline than its parent's: the child ends at its own deadline, as its schedule's, and the grandchild's earlier revocation stands",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ending-precedence.test.ts",
+     "name": "the earliest ending wins, whichever Mission of the lineage is decided first and by whichever path (D1482) > an earlier parent deadline than its child's: the child ends parent_terminated at the parent's deadline, unattributed, and the grandchild's earlier revocation still stands",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ending-precedence.test.ts",
+     "name": "an unreadable ancestor establishes no ending and prevents none (D1482) > a child's own due revocation commits at its deadline, as its schedule's, while its parent cannot be read; a sibling with no ending of its own reads unreadable and nothing is written",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ending-precedence.test.ts",
+     "name": "a pending ending outranks a projected suspension (D1482) > a child whose revocation is pending is not suspended with its parent: the revocation commits instead, with its source, and the parent's resume restores nothing",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "D1478 (W2 closure F14): the base's ending paragraph had no rows since d31b4dc2d. Several causes can share one reason, so the cause is the reason with the recorded acting party in the reference, and the cause and reporter in the independent fixture [F]. Mutants: expiry replacing a recorded termination fails the #705 witnesses; K5's RECORD_EVERY_REQUEST (a repeat overwriting the attribution) fails the K5 witness; the fixture overwriting an ending, or moving its time on a later DELETE, fails the fixture's."
+   "notes": "D1478 (W2 closure F14): the base's ending paragraph had no rows since d31b4dc2d. Several causes can share one reason, so the cause is the reason with the recorded acting party in the reference, and the cause and reporter in the independent fixture [F]. Mutants: expiry replacing a recorded termination fails the #705 witnesses; K5's RECORD_EVERY_REQUEST (a repeat overwriting the attribution) fails the K5 witness; the fixture overwriting an ending, or moving its time on a later DELETE, fails the fixture's. D1482: the latest ending winning, and the cascade taking only the parent's ending, each fail the lineage witnesses (ending-precedence.test.ts)."
   },
   {
    "id": "base.lifecycle.no-abandonment-inferred",
@@ -127547,7 +127613,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "where the AS distinguishes how a Mission ended, it records the authenticated party that reported each ending, or for expiry the Mission's own deadline",
-    "local": "The reference distinguishes completion (Lifecycle complete), administrative termination (the record DELETE), the client's withdrawal (an RFC 7009 revocation of its grant lineage), credential reuse and expiry. With the commit that ends the Mission, the kernel records the acting party of a complete and a DELETE; for an RFC 7009 revocation, an authenticated client by its client_id, or a public client as the token holder named by its client_id with no authentication claimed; and for reuse the token endpoint detects (a replaced refresh token or a code presented again), reuse with no party. Expiry is recorded at expires_at, its authoritative deadline, with no attribution. A revocation's source is staged when the AS accepts it and committed with the termination whenever that commits: at once, after the provider evicts the token or a restart loses it, or at a later read after a failed write. Before a revocation is accepted, the clock is applied along the lineage, so a due suspension schedule, the Mission's own or an ancestor's, commits first at its deadline with its own attribution; the Mission's own due schedule that cannot be written refuses the report (RFC 7009 answers 500 while the provider holds the token) and records nothing. The revocation is recorded only if the Mission then reads un-ended by another cause (its expiry, or an ancestor's ending, committed or not); an unreadable ancestor proves no ending, so the revocation is recorded, failing closed. A Child Mission whose revocation was accepted commits revoked with that source and time, by the cascade or by carryover, ahead of its own later expiry and never parent_terminated. A repeated ending keeps the original cause, time and attribution, and neither a lineage ending's termination, as stored, nor its lifecycle event carries the attribution. The fixture records each report's authenticated reporter."
+    "local": "The reference distinguishes completion (Lifecycle complete), administrative termination (the record DELETE), the client's withdrawal (an RFC 7009 revocation of its grant lineage), credential reuse and expiry. With the commit that ends the Mission, the kernel records the acting party of a complete and a DELETE; for an RFC 7009 revocation, an authenticated client by its client_id, or a public client as the token holder named by its client_id with no authentication claimed; and for reuse the token endpoint detects (a replaced refresh token or a code presented again), reuse with no party. Expiry is recorded at expires_at, its authoritative deadline, with no attribution. A revocation's source is staged when the AS accepts it and committed with the termination whenever that commits: at once, after the provider evicts the token or a restart loses it, or at a later read after a failed write. A report is decided with the Mission's other endings at one instant, by one precedence (D1482): among the endings no commit has applied (its expiry, an accepted revocation of its lineage made before expires_at, a due on_expiry=revoke schedule decided before expires_at, and an ancestor's ending), the earliest effective instant wins, and equal instants go to expiry, then the revocation, then the schedule, then the ancestor (reference policy). The revocation is accepted and its source staged only if it wins; otherwise the winning ending, the Mission's own or an ancestor's, commits with its own time and attribution and nothing is staged, and a due schedule that cannot be written refuses the report (RFC 7009 answers 500 while the provider holds the token). An unreadable ancestor proves no ending and prevents none: the Mission's own due schedule commits at its deadline as the schedule's, and otherwise the revocation is recorded, failing closed. A Child Mission whose revocation was accepted commits revoked with that source and time, by the cascade or by carryover, ahead of any later ending, its own or its parent's, and is not suspended with its parent. A repeated ending keeps the original cause, time and attribution, and neither a lineage ending's termination, as stored, nor its lifecycle event carries the attribution. The fixture records each report's authenticated reporter."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -127683,9 +127749,33 @@
      "name": "the source of each lineage revocation is recorded with the commit that ends its Mission (@spec mission-base#lifecycle, #2095, D1480 KF1) > a report on a Mission whose due revocation schedule cannot be written is not answered as done; the retry commits the schedule's revocation at its deadline, as the schedule's",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ending-precedence.test.ts",
+     "name": "the earliest ending wins, whichever Mission of the lineage is decided first and by whichever path (D1482) > an earlier child deadline than its parent's: the child ends at its own deadline, as its schedule's, and the grandchild's earlier revocation stands",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ending-precedence.test.ts",
+     "name": "equal effective instants follow the reference order: expiry, then the accepted revocation, then the schedule, then the ancestor (D1482) > a report at the instant of the Mission's own deadline outranks the schedule: revoked at that instant, as the reporter's",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ending-precedence.test.ts",
+     "name": "an unreadable ancestor establishes no ending and prevents none (D1482) > a child's own due revocation commits at its deadline, as its schedule's, while its parent cannot be read; a sibling with no ending of its own reads unreadable and nothing is written",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ending-precedence.test.ts",
+     "name": "a pending ending outranks a projected suspension (D1482) > a child whose revocation is pending is not suspended with its parent: the revocation commits instead, with its source, and the parent's resume restores nothing",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "D1478 (W2 closure F14); D1480 KF1: the AS records what it can establish. An authenticated client's RFC 7009 report names the client; a public client's names the token holder by its client identifier, with no claim of authenticated client identity; reuse is the AS's own detection, with no party; expiry's record is its deadline. Endings the AS decides itself that no party reports (a refused first issuance, the authority reconciler, a child's cascade, the startup remediations) record none. Mutants: K5's recording mutants (status.lifecycle.acting-party-recorded) fail the reference witnesses; expiry recorded at its observation instead of expires_at fails the #705 witnesses; the fixture dropping the reporter fails its witness [F]. D1480's, each killed by the KF1 witnesses (ended-mission-credentials.test.ts): the staged source dropped at the commit, or a staged reuse read back as none; a public client recorded as a client, and a confidential client as a token holder; reuse recorded as the client's request; a later request overwriting the staged source; the source read without the revocation projection, which attributes an ending at or after expires_at; and the attribution's failure swallowed, so the termination commits without it. After the re-review, each killed: a later report moving the staged instant (the first staged source keeps its time); the source recorded on the termination or on its lifecycle event (the exact-member witnesses); and the cascade or carryover reading the child's expiry alone, or dropping its staged source, so a pending revocation commits parent_terminated or unattributed (lifecycle-termination.test.ts). After the second re-review, each killed: a report staged whatever the Mission reads, so a child already ended through its parent's pending revocation commits revoked at the later report; an unreadable ancestor read as an ending, so the report is lost; the cascade or carryover putting the child's expiry before its pending revocation; and the cascade or carryover writing the source into the stored termination. After the third re-review, each killed: the clock skipping the Mission itself, skipping its ancestors, or walking the immediate parent alone (a due schedule's ending is then replaced by the report); the gate passing reuse; an unwritable due schedule caught and the report recorded; every report recorded; an unreadable ancestor read as an ending. Open for the owner after the fourth re-review (the W2 closure record): the precedence among uncommitted endings is not one rule. Two past-due schedules in one lineage apply root first, so an ancestor's later deadline can replace the Mission's earlier one; a deadline can pass while the clock is applied; and under an unreadable ancestor the Mission's own due schedule neither commits nor refuses the report."
+   "notes": "D1478 (W2 closure F14); D1480 KF1: the AS records what it can establish. An authenticated client's RFC 7009 report names the client; a public client's names the token holder by its client identifier, with no claim of authenticated client identity; reuse is the AS's own detection, with no party; expiry's record is its deadline. Endings the AS decides itself that no party reports (a refused first issuance, the authority reconciler, a child's cascade, the startup remediations) record none. Mutants: K5's recording mutants (status.lifecycle.acting-party-recorded) fail the reference witnesses; expiry recorded at its observation instead of expires_at fails the #705 witnesses; the fixture dropping the reporter fails its witness [F]. D1480's, each killed by the KF1 witnesses (ended-mission-credentials.test.ts): the staged source dropped at the commit, or a staged reuse read back as none; a public client recorded as a client, and a confidential client as a token holder; reuse recorded as the client's request; a later request overwriting the staged source; the source read without the revocation projection, which attributes an ending at or after expires_at; and the attribution's failure swallowed, so the termination commits without it. After the re-review, each killed: a later report moving the staged instant (the first staged source keeps its time); the source recorded on the termination or on its lifecycle event (the exact-member witnesses); and the cascade or carryover reading the child's expiry alone, or dropping its staged source, so a pending revocation commits parent_terminated or unattributed (lifecycle-termination.test.ts). After the second re-review, each killed: a report staged whatever the Mission reads, so a child already ended through its parent's pending revocation commits revoked at the later report; an unreadable ancestor read as an ending, so the report is lost; the cascade or carryover putting the child's expiry before its pending revocation; and the cascade or carryover writing the source into the stored termination. After the third re-review, each killed: the clock skipping the Mission itself, skipping its ancestors, or walking the immediate parent alone (a due schedule's ending is then replaced by the report); the gate passing reuse; an unwritable due schedule caught and the report recorded; every report recorded; an unreadable ancestor read as an ending. D1482 (the owner's ruling on the precedence the fourth re-review left open): one precedence at one decision instant for every read and commit, the tie order being reference policy. Each killed by an assertion (ending-precedence.test.ts, lifecycle-termination.test.ts, carryover.test.ts, suspension-schedule.test.ts): the tie order reversed; the ancestor first at ties; the schedule before the revocation at ties; the revocation before expiry at ties (a report at expires_at is then staged); the latest ending winning; the late-delivery exception dropped; every reading taking the clock, or only the timestamps; the redemption not one decision; a child projected suspended over its pending ending; an unreadable ancestor blocking the Mission's own endings; the cascade taking only the parent's ending; carryover ignoring a row's due schedule; the ancestor's ending not committed first; a report staged over an earlier ending; and a schedule ending at the decision instead of its deadline. Children walked in reverse order survives, as order independence requires."
   },
   {
    "id": "base.lifecycle.ending-keeps-accepted-effects",
