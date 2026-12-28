@@ -3726,7 +3726,7 @@
    "assertion": "refusal",
    "observation": {
     "normative": "a signed read that repeats an authentication field, such as `Authorization` or `DPoP`, is refused `invalid_request`",
-    "local": "the reference AS refuses a signed GET carrying two Authorization fields invalid_request before any token or Mission is looked up; its record endpoint tokens are bearer tokens, and a repeated DPoP field is not exercised"
+    "local": "the reference AS refuses a signed GET carrying two Authorization fields invalid_request before any token or Mission is looked up; its record endpoint tokens are bearer tokens and it refuses a DPoP- or certificate-bound one 401 invalid_token, so it never reads a DPoP field, repeated or not"
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -3738,7 +3738,7 @@
      "surface": "verification"
     }
    ],
-   "notes": "#2095 fix round: Replaces status.read.repeated-auth-parameter (a repeated client authentication parameter failing authentication as `invalid_client`), a clause the draft no longer states. D1463 step 5 (checklist gap 1): the two-field Authorization case witnesses the Authorization half; partial until a repeated DPoP field is refused under test."
+   "notes": "#2095 fix round: Replaces status.read.repeated-auth-parameter (a repeated client authentication parameter failing authentication as `invalid_client`), a clause the draft no longer states. D1463 step 5 (checklist gap 1): the two-field Authorization case witnesses the Authorization half; partial until a repeated DPoP field is refused under test. Scope (W2 closure item 1, D1478 closure): partial because the DPoP half is outside the reference's record endpoint, which serves only bearer tokens; its refusal of a bound token is witnessed in record-status-processing.test.ts (W2 closure item 2), not cited here, since it states no duplicate-field refusal."
   },
   {
    "id": "status.read.no-state-before-authorization",
