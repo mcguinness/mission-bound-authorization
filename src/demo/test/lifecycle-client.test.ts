@@ -472,6 +472,31 @@ describe("the Lifecycle client sends its assertion, and reads the issuer's metad
     expect(allowedVerify.sent).toEqual([discovery, `POST ${HTTPS_ISSUER}/mission/lifecycle`, discovery, "GET http://localhost:4400/jwks"]);
   });
 
+  it("takes no endpoint and no keys from metadata naming another issuer, or none: it sends no assertion and fetches no keys (RFC 8414 Section 3.3)", async () => {
+    const { privateKey } = await generateKeyPair("ES256");
+    const jws = await new SignJWT({}).setProtectedHeader({ alg: "ES256" }).sign(privateKey);
+    const discovery = `GET ${HTTPS_ISSUER}/.well-known/openid-configuration`;
+    const verify = () => verifyLifecycleResponse(jws, { issuer: HTTPS_ISSUER, client: console1, request, trustedKids: [] });
+    const cases: [string, string | undefined, string][] = [
+      ["another issuer", "https://as.other.example", "https://as.other.example"],
+      ["a trailing slash", `${HTTPS_ISSUER}/`, `${HTTPS_ISSUER}/`],
+      ["no issuer", undefined, "undefined"],
+    ];
+    for (const [name, issuer, named] of cases) {
+      vi.restoreAllMocks();
+      const sent = serving(metadata({ issuer }));
+      const why = `${HTTPS_ISSUER} serves metadata for issuer ${named}`;
+      await expect(transmitLifecycle(HTTPS_ISSUER, console1, request), name).rejects.toThrow(why);
+      await expect(verify(), name).rejects.toThrow(why);
+      // The metadata is read twice; nothing is sent to the endpoint or the jwks_uri it names.
+      expect(sent, name).toEqual([discovery, discovery]);
+    }
+    vi.restoreAllMocks();
+    const sent = serving(metadata({}));
+    expect(await verify()).toEqual({ kind: "refused", reason: "signature or claims" });
+    expect(sent).toEqual([discovery, `GET ${HTTPS_ISSUER}/jwks`]);
+  });
+
   it("follows no redirect: a discovery URL, a Lifecycle endpoint or a jwks_uri answered 307 sends nothing to the redirect's target", async () => {
     const seen: string[] = [];
     let redirecting = "";
