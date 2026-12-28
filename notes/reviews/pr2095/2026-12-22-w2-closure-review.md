@@ -184,7 +184,7 @@ A second cold reviewer read every change after that head, to `726ca18fe`, and fo
 
 - The guide's list omitted three unattributed endings: a refused first issuance through a code; a predecessor's supersession by an Expansion or drawdown successor, which an authenticated client's request commits but which is none of K5's four operations; and the traced exhibit's in-process revocation. Named (`e6e7364c3`).
 - This record cited pre-reorder commits and claimed every earlier commit held every gate. Corrected here.
-- The atomicity witnesses did not show that their fault fired, and the refusals were checked only as not 200. Each leg now asserts the fault fired and the refusal is 503 `unavailable`, and the describe restores its spies after each test (`e953f23bd`). REPLACE_SWALLOW and DUE_SWALLOW stay killed.
+- The atomicity witnesses did not show that their fault fired, and the refusals were checked only as not 200. Each leg now asserts its fault fired; the refused Lifecycle `suspend` and replacement are asserted 503 `unavailable` and the refused `DELETE` 503; and the describe restores its spies after each test (`e953f23bd`). REPLACE_SWALLOW and DUE_SWALLOW stay killed.
 
 ### For Karl, from the F14 rows
 
