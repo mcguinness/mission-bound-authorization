@@ -29635,6 +29635,12 @@
     },
     {
      "file": "src/services/authorization-server/test/suspension-schedule.test.ts",
+     "name": "the acting party of each committed transition is recorded with the commit (@spec status#lifecycle-authorization, mission-base#management, D1478 K5) > commits a schedule's replacement and a due schedule's transition with their attributions: when the attribution cannot be written, the replacement is refused and the due transition is retried, neither committing until it records (D1478 K5, re-review)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/suspension-schedule.test.ts",
      "name": "the acting party of each committed transition is recorded with the commit (@spec status#lifecycle-authorization, mission-base#management, D1478 K5) > discloses no attribution: the Mission's own signed and JSON reads name none of the parties that acted on it",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
@@ -29652,7 +29658,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "D1478 K5: the replay store is not the sole record. Recorded for suspend, resume and complete at the Lifecycle endpoint; the reference AS applies the same audit policy to the record DELETE (mission-base#management), recorded as an operator or a client, outside this row. Partial: discharge and contain, Lifecycle operations of their companions, keep their acting party only with their replay records (discharge_events.authority, the retained response row), which expire; open for Karl (D1478). Proved by mutation: the request's record dropped, the schedule's record dropped, a schedule recorded as its committing party's request, a replacement unrecorded, the record written after the commit outside its transaction (the DELETE then commits unattributed), the DELETE's and the Lifecycle endpoint's acting party not passed, a record written on every request including idempotent ones, the table made temporary (lost at restart), and the kind fixed to client were each caught; the attribution added to the JSON record read was caught by the disclosure witness (suspension-schedule.test.ts)."
+   "notes": "D1478 K5: the replay store is not the sole record. Recorded for suspend, resume and complete at the Lifecycle endpoint; the reference AS applies the same audit policy to the record DELETE (mission-base#management), recorded as an operator or a client, outside this row. Partial: discharge and contain, Lifecycle operations of their companions, keep their acting party only with their replay records (discharge_events.authority, the retained response row), which expire; open for Karl (D1478). Proved by mutation: the request's record dropped, the schedule's record dropped, a schedule recorded as its committing party's request, a replacement unrecorded, the record written after the commit outside its transaction (the DELETE then commits unattributed), the DELETE's and the Lifecycle endpoint's acting party not passed, a record written on every request including idempotent ones, the table made temporary (lost at restart), and the kind fixed to client, and, after the re-review, the attribution's failure swallowed for a schedule's replacement or for a due schedule's transition (each then commits unattributed) were each caught; the attribution added to the JSON record read was caught by the disclosure witness (suspension-schedule.test.ts)."
   },
   {
    "id": "status.lifecycle.base-operation-response",
@@ -127512,7 +127518,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "D1478 (W2 closure F14), the D1475 (2) witnesses. Mutant: treating a presented refresh token the provider no longer holds as reuse fails the restart witness."
+   "notes": "D1478 (W2 closure F14), the D1475 (2) witnesses. Mutant: treating a presented refresh token the provider no longer holds as reuse fails the restart witness. A rotation that advanced the Mission's version (the spent bit's update also bumping it) fails the lost-rotation witness, which compares the whole standing."
   },
   {
    "id": "base.management.mixed-credentials",
