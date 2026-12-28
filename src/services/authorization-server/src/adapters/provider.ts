@@ -972,6 +972,7 @@ import type {
   AuthoritySource,
   IntentSubmissionEvidenceEntry,
   LifecycleOperation,
+  LineageRevocationSource,
   MissionIntent,
   MissionRecord,
 } from "../kernel/types.js";
@@ -1849,10 +1850,10 @@ export function buildProvider(opts: AdapterOptions): Provider {
    * Shared by the `grant.revoked` listener and the reuse the credential
    * associations detect ({@link lineageReuse}).
    */
-  const revokeLineage = (grantId: string): void => {
+  const revokeLineage = (grantId: string, source: LineageRevocationSource | undefined): void => {
     const record = kernel.findByGrant(grantId);
     if (!record || record.state === "terminated") return;
-    kernel.requestLineageRevocation(grantId);
+    kernel.requestLineageRevocation(grantId, source);
     try {
       kernel.transition(record.id, "revoke");
     } catch {
@@ -1870,7 +1871,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
    * the ended Mission refuses every token of the lineage.
    */
   const lineageReuse: LineageReuse = async (grantId, ctx) => {
-    revokeLineage(grantId);
+    revokeLineage(grantId, lineageRevocationSource(ctx));
     await revokeGrant(ctx, grantId).catch(() => undefined);
   };
   const endedCredentials = new EndedMissionCredentials({
@@ -3943,7 +3944,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
     (ctx: unknown, grantId: unknown) => {
       const route = (ctx as { oidc?: { route?: string } }).oidc?.route;
       if ((route !== "token" && route !== "revocation") || typeof grantId !== "string") return;
-      revokeLineage(grantId);
+      revokeLineage(grantId, lineageRevocationSource(ctx));
     },
   );
 
@@ -11291,4 +11292,26 @@ async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknow
   } catch {
     return Object.fromEntries(new URLSearchParams(text));
   }
+}
+
+/**
+ * @spec mission-base#lifecycle (D1480 KF1): what the AS can establish about
+ * the source of a lineage revocation, from the route that ended it. At the
+ * RFC 7009 revocation endpoint, the client's report: an authenticated client
+ * by its identifier, and a public client (`none`) as the token's holder,
+ * named by its client identifier with no authentication claimed. At the
+ * token endpoint, the AS's own detection of credential reuse. Any other
+ * route stages no source.
+ */
+export function lineageRevocationSource(ctx: unknown): LineageRevocationSource | undefined {
+  const oidc = (ctx as { oidc?: { route?: string; client?: { clientId?: unknown; clientAuthMethod?: unknown } } }).oidc;
+  if (oidc?.route === "token") return { cause: "reuse", operation: "revoke" };
+  if (oidc?.route !== "revocation") return undefined;
+  const clientId = oidc.client?.clientId;
+  if (typeof clientId !== "string" || !clientId) return undefined;
+  return {
+    cause: "request",
+    operation: "token-revocation",
+    actingParty: { id: clientId, kind: oidc.client?.clientAuthMethod === "none" ? "token-holder" : "client" },
+  };
 }

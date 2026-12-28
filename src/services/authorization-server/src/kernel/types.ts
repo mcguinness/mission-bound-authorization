@@ -149,30 +149,68 @@ export interface Termination {
 export type LifecycleOperation = "revoke" | "suspend" | "resume" | "complete";
 
 /**
- * @spec status#lifecycle-authorization, mission-base#management (D1478 K5):
- * the authenticated party whose request commits a lifecycle transition: a
- * client authenticated at the Lifecycle endpoint or by an endpoint token at
- * the record `DELETE`, a record operator, or a service principal.
+ * @spec status#lifecycle-authorization, mission-base#management (D1478 K5),
+ * mission-base#lifecycle (D1480 KF1, KF3): the party whose request commits a
+ * transition: a client authenticated at the Lifecycle endpoint, at the RFC
+ * 7009 revocation endpoint or by an endpoint token at the record `DELETE`; a
+ * record operator; a service principal; a public client's token holder,
+ * named by the token's client identifier with no authentication claimed
+ * (`token-holder`); or the verified source of a protected event
+ * (`event-source`).
  */
 export interface TransitionActingParty {
   id: string;
-  kind: "client" | "operator" | "service-principal";
+  kind: "client" | "operator" | "service-principal" | "token-holder" | "event-source";
 }
 
 /**
- * @spec status#lifecycle-authorization, mission-base#management (D1478 K5):
- * the kernel's internal record of who committed one lifecycle transition,
- * written in the transaction that commits it and never disclosed by any
- * response. A requested transition records its acting party; a scheduled one
- * records that the schedule applied it, and the party that committed the
- * schedule as the one that authorized it.
+ * The operation a {@link TransitionAttribution} records: a Lifecycle
+ * operation, a record `DELETE` (`revoke`), an RFC 7009 revocation that ends
+ * the Mission (`token-revocation`), the AS's own end of a lineage whose
+ * credential was reused (`revoke`, cause `reuse`), or, as reference audit
+ * policy beyond the Status requirement (D1480 KF3), a `discharge`, a
+ * `contain` and a predecessor's supersession (`supersede`).
+ */
+export type AttributedOperation = LifecycleOperation | "token-revocation" | "discharge" | "contain" | "supersede";
+
+/**
+ * @spec status#lifecycle-authorization, mission-base#management (D1478 K5),
+ * mission-base#lifecycle (D1480): the kernel's internal record of who or what
+ * committed one transition, written in the transaction that commits it and
+ * never disclosed by any response. A requested transition records its acting
+ * party, and a supersession also the party accountable for the approval
+ * decision (`authorizedBy`); a scheduled one records that the schedule
+ * applied it, and the party that committed the schedule as the one that
+ * authorized it; a lineage the AS ended on detecting credential reuse
+ * records `reuse`. Expiry needs no row: the termination records its
+ * authoritative deadline.
  */
 export type TransitionAttribution = {
   /** The state version the transition committed. */
   version: number;
-  operation: LifecycleOperation;
+  operation: AttributedOperation;
   committedAt: string;
-} & ({ cause: "request"; actingParty: TransitionActingParty } | { cause: "schedule"; authorizedBy: string });
+} & (
+  | { cause: "request"; actingParty: TransitionActingParty; authorizedBy?: string }
+  | { cause: "schedule"; authorizedBy: string }
+  | { cause: "reuse" }
+);
+
+/** One attribution as a commit supplies it ({@link TransitionAttribution} without its version and time). */
+export type AttributionInput =
+  | { cause: "request"; operation: AttributedOperation; actingParty: TransitionActingParty; authorizedBy?: string }
+  | { cause: "schedule"; operation: LifecycleOperation; authorizedBy: string }
+  | { cause: "reuse"; operation: "revoke" };
+
+/**
+ * @spec mission-base#lifecycle (D1480 KF1): the source of a lineage
+ * revocation, staged with the request ({@link requestLineageRevocation}) and
+ * recorded when its `revoked` transition commits: an RFC 7009 revocation by
+ * its client or token holder, or the AS's detection of credential reuse.
+ */
+export type LineageRevocationSource =
+  | { cause: "request"; operation: "token-revocation"; actingParty: TransitionActingParty }
+  | { cause: "reuse"; operation: "revoke" };
 
 /**
  * @spec status#mission-lifecycle-endpoint ("Operations"), status#lifecycle-authorization:

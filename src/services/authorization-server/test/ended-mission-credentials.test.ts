@@ -1428,3 +1428,171 @@ describe("an attested client's RFC 7009 revocation of a refresh token the provid
     expect(revoked).toEqual(["grant-attested"]);
   });
 });
+
+describe("the source of each lineage revocation is recorded with the commit that ends its Mission (@spec mission-base#lifecycle, #2095, D1480 KF1)", () => {
+  const recorded = (missionId: string) => as.kernel.transitionAttributions(missionId);
+  const report = (id: string, kind: "client" | "token-holder", version: number) => ({
+    version,
+    operation: "token-revocation",
+    cause: "request",
+    actingParty: { id, kind },
+    committedAt: expect.any(String),
+  });
+  const reuse = (version: number) => ({ version, operation: "revoke", cause: "reuse", committedAt: expect.any(String) });
+  const versionOf = (missionId: string) => as.kernel.get(missionId)?.version as number;
+  /** Fail the next attribution insert once; the returned probe says whether it fired. */
+  const failNextAttribution = (): (() => boolean) => {
+    const db = as.kernel.db;
+    const prepare = db.prepare.bind(db);
+    let failed = false;
+    vi.spyOn(db, "prepare").mockImplementation(((sql: string) => {
+      if (!failed && sql.includes("INSERT INTO mission_transition_attributions")) {
+        failed = true;
+        throw new Error("SQLITE_IOERR: disk I/O error");
+      }
+      return prepare(sql);
+    }) as typeof db.prepare);
+    return () => failed;
+  };
+
+  it("an authenticated client's RFC 7009 revocation records the client: while the provider holds the token, after load evicts it and after a restart", async () => {
+    for (const loss of ["held", "eviction", "restart"] as const) {
+      // The store oidc-provider runs with, whatever an earlier restart installed.
+      if (loss === "eviction") setStorage(await providerStore());
+      const issued = await lineage();
+      const version = versionOf(issued.missionId);
+      if (loss !== "held") await settle(loss);
+      expect(await revoke7009(issued.refreshToken)).toEqual(ACCEPTED);
+      expect(ending(issued.missionId), loss).toEqual(["terminated", "revoked"]);
+      expect(recorded(issued.missionId), loss).toEqual([report(AGENT, "client", version + 1)]);
+    }
+  });
+
+  it("a public client's RFC 7009 revocation records its token holder by client identifier, with no authentication claimed: held, evicted and after a restart; no read discloses it", async () => {
+    for (const loss of ["held", "eviction", "restart"] as const) {
+      if (loss === "eviction") setStorage(await providerStore());
+      const issued = await lineage(PUBLIC);
+      const version = versionOf(issued.missionId);
+      if (loss !== "held") await settle(loss);
+      expect(await revoke7009(issued.refreshToken, PUBLIC)).toEqual(ACCEPTED);
+      expect(ending(issued.missionId), loss).toEqual(["terminated", "revoked"]);
+      expect(recorded(issued.missionId), loss).toEqual([report(PUBLIC, "token-holder", version + 1)]);
+      expect(JSON.stringify(as.kernel.get(issued.missionId)), loss).not.toMatch(/token-holder|token-revocation/);
+    }
+  });
+
+  it("credential reuse records the AS's detection with no party: a replaced refresh token the provider holds or has lost, and a code presented again", async () => {
+    const held = await rotatedLineage();
+    let version = versionOf(held.missionId);
+    await refresh(held.replaced, held.keys);
+    expect(ending(held.missionId)).toEqual(["terminated", "revoked"]);
+    expect(recorded(held.missionId)).toEqual([reuse(version + 1)]);
+
+    const lost = await rotatedLineage();
+    version = versionOf(lost.missionId);
+    await lose("restart", lost.replaced, lost.missionId);
+    expectBare(await refresh(lost.replaced, lost.keys));
+    expect(ending(lost.missionId)).toEqual(["terminated", "revoked"]);
+    expect(recorded(lost.missionId)).toEqual([reuse(version + 1)]);
+
+    const { code, missionId } = await approve();
+    const keys = await newKeys();
+    expect((await redeem(code, keys)).status).toBe(200);
+    version = versionOf(missionId);
+    await redeem(code, keys);
+    expect(ending(missionId)).toEqual(["terminated", "revoked"]);
+    expect(recorded(missionId)).toEqual([reuse(version + 1)]);
+  });
+
+  it("a revocation whose commit fails is observed revoked at once, never active, and commits at a later read after a restart with the source and time it staged", async () => {
+    const issued = await lineage();
+    const version = versionOf(issued.missionId);
+    const fired = failNextAttribution();
+    expect(await revoke7009(issued.refreshToken)).toEqual(ACCEPTED);
+    vi.restoreAllMocks();
+    expect(fired()).toBe(true);
+    expect(as.kernel.get(issued.missionId)).toMatchObject({ state: "active", version });
+    const observed = as.kernel.observedRecord(issued.missionId);
+    expect(observed).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+    const requestedAt = observed?.termination?.terminated_at as string;
+    expect(recorded(issued.missionId)).toEqual([]);
+    controlledClock.advance(60_000);
+    await restart();
+    as.kernel.materializeExpiry(issued.missionId);
+    expect(as.kernel.get(issued.missionId)).toMatchObject({
+      state: "terminated",
+      version: version + 1,
+      termination: { reason: "revoked", terminated_at: requestedAt },
+    });
+    const [attribution] = recorded(issued.missionId);
+    expect(recorded(issued.missionId)).toEqual([report(AGENT, "client", version + 1)]);
+    expect(Date.parse(attribution?.committedAt as string)).toBeGreaterThanOrEqual(Date.parse(requestedAt) + 60_000);
+  });
+
+  it("the first staged source stands: reuse whose commit fails, then the client's RFC 7009 report, commits as reuse", async () => {
+    const rotated = await rotatedLineage();
+    const version = versionOf(rotated.missionId);
+    // Every attribution insert fails while the reuse is detected, so its
+    // revocation stays staged and uncommitted until the report arrives.
+    const db = as.kernel.db;
+    const prepare = db.prepare.bind(db);
+    let failures = 0;
+    vi.spyOn(db, "prepare").mockImplementation(((sql: string) => {
+      if (sql.includes("INSERT INTO mission_transition_attributions")) {
+        failures += 1;
+        throw new Error("SQLITE_IOERR: disk I/O error");
+      }
+      return prepare(sql);
+    }) as typeof db.prepare);
+    await refresh(rotated.replaced, rotated.keys);
+    vi.restoreAllMocks();
+    expect(failures).toBeGreaterThan(0);
+    expect(as.kernel.get(rotated.missionId)?.state).toBe("active");
+    controlledClock.advance(1_000);
+    expect(await revoke7009(rotated.successor)).toEqual(ACCEPTED);
+    expect(ending(rotated.missionId)).toEqual(["terminated", "revoked"]);
+    expect(recorded(rotated.missionId)).toEqual([reuse(version + 1)]);
+  });
+
+  it("a repeated ending keeps the original cause, time and attribution: a second RFC 7009 revocation, reuse after it, and the record DELETE; and RFC 7009 after reuse", async () => {
+    const reported = await rotatedLineage();
+    expect(await revoke7009(reported.successor)).toEqual(ACCEPTED);
+    const first = standing(reported.missionId);
+    const attributed = recorded(reported.missionId);
+    expect(attributed).toEqual([report(AGENT, "client", versionOf(reported.missionId))]);
+    controlledClock.advance(30_000);
+    expect(await revoke7009(reported.successor)).toEqual(ACCEPTED);
+    await refresh(reported.replaced, reported.keys);
+    const deleted = await fetch(`${ISSUER}/missions/${reported.missionId}`, {
+      method: "DELETE",
+      headers: { authorization: `Basic ${Buffer.from(`${OPERATOR.id}:${OPERATOR.secret}`).toString("base64")}` },
+    });
+    expect(deleted.status).toBe(204);
+    expect(standing(reported.missionId)).toEqual(first);
+    expect(recorded(reported.missionId)).toEqual(attributed);
+
+    const reused = await rotatedLineage();
+    await refresh(reused.replaced, reused.keys);
+    const kept = standing(reused.missionId);
+    const reuseRecorded = recorded(reused.missionId);
+    expect(reuseRecorded).toEqual([reuse(versionOf(reused.missionId))]);
+    controlledClock.advance(30_000);
+    expect(await revoke7009(reused.successor)).toEqual(ACCEPTED);
+    expect(standing(reused.missionId)).toEqual(kept);
+    expect(recorded(reused.missionId)).toEqual(reuseRecorded);
+  });
+
+  it("expiry records no attribution, its deadline being the record; a revocation reported at or after expires_at records none and leaves the Mission expired", async () => {
+    const expiring = await lineage();
+    pastExpiry(expiring.missionId);
+    as.kernel.materializeExpiry(expiring.missionId);
+    expect(ending(expiring.missionId)).toEqual(["terminated", "expired"]);
+    expect(recorded(expiring.missionId)).toEqual([]);
+
+    const late = await lineage();
+    pastExpiry(late.missionId);
+    expect(await revoke7009(late.refreshToken)).toEqual(ACCEPTED);
+    expect(ending(late.missionId)).toEqual(["terminated", "expired"]);
+    expect(recorded(late.missionId)).toEqual([]);
+  });
+});

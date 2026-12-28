@@ -292,6 +292,9 @@ import {
   type ScheduleRequest,
   type SuspensionSchedule,
   type TemplateRef,
+  type AttributedOperation,
+  type AttributionInput,
+  type LineageRevocationSource,
   type TransitionActingParty,
   type TransitionAttribution,
   TERMINAL_STATES,
@@ -410,6 +413,30 @@ export type FirstDeliveryChannel = "client" | "dispatcher";
  */
 export class FirstDeliveryClaimLostError extends Error {}
 
+/**
+ * @spec status#lifecycle-authorization, mission-base#management (D1478 K5),
+ * mission-base#lifecycle (D1480): who or what committed each transition the
+ * kernel attributes ({@link TransitionAttribution}). A request names its
+ * acting party, and a supersession also the approval decision's accountable
+ * party; a schedule names the party that committed it; reuse names none.
+ */
+const TRANSITION_ATTRIBUTIONS_TABLE = `CREATE TABLE IF NOT EXISTS mission_transition_attributions (
+  mission_id TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  operation TEXT NOT NULL,
+  cause TEXT NOT NULL CHECK (cause IN ('request', 'schedule', 'reuse')),
+  acting_party TEXT,
+  acting_party_kind TEXT,
+  authorized_by TEXT,
+  committed_at TEXT NOT NULL,
+  PRIMARY KEY (mission_id, version),
+  CHECK (
+    (cause = 'request' AND acting_party IS NOT NULL AND acting_party_kind IS NOT NULL) OR
+    (cause = 'schedule' AND acting_party IS NULL AND acting_party_kind IS NULL AND authorized_by IS NOT NULL) OR
+    (cause = 'reuse' AND acting_party IS NULL AND acting_party_kind IS NULL AND authorized_by IS NULL)
+  )
+) STRICT;`;
+
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS kernel_issuer (
   k INTEGER PRIMARY KEY CHECK (k = 1),
@@ -493,23 +520,13 @@ CREATE TABLE IF NOT EXISTS approval_reservations (
 CREATE INDEX IF NOT EXISTS approval_reservations_created_at ON approval_reservations (created_at);
 CREATE TABLE IF NOT EXISTS lineage_revocations (
   grant_id TEXT PRIMARY KEY,
-  requested_at TEXT NOT NULL
-) STRICT;
-CREATE TABLE IF NOT EXISTS mission_transition_attributions (
-  mission_id TEXT NOT NULL,
-  version INTEGER NOT NULL,
-  operation TEXT NOT NULL,
-  cause TEXT NOT NULL CHECK (cause IN ('request', 'schedule')),
+  requested_at TEXT NOT NULL,
+  cause TEXT,
+  operation TEXT,
   acting_party TEXT,
-  acting_party_kind TEXT,
-  authorized_by TEXT,
-  committed_at TEXT NOT NULL,
-  PRIMARY KEY (mission_id, version),
-  CHECK (
-    (cause = 'request' AND acting_party IS NOT NULL AND acting_party_kind IS NOT NULL AND authorized_by IS NULL) OR
-    (cause = 'schedule' AND acting_party IS NULL AND acting_party_kind IS NULL AND authorized_by IS NOT NULL)
-  )
+  acting_party_kind TEXT
 ) STRICT;
+${TRANSITION_ATTRIBUTIONS_TABLE}
 CREATE TABLE IF NOT EXISTS approval_decision_provenance (
   mission_id TEXT PRIMARY KEY,
   approval_event_id TEXT NOT NULL,
@@ -737,6 +754,48 @@ function migrateApprovalReservations(db: Database): void {
   for (const column of APPROVAL_OUTCOME_COLUMNS) {
     if (!columns.has(column)) db.exec(`ALTER TABLE approval_reservations ADD COLUMN ${column} TEXT`);
   }
+}
+
+/**
+ * @spec mission-base#lifecycle (D1480 KF1): the staged source of a lineage
+ * revocation, added to a store created before it. Nullable with no backfill:
+ * a revocation staged before them commits with no attribution.
+ */
+const LINEAGE_SOURCE_COLUMNS = ["cause", "operation", "acting_party", "acting_party_kind"] as const;
+
+function migrateLineageRevocations(db: Database): void {
+  const columns = new Set(
+    (db.prepare("PRAGMA table_info(lineage_revocations)").all() as Array<{ name: string }>).map((c) => c.name),
+  );
+  for (const column of LINEAGE_SOURCE_COLUMNS) {
+    if (!columns.has(column)) db.exec(`ALTER TABLE lineage_revocations ADD COLUMN ${column} TEXT`);
+  }
+}
+
+/**
+ * @spec mission-base#lifecycle (D1480): a store created under D1478 K5's
+ * attribution table admits only the `request` and `schedule` causes and no
+ * accountable party beside a request's acting party. SQLite cannot change a
+ * CHECK in place, so such a table is rebuilt once, in one transaction, under
+ * {@link TRANSITION_ATTRIBUTIONS_TABLE}, with every row copied unchanged and
+ * the count checked before the commit. A table already admitting `reuse` is
+ * left as it is.
+ */
+function rebuildTransitionAttributions(db: Database): void {
+  const stored = db
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'mission_transition_attributions'")
+    .get() as { sql: string } | undefined;
+  if (!stored || stored.sql.includes("'reuse'")) return;
+  const columns = "mission_id, version, operation, cause, acting_party, acting_party_kind, authorized_by, committed_at";
+  withTransaction(db, () => {
+    const before = (db.prepare("SELECT COUNT(*) AS n FROM mission_transition_attributions").get() as { n: number }).n;
+    db.exec("ALTER TABLE mission_transition_attributions RENAME TO mission_transition_attributions_prior");
+    db.exec(TRANSITION_ATTRIBUTIONS_TABLE);
+    db.exec(`INSERT INTO mission_transition_attributions (${columns}) SELECT ${columns} FROM mission_transition_attributions_prior`);
+    db.exec("DROP TABLE mission_transition_attributions_prior");
+    const after = (db.prepare("SELECT COUNT(*) AS n FROM mission_transition_attributions").get() as { n: number }).n;
+    if (after !== before) throw new Error("the rebuilt attribution table does not hold every prior row");
+  });
 }
 
 /**
@@ -1695,6 +1754,8 @@ export class MissionKernel {
     }
     migrateMissions(this.db);
     migrateApprovalReservations(this.db);
+    migrateLineageRevocations(this.db);
+    rebuildTransitionAttributions(this.db);
     this.sourceBindings = new SourceBindingStore(this.db);
     reconcileSourceBindings(
       this.db,
@@ -4199,7 +4260,7 @@ export class MissionKernel {
     // K5): a request's acting party is recorded with the commit it makes, in
     // the same transaction; an idempotent success commits nothing, so it
     // records nothing and the original attribution stands.
-    const requested = opts.actingParty ? { operation: op, actingParty: opts.actingParty } : undefined;
+    const requested = opts.actingParty ? { cause: "request" as const, operation: op, actingParty: opts.actingParty } : undefined;
     if (op === "suspend" && record.state === "suspended") {
       return opts.schedule && !sameSchedule(record.schedule, opts.schedule)
         ? this.replaceSchedule(record, opts.schedule, requested)
@@ -4232,26 +4293,23 @@ export class MissionKernel {
     const rows = this.db
       .prepare("SELECT * FROM mission_transition_attributions WHERE mission_id = ? ORDER BY version")
       .all(id) as Array<Record<string, unknown>>;
-    return rows.map((r) => {
-      const common = { version: r.version as number, operation: r.operation as LifecycleOperation, committedAt: r.committed_at as string };
-      return r.cause === "schedule"
-        ? { ...common, cause: "schedule" as const, authorizedBy: r.authorized_by as string }
-        : {
-            ...common,
-            cause: "request" as const,
-            actingParty: { id: r.acting_party as string, kind: r.acting_party_kind as TransitionActingParty["kind"] },
-          };
+    return rows.map((r): TransitionAttribution => {
+      const common = { version: r.version as number, operation: r.operation as AttributedOperation, committedAt: r.committed_at as string };
+      if (r.cause === "schedule") return { ...common, cause: "schedule", authorizedBy: r.authorized_by as string };
+      if (r.cause === "reuse") return { ...common, cause: "reuse" };
+      return {
+        ...common,
+        cause: "request",
+        actingParty: { id: r.acting_party as string, kind: r.acting_party_kind as TransitionActingParty["kind"] },
+        ...(typeof r.authorized_by === "string" ? { authorizedBy: r.authorized_by } : {}),
+      };
     });
   }
 
   /** Record one transition's attribution, inside the transaction that commits it. */
-  private recordAttribution(
-    missionId: string,
-    version: number,
-    committedAt: string,
-    attribution: { operation: LifecycleOperation; actingParty: TransitionActingParty } | { operation: LifecycleOperation; authorizedBy: string },
-  ): void {
-    const requested = "actingParty" in attribution;
+  private recordAttribution(missionId: string, version: number, committedAt: string, attribution: AttributionInput): void {
+    const party = attribution.cause === "request" ? attribution.actingParty : undefined;
+    const authorizedBy = attribution.cause === "reuse" ? undefined : attribution.authorizedBy;
     this.db
       .prepare(
         "INSERT INTO mission_transition_attributions (mission_id, version, operation, cause, acting_party, acting_party_kind, authorized_by, committed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -4260,10 +4318,10 @@ export class MissionKernel {
         missionId,
         version,
         attribution.operation,
-        requested ? "request" : "schedule",
-        requested ? attribution.actingParty.id : null,
-        requested ? attribution.actingParty.kind : null,
-        requested ? null : attribution.authorizedBy,
+        attribution.cause,
+        party?.id ?? null,
+        party?.kind ?? null,
+        authorizedBy ?? null,
         committedAt,
       );
   }
@@ -4279,7 +4337,7 @@ export class MissionKernel {
   private replaceSchedule(
     record: MissionRecord,
     schedule: ScheduleRequest,
-    requested?: { operation: LifecycleOperation; actingParty: TransitionActingParty },
+    requested?: AttributionInput,
   ): MissionRecord {
     return withTransaction(this.db, () => {
       const committedAt = this.now().toISOString();
@@ -5591,10 +5649,42 @@ export class MissionKernel {
    * set: a write that fails throws, so the revocation is not answered as done.
    * The record holds until that transition commits ({@link observe}).
    */
-  requestLineageRevocation(grantId: string): void {
+  requestLineageRevocation(grantId: string, source?: LineageRevocationSource): void {
+    // @spec mission-base#lifecycle (D1480 KF1): the request's source is
+    // staged with it, in the same statement. The first request stands: a
+    // repeat changes neither its time nor its source.
+    const party = source?.cause === "request" ? source.actingParty : undefined;
     this.db
-      .prepare("INSERT OR IGNORE INTO lineage_revocations (grant_id, requested_at) VALUES (?, ?)")
-      .run(grantId, this.now().toISOString());
+      .prepare(
+        "INSERT OR IGNORE INTO lineage_revocations (grant_id, requested_at, cause, operation, acting_party, acting_party_kind) VALUES (?, ?, ?, ?, ?, ?)",
+      )
+      .run(grantId, this.now().toISOString(), source?.cause ?? null, source?.operation ?? null, party?.id ?? null, party?.kind ?? null);
+  }
+
+  /**
+   * @spec mission-base#lifecycle (D1480 KF1): the source staged with the
+   * lineage revocation that ends `record` ({@link observeLineageRevocation}),
+   * whose projection {@link observe} reports ahead of expiry and a parent's
+   * cascade. Undefined when no staged revocation ends it (none, or one staged
+   * at or after `expires_at`), and for one staged before its source was
+   * recorded.
+   */
+  private stagedLineageSource(record: MissionRecord): LineageRevocationSource | undefined {
+    if (!this.observeLineageRevocation(record) || !record.grant_id) return undefined;
+    const row = this.db
+      .prepare("SELECT cause, operation, acting_party, acting_party_kind FROM lineage_revocations WHERE grant_id = ?")
+      .get(record.grant_id) as
+      | { cause: string | null; operation: string | null; acting_party: string | null; acting_party_kind: string | null }
+      | undefined;
+    if (row?.cause === "reuse") return { cause: "reuse", operation: "revoke" };
+    if (row?.cause === "request" && row.operation === "token-revocation" && row.acting_party && row.acting_party_kind) {
+      return {
+        cause: "request",
+        operation: "token-revocation",
+        actingParty: { id: row.acting_party, kind: row.acting_party_kind as TransitionActingParty["kind"] },
+      };
+    }
+    return undefined;
   }
 
   /**
@@ -5854,8 +5944,15 @@ export class MissionKernel {
     if (observed.state !== "terminated") return this.applyDueSchedule(record, observed);
     if (record.state === "terminated" || !observed.termination) return observed;
     if (observed.termination.reason === UNKNOWN_TERMINATION_REASON) return observed;
+    // @spec mission-base#lifecycle (D1480 KF1): a staged lineage revocation
+    // commits with the source it staged; expiry, a parent's cascade and a
+    // revocation staged too late to end the Mission record none here.
+    const lineageSource = this.stagedLineageSource(record);
     try {
-      return this.setState(record, "terminated", { termination: observed.termination });
+      return this.setState(record, "terminated", {
+        termination: observed.termination,
+        ...(lineageSource ? { lineageSource } : {}),
+      });
     } catch {
       try {
         const current = this.get(record.id);
@@ -6694,7 +6791,12 @@ export class MissionKernel {
       /** The schedule whose deadline this transition applies ({@link applyDueSchedule}). */
       appliedSchedule?: SuspensionSchedule;
       /** The request committing this transition, and its acting party ({@link transition}). */
-      requested?: { operation: LifecycleOperation; actingParty: TransitionActingParty };
+      requested?: AttributionInput;
+      /**
+       * @spec mission-base#lifecycle (D1480 KF1): the staged source of the
+       * lineage revocation this transition commits ({@link applyExpiry}).
+       */
+      lineageSource?: LineageRevocationSource;
     } = {},
   ): MissionRecord {
     const { projectedFrom } = opts;
@@ -6768,9 +6870,16 @@ export class MissionKernel {
         this.recordAttribution(record.id, record.version + 1, committedAt, opts.requested);
       } else if (opts.appliedSchedule) {
         this.recordAttribution(record.id, record.version + 1, committedAt, {
+          cause: "schedule",
           operation: opts.appliedSchedule.on_expiry,
           authorizedBy: opts.appliedSchedule.committing_party,
         });
+      } else if (opts.lineageSource) {
+        // @spec mission-base#lifecycle (D1480 KF1): the source the revocation
+        // staged, in the transaction that commits its `revoked` transition,
+        // whenever that commit happens: at once, or at a later read after a
+        // failed write or a restart.
+        this.recordAttribution(record.id, record.version + 1, committedAt, opts.lineageSource);
       }
       // Commit from the persisted row, not the in-memory spread: transition()
       // discards applyExpiry()'s return, so the spread `version` can be off by one.

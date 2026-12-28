@@ -1483,4 +1483,104 @@ describe("the acting party of each committed transition is recorded with the com
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("opens a store created with the earlier attribution and lineage revocation tables, keeping every row, and records the causes and accountable parties D1480 adds (D1480 KF1, KF3)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "mission-attribution-migrate-"));
+    const file = join(dir, "kernel.db");
+    const issuer = "http://localhost:14842";
+    const down = new ControlledClock(new Date(clock.at.getTime()));
+    try {
+      const first = await buildAuthorizationServer({ issuer, kernelStore: { file }, suspensionSchedules: { timers: down }, now: down.now });
+      const m = approveOn(first.kernel, issuer, at(30 * 86400, down));
+      first.kernel.transition(m.id, "suspend", { actingParty: { id: "svc:ops", kind: "service-principal" } });
+      const before = first.kernel.transitionAttributions(m.id);
+      expect(before).toHaveLength(1);
+      // Put both tables back in the shape D1478 K5 created, with a lineage
+      // revocation recorded before its source was.
+      const db = first.kernel.db;
+      db.exec(`
+        BEGIN;
+        CREATE TABLE attributions_k5 (
+          mission_id TEXT NOT NULL,
+          version INTEGER NOT NULL,
+          operation TEXT NOT NULL,
+          cause TEXT NOT NULL CHECK (cause IN ('request', 'schedule')),
+          acting_party TEXT,
+          acting_party_kind TEXT,
+          authorized_by TEXT,
+          committed_at TEXT NOT NULL,
+          PRIMARY KEY (mission_id, version),
+          CHECK (
+            (cause = 'request' AND acting_party IS NOT NULL AND acting_party_kind IS NOT NULL AND authorized_by IS NULL) OR
+            (cause = 'schedule' AND acting_party IS NULL AND acting_party_kind IS NULL AND authorized_by IS NOT NULL)
+          )
+        ) STRICT;
+        INSERT INTO attributions_k5 SELECT * FROM mission_transition_attributions;
+        DROP TABLE mission_transition_attributions;
+        ALTER TABLE attributions_k5 RENAME TO mission_transition_attributions;
+        DROP TABLE lineage_revocations;
+        CREATE TABLE lineage_revocations (grant_id TEXT PRIMARY KEY, requested_at TEXT NOT NULL) STRICT;
+        INSERT INTO lineage_revocations VALUES ('grant-before-d1480', '${down.at.toISOString()}');
+        COMMIT;
+      `);
+      const tableSql = (d: typeof db) =>
+        (d.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'mission_transition_attributions'").get() as { sql: string }).sql;
+      expect(tableSql(db)).not.toContain("'reuse'");
+      expect(() =>
+        db.prepare("INSERT INTO mission_transition_attributions VALUES (?, 99, 'revoke', 'reuse', NULL, NULL, NULL, ?)").run(m.id, down.at.toISOString()),
+      ).toThrow(/CHECK/);
+      first.suspensionScheduler?.stop();
+      db.close();
+      const second = await buildAuthorizationServer({ issuer, kernelStore: { file }, suspensionSchedules: { timers: down }, now: down.now });
+      try {
+        const d = second.kernel.db;
+        expect(second.kernel.transitionAttributions(m.id)).toEqual(before);
+        expect(tableSql(d)).toContain("'reuse'");
+        expect(d.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'mission_transition_attributions%'").all()).toEqual([
+          { name: "mission_transition_attributions" },
+        ]);
+        expect(d.prepare("SELECT * FROM lineage_revocations").all()).toEqual([
+          { grant_id: "grant-before-d1480", requested_at: down.at.toISOString(), cause: null, operation: null, acting_party: null, acting_party_kind: null },
+        ]);
+        // The rebuilt table admits what the earlier one refused: a reuse, and
+        // a request with the party accountable for the approval decision.
+        const committedAt = down.at.toISOString();
+        d.prepare("INSERT INTO mission_transition_attributions VALUES (?, 98, 'revoke', 'reuse', NULL, NULL, NULL, ?)").run(m.id, committedAt);
+        d.prepare("INSERT INTO mission_transition_attributions VALUES (?, 99, 'supersede', 'request', 'ap-agent', 'client', ?, ?)").run(
+          m.id,
+          JSON.stringify({ iss: issuer, sub: "bob" }),
+          committedAt,
+        );
+        expect(second.kernel.transitionAttributions(m.id)).toEqual([
+          ...before,
+          { version: 98, operation: "revoke", cause: "reuse", committedAt },
+          {
+            version: 99,
+            operation: "supersede",
+            cause: "request",
+            actingParty: { id: "ap-agent", kind: "client" },
+            authorizedBy: JSON.stringify({ iss: issuer, sub: "bob" }),
+            committedAt,
+          },
+        ]);
+        // ... and still refuses a reuse that names a party.
+        expect(() =>
+          d.prepare("INSERT INTO mission_transition_attributions VALUES (?, 100, 'revoke', 'reuse', 'x', 'client', NULL, ?)").run(m.id, committedAt),
+        ).toThrow(/CHECK/);
+      } finally {
+        second.suspensionScheduler?.stop();
+        second.kernel.db.close();
+      }
+      // A second open leaves the rebuilt table as it is.
+      const third = await buildAuthorizationServer({ issuer, kernelStore: { file }, suspensionSchedules: { timers: down }, now: down.now });
+      try {
+        expect(third.kernel.transitionAttributions(m.id)).toHaveLength(3);
+      } finally {
+        third.suspensionScheduler?.stop();
+        third.kernel.db.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
