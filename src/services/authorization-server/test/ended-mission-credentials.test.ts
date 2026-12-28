@@ -705,6 +705,12 @@ async function reuseWhenRemovalFails(): Promise<void> {
 
 const REVOCATION_ENDPOINT = `${ISSUER}/token/revocation`;
 const ACCEPTED = { status: 200, body: "" };
+/** A revocation the AS could not record: 503 with Retry-After, never as done (RFC 7009 Section 2.2.1, D1482). */
+const UNRECORDED = {
+  status: 503,
+  body: JSON.stringify({ error: "temporarily_unavailable", error_description: "the revocation could not be recorded; retry it" }),
+  retryAfter: "5",
+};
 /** The provider's refusal of a confidential client presenting another client's refresh token (D1478 K3). */
 const NOT_OWNER = {
   status: 400,
@@ -715,13 +721,18 @@ const NOT_OWNER = {
 const REFRESH_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:refresh_token";
 
 /** An RFC 7009 revocation of `value` as `client` at the revocation endpoint the AS advertises. */
-async function revoke7009(value: string, client: Client = AGENT, hint = "refresh_token"): Promise<{ status: number; body: string }> {
+async function revoke7009(
+  value: string,
+  client: Client = AGENT,
+  hint = "refresh_token",
+): Promise<{ status: number; body: string; retryAfter?: string }> {
   const res = await fetch(REVOCATION_ENDPOINT, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ token: value, token_type_hint: hint, ...(await clientAuth(client)) }).toString(),
   });
-  return { status: res.status, body: await res.text() };
+  const retryAfter = res.headers.get("retry-after");
+  return { status: res.status, body: await res.text(), ...(retryAfter !== null ? { retryAfter } : {}) };
 }
 
 /** The Mission's state and termination reason. */
@@ -813,21 +824,33 @@ async function endedRevocationAfterLoss(loss: "eviction" | "restart"): Promise<v
 }
 
 /**
- * A revocation the kernel cannot record is not answered as done, and ends
- * nothing; the client's retry then ends the Mission revoked.
+ * A revocation the kernel cannot record is answered 503 with Retry-After,
+ * never as done, and ends nothing (RFC 7009 Section 2.2.1, D1482). Whether
+ * the provider held the token, which it destroys before the AS records
+ * anything, or had already lost it, the association is retained, so the
+ * client's retry ends the Mission revoked, as that client's; an unknown
+ * value is still answered 200.
  */
-async function unrecordedRevocationAfterLoss(loss: "eviction" | "restart"): Promise<void> {
+async function unrecordedRevocation(loss: "held" | "eviction" | "restart"): Promise<void> {
   const target = await lineage();
-  await settle(loss);
+  if (loss !== "held") await settle(loss);
+  const version = as.kernel.get(target.missionId)?.version as number;
   vi.spyOn(as.kernel, "requestLineageRevocation").mockImplementationOnce(() => {
     throw new Error("kernel store unavailable");
   });
   const refused = await revoke7009(target.refreshToken);
   vi.restoreAllMocks();
-  expect(refused.status, refused.body).toBe(500);
+  expect(refused).toEqual(UNRECORDED);
   expect(ending(target.missionId)).toEqual(["active", undefined]);
+  expect(as.kernel.transitionAttributions(target.missionId)).toEqual([]);
+  expect(await as.provider.RefreshToken.find(target.refreshToken, { ignoreExpiration: true })).toBeUndefined();
+  expect(as.kernel.credentialAssociations.find(credentialDigest(target.refreshToken))).toMatchObject({ clientId: AGENT, kind: "refresh_token" });
   expect(await revoke7009(target.refreshToken)).toEqual(ACCEPTED);
   expect(ending(target.missionId)).toEqual(["terminated", "revoked"]);
+  expect(as.kernel.transitionAttributions(target.missionId)).toEqual([
+    { version: version + 1, operation: "token-revocation", cause: "request", actingParty: { id: AGENT, kind: "client" }, committedAt: expect.any(String) },
+  ]);
+  expect(await revoke7009("not-a-token-this-authorization-server-issued")).toEqual(ACCEPTED);
 }
 
 /** A Mission completed before the provider lost its replaced refresh token keeps its recorded termination and version when that token is presented again. */
@@ -1302,8 +1325,8 @@ describe("an RFC 7009 revocation of a refresh token that load evicted from the p
     await endedRevocationAfterLoss("eviction");
   });
 
-  it("eviction: a revocation the kernel cannot record is refused 500 and ends nothing; the retry ends the Mission revoked", async () => {
-    await unrecordedRevocationAfterLoss("eviction");
+  it("eviction: a revocation the kernel cannot record is answered 503 with Retry-After and ends nothing; the retry ends the Mission revoked, as the client's", async () => {
+    await unrecordedRevocation("eviction");
   });
 });
 
@@ -1359,8 +1382,18 @@ describe("an RFC 7009 revocation of a refresh token a restart lost from the prov
     await endedRevocationAfterLoss("restart");
   });
 
-  it("restart: a revocation the kernel cannot record is refused 500 and ends nothing; the retry ends the Mission revoked", async () => {
-    await unrecordedRevocationAfterLoss("restart");
+  it("restart: a revocation the kernel cannot record is answered 503 with Retry-After and ends nothing; the retry ends the Mission revoked, as the client's", async () => {
+    await unrecordedRevocation("restart");
+  });
+});
+
+describe("an RFC 7009 revocation the AS cannot record is answered 503 with Retry-After, never as done, and the client's retry ends its lineage (@spec mission-base#lifecycle, #2095, D1482)", () => {
+  beforeAll(async () => {
+    setStorage(await providerStore());
+  });
+
+  it("held: a revocation the kernel cannot record after the provider destroyed the token is answered 503 with Retry-After and ends nothing; the retry, the token gone, ends the Mission revoked through the retained association, as the client's", async () => {
+    await unrecordedRevocation("held");
   });
 });
 
@@ -1659,7 +1692,7 @@ describe("the source of each lineage revocation is recorded with the commit that
     const refused = await revoke7009(issued.refreshToken);
     vi.restoreAllMocks();
     expect(fired()).toBe(true);
-    expect(refused).toEqual({ status: 500, body: JSON.stringify({ error: "server_error", error_description: "oops! something went wrong" }) });
+    expect(refused).toEqual(UNRECORDED);
     const grantId = as.kernel.get(issued.missionId)?.grant_id as string;
     const staged = () => as.kernel.db.prepare("SELECT COUNT(*) AS n FROM lineage_revocations WHERE grant_id = ?").get(grantId);
     expect(staged()).toEqual({ n: 0 });

@@ -80,6 +80,12 @@ type GrantHandler = (ctx: KoaContextWithOIDC) => Promise<void>;
 export type LineageReuse = (grantId: string, ctx: KoaContextWithOIDC) => Promise<void>;
 
 /**
+ * The `error_description` of an RFC 7009 revocation the AS could not record,
+ * answered 503 `temporarily_unavailable` (RFC 7009 Section 2.2.1, D1482).
+ */
+export const REVOCATION_UNRECORDED = "the revocation could not be recorded; retry it";
+
+/**
  * The refusal of a credential under `grantId` whose Mission has ended: the
  * gate's `invalid_grant` carrying `mission_error`. Undefined when the grant
  * resolves no Mission, the Mission has not ended, or the refusal carries no
@@ -141,6 +147,8 @@ export class EndedMissionCredentials {
        * the approval fence ({@link recordReleasedCode}).
        */
       missionBound: (grantId: string) => boolean;
+      /** The `Retry-After` seconds on a revocation the AS could not record (D1482). */
+      retryAfterSeconds?: number;
     },
   ) {}
 
@@ -221,8 +229,10 @@ export class EndedMissionCredentials {
    * presentation keeps the route's 200: an unknown value, or a code, and it
    * changes nothing. A token past its own `exp` is past its
    * Mission's `expires_at`, and the lineage revocation keeps that Mission's
-   * `expired`. A revocation the kernel cannot record throws, and is not
-   * answered as done.
+   * `expired`. A revocation the kernel cannot record is answered 503
+   * `temporarily_unavailable` with `Retry-After`, never as done (RFC 7009
+   * Section 2.2.1, D1482): the client keeps the token and retries, and the
+   * association, untouched, revokes the lineage then.
    */
   revocation(revoke: LineageReuse): (ctx: KoaContextWithOIDC, next: () => Promise<void>) => Promise<void> {
     return async (ctx, next) => {
@@ -257,7 +267,15 @@ export class EndedMissionCredentials {
           return;
         }
       }
-      await revoke(held.grantId, ctx);
+      try {
+        await revoke(held.grantId, ctx);
+      } catch {
+        // Rendered here, outside the provider's error handler and the
+        // middleware that stamps Retry-After on its responses.
+        ctx.status = 503;
+        ctx.body = { error: "temporarily_unavailable", error_description: REVOCATION_UNRECORDED };
+        ctx.set("Retry-After", String(this.deps.retryAfterSeconds ?? 5));
+      }
     };
   }
 

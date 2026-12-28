@@ -30,7 +30,12 @@ import {
 import { APPROVER_LOGIN_CALLBACK_PATH, ApproverLoginError, type ApproverLoginRelyingParty } from "./approver-login.js";
 import { RefreshRotations } from "./refresh-rotation.js";
 import { ApprovalHolds, approvalHoldsOf, missionProviderAdapter, registerApprovalHolds } from "./approval-hold.js";
-import { EndedMissionCredentials, type EndedMissionRefusal, type LineageReuse } from "./ended-mission-credentials.js";
+import {
+  EndedMissionCredentials,
+  type EndedMissionRefusal,
+  type LineageReuse,
+  REVOCATION_UNRECORDED,
+} from "./ended-mission-credentials.js";
 import { credentialDigest } from "../kernel/credential-associations.js";
 import {
   consumedInteractionGuard,
@@ -1879,6 +1884,7 @@ export function buildProvider(opts: AdapterOptions): Provider {
     await revokeGrant(ctx, grantId).catch(() => undefined);
   };
   const endedCredentials = new EndedMissionCredentials({
+    retryAfterSeconds: opts.stateRecoveryRetryAfter ?? 5,
     store: kernel.credentialAssociations,
     missionBound: (grantId) =>
       kernel.findByGrant(grantId) !== undefined || kernel.missionBoundGrants.resolve(grantId) !== undefined,
@@ -3937,8 +3943,12 @@ export function buildProvider(opts: AdapterOptions): Provider {
   // @spec mission-base#lifecycle (#2095, D1383 P0): the revocation is
   // recorded before its transition, so the end holds when the transition
   // cannot commit: every later read observes the Mission `revoked` and
-  // commits it then (`kernel.applyExpiry`). A request the AS cannot record
-  // throws, and the revocation is not answered as done. Logout
+  // commits it then (`kernel.applyExpiry`). On the revocation route, a
+  // request the AS cannot record is answered 503 `temporarily_unavailable`
+  // with Retry-After, never as done (RFC 7009 Section 2.2.1, D1482):
+  // oidc-provider has destroyed the token before it emits this event, so the
+  // client's retry finds it gone and revokes the lineage through its
+  // retained association (EndedMissionCredentials.revocation). Logout
   // (end_session) revokes only a session's grants that do not persist
   // logout, and a Mission's grant persists it (`expiresWithSession` above,
   // owner ruling D1379 (4)); a logout revocation is never a lineage
@@ -3948,7 +3958,15 @@ export function buildProvider(opts: AdapterOptions): Provider {
     (ctx: unknown, grantId: unknown) => {
       const route = (ctx as { oidc?: { route?: string } }).oidc?.route;
       if ((route !== "token" && route !== "revocation") || typeof grantId !== "string") return;
-      revokeLineage(grantId, lineageRevocationSource(ctx));
+      if (route === "token") {
+        revokeLineage(grantId, lineageRevocationSource(ctx));
+        return;
+      }
+      try {
+        revokeLineage(grantId, lineageRevocationSource(ctx));
+      } catch {
+        throw sourceUnavailableError(REVOCATION_UNRECORDED);
+      }
     },
   );
 
