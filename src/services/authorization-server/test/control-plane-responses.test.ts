@@ -400,6 +400,78 @@ describe("control-plane lifecycle response boundary", () => {
     // One narrowing, not two.
     expect(as.kernel.get(record.id)?.containment?.containment_version).toBe(1);
   });
+
+  it("records a contain at the advertised endpoint as the client that authenticated, once, apart from the event's named source (D1480 KF3, reference audit policy)", async () => {
+    const record = approveOnAs();
+    const body = {
+      operation: "contain",
+      nonce: freshNonce(),
+      event: {
+        type: "credential-compromise",
+        source: "svc:soc-analyst",
+        observed_at: new Date().toISOString(),
+        event_id: `cpr-attr-${record.id.slice(-6)}`,
+      },
+      remove: [{ resource: CANONICAL_RESOURCE }],
+    };
+    expect((await lifecycle(record.id, body)).status).toBe(200);
+    const attributed = [
+      {
+        version: record.version + 1,
+        operation: "contain",
+        cause: "request",
+        actingParty: { id: "svc:console", kind: "client" },
+        committedAt: expect.any(String),
+      },
+    ];
+    expect(as.kernel.transitionAttributions(record.id)).toEqual(attributed);
+    // The retransmit replays and commits nothing, so records nothing.
+    expect((await lifecycle(record.id, body)).status).toBe(200);
+    expect(as.kernel.transitionAttributions(record.id)).toEqual(attributed);
+  });
+
+  it("a contain whose attribution cannot be recorded commits nothing: no narrowing, no version, no attribution; the retry commits both once (D1480 KF3)", async () => {
+    const record = approveOnAs();
+    const before = as.kernel.get(record.id) as MissionRecord;
+    const body = (nonce: string) => ({
+      operation: "contain",
+      nonce,
+      event: {
+        type: "credential-compromise",
+        source: "svc:soc-analyst",
+        observed_at: new Date().toISOString(),
+        event_id: `cpr-fault-${record.id.slice(-6)}`,
+      },
+      remove: [{ resource: CANONICAL_RESOURCE }],
+    });
+    as.kernel.db.exec("CREATE TEMP TRIGGER test_refuse_contain_attribution BEFORE INSERT ON mission_transition_attributions WHEN NEW.operation = 'contain' BEGIN SELECT RAISE(ABORT, 'attribution fault'); END");
+    let fired = false;
+    try {
+      const nonce = freshNonce();
+      const refused = await lifecycle(record.id, body(nonce));
+      // The fault inside the narrowing's transaction is answered as the
+      // server's own unavailability; the retry below shows it was the fault.
+      expect({ status: refused.status, body: await refused.json() }).toEqual({
+        status: 503,
+        body: { error: "unavailable", error_description: "The authorization server cannot serve this request now.", nonce },
+      });
+      fired = true;
+      expect(as.kernel.get(record.id)).toEqual(before);
+      expect(as.kernel.transitionAttributions(record.id)).toEqual([]);
+    } finally { as.kernel.db.exec("DROP TRIGGER test_refuse_contain_attribution"); }
+    expect(fired).toBe(true);
+    expect((await lifecycle(record.id, body(freshNonce()))).status).toBe(200);
+    expect(as.kernel.get(record.id)?.containment?.containment_version).toBe(1);
+    expect(as.kernel.transitionAttributions(record.id)).toEqual([
+      {
+        version: before.version + 1,
+        operation: "contain",
+        cause: "request",
+        actingParty: { id: "svc:console", kind: "client" },
+        committedAt: expect.any(String),
+      },
+    ]);
+  });
 });
 
 /**

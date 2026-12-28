@@ -1454,6 +1454,26 @@ describe("the source of each lineage revocation is recorded with the commit that
     }) as typeof db.prepare);
     return () => failed;
   };
+  /**
+   * The ending as committed carries no attribution (D1480: internal): the
+   * termination holds exactly its reason, time and version, and the one
+   * terminal lifecycle event exactly the members every terminal commit has.
+   */
+  const expectUnattributedEnding = (missionId: string, version: number, label = ""): void => {
+    const termination = as.kernel.get(missionId)?.termination;
+    expect(termination, label).toEqual({ reason: "revoked", terminated_at: expect.any(String), version });
+    const terminal = (
+      as.kernel.db.prepare("SELECT commit_json FROM lifecycle_events WHERE mission_id = ? ORDER BY seq").all(missionId) as Array<{
+        commit_json: string;
+      }>
+    )
+      .map((e) => JSON.parse(e.commit_json) as Record<string, unknown>)
+      .filter((e) => e.state === "terminated");
+    expect(terminal.map((e) => Object.keys(e).sort()), label).toEqual([
+      ["client_id", "committed_at", "created_at", "event_id", "expires_at", "id", "issuer", "prior_state", "state", "termination", "version"],
+    ]);
+    expect(terminal[0]?.termination, label).toEqual(termination);
+  };
 
   it("an authenticated client's RFC 7009 revocation records the client: while the provider holds the token, after load evicts it and after a restart", async () => {
     for (const loss of ["held", "eviction", "restart"] as const) {
@@ -1465,10 +1485,11 @@ describe("the source of each lineage revocation is recorded with the commit that
       expect(await revoke7009(issued.refreshToken)).toEqual(ACCEPTED);
       expect(ending(issued.missionId), loss).toEqual(["terminated", "revoked"]);
       expect(recorded(issued.missionId), loss).toEqual([report(AGENT, "client", version + 1)]);
+      expectUnattributedEnding(issued.missionId, version + 1, loss);
     }
   });
 
-  it("a public client's RFC 7009 revocation records its token holder by client identifier, with no authentication claimed: held, evicted and after a restart; no read discloses it", async () => {
+  it("a public client's RFC 7009 revocation records its token holder by client identifier, with no authentication claimed: held, evicted and after a restart; neither the termination nor its committed event carries it", async () => {
     for (const loss of ["held", "eviction", "restart"] as const) {
       if (loss === "eviction") setStorage(await providerStore());
       const issued = await lineage(PUBLIC);
@@ -1477,7 +1498,7 @@ describe("the source of each lineage revocation is recorded with the commit that
       expect(await revoke7009(issued.refreshToken, PUBLIC)).toEqual(ACCEPTED);
       expect(ending(issued.missionId), loss).toEqual(["terminated", "revoked"]);
       expect(recorded(issued.missionId), loss).toEqual([report(PUBLIC, "token-holder", version + 1)]);
-      expect(JSON.stringify(as.kernel.get(issued.missionId)), loss).not.toMatch(/token-holder|token-revocation/);
+      expectUnattributedEnding(issued.missionId, version + 1, loss);
     }
   });
 
@@ -1487,6 +1508,7 @@ describe("the source of each lineage revocation is recorded with the commit that
     await refresh(held.replaced, held.keys);
     expect(ending(held.missionId)).toEqual(["terminated", "revoked"]);
     expect(recorded(held.missionId)).toEqual([reuse(version + 1)]);
+    expectUnattributedEnding(held.missionId, version + 1);
 
     const lost = await rotatedLineage();
     version = versionOf(lost.missionId);
@@ -1494,6 +1516,7 @@ describe("the source of each lineage revocation is recorded with the commit that
     expectBare(await refresh(lost.replaced, lost.keys));
     expect(ending(lost.missionId)).toEqual(["terminated", "revoked"]);
     expect(recorded(lost.missionId)).toEqual([reuse(version + 1)]);
+    expectUnattributedEnding(lost.missionId, version + 1);
 
     const { code, missionId } = await approve();
     const keys = await newKeys();
@@ -1502,6 +1525,7 @@ describe("the source of each lineage revocation is recorded with the commit that
     await redeem(code, keys);
     expect(ending(missionId)).toEqual(["terminated", "revoked"]);
     expect(recorded(missionId)).toEqual([reuse(version + 1)]);
+    expectUnattributedEnding(missionId, version + 1);
   });
 
   it("a revocation whose commit fails is observed revoked at once, never active, and commits at a later read after a restart with the source and time it staged", async () => {
@@ -1548,9 +1572,13 @@ describe("the source of each lineage revocation is recorded with the commit that
     vi.restoreAllMocks();
     expect(failures).toBeGreaterThan(0);
     expect(as.kernel.get(rotated.missionId)?.state).toBe("active");
+    const reusedAt = as.kernel.observedRecord(rotated.missionId)?.termination?.terminated_at;
+    expect(reusedAt).toEqual(expect.any(String));
     controlledClock.advance(1_000);
     expect(await revoke7009(rotated.successor)).toEqual(ACCEPTED);
     expect(ending(rotated.missionId)).toEqual(["terminated", "revoked"]);
+    // The reuse's own instant, never the later report's.
+    expect(as.kernel.get(rotated.missionId)?.termination?.terminated_at).toBe(reusedAt);
     expect(recorded(rotated.missionId)).toEqual([reuse(version + 1)]);
   });
 

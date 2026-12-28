@@ -1506,6 +1506,36 @@ describe("the acting party of each committed transition is recorded with the com
     }
   });
 
+  /**
+   * Both tables in the shape D1478 K5 created, with a lineage revocation
+   * recorded before its source was.
+   */
+  const earlierTables = (requestedAt: string): string => `
+    BEGIN;
+    CREATE TABLE attributions_k5 (
+      mission_id TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      operation TEXT NOT NULL,
+      cause TEXT NOT NULL CHECK (cause IN ('request', 'schedule')),
+      acting_party TEXT,
+      acting_party_kind TEXT,
+      authorized_by TEXT,
+      committed_at TEXT NOT NULL,
+      PRIMARY KEY (mission_id, version),
+      CHECK (
+        (cause = 'request' AND acting_party IS NOT NULL AND acting_party_kind IS NOT NULL AND authorized_by IS NULL) OR
+        (cause = 'schedule' AND acting_party IS NULL AND acting_party_kind IS NULL AND authorized_by IS NOT NULL)
+      )
+    ) STRICT;
+    INSERT INTO attributions_k5 SELECT * FROM mission_transition_attributions;
+    DROP TABLE mission_transition_attributions;
+    ALTER TABLE attributions_k5 RENAME TO mission_transition_attributions;
+    DROP TABLE lineage_revocations;
+    CREATE TABLE lineage_revocations (grant_id TEXT PRIMARY KEY, requested_at TEXT NOT NULL) STRICT;
+    INSERT INTO lineage_revocations VALUES ('grant-before-d1480', '${requestedAt}');
+    COMMIT;
+  `;
+
   it("opens a store created with the earlier attribution and lineage revocation tables, keeping every row, and records the causes and accountable parties D1480 adds (D1480 KF1, KF3)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "mission-attribution-migrate-"));
     const file = join(dir, "kernel.db");
@@ -1520,31 +1550,7 @@ describe("the acting party of each committed transition is recorded with the com
       // Put both tables back in the shape D1478 K5 created, with a lineage
       // revocation recorded before its source was.
       const db = first.kernel.db;
-      db.exec(`
-        BEGIN;
-        CREATE TABLE attributions_k5 (
-          mission_id TEXT NOT NULL,
-          version INTEGER NOT NULL,
-          operation TEXT NOT NULL,
-          cause TEXT NOT NULL CHECK (cause IN ('request', 'schedule')),
-          acting_party TEXT,
-          acting_party_kind TEXT,
-          authorized_by TEXT,
-          committed_at TEXT NOT NULL,
-          PRIMARY KEY (mission_id, version),
-          CHECK (
-            (cause = 'request' AND acting_party IS NOT NULL AND acting_party_kind IS NOT NULL AND authorized_by IS NULL) OR
-            (cause = 'schedule' AND acting_party IS NULL AND acting_party_kind IS NULL AND authorized_by IS NOT NULL)
-          )
-        ) STRICT;
-        INSERT INTO attributions_k5 SELECT * FROM mission_transition_attributions;
-        DROP TABLE mission_transition_attributions;
-        ALTER TABLE attributions_k5 RENAME TO mission_transition_attributions;
-        DROP TABLE lineage_revocations;
-        CREATE TABLE lineage_revocations (grant_id TEXT PRIMARY KEY, requested_at TEXT NOT NULL) STRICT;
-        INSERT INTO lineage_revocations VALUES ('grant-before-d1480', '${down.at.toISOString()}');
-        COMMIT;
-      `);
+      db.exec(earlierTables(down.at.toISOString()));
       const tableSql = (d: typeof db) =>
         (d.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'mission_transition_attributions'").get() as { sql: string }).sql;
       expect(tableSql(db)).not.toContain("'reuse'");
@@ -1600,6 +1606,59 @@ describe("the acting party of each committed transition is recorded with the com
       } finally {
         third.suspensionScheduler?.stop();
         third.kernel.db.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("rebuilds the earlier attribution table in one transaction: an open that fails while copying the rows changes nothing, and the next open keeps every row (D1480 KF1, KF3)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "mission-attribution-rebuild-fault-"));
+    const file = join(dir, "kernel.db");
+    const issuer = "http://localhost:14843";
+    const down = new ControlledClock(new Date(clock.at.getTime()));
+    try {
+      const first = await buildAuthorizationServer({ issuer, kernelStore: { file }, suspensionSchedules: { timers: down }, now: down.now });
+      const m = approveOn(first.kernel, issuer, at(30 * 86400, down));
+      first.kernel.transition(m.id, "suspend", { actingParty: { id: "svc:ops", kind: "service-principal" } });
+      const before = first.kernel.transitionAttributions(m.id);
+      expect(before).toHaveLength(1);
+      first.kernel.db.exec(earlierTables(down.at.toISOString()));
+      const prototype = Object.getPrototypeOf(first.kernel.db) as { exec(sql: string): unknown };
+      first.suspensionScheduler?.stop();
+      first.kernel.db.close();
+      // The copy of the prior rows fails once, after the table was renamed
+      // and its replacement created.
+      const exec = prototype.exec;
+      let fired = false;
+      const spy = vi.spyOn(prototype, "exec").mockImplementation(function (this: unknown, sql: string) {
+        if (!fired && sql.startsWith("INSERT INTO mission_transition_attributions (") && sql.includes("mission_transition_attributions_prior")) {
+          fired = true;
+          throw new Error("SQLITE_IOERR: disk I/O error");
+        }
+        return exec.call(this, sql);
+      });
+      try {
+        await expect(
+          buildAuthorizationServer({ issuer, kernelStore: { file }, suspensionSchedules: { timers: down }, now: down.now }),
+        ).rejects.toThrow(/disk I\/O error/);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(fired).toBe(true);
+      const second = await buildAuthorizationServer({ issuer, kernelStore: { file }, suspensionSchedules: { timers: down }, now: down.now });
+      try {
+        const d = second.kernel.db;
+        expect(second.kernel.transitionAttributions(m.id)).toEqual(before);
+        expect(
+          (d.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'mission_transition_attributions'").get() as { sql: string }).sql,
+        ).toContain("'reuse'");
+        expect(d.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'mission_transition_attributions%'").all()).toEqual([
+          { name: "mission_transition_attributions" },
+        ]);
+      } finally {
+        second.suspensionScheduler?.stop();
+        second.kernel.db.close();
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });

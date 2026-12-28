@@ -1244,7 +1244,7 @@ describe("expansion wire: DEFERRED widening via the DTR substrate (@spec expansi
     expect(as.kernel.get(pred.missionId)?.state).toBe("active");
   });
 
-  it("a public client's activating poll is recorded as the token holder, by its client identifier with no authentication claimed, apart from the Approver (D1480 KF3)", async () => {
+  it("a public client's activating poll is recorded as the token holder, by its client identifier with no authentication claimed, apart from the Approver; neither the supersession nor its committed event carries it (D1480 KF3)", async () => {
     const pred = await issuePredecessor(["payments:invoice.read"], PUBLIC_AGENT);
     const opened = await expandViaExchange(
       pred.accessToken,
@@ -1272,6 +1272,25 @@ describe("expansion wire: DEFERRED widening via the DTR substrate (@spec expansi
         committedAt: expect.any(String),
       },
     ]);
+    // The attribution stays internal: the supersession and its committed
+    // event carry exactly the members every supersession has.
+    expect(superseded.termination).toEqual({
+      reason: "superseded",
+      successor: expect.any(String),
+      terminated_at: expect.any(String),
+      version: superseded.version,
+    });
+    const terminal = (
+      as.kernel.db.prepare("SELECT commit_json FROM lifecycle_events WHERE mission_id = ? ORDER BY seq").all(pred.missionId) as Array<{
+        commit_json: string;
+      }>
+    )
+      .map((e) => JSON.parse(e.commit_json) as Record<string, unknown>)
+      .filter((e) => e.state === "terminated");
+    expect(terminal.map((e) => Object.keys(e).sort())).toEqual([
+      ["client_id", "committed_at", "created_at", "event_id", "expires_at", "id", "issuer", "prior_state", "state", "termination", "version"],
+    ]);
+    expect(terminal[0]?.termination).toEqual(superseded.termination);
   });
 
   it("a deferral-retirement fault rolls back successor, supersession and outbox as one transaction", async () => {

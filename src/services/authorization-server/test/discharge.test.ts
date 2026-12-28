@@ -1431,6 +1431,43 @@ describe("the discharge operation on the lifecycle endpoint", () => {
     expect(as.kernel.transitionAttributions(record.id)).toEqual(attributed);
   });
 
+  it("a discharge whose attribution cannot be recorded commits nothing: no latch, no version, no discharge event, no attribution; the retry commits both once (D1480 KF3)", async () => {
+    const record = approveOnAs();
+    const before = as.kernel.get(record.id) as MissionRecord;
+    const dischargeEvents = (): number =>
+      (as.kernel.db.prepare("SELECT COUNT(*) AS n FROM discharge_events WHERE mission_id = ?").get(record.id) as { n: number }).n;
+    as.kernel.db.exec("CREATE TEMP TRIGGER test_refuse_discharge_attribution BEFORE INSERT ON mission_transition_attributions WHEN NEW.operation = 'discharge' BEGIN SELECT RAISE(ABORT, 'attribution fault'); END");
+    let fired = false;
+    try {
+      const body = dischargeBody(record);
+      const refused = await lifecycle(record.id, body);
+      // The fault inside the latch's transaction is answered as the server's
+      // own unavailability; the retry below shows it was the fault.
+      expect({ status: refused.status, body: await refused.json() }).toEqual({
+        status: 503,
+        body: { error: "unavailable", error_description: "The authorization server cannot serve this request now.", nonce: body.nonce },
+      });
+      fired = true;
+      expect(as.kernel.get(record.id)).toEqual(before);
+      expect(dischargeEvents()).toBe(0);
+      expect(as.kernel.transitionAttributions(record.id)).toEqual([]);
+    } finally { as.kernel.db.exec("DROP TRIGGER test_refuse_discharge_attribution"); }
+    expect(fired).toBe(true);
+    const retry = await lifecycle(record.id, dischargeBody(record));
+    expect(retry.status).toBe(200);
+    expect((decodeJwt(await retry.text()).discharge_result as { outcome?: unknown }).outcome).toBe("discharged");
+    expect(dischargeEvents()).toBe(1);
+    expect(as.kernel.transitionAttributions(record.id)).toEqual([
+      {
+        version: before.version + 1,
+        operation: "discharge",
+        cause: "request",
+        actingParty: { id: "svc:console", kind: "client" },
+        committedAt: expect.any(String),
+      },
+    ]);
+  });
+
   it("replays the stored signed response verbatim on a byte-identical retransmission", async () => {
     const record = approveOnAs();
     const body = dischargeBody(record);
@@ -2196,6 +2233,21 @@ describe("the development route outside the record policy: member shapes only a 
       read.mockRestore();
     }
     expect(dev.as.kernel.get(record.id)?.discharged).toBeUndefined();
+  });
+
+  it("records a discharge on the development route as the service principal its token names, never an authenticated client (D1480 KF3, reference audit policy)", async () => {
+    const record = approveDev();
+    const res = await devPost(record.id, dischargeBody(record));
+    expect(res.status).toBe(200);
+    expect(dev.as.kernel.transitionAttributions(record.id)).toEqual([
+      {
+        version: record.version + 1,
+        operation: "discharge",
+        cause: "request",
+        actingParty: { id: "svc:console", kind: "service-principal" },
+        committedAt: expect.any(String),
+      },
+    ]);
   });
 });
 
