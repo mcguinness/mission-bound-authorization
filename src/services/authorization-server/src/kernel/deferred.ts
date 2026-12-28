@@ -1729,7 +1729,8 @@ export class ExpansionDeferralStore {
     creationRequestId: string | undefined,
     activatingParty: TransitionActingParty | undefined,
   ): { successor: MissionRecord; predecessorId: string; carryover?: ApplyCarryoverOutcome } | undefined {
-    return withTransaction(this.kernel.db, () => {
+    // D1482: the carryover and the supersession it records are one decision.
+    return this.kernel.decide(() => withTransaction(this.kernel.db, () => {
       // Read-only effective-active re-check inside the transaction (nothing is
       // materialized here; lazy expiry stays with the ordinary gates). The
       // OBSERVED state: its own expiry and any ancestor's termination apply.
@@ -1889,6 +1890,6 @@ export class ExpansionDeferralStore {
         predecessorId: cas.predecessorId,
         ...(carryover ? { carryover } : {}),
       };
-    });
+    }));
   }
 }

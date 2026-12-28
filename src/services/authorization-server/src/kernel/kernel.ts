@@ -1765,7 +1765,9 @@ export class MissionKernel {
     this.missionBoundGrants = new MissionBoundGrantStore(opts.now ?? (() => new Date()));
     this.dispatchHandoffs = new DispatchHandoffStore(opts.now ?? (() => new Date()));
     this.continuations = new ContinuationStore(this.db);
-    this.now = opts.now ?? (() => new Date());
+    // D1482: while a decision is open, every reading of the clock is its instant.
+    const clock = opts.now ?? (() => new Date());
+    this.now = () => (this.decisionAtMs === undefined ? clock() : new Date(this.decisionAtMs));
     this.allocateStatusIndex = opts.allocateStatusIndex ?? (() => randomInt(STATUS_LIST_SIZE));
     // @spec discharge#discharge-idempotency, control-plane#tombstones (issue
     // #250, owner review) — the effective discharge retention, derived ONCE.
@@ -3710,6 +3712,21 @@ export class MissionKernel {
       attribution?: { actingParty: TransitionActingParty; authorizedBy: string };
     } = {},
   ): { predecessorId: string } | undefined {
+    return this.atDecision(() => this.supersedeInCallerTxAt(successorId, opts));
+  }
+
+  private supersedeInCallerTxAt(
+    successorId: string,
+    opts: {
+      terminatedAt?: string;
+      /**
+       * D1480 KF3: the authenticated client whose request activates the
+       * successor, and the party accountable for the approval decision,
+       * recorded with the predecessor's supersession.
+       */
+      attribution?: { actingParty: TransitionActingParty; authorizedBy: string };
+    } = {},
+  ): { predecessorId: string } | undefined {
     const successor = this.get(successorId);
     if (!successor?.predecessor) return undefined;
     const pred = this.get(successor.predecessor);
@@ -4551,6 +4568,37 @@ export class MissionKernel {
       actingParty?: TransitionActingParty;
     },
   ): { record: MissionRecord; evidence: ContainmentEvidence } {
+    return this.atDecision(() => this.containAt(id, input));
+  }
+
+  private containAt(
+    id: string,
+    input: {
+      event: { type: string; source: string; observed_at: string; event_id: string };
+      /** Selectors (@spec containment#selector-matching): `exact` by default, `prefix` only by declaration. */
+      remove: ContainmentSelector[];
+      /**
+       * @spec containment#containment-policy — the ContainmentPolicy `rule_id`
+       * that drove this narrowing when the event was applied via {@link
+       * containOnEvent}; absent for the manual break-glass path. Recorded as the
+       * evidence `policy` field (defaulting to "manual"); it does NOT affect the
+       * monotonic union, idempotency, or the commit.
+       */
+      policyRule?: string;
+      /**
+       * @spec status#idempotency: the Lifecycle request's stale-version guard,
+       * compared before the terminal-state refusal and the `event_id`
+       * idempotent arm, inside the caller's transaction.
+       */
+      expectedVersion?: number;
+      /**
+       * The authenticated party that requested the narrowing, recorded with
+       * its commit as reference audit policy (D1480 KF3): the Lifecycle
+       * caller, or a protected event's verified source.
+       */
+      actingParty?: TransitionActingParty;
+    },
+  ): { record: MissionRecord; evidence: ContainmentEvidence } {
     const record = this.applyExpiry(this.mustGet(id));
     if (input.expectedVersion !== undefined && input.expectedVersion !== record.version) {
       throw new StaleVersionError(
@@ -4760,6 +4808,19 @@ export class MissionKernel {
    * digest selectors and the idempotency rules are the guards instead.
    */
   discharge(
+    id: string,
+    input: DischargeRequest,
+    /**
+     * The authenticated caller, recorded with the latch it commits as
+     * reference audit policy (D1480 KF3), on the Mission whose state changed:
+     * a forwarded discharge's replacement.
+     */
+    opts: { actingParty?: TransitionActingParty } = {},
+  ): { record: MissionRecord; result: DischargeResult } {
+    return this.atDecision(() => this.dischargeAt(id, input, opts));
+  }
+
+  private dischargeAt(
     id: string,
     input: DischargeRequest,
     /**
@@ -5823,6 +5884,17 @@ export class MissionKernel {
   }
 
   /**
+   * @spec (D1482): run `operation` as one decision of this kernel: every
+   * ending it decides, every commit it drives and every timestamp it reads
+   * take one instant. For an operation that spans several kernel calls, such
+   * as a completion that applies Child Mission Carryover and the
+   * predecessor's supersession.
+   */
+  decide<T>(operation: () => T): T {
+    return this.atDecision(() => operation());
+  }
+
+  /**
    * @spec (D1482): one authoritative instant per decision. Every reading of
    * the ending precedence, and every commit it drives, inside `decide` uses
    * the instant the outermost call took, so a deadline that passes while a
@@ -6706,6 +6778,14 @@ export class MissionKernel {
     caller: { disclose: ReadonlySet<string> },
     options: { freshnessSeconds?: number } = {},
   ): Record<string, unknown> {
+    return this.atDecision(() => this.introspectionProjectionAt(record, caller, options));
+  }
+
+  private introspectionProjectionAt(
+    record: MissionRecord,
+    caller: { disclose: ReadonlySet<string> },
+    options: { freshnessSeconds?: number } = {},
+  ): Record<string, unknown> {
     const fresh = this.applyExpiry(record);
     const nowS = Math.floor(this.now().getTime() / 1000);
     // @spec mission#integrity-anchors (#1917, D1061): the member-scoped
@@ -6838,6 +6918,10 @@ export class MissionKernel {
    * and no committed outcome can be reported at a state it never had.
    */
   observeInCallerTx(id: string, opts: StatusObservationOptions): StatusObservation {
+    return this.atDecision(() => this.observeInCallerTxAt(id, opts));
+  }
+
+  private observeInCallerTxAt(id: string, opts: StatusObservationOptions): StatusObservation {
     const record = this.applyExpiry(this.mustGet(id));
     const nowS = Math.floor(this.now().getTime() / 1000);
     const freshness = this.statusFreshnessSeconds(opts.freshnessSeconds);
@@ -7067,7 +7151,7 @@ export class MissionKernel {
       if (TERMINAL_STATES.has(record.state)) {
         throw new LifecycleConflictError(`mission ${record.id} is ${describeLifecycle(record)}`);
       }
-      const committedAt = new Date(this.decisionAtMs ?? this.now().getTime()).toISOString();
+      const committedAt = this.now().toISOString();
       if (to === "terminated") {
         if (!opts.termination) throw new Error(`a transition of ${record.id} to terminated needs its termination`);
         // @spec mission#termination: written once, in the SAME statement

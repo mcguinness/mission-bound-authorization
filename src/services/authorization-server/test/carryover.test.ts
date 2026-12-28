@@ -104,6 +104,7 @@ const mkKernel = (
     reconciliation?: { mappings?: Record<string, string> };
     entryAudiences?: () => readonly string[];
     renewal?: SwitchableRenewal;
+    now?: () => Date;
   } = {},
 ): MissionKernel =>
   new MissionKernel({
@@ -116,7 +117,7 @@ const mkKernel = (
     ),
     statusKey: key,
     statusKid: "as-status",
-    now: () => clock,
+    now: over.now ?? (() => clock),
     actorProfiles: ACTORS,
     ...(over.file ? { store: { file: over.file } } : {}),
     ...(over.reconciliation ? { authoritySourceReconciliation: over.reconciliation } : {}),
@@ -1239,6 +1240,35 @@ describe("Child Mission Carryover with the switch turned off (@spec child-delega
         .prepare("SELECT state, redeemed FROM expansion_deferrals WHERE deferral_code = ?")
         .get(run.code),
     ).toMatchObject({ state: "approved", redeemed: 0 });
+  });
+
+  it("one redemption is one decision: on a clock that advances at every reading, the successor, its replacement, the carried row, the predecessor's supersession and the evidence record one instant (D1482)", () => {
+    let t = Date.parse("2026-07-01T00:00:00Z");
+    let ticking = false;
+    kernel = mkKernel({
+      now: () => {
+        const d = new Date(t);
+        if (ticking) t += 1;
+        return d;
+      },
+    });
+    const pred = approvePredecessor();
+    const child = addChild(pred.id, "child-a");
+    const run = openApproved(pred.id);
+    const replacementId = manifestOf(run).entries[0]?.replacement?.replacement_id as string;
+    ticking = true;
+    const out = redeem(run) as { successor: MissionRecord; carryover: { evidence: { created_at: string } } };
+    ticking = false;
+    expect("error" in out).toBe(false);
+    const instants = [
+      out.successor.created_at,
+      kernel.get(replacementId)?.created_at,
+      kernel.get(child.id)?.termination?.terminated_at,
+      kernel.get(pred.id)?.termination?.terminated_at,
+      out.carryover.evidence.created_at,
+    ];
+    expect(instants.every((i) => typeof i === "string")).toBe(true);
+    expect(new Set(instants.map((i) => Date.parse(i as string))).size).toBe(1);
   });
 
   it("executes the same committed manifest intact once the switch is restored", () => {

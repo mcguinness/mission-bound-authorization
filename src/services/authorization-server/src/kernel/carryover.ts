@@ -1284,6 +1284,16 @@ export function applyCarryoverInCallerTx(
   store: CarryoverStore,
   input: ApplyCarryoverInput,
 ): ApplyCarryoverResult {
+  // D1482: one decision instant for the whole carryover, so every row's
+  // endings, the cascade's instant and the evidence's times agree.
+  return kernel.decide(() => applyCarryoverAtDecision(kernel, store, input));
+}
+
+function applyCarryoverAtDecision(
+  kernel: MissionKernel,
+  store: CarryoverStore,
+  input: ApplyCarryoverInput,
+): ApplyCarryoverResult {
   if (!kernel.db.inTransaction) {
     throw new Error("carryover must be applied inside the expansion completion transaction");
   }
