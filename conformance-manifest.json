@@ -127521,6 +127521,86 @@
    "notes": "D1478 (W2 closure F14), the D1475 (2) witnesses. Mutant: treating a presented refresh token the provider no longer holds as reuse fails the restart witness. A rotation that advanced the Mission's version (the spent bit's update also bumping it) fails the lost-rotation witness, which compares the whole standing."
   },
   {
+   "id": "base.lifecycle.ending-source-recorded",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "lifecycle",
+   "text": "Where a specification distinguishes completion, abandonment, withdrawal, administrative termination and expiry, the authorization server records the authenticated source of each report or the authoritative deadline.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "where the AS distinguishes how a Mission ended, it records the authenticated party that reported each ending, or for expiry the Mission's own deadline",
+    "local": "The reference distinguishes completion (Lifecycle complete), administrative termination (the record DELETE) and expiry: the kernel records the acting party of each committed complete and DELETE, a scheduled transition as the schedule's with its committing party, and expiry at expires_at. An RFC 7009 revocation, the client's report, records no source. The fixture records each report's authenticated reporter and expiry at its deadline."
+   },
+   "level": "endpoint",
+   "coverage": "partial",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/suspension-schedule.test.ts",
+     "name": "the acting party of each committed transition is recorded with the commit (@spec status#lifecycle-authorization, mission-base#management, D1478 K5) > records the authenticated acting party of each committed suspend, resume and complete, and of the operator's and the client's record DELETE, under the version each committed",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/suspension-schedule.test.ts",
+     "name": "the acting party of each committed transition is recorded with the commit (@spec status#lifecycle-authorization, mission-base#management, D1478 K5) > records a scheduled transition as the schedule's, authorized by the party that committed the schedule, apart from the acting party of each request; a replacement records its own acting party",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/suspension-schedule.test.ts",
+     "name": "the acting party of each committed transition is recorded with the commit (@spec status#lifecycle-authorization, mission-base#management, D1478 K5) > keeps each attribution across a restart on the file-backed store",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/lifecycle-termination.test.ts",
+     "name": "computed expiry (#705 witness 4) > an active Mission at its expires_at is terminated expired at every gate before materialization, and when the materializing write throws",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/lifecycle-termination.test.ts",
+     "name": "termination on every emitter (#705 witnesses 1 and 2) > reports only active, suspended or terminated, with termination present exactly when terminated and carrying every member its reason requires",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/demo/test/bounded-work/independent.test.ts",
+     "name": "preserves the first authenticated ending including before code exchange",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "D1478 (W2 closure F14). Partial: an RFC 7009 revocation, the client's report that ends its Mission, records no source beyond its termination; how to record a public client's report is put to the owner (closure record KF1). Endings the AS decides itself (reuse, a refused first issuance, the authority reconciler, a child's cascade) are no report. Mutants: K5's recording mutants (status.lifecycle.acting-party-recorded) fail the reference witnesses; expiry recorded at its observation instead of expires_at fails the #705 witnesses; the fixture dropping the reporter fails its witness [F]."
+  },
+  {
+   "id": "base.lifecycle.ending-keeps-accepted-effects",
+   "spec": "draft-mcguinness-oauth-mission-base.md",
+   "anchor": "lifecycle",
+   "text": "Ending does not undo accepted effects.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "no-side-effect",
+   "observation": {
+    "normative": "ending a Mission reverses no effect a resource accepted under it before the ending"
+   },
+   "level": "endpoint",
+   "coverage": "todo",
+   "tests": [],
+   "notes": "D1478 (W2 closure F14). No reference test observes, at the AS, an effect accepted before an ending surviving it; the PEP's outcome reconciler witnesses it at the resource. The row's role is put to the owner (closure record KF2)."
+  },
+  {
    "id": "base.management.mixed-credentials",
    "spec": "draft-mcguinness-oauth-mission-base.md",
    "anchor": "management",
