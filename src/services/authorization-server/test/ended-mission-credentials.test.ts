@@ -1548,6 +1548,7 @@ describe("the source of each lineage revocation is recorded with the commit that
       version: version + 1,
       termination: { reason: "revoked", terminated_at: requestedAt },
     });
+    expectUnattributedEnding(issued.missionId, version + 1);
     const [attribution] = recorded(issued.missionId);
     expect(recorded(issued.missionId)).toEqual([report(AGENT, "client", version + 1)]);
     expect(Date.parse(attribution?.committedAt as string)).toBeGreaterThanOrEqual(Date.parse(requestedAt) + 60_000);
