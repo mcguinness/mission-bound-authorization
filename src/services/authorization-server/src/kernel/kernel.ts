@@ -305,7 +305,6 @@ import {
 } from "./types.js";
 import {
   normalizeStoredLifecycle,
-  observeExpiry,
   parentTerminatedTermination,
   UNKNOWN_TERMINATION_REASON,
 } from "./termination.js";
@@ -3895,10 +3894,12 @@ export class MissionKernel {
    * termination carries `parent` (this immediate parent), the parent's own
    * `terminated_at` (one instant for the whole cascade, never each
    * generation's commit time), and `origin` / `origin_reason` naming the
-   * ancestor whose termination started it. Precedence: the child is observed
-   * first, as {@link observe} reports it, and a child whose own lineage
-   * revocation was accepted, or whose own `expires_at` has passed, terminates
-   * with that cause, its own, never `parent_terminated`.
+   * ancestor whose termination started it. Precedence (D1482): each child
+   * commits the ending the shared precedence selects for it at this decision
+   * instant ({@link projectEnding}), so an ending of its own (its expiry, an
+   * accepted revocation of its lineage, a due revocation schedule) that comes
+   * at or before its parent's instant terminates it with that cause, time
+   * and attribution, never `parent_terminated`.
    *
    * Transitivity is carried by setState's own terminal gate: terminating a
    * child re-enters this method for its children, in generation order
@@ -3920,35 +3921,27 @@ export class MissionKernel {
    * terminal triggers cascade here.
    */
   cascadeChildren(parentId: string): void {
-    const children = this.findChildren(parentId).filter(
-      (child) => child.state === "active" || child.state === "suspended",
-    );
-    if (children.length === 0) return;
-    const parent = this.get(parentId);
-    if (!parent) return;
-    const nowMs = this.now().getTime();
-    // The parent's recorded termination, or (a cascade recovered for a parent
-    // whose own termination is only observed) the one its observation gives.
-    const terminated = parent.state === "terminated" ? parent : this.observe(parent);
-    if (terminated.state !== "terminated") return;
-    // @spec mission-base#gating (#2095, D1378 ruling 5): a parent whose stored
-    // lifecycle cannot be read gives no termination to cascade. Each child
-    // reads as unreadable until the parent reads again, then follows it.
-    if (terminated.termination?.reason === UNKNOWN_TERMINATION_REASON) return;
-    for (const child of children) {
-      // The child's own cause first, as {@link observe} reports it: an
-      // accepted revocation of its own lineage, then its expiry. A pending
-      // revocation commits with the source it staged (D1480 KF1).
-      const own = this.observeLineageRevocation(child) ?? observeExpiry(child, nowMs);
-      const lineageSource = this.stagedLineageSource(child);
-      this.setState(child, "terminated", {
-        termination:
-          own.state === "terminated" && own.termination
-            ? own.termination
-            : parentTerminatedTermination(terminated),
-        ...(lineageSource ? { lineageSource } : {}),
-      });
-    }
+    this.atDecision((at) => {
+      const children = this.findChildren(parentId).filter(
+        (child) => child.state === "active" || child.state === "suspended",
+      );
+      if (children.length === 0) return;
+      const parent = this.get(parentId);
+      if (!parent) return;
+      // The parent's recorded termination, or (a cascade recovered for a parent
+      // whose own termination is only observed) the one its observation gives.
+      const terminated = parent.state === "terminated" ? parent : this.observeAt(parent, at);
+      if (terminated.state !== "terminated") return;
+      // @spec mission-base#gating (#2095, D1378 ruling 5): a parent whose stored
+      // lifecycle cannot be read gives no termination to cascade. Each child
+      // reads as unreadable until the parent reads again, then follows it.
+      if (terminated.termination?.reason === UNKNOWN_TERMINATION_REASON) return;
+      for (const child of children) {
+        const ending = this.projectEnding(child, at);
+        if (ending === undefined || ending === "unreadable") continue;
+        this.setState(child, "terminated", this.endingCommit(ending));
+      }
+    });
   }
 
   /**
@@ -4005,9 +3998,11 @@ export class MissionKernel {
    * row's termination is `parent_terminated` with its immediate `parent`, the
    * cascade's one instant and `origin` (`cascade`, the ancestor whose
    * supersession started it), plus `carried_to` exactly when `carriedTo` names
-   * a committed replacement. Precedence: the row is observed first, and one
-   * whose own lineage revocation was accepted, or whose own `expires_at` has
-   * passed, terminates with that cause, its own.
+   * a committed replacement. Precedence (D1482): the carryover's cascade is
+   * the row's ancestor ending, and the shared precedence selects among it and
+   * the row's own endings at this decision instant ({@link ownEndings}): an
+   * own ending at or before the cascade's instant terminates the row with
+   * that cause, time and attribution.
    */
   carryTerminalInCallerTx(
     record: MissionRecord,
@@ -4020,37 +4015,55 @@ export class MissionKernel {
       throw new Error("a carried terminal transition must run inside the completion transaction");
     }
     if (TERMINAL_STATES.has(record.state)) return undefined;
-    // The row's own cause first, as {@link observe} reports it and as the
-    // manifest rendered it: an accepted revocation of its own lineage, then
-    // its expiry. A pending revocation commits with its staged source (D1480 KF1).
-    const own = this.observeLineageRevocation(record) ?? observeExpiry(record, this.now().getTime());
-    const lineageSource = this.stagedLineageSource(record);
-    const termination: Termination =
-      own.state === "terminated" && own.termination
-        ? { ...own.termination }
-        : {
-            reason: "parent_terminated",
-            terminated_at: outcome.cascade.terminatedAt,
-            ...(record.parent ? { parent: record.parent.id } : {}),
-            origin: outcome.cascade.origin,
-            origin_reason: outcome.cascade.originReason,
-            ...(outcome.carriedTo ? { carried_to: outcome.carriedTo } : {}),
-          };
-    termination.version = record.version + 1;
-    // setState's guarded CAS, verbatim: the transition is admitted from the
-    // stored row, never the caller's snapshot.
-    const changed = this.db
-      .prepare(
-        "UPDATE missions SET state = 'terminated', termination_json = ?, version = version + 1 WHERE id = ? AND version = ? AND state = ?",
-      )
-      .run(JSON.stringify(termination), record.id, record.version, record.state);
-    if (changed.changes !== 1) {
-      throw new LifecycleConflictError(`stale lifecycle version for ${record.id}`);
-    }
-    if (lineageSource) this.recordAttribution(record.id, record.version + 1, this.now().toISOString(), lineageSource);
-    const fresh = this.get(record.id);
-    if (fresh) this.emitCommit(fresh, record.state);
-    return fresh;
+    return this.atDecision((at) => {
+      const carried: PendingEnding = {
+        cause: "ancestor",
+        atMs: Date.parse(outcome.cascade.terminatedAt),
+        termination: {
+          reason: "parent_terminated",
+          terminated_at: outcome.cascade.terminatedAt,
+          ...(record.parent ? { parent: record.parent.id } : {}),
+          origin: outcome.cascade.origin,
+          origin_reason: outcome.cascade.originReason,
+          ...(outcome.carriedTo ? { carried_to: outcome.carriedTo } : {}),
+        },
+      };
+      const ending = earliestEnding([...this.ownEndings(record, at), carried]) ?? carried;
+      const termination: Termination = { ...ending.termination, version: record.version + 1 };
+      // setState's guarded CAS, verbatim: the transition is admitted from the
+      // stored row, never the caller's snapshot, and clears any schedule.
+      const changed = this.db
+        .prepare(
+          "UPDATE missions SET state = 'terminated', termination_json = ?, schedule_json = NULL, version = version + 1 WHERE id = ? AND version = ? AND state = ?",
+        )
+        .run(JSON.stringify(termination), record.id, record.version, record.state);
+      if (changed.changes !== 1) {
+        throw new LifecycleConflictError(`stale lifecycle version for ${record.id}`);
+      }
+      const committedAt = new Date(at).toISOString();
+      if (ending.cause === "revocation" && ending.source) {
+        this.recordAttribution(record.id, record.version + 1, committedAt, ending.source);
+      } else if (ending.cause === "schedule" && ending.schedule) {
+        this.recordAttribution(record.id, record.version + 1, committedAt, {
+          cause: "schedule",
+          operation: ending.schedule.on_expiry,
+          authorizedBy: ending.schedule.committing_party,
+        });
+      }
+      const fresh = this.get(record.id);
+      if (fresh) {
+        this.emitCommit(
+          fresh,
+          record.state,
+          false,
+          committedAt,
+          ending.cause === "schedule" && ending.schedule
+            ? { applied_schedule: { generation: ending.schedule.generation, committing_party: ending.schedule.committing_party } }
+            : {},
+        );
+      }
+      return fresh;
+    });
   }
 
   /**
@@ -4115,17 +4128,26 @@ export class MissionKernel {
    * therefore does NOT self-recurse. It is the reversible counterpart to
    * {@link cascadeChildren}, invoked only from the non-terminal `suspended` gate.
    *
-   * @spec mission#lifecycle: a child already past its own `expires_at` is
-   * observed `terminated` (`expired`), not `active`, so it is not suspended:
-   * no write lands on an effectively expired Mission.
+   * @spec mission#lifecycle, child-delegation#child-state (D1482): a pending
+   * terminal transition takes precedence over the projected suspension: a
+   * child with an ending that applies now ({@link projectEnding}: its expiry,
+   * an accepted revocation of its lineage) is not suspended; its ending is
+   * committed instead, as the clock commits it ({@link commitEnding}), and
+   * one that cannot be read is left as it is.
    */
   private projectSuspendedChildren(parentId: string): void {
-    const nowMs = this.now().getTime();
-    for (const child of this.findChildren(parentId)) {
-      if (child.state === "active" && observeExpiry(child, nowMs).state === "active") {
+    this.atDecision((at) => {
+      for (const child of this.findChildren(parentId)) {
+        if (child.state !== "active") continue;
+        const ending = this.projectEnding(child, at);
+        if (ending === "unreadable") continue;
+        if (ending) {
+          this.commitEnding(child, ending, at);
+          continue;
+        }
         this.setState(child, "suspended", { projectedFrom: "active" });
       }
-    }
+    });
   }
 
   /**
@@ -4270,6 +4292,15 @@ export class MissionKernel {
     op: LifecycleOperation,
     opts: { expectedVersion?: number; schedule?: ScheduleRequest; actingParty?: TransitionActingParty } = {},
   ): MissionRecord {
+    // One decision instant for the clock and the commit (D1482).
+    return this.atDecision(() => this.transitionAt(id, op, opts));
+  }
+
+  private transitionAt(
+    id: string,
+    op: LifecycleOperation,
+    opts: { expectedVersion?: number; schedule?: ScheduleRequest; actingParty?: TransitionActingParty },
+  ): MissionRecord {
     if (opts.schedule && op !== "suspend") {
       throw new Error(`a schedule is valid only on suspend, not ${op}`);
     }
@@ -4399,7 +4430,7 @@ export class MissionKernel {
    * schedule was authorized when it was committed.
    */
   fireSchedule(id: string, generation: number): ScheduleFire {
-    return withTransaction(this.db, () => {
+    return this.atDecision((at) => withTransaction(this.db, () => {
       const stored = this.get(id);
       if (!stored) return { outcome: "superseded" };
       if (stored.state !== "suspended" || stored.schedule?.generation !== generation) {
@@ -4410,9 +4441,7 @@ export class MissionKernel {
       if (after.version === stored.version) {
         // Nothing committed: an early delivery waits for its deadline; a due
         // one whose write failed is retried, never dropped.
-        return this.now().getTime() < dueAtMs
-          ? { outcome: "not-due", record: after, dueAtMs }
-          : { outcome: "retry", record: after, dueAtMs };
+        return at < dueAtMs ? { outcome: "not-due", record: after, dueAtMs } : { outcome: "retry", record: after, dueAtMs };
       }
       const scheduled = dueScheduleTransition(stored, Number.POSITIVE_INFINITY);
       const applied =
@@ -4420,7 +4449,7 @@ export class MissionKernel {
         after.state === scheduled.to &&
         after.termination?.reason === scheduled.termination?.reason;
       return { outcome: applied ? "applied" : "ended", record: after };
-    });
+    }));
   }
 
   /**
@@ -5671,137 +5700,224 @@ export class MissionKernel {
   }
 
   /**
-   * @spec mission#lifecycle, child-delegation#child-state: the record as
-   * every decision sees it, with no write. Its own ending first: an
-   * accepted revocation of its grant lineage made before `expires_at`
-   * ({@link observeLineageRevocation}), else from `expires_at` an `active`
-   * or `suspended` record is `terminated` with reason `expired` (no
-   * `version` until committed). Otherwise the
-   * ancestor-termination projection: a child whose parent is (recorded or
-   * observed) `terminated` is itself `terminated` with reason
-   * `parent_terminated` before its own cascade commits. A record already
-   * `terminated` is returned unchanged, so neither expiry nor an ancestor
-   * ever replaces a recorded cause or its references, and a child's own
-   * expiry takes precedence over its parent's termination.
+   * @spec mission#lifecycle, child-delegation#child-state, status#state-machine
+   * (#2095, D1482): the record as every decision at this instant sees it, with
+   * no write. A recorded termination is kept as recorded. Otherwise the
+   * Mission's ending is the one {@link projectEnding} selects among those that
+   * apply now: its own expiry; an accepted revocation of its grant lineage
+   * made before `expires_at`; a due `on_expiry=revoke` schedule, from its
+   * deadline, while the decision comes before `expires_at` (decided at or
+   * after `expires_at`, expiry governs instead); and an ancestor's
+   * termination, recorded or itself observed, as `parent_terminated` at the
+   * ancestor's instant. The earliest effective instant wins; equal instants
+   * go to expiry, then the accepted revocation, then the schedule, then the
+   * ancestor (reference policy). An observed termination has no `version`
+   * until it commits.
    *
-   * @spec mission-base#gating (#2095, D1378 ruling 5): an ancestor whose
-   * stored lifecycle cannot be read (the {@link UNKNOWN_TERMINATION_REASON}
-   * sentinel) establishes no state, so its descendant reads as that sentinel
-   * too, never as `parent_terminated`: every gate answers it as an unreadable
-   * lifecycle, and the descendant's own termination or expiry still comes
-   * first. Once the ancestor reads again, the descendant follows its state.
+   * @spec mission-base#gating (#2095, D1378 ruling 5, D1482): an ancestor
+   * whose stored lifecycle cannot be read establishes no ending, and none is
+   * invented from it. A Mission with an applicable ending of its own takes
+   * it; one with none reads as the {@link UNKNOWN_TERMINATION_REASON}
+   * sentinel, which every gate answers as an unreadable lifecycle, until the
+   * ancestor reads again.
    */
   observe(record: MissionRecord): MissionRecord {
-    return this.observeAt(record, this.now().getTime(), 0, false);
+    return this.atDecision((at) => this.observeAt(record, at));
   }
 
-  private observeAt(record: MissionRecord, nowMs: number, depth: number, dueRevoke: boolean): MissionRecord {
-    let own = this.observeLineageRevocation(record) ?? observeExpiry(record, nowMs);
-    if (dueRevoke && own.state !== "terminated") own = observeDueRevoke(own, nowMs);
-    if (own.state === "terminated" || !record.parent?.id || depth > 64) return own;
-    const stored = this.get(record.parent.id);
-    if (!stored) return own;
-    const parent = this.observeAt(stored, nowMs, depth + 1, dueRevoke);
-    if (parent.state !== "terminated") return own;
-    if (parent.termination?.reason === UNKNOWN_TERMINATION_REASON) {
-      return { ...own, state: "terminated", termination: { reason: UNKNOWN_TERMINATION_REASON } };
+  private observeAt(record: MissionRecord, atMs: number): MissionRecord {
+    const projected = this.projectEnding(record, atMs);
+    if (projected === undefined) return record;
+    if (projected === "unreadable") {
+      return { ...record, state: "terminated", termination: { reason: UNKNOWN_TERMINATION_REASON } };
     }
-    return { ...own, state: "terminated", termination: parentTerminatedTermination(parent) };
+    return { ...record, state: "terminated", termination: projected.termination };
+  }
+
+  /**
+   * @spec mission#lifecycle, child-delegation#child-state, status#state-machine
+   * (#2095, D1482): the ending of `record` at `atMs` that no commit has
+   * applied: the earliest of the endings that apply to it ({@link ownEndings}
+   * and {@link ancestorEnding}), equal instants by {@link ENDING_RANK};
+   * `"unreadable"` when none of its own applies and an ancestor cannot be
+   * read; undefined when none applies. A recorded termination is immutable,
+   * so a record not `active` or `suspended` has none. A pure function of the
+   * stored rows and `atMs`: it writes nothing, so the order in which a
+   * lineage is decided cannot change what it selects.
+   */
+  private projectEnding(record: MissionRecord, atMs: number, depth = 0): PendingEnding | "unreadable" | undefined {
+    if (record.state !== "active" && record.state !== "suspended") return undefined;
+    const ancestor = depth > 64 ? undefined : this.ancestorEnding(record, atMs, depth);
+    const winner = earliestEnding([...this.ownEndings(record, atMs), ...(ancestor && ancestor !== "unreadable" ? [ancestor] : [])]);
+    return winner ?? (ancestor === "unreadable" ? "unreadable" : undefined);
+  }
+
+  /**
+   * The endings of `record`'s own that apply at `atMs` (D1482): its expiry,
+   * from `expires_at`; an accepted revocation of its grant lineage made
+   * before `expires_at`, at the request's instant, with the source staged
+   * with it; and its current `on_expiry=revoke` schedule, at its deadline,
+   * once the deadline has passed and only while `atMs` is before
+   * `expires_at` (status#mission-lifecycle-endpoint: a first decision at or
+   * after `expires_at` is governed by expiry, D649).
+   */
+  private ownEndings(record: MissionRecord, atMs: number): PendingEnding[] {
+    const endings: PendingEnding[] = [];
+    const expiresMs = Date.parse(record.expires_at);
+    if (expiresMs <= atMs) {
+      endings.push({ cause: "expiry", atMs: expiresMs, termination: { reason: "expired", terminated_at: record.expires_at } });
+    }
+    const revocation = this.stagedRevocation(record);
+    if (revocation && Date.parse(revocation.requestedAt) < expiresMs) {
+      endings.push({
+        cause: "revocation",
+        atMs: Date.parse(revocation.requestedAt),
+        termination: { reason: "revoked", terminated_at: revocation.requestedAt },
+        ...(revocation.source ? { source: revocation.source } : {}),
+      });
+    }
+    const schedule = record.schedule;
+    if (record.state === "suspended" && schedule?.on_expiry === "revoke" && atMs < expiresMs) {
+      const deadline = Date.parse(schedule.suspend_until);
+      if (deadline <= atMs) {
+        endings.push({
+          cause: "schedule",
+          atMs: deadline,
+          termination: { reason: "revoked", terminated_at: new Date(deadline).toISOString() },
+          schedule,
+        });
+      }
+    }
+    return endings;
+  }
+
+  /**
+   * `record`'s parent's ending as `record` takes it (D1482): the parent's
+   * recorded termination, or the one {@link projectEnding} gives it at the
+   * same instant, as `parent_terminated` at the parent's `terminated_at`
+   * (ranked after every timed ending when the parent retained none).
+   * `"unreadable"` when the parent's stored lifecycle cannot be read, or
+   * reads unreadable through its own ancestor.
+   */
+  private ancestorEnding(record: MissionRecord, atMs: number, depth: number): PendingEnding | "unreadable" | undefined {
+    const parentId = record.parent?.id;
+    if (!parentId) return undefined;
+    const parent = this.get(parentId);
+    if (!parent) return undefined;
+    let termination: Termination | undefined;
+    if (parent.state === "terminated") {
+      termination = parent.termination;
+    } else {
+      const projected = this.projectEnding(parent, atMs, depth + 1);
+      if (projected === undefined) return undefined;
+      if (projected === "unreadable") return "unreadable";
+      termination = projected.termination;
+    }
+    if (termination?.reason === UNKNOWN_TERMINATION_REASON) return "unreadable";
+    const at = termination?.terminated_at;
+    return {
+      cause: "ancestor",
+      atMs: at ? Date.parse(at) : Number.POSITIVE_INFINITY,
+      termination: parentTerminatedTermination({ id: parent.id, ...(termination ? { termination } : {}) }),
+    };
+  }
+
+  /**
+   * @spec (D1482): one authoritative instant per decision. Every reading of
+   * the ending precedence, and every commit it drives, inside `decide` uses
+   * the instant the outermost call took, so a deadline that passes while a
+   * lineage is being decided does not change the outcome.
+   */
+  private atDecision<T>(decide: (atMs: number) => T): T {
+    if (this.decisionAtMs !== undefined) return decide(this.decisionAtMs);
+    const at = this.now().getTime();
+    this.decisionAtMs = at;
+    try {
+      return decide(at);
+    } finally {
+      this.decisionAtMs = undefined;
+    }
+  }
+  private decisionAtMs: number | undefined;
+
+  /**
+   * @spec mission-base#lifecycle, mission-base#gating (#2095, D1383 P0, D1480
+   * KF1, D1482): accept the revocation of the grant lineage `grantId`, at one
+   * decision instant, recorded before the Mission's `revoked` transition
+   * commits, so the end holds when that commit fails ({@link observe}). The
+   * report is an ending at that instant under the shared precedence
+   * ({@link projectEnding}): when an ending that applies to the Mission comes
+   * first (its expiry, an accepted revocation, a due suspension schedule, or
+   * an ancestor's), that ending is committed now, with its own cause, time
+   * and attribution, and nothing is recorded; a due schedule that cannot be
+   * written raises {@link MissionStateUnavailableError}, so the report is not
+   * answered as done. Otherwise a due `resume` is applied first, then the
+   * request is recorded, with its source, in one statement, no
+   * compare-and-set: a write that fails throws. An unreadable ancestor proves
+   * no ending, so the request is recorded, failing closed.
+   */
+  requestLineageRevocation(grantId: string, source?: LineageRevocationSource): void {
+    this.atDecision((at) => {
+      const found = this.findByGrant(grantId);
+      if (found?.state === "terminated" && found.termination?.reason !== UNKNOWN_TERMINATION_REASON) return;
+      if (found && found.state !== "terminated") {
+        const report: PendingEnding = {
+          cause: "revocation",
+          atMs: at,
+          termination: { reason: "revoked", terminated_at: new Date(at).toISOString() },
+        };
+        const prior = this.projectEnding(found, at);
+        if (prior !== undefined && prior !== "unreadable" && earliestEnding([prior, report]) === prior) {
+          this.applyExpiry(found);
+          return;
+        }
+        if (prior === undefined) this.applyExpiry(found);
+      }
+      // The request's source is staged with it, in the same statement. The
+      // first request stands: a repeat changes neither its time nor its source.
+      const party = source?.cause === "request" ? source.actingParty : undefined;
+      this.db
+        .prepare(
+          "INSERT OR IGNORE INTO lineage_revocations (grant_id, requested_at, cause, operation, acting_party, acting_party_kind) VALUES (?, ?, ?, ?, ?, ?)",
+        )
+        .run(grantId, new Date(at).toISOString(), source?.cause ?? null, source?.operation ?? null, party?.id ?? null, party?.kind ?? null);
+    });
   }
 
   /**
    * @spec mission-base#lifecycle, mission-base#gating (#2095, D1383 P0, D1480
-   * KF1): accept the revocation of the grant lineage `grantId`, recorded
-   * before the Mission's `revoked` transition commits, so the end holds when
-   * that commit fails ({@link observe}). The first reported ending stands:
-   * the clock is applied first along the lineage, root first, so whatever is
-   * already due commits with its own cause, time and attribution (an
-   * ancestor's or the Mission's expiry, accepted revocation or due suspension
-   * schedule), and a Mission that then reads ended by another cause records
-   * nothing. A due schedule that cannot be applied raises
-   * {@link MissionStateUnavailableError} and nothing is recorded, so the
-   * report is not answered as done. An unreadable ancestor proves no ending:
-   * the request is recorded, failing closed, and the Mission reads revoked at
-   * once. The record is one statement, no compare-and-set: a write that fails
-   * throws.
+   * KF1, D1482): the accepted revocation of `record`'s grant lineage
+   * ({@link requestLineageRevocation}), with the source staged with it, while
+   * `record` is `active` or `suspended`; undefined for none, and the source
+   * absent for one staged before sources were recorded. Whether it ends the
+   * Mission, and whether it is the ending that wins, is the shared
+   * precedence's ({@link ownEndings}): a revocation that does not win
+   * attributes nothing.
    */
-  requestLineageRevocation(grantId: string, source?: LineageRevocationSource): void {
-    const found = this.findByGrant(grantId);
-    if (found && !this.observeLineageRevocation(found)) {
-      for (const id of this.lineageRootFirst(found)) {
-        const stored = this.get(id);
-        if (stored) this.applyExpiry(stored);
-      }
-      const record = this.get(found.id) ?? found;
-      const observed = this.observe(record);
-      if (observed.state === "terminated" && observed.termination?.reason !== UNKNOWN_TERMINATION_REASON) return;
-    }
-    // The request's source is staged with it, in the same statement. The
-    // first request stands: a repeat changes neither its time nor its source.
-    const party = source?.cause === "request" ? source.actingParty : undefined;
-    this.db
-      .prepare(
-        "INSERT OR IGNORE INTO lineage_revocations (grant_id, requested_at, cause, operation, acting_party, acting_party_kind) VALUES (?, ?, ?, ?, ?, ?)",
-      )
-      .run(grantId, this.now().toISOString(), source?.cause ?? null, source?.operation ?? null, party?.id ?? null, party?.kind ?? null);
-  }
-
-  /**
-   * The ids of `record`'s lineage, root first and `record` last, through the
-   * same ancestors {@link observe} walks (at most 65).
-   */
-  private lineageRootFirst(record: MissionRecord): string[] {
-    const ids = [record.id];
-    let parentId = record.parent?.id;
-    for (let depth = 0; parentId && depth <= 64; depth += 1) {
-      ids.unshift(parentId);
-      parentId = this.get(parentId)?.parent?.id;
-    }
-    return ids;
-  }
-
-  /**
-   * @spec mission-base#lifecycle (D1480 KF1): the source staged with the
-   * lineage revocation that ends `record` ({@link observeLineageRevocation}),
-   * whose projection {@link observe} reports ahead of expiry and a parent's
-   * cascade. Undefined when no staged revocation ends it (none, or one staged
-   * at or after `expires_at`), and for one staged before its source was
-   * recorded.
-   */
-  private stagedLineageSource(record: MissionRecord): LineageRevocationSource | undefined {
-    if (!this.observeLineageRevocation(record) || !record.grant_id) return undefined;
+  private stagedRevocation(record: MissionRecord): { requestedAt: string; source?: LineageRevocationSource } | undefined {
+    if ((record.state !== "active" && record.state !== "suspended") || !record.grant_id) return undefined;
     const row = this.db
-      .prepare("SELECT cause, operation, acting_party, acting_party_kind FROM lineage_revocations WHERE grant_id = ?")
+      .prepare("SELECT requested_at, cause, operation, acting_party, acting_party_kind FROM lineage_revocations WHERE grant_id = ?")
       .get(record.grant_id) as
-      | { cause: string | null; operation: string | null; acting_party: string | null; acting_party_kind: string | null }
+      | {
+          requested_at: string;
+          cause: string | null;
+          operation: string | null;
+          acting_party: string | null;
+          acting_party_kind: string | null;
+        }
       | undefined;
-    if (row?.cause === "reuse") return { cause: "reuse", operation: "revoke" };
-    if (row?.cause === "request" && row.operation === "token-revocation" && row.acting_party && row.acting_party_kind) {
-      return {
+    if (!row) return undefined;
+    let source: LineageRevocationSource | undefined;
+    if (row.cause === "reuse") source = { cause: "reuse", operation: "revoke" };
+    else if (row.cause === "request" && row.operation === "token-revocation" && row.acting_party && row.acting_party_kind) {
+      source = {
         cause: "request",
         operation: "token-revocation",
         actingParty: { id: row.acting_party, kind: row.acting_party_kind as TransitionActingParty["kind"] },
       };
     }
-    return undefined;
-  }
-
-  /**
-   * @spec mission-base#lifecycle, mission-base#gating (#2095, D1383 P0): a
-   * Mission whose grant lineage has an accepted revocation
-   * ({@link requestLineageRevocation}) is observed `terminated` with reason
-   * `revoked` at the request's instant, until its transition commits, so
-   * neither it nor a descendant issues again. A recorded termination is
-   * kept, and a request at or after `expires_at` projects nothing: the
-   * Mission had expired.
-   */
-  private observeLineageRevocation(record: MissionRecord): MissionRecord | undefined {
-    if ((record.state !== "active" && record.state !== "suspended") || !record.grant_id) return undefined;
-    const row = this.db.prepare("SELECT requested_at FROM lineage_revocations WHERE grant_id = ?").get(record.grant_id) as
-      | { requested_at: string }
-      | undefined;
-    if (!row || Date.parse(row.requested_at) >= Date.parse(record.expires_at)) return undefined;
-    return { ...record, state: "terminated", termination: { reason: "revoked", terminated_at: row.requested_at } };
+    return { requestedAt: row.requested_at, ...(source ? { source } : {}) };
   }
 
   /**
@@ -5999,88 +6115,119 @@ export class MissionKernel {
 
   /**
    * @spec status#mission-lifecycle-endpoint ("Operations"), mission#issuance-gating
-   * (#1659, D771): the record as the release fence decides on it. As
-   * {@link observe}, and a due `on_expiry=revoke` schedule of the Mission or
-   * any ancestor is also projected, read-only, as its `revoked` termination at
-   * `suspend_until`. Expiry is observed first, so a deadline the Mission's
-   * `expires_at` overtook yields `expired`; a recorded termination is kept; a
-   * replaced or cancelled schedule is not the record's current one and
-   * projects nothing. A due `resume` projects nothing: the suspension it ends
-   * was committed after the gate, which still releases. Nothing is written, no
+   * (#1659, D771, D1482): the record as the release fence decides on it,
+   * which is as every decision does ({@link observe}): a due
+   * `on_expiry=revoke` schedule of the Mission or an ancestor reads as its
+   * `revoked` termination at `suspend_until` while the decision comes before
+   * `expires_at`. A due `resume` projects nothing: the suspension it ends was
+   * committed after the gate, which still releases. Nothing is written, no
    * version advances, no event is emitted and no derivation is refunded.
    */
   observedForRelease(id: string): MissionRecord | undefined {
     const record = this.get(id);
-    return record ? this.observeAt(record, this.now().getTime(), 0, true) : undefined;
+    return record ? this.observe(record) : undefined;
   }
 
   /**
-   * @spec mission#lifecycle, status#state-machine: the expiry clock (and the
-   * ancestor-termination projection): {@link observe} the record, and when
-   * the observation is a termination the record has not committed, try to
-   * persist it (a first observer may). Materialization is best-effort and
-   * keeps the cause the observation established, its references included.
-   * Its failure or rollback never changes the result: the caller still gets
-   * the observed termination, re-observed from the current row when that can
-   * be read.
+   * @spec mission#lifecycle, status#state-machine, child-delegation#child-state
+   * (#2095, D1482): the clock, at one decision instant. When an ending applies
+   * that no commit has applied ({@link projectEnding}), commit it with its
+   * own cause, time and attribution: a revocation's staged source, a due
+   * schedule's committing party, nothing for expiry or an ancestor. An
+   * ancestor's ending is decided at the same instant: it is committed first,
+   * and its cascade commits this Mission with it, so a descendant never
+   * records an ancestor ending that the ancestor's own later commit would
+   * contradict. Otherwise a due `resume` is applied
+   * ({@link applyDueSchedule}).
+   *
+   * A commit that fails does not change the result: an expiry, accepted
+   * revocation or ancestor ending is still reported, re-observed from the
+   * current row. A due schedule is never only reported: when its write fails
+   * and the row did not move, {@link MissionStateUnavailableError} is raised,
+   * since nothing records that the decision came before `expires_at`.
    *
    * @spec mission-base#gating (#2095, D1378 ruling 5): an observation that
    * reads as unreadable because an ancestor's stored lifecycle cannot be
    * read is never persisted: the record keeps its stored state, no version
    * advances and nothing is emitted.
-   *
-   * @spec status#state-machine, status#legal-transitions: the same clock
-   * applies a due suspension schedule, AFTER expiry, so a Mission past its
-   * `expires_at` is `expired` and never resumed, and a deadline at or after
-   * `expires_at` never applies. Unlike expiry, a due schedule is never
-   * projected here: it commits, and a resume or revocation whose write fails
-   * is never reported as the stored `suspended` row ({@link applyDueSchedule};
-   * the release fence projects a due revocation read-only,
-   * {@link observedForRelease}).
    */
   applyExpiry(record: MissionRecord): MissionRecord {
-    const observed = this.observe(record);
-    if (observed.state !== "terminated") return this.applyDueSchedule(record, observed);
-    if (record.state === "terminated" || !observed.termination) return observed;
-    if (observed.termination.reason === UNKNOWN_TERMINATION_REASON) return observed;
-    // @spec mission-base#lifecycle (D1480 KF1): a staged lineage revocation
-    // commits with the source it staged; expiry, a parent's cascade and a
-    // revocation staged too late to end the Mission record none here.
-    const lineageSource = this.stagedLineageSource(record);
+    return this.atDecision((at) => this.applyEndingAt(record, at, true));
+  }
+
+  private applyEndingAt(record: MissionRecord, atMs: number, decideAncestor: boolean): MissionRecord {
+    const projected = this.projectEnding(record, atMs);
+    if (projected === undefined) return this.applyDueSchedule(record, atMs);
+    if (projected === "unreadable") return this.observeAt(record, atMs);
+    if (projected.cause === "ancestor" && decideAncestor && record.parent?.id) {
+      const parent = this.get(record.parent.id);
+      if (parent) this.applyEndingAt(parent, atMs, true);
+      const current = this.get(record.id);
+      if (!current) return this.observeAt(record, atMs);
+      if (current.state === "terminated") return current;
+      return this.applyEndingAt(current, atMs, false);
+    }
+    return this.commitEnding(record, projected, atMs);
+  }
+
+  /** What committing `ending` writes beside the state: its termination and attribution (D1482). */
+  private endingCommit(ending: PendingEnding): {
+    termination: Termination;
+    appliedSchedule?: SuspensionSchedule;
+    lineageSource?: LineageRevocationSource;
+  } {
+    return {
+      termination: ending.termination,
+      ...(ending.cause === "schedule" && ending.schedule ? { appliedSchedule: ending.schedule } : {}),
+      ...(ending.cause === "revocation" && ending.source ? { lineageSource: ending.source } : {}),
+    };
+  }
+
+  private commitEnding(record: MissionRecord, ending: PendingEnding, atMs: number): MissionRecord {
     try {
-      return this.setState(record, "terminated", {
-        termination: observed.termination,
-        ...(lineageSource ? { lineageSource } : {}),
-      });
+      return this.setState(record, "terminated", this.endingCommit(ending));
     } catch {
+      let current: MissionRecord | undefined;
       try {
-        const current = this.get(record.id);
-        return current ? this.observe(current) : observed;
+        current = this.get(record.id);
       } catch {
-        return observed;
+        current = undefined;
+      }
+      if (ending.cause === "schedule") {
+        if (current && (current.version !== record.version || current.state !== record.state)) {
+          return this.applyEndingAt(current, atMs, true);
+        }
+        throw new MissionStateUnavailableError(`mission ${record.id}: its due schedule could not be applied`);
+      }
+      const reported: MissionRecord = { ...record, state: "terminated", termination: ending.termination };
+      try {
+        return current ? this.observeAt(current, atMs) : reported;
+      } catch {
+        return reported;
       }
     }
   }
 
   /**
    * @spec status#mission-lifecycle-endpoint ("Operations"): commit the
-   * transition a due schedule owes ({@link dueScheduleTransition}) under the
-   * `(version, state)` compare-and-set, which clears the schedule with it.
-   * Whichever path reaches it (a read, a request, or the timer), the commit
-   * names the schedule it applied, so every effect outside the kernel follows
-   * that commit through the durable fan-out.
+   * transition a due schedule owes at `atMs` ({@link dueScheduleTransition})
+   * under the `(version, state)` compare-and-set, which clears the schedule
+   * with it. Only a `resume` reaches here: a due revocation is an ending
+   * ({@link applyEndingAt}). Whichever path reaches it (a read, a request, or
+   * the timer), the commit names the schedule it applied, so every effect
+   * outside the kernel follows that commit through the durable fan-out.
    *
    * @spec status#mission-lifecycle-endpoint ("Operations") (#1659, D771): a
    * failed write is re-read. When the row moved (another request committed the
-   * transition or replaced the schedule), the expiry clock runs on the row as
-   * it now stands. When it did not, the write failed in storage, and
+   * transition or replaced the schedule), the clock runs on the row as it now
+   * stands. When it did not, the write failed in storage, and
    * {@link MissionStateUnavailableError} is raised rather than reporting the
    * pre-deadline state: the Status operation answers `unavailable`, issuance
    * fails closed, and the timer retries.
    */
-  private applyDueSchedule(record: MissionRecord, observed: MissionRecord): MissionRecord {
-    const due = dueScheduleTransition(record, this.now().getTime());
-    if (!due || !record.schedule) return observed;
+  private applyDueSchedule(record: MissionRecord, atMs: number): MissionRecord {
+    const due = dueScheduleTransition(record, atMs);
+    if (!due || !record.schedule) return record;
     try {
       return this.setState(record, due.to, {
         ...(due.termination ? { termination: due.termination } : {}),
@@ -6094,7 +6241,7 @@ export class MissionKernel {
         current = undefined;
       }
       if (current && (current.version !== record.version || current.state !== record.state)) {
-        return this.applyExpiry(current);
+        return this.applyEndingAt(current, atMs, true);
       }
       throw new MissionStateUnavailableError(`mission ${record.id}: its due schedule could not be applied`);
     }
@@ -6130,6 +6277,11 @@ export class MissionKernel {
    * is {@link gateDerivation}'s alone, layered on top of this.
    */
   private gateActiveLineage(id: string): MissionRecord {
+    // One decision instant for the Mission and every ancestor (D1482).
+    return this.atDecision(() => this.gateActiveLineageAt(id));
+  }
+
+  private gateActiveLineageAt(id: string): MissionRecord {
     const record = this.applyExpiry(this.mustGet(id));
     if (record.state === "terminated" && record.termination?.reason === "expired") {
       throw new GateError("mission_expired", `mission ${id} is terminated (expired)`);
@@ -6915,7 +7067,7 @@ export class MissionKernel {
       if (TERMINAL_STATES.has(record.state)) {
         throw new LifecycleConflictError(`mission ${record.id} is ${describeLifecycle(record)}`);
       }
-      const committedAt = this.now().toISOString();
+      const committedAt = new Date(this.decisionAtMs ?? this.now().getTime()).toISOString();
       if (to === "terminated") {
         if (!opts.termination) throw new Error(`a transition of ${record.id} to terminated needs its termination`);
         // @spec mission#termination: written once, in the SAME statement
@@ -7317,16 +7469,38 @@ function dueScheduleTransition(
 }
 
 /**
- * @spec status#mission-lifecycle-endpoint ("Operations") (#1659, D771): the
- * record with a due `on_expiry=revoke` schedule projected as its termination,
- * with no write and no `version`; any other record unchanged. The caller has
- * already observed expiry, so a deadline `expires_at` overtook never reaches
- * here as due.
+ * @spec mission-base#lifecycle, status#legal-transitions, child-delegation#child-state
+ * (#2095, D1482): the reference order of ending causes that take effect at
+ * the same instant: the Mission's own expiry, its own accepted revocation,
+ * its own applicable scheduled revocation, then an ancestor's termination.
+ * Reference policy, consulted only for equal effective instants.
  */
-function observeDueRevoke(record: MissionRecord, nowMs: number): MissionRecord {
-  const due = dueScheduleTransition(record, nowMs);
-  if (due?.to !== "terminated" || !due.termination) return record;
-  return { ...record, state: "terminated", termination: due.termination };
+const ENDING_RANK = { expiry: 1, revocation: 2, schedule: 3, ancestor: 4 } as const;
+type EndingCause = keyof typeof ENDING_RANK;
+
+/**
+ * @spec (D1482): an ending of a Mission that no commit has applied: its
+ * cause, its effective instant (unknown, so ranked after every timed ending,
+ * for an ancestor recorded without one), the termination it commits, and
+ * what its commit is attributed to.
+ */
+interface PendingEnding {
+  cause: EndingCause;
+  atMs: number;
+  termination: Termination;
+  /** For `schedule`: the schedule whose deadline it is. */
+  schedule?: SuspensionSchedule;
+  /** For `revocation`: the source staged with it, when one was. */
+  source?: LineageRevocationSource;
+}
+
+/** The earliest effective instant wins; equal instants by {@link ENDING_RANK} (D1482). */
+function earliestEnding(candidates: readonly PendingEnding[]): PendingEnding | undefined {
+  let best: PendingEnding | undefined;
+  for (const c of candidates) {
+    if (!best || c.atMs < best.atMs || (c.atMs === best.atMs && ENDING_RANK[c.cause] < ENDING_RANK[best.cause])) best = c;
+  }
+  return best;
 }
 
 /**
