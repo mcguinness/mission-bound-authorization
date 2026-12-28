@@ -1242,6 +1242,26 @@ describe("Child Mission Carryover with the switch turned off (@spec child-delega
     ).toMatchObject({ state: "approved", redeemed: 0 });
   });
 
+  it("executes the same committed manifest intact once the switch is restored", () => {
+    const pred = approvePredecessor();
+    const child = addChild(pred.id, "child-a");
+    const run = openApproved(pred.id);
+    const manifest = manifestOf(run);
+    expect((redeemWithCarryoverOff(run) as ExpansionDeferralError).code).toBe("carryover_disabled");
+
+    // The refusal left the approved plan executable: the SAME manifest, the
+    // same reserved identifiers, the child carried rather than cascaded away.
+    const out = redeem(run) as { successor: MissionRecord; carryover: { manifestHash: string } };
+    expect("error" in out).toBe(false);
+    expect(out.successor.id).toBe(manifest.successor.mission_id);
+    expect(out.carryover.manifestHash).toBe(carryoverManifestHash(ISS, manifest));
+    const replacementId = manifest.entries[0]?.replacement?.replacement_id as string;
+    expect(kernel.get(replacementId)?.state).toBe("active");
+    expect(kernel.get(child.id)?.termination?.carried_to).toBe(replacementId);
+  });
+});
+
+describe("Child Mission Carryover decides each row by the shared ending precedence at one instant (@spec child-delegation#child-state, child-delegation#cascade, D1482)", () => {
   it("a grandchild under a child whose own revocation fell due before completion ends at its parent's instant, with its parent as origin, whether completion or a read decides it first (child-delegation#child-state, D1482)", () => {
     const start = Date.parse("2026-07-01T00:00:00Z");
     const deadline = new Date(start + 20_000).toISOString();
@@ -1298,24 +1318,6 @@ describe("Child Mission Carryover with the switch turned off (@spec child-delega
     ];
     expect(instants.every((i) => typeof i === "string")).toBe(true);
     expect(new Set(instants.map((i) => Date.parse(i as string))).size).toBe(1);
-  });
-
-  it("executes the same committed manifest intact once the switch is restored", () => {
-    const pred = approvePredecessor();
-    const child = addChild(pred.id, "child-a");
-    const run = openApproved(pred.id);
-    const manifest = manifestOf(run);
-    expect((redeemWithCarryoverOff(run) as ExpansionDeferralError).code).toBe("carryover_disabled");
-
-    // The refusal left the approved plan executable: the SAME manifest, the
-    // same reserved identifiers, the child carried rather than cascaded away.
-    const out = redeem(run) as { successor: MissionRecord; carryover: { manifestHash: string } };
-    expect("error" in out).toBe(false);
-    expect(out.successor.id).toBe(manifest.successor.mission_id);
-    expect(out.carryover.manifestHash).toBe(carryoverManifestHash(ISS, manifest));
-    const replacementId = manifest.entries[0]?.replacement?.replacement_id as string;
-    expect(kernel.get(replacementId)?.state).toBe("active");
-    expect(kernel.get(child.id)?.termination?.carried_to).toBe(replacementId);
   });
 });
 
