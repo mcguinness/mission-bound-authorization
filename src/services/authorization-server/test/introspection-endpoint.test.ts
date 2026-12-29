@@ -51,6 +51,7 @@ import {
   type AuthorityEntry,
   type BuiltAs,
   conditionDigest,
+  createChildMission,
   entryDigest,
   type MissionRecord,
 } from "../src/index.js";
@@ -1078,6 +1079,69 @@ describe("Mission-bound refresh tokens (@spec mission#introspection)", () => {
     const res = await introspect(flow4.at, { principal: RS_PAYMENTS });
     expect(Object.keys(res.body).sort()).toEqual(["active", "mission"]);
     expect(res.body.mission).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+  });
+});
+
+describe("a Mission whose lifecycle cannot be read: bare active:false, no invented lifecycle facts (@spec mission#composite-active, mission#introspection, D1488 item 2)", () => {
+  const setLifecycle = (id: string, state: string, termination: string | null) =>
+    as.kernel.db.prepare("UPDATE missions SET state = ?, termination_json = ? WHERE id = ?").run(state, termination, id);
+  const both = async (flow: FlowResult) => [
+    await introspect(flow.at, { principal: RS_PAYMENTS }),
+    await introspect(flow.rt, { principal: RS_PAYMENTS, hint: "refresh_token" }),
+  ];
+  const flow = () =>
+    runFlow({
+      intent: { goal: "Pay Acme invoices for Q3 (unreadable-lifecycle fixture)", target_resources: [PAYMENTS], expires_at: FIXTURE_EXPIRES_AT },
+      proposal: PAYMENTS_PROPOSAL,
+      resource: PAYMENTS,
+    });
+
+  it("the access token and the refresh token introspect exactly { active: false } while the Mission's own lifecycle cannot be read, an unrecognized state or an unreadable termination; once it reads again both are active", async () => {
+    const f = await flow();
+    expect(f.rt).toBeDefined();
+    for (const [state, termination] of [["corrupt", null], ["terminated", "{not json"], ["active", "[]"]] as const) {
+      setLifecycle(f.missionId, state, termination);
+      for (const res of await both(f)) {
+        expect(res.status, state).toBe(200);
+        expect(res.body, state).toEqual({ active: false });
+      }
+    }
+    setLifecycle(f.missionId, "active", null);
+    for (const res of await both(f)) {
+      expect(res.body.active).toBe(true);
+      expect(res.body.mission).toMatchObject({ id: f.missionId, state: "active" });
+    }
+  });
+
+  it("a Mission under a parent whose lifecycle cannot be read introspects { active: false } for both tokens, never parent_terminated; once the parent reads again both are active", async () => {
+    const f = await flow();
+    const record = as.kernel.get(f.missionId) as MissionRecord;
+    const parent = as.kernel.approve({
+      intent: { goal: "Parent of the unreadable-lifecycle fixture", target_resources: [PAYMENTS], expires_at: record.expires_at },
+      subject: record.subject,
+      approver: { iss: ISSUER, sub: "bob" },
+      clientId: "ap-agent",
+      approvalEventId: `apev_${crypto.randomUUID()}`,
+    });
+    // The flow's Mission takes the lineage a real child of that parent carries.
+    const child = createChildMission(as.kernel, {
+      parentId: parent.id,
+      intent: { goal: "Read Q3 invoices", target_resources: [PAYMENTS], expires_at: parent.expires_at },
+      proposedAuthority: parent.authority_set,
+      childActor: { sub: "subagent-invoice-extractor", sub_profile: "ai_agent" },
+    }).child;
+    const lineage = as.kernel.db.prepare("SELECT parent_id, parent_json FROM missions WHERE id = ?").get(child.id) as Record<string, unknown>;
+    as.kernel.db.prepare("UPDATE missions SET parent_id = ?, parent_json = ? WHERE id = ?").run(lineage.parent_id, lineage.parent_json, f.missionId);
+    expect(as.kernel.get(f.missionId)?.parent?.id).toBe(parent.id);
+
+    setLifecycle(parent.id, "corrupt", null);
+    for (const res of await both(f)) expect(res.body).toEqual({ active: false });
+    expect(as.kernel.get(f.missionId)).toMatchObject({ state: "active" });
+    setLifecycle(parent.id, "active", null);
+    for (const res of await both(f)) {
+      expect(res.body.active).toBe(true);
+      expect(res.body.mission).toMatchObject({ id: f.missionId, state: "active" });
+    }
   });
 });
 

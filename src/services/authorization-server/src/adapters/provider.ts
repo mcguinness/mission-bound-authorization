@@ -7451,6 +7451,14 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           return;
         }
         const mission = kernel.introspectionProjection(record, caller);
+        // @spec mission#composite-active, mission#introspection (D1488 item 2):
+        // a lifecycle that cannot be read, the Mission's own or an ancestor's,
+        // establishes no state and no termination, so the token is inactive
+        // with no `mission` member and no invented lifecycle facts.
+        if (unreadableLifecycle(mission as { state: string; termination?: { reason: string } })) {
+          ctx.body = inactive;
+          return;
+        }
         if (mission.state !== "active") {
           ctx.body = { active: false, mission };
           return;
@@ -7596,6 +7604,14 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           return;
         }
         const mission = kernel.introspectionProjection(record, caller);
+        // @spec mission#composite-active, mission#introspection (D1488 item 2):
+        // a lifecycle that cannot be read, the Mission's own or an ancestor's,
+        // establishes no state and no termination, so the token is inactive
+        // with no `mission` member and no invented lifecycle facts.
+        if (unreadableLifecycle(mission as { state: string; termination?: { reason: string } })) {
+          ctx.body = inactive;
+          return;
+        }
         if (mission.state !== "active") {
           // Composite non-active: the token is itself valid but the Mission is
           // not `active`; per the core's governed RFC 7662 deviation the
