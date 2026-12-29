@@ -24743,9 +24743,15 @@
      "name": "Mission Lifecycle endpoint authorization and request members (@spec status#lifecycle-authorization, status#mission-lifecycle-endpoint, #1191) > refuses a stale expected_version 409 stale_version before the transition rule, leaving the Mission unchanged, and applies a current one",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ending-precedence.test.ts",
+     "name": "an unreadable ancestor establishes no ending and prevents none (D1482) > an authorized revoke of a Mission whose parent cannot be read commits revoked at the decision, as its requester's, and stands once the parent reads again; a suspend, a complete or a contain is refused as unavailable and writes nothing, as is a revoke of the Mission whose own lifecycle cannot be read",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Status interface audit (#705); #1191 (D416). W2 route retirement (D1441): the witness is a `suspend` of a suspended Mission in place of a `revoke` of a revoked one. Mutation-proved on a whole-file run: answering a suspend of a suspended Mission as idempotent before the expected_version check fails the witness (200 for 409 stale_version)."
+   "notes": "Status interface audit (#705); #1191 (D416). W2 route retirement (D1441): the witness is a `suspend` of a suspended Mission in place of a `revoke` of a revoked one. Mutation-proved on a whole-file run: answering a suspend of a suspended Mission as idempotent before the expected_version check fails the witness (200 for 409 stale_version). D1482: the stored version reads whatever the ancestor, so a stale guard is refused stale_version before an unreadable ancestor's 503, for a suspend and a contain (ending-precedence.test.ts); the unavailable check placed first fails it."
   },
   {
    "id": "status.lifecycle.processing-order",
@@ -29915,7 +29921,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "after a current schedule's deadline, a read, a lifecycle request and a token release each see the state on_expiry produces, whether or not the timer has run: a due schedule is applied before the read answers or the request is judged, the release fence refuses a due revocation of the Mission or an ancestor without committing it, and a due transition that cannot be persisted is answered unavailable, never with the stored state",
-    "local": "applyExpiry decides the Mission's endings by the shared precedence (D1482) at one instant and commits the winner, or a due resume through applyDueSchedule; when that write fails it re-reads the row, re-evaluates a concurrent update and otherwise throws MissionStateUnavailableError (503 unavailable at the signed Mission Status read of the Mission Record endpoint, token endpoint temporarily_unavailable). The release fence reads observedForRelease, the same read-only precedence over the Mission and its ancestors that every read uses, which writes nothing. A record DELETE commits a due ending it observes before it answers, and answers 503 while that write fails. The Status List and its token are one decision, so a deadline crossed while the list is taken changes no bit and the token's iat is the instant of its bits (D1482). Expiry's precedence over a deadline is status.lifecycle.schedule-expiry-governs"
+    "local": "applyExpiry decides the Mission's endings by the shared precedence (D1482) at one instant and commits the winner, or a due resume through applyDueSchedule; when that write fails it re-reads the row, re-evaluates a concurrent update and otherwise throws MissionStateUnavailableError (503 unavailable at the signed Mission Status read of the Mission Record endpoint, token endpoint temporarily_unavailable). The release fence reads observedForRelease, the same read-only precedence over the Mission and its ancestors that every read uses, which writes nothing. A record DELETE commits a due ending it observes, at the instant it observed it, before it answers, and answers 503 while that write fails. The Status List and its token are one decision, so a deadline crossed while the list is taken changes no bit and the token's iat is the instant of its bits (D1482). Expiry's precedence over a deadline is status.lifecycle.schedule-expiry-governs"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -30021,9 +30027,15 @@
      "name": "a status list, its token and a subject's listing are each one decision (D1482) > a published token's issue time and its bits are one decision: issued before the deadline, it carries the suspension, not the revocation",
      "level": "unit",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/suspension-schedule.test.ts",
+     "name": "a due schedule whose transition cannot be persisted (@spec status#mission-lifecycle-endpoint, status#mission-status-errors, #1659 D771) > decides a record DELETE at one instant: a revoke deadline it observes before expires_at commits revoked at the deadline, as the schedule's, though expires_at passes before the commit (D1482)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1535 finding 11 (D649, -01). Tested (#1659, D771): the release fence projects a due revoke read-only over the Mission and its ancestors, and a due transition whose write fails is answered unavailable at the Status operation and temporarily_unavailable at the token endpoint, signing no stale state. Mutations: a fence that does not project the due revoke fails the exact-deadline and ancestor tests (the token is released; the child release is not refused); answering a failed write from the stored row fails the two Status 503 tests and the refresh 503 test (a signed stale state, and 400 suspended instead of 503). W2 (D1441): the Status read is the owner's signed GET at the Mission Record endpoint, and the same mutation fails both 503 tests there (a signed stale state). The superseded-schedule, expiry-precedence and due-resume tests are controls that pass under both mutations. D1482: whichever entry point decides first (the reads in each order, each timer, the release check, the issuance gate, a Status read or an introspection), every read before the rest of the lineage commits reports what it then commits. D1482 (re-review): a DELETE that answered 204 on a due deadline it only observed fails its witness (suspension-schedule.test.ts); the list, or the token's issue time, read outside one decision fails its witness, under a clock that advances at each reading (ending-precedence.test.ts)."
+   "notes": "#1535 finding 11 (D649, -01). Tested (#1659, D771): the release fence projects a due revoke read-only over the Mission and its ancestors, and a due transition whose write fails is answered unavailable at the Status operation and temporarily_unavailable at the token endpoint, signing no stale state. Mutations: a fence that does not project the due revoke fails the exact-deadline and ancestor tests (the token is released; the child release is not refused); answering a failed write from the stored row fails the two Status 503 tests and the refresh 503 test (a signed stale state, and 400 suspended instead of 503). W2 (D1441): the Status read is the owner's signed GET at the Mission Record endpoint, and the same mutation fails both 503 tests there (a signed stale state). The superseded-schedule, expiry-precedence and due-resume tests are controls that pass under both mutations. D1482: whichever entry point decides first (the reads in each order, each timer, the release check, the issuance gate, a Status read or an introspection), every read before the rest of the lineage commits reports what it then commits. D1482 (re-review): a DELETE that answered 204 on a due deadline it only observed fails its witness (suspension-schedule.test.ts); the list, or the token's issue time, read outside one decision fails its witness, under a clock that advances at each reading (ending-precedence.test.ts). The DELETE's read and the ending it observes taken at two instants, so expires_at passing between them commits expired, fails the one-instant witness."
   },
   {
    "id": "status.lifecycle.schedule-late-delivery-expiry",
@@ -90109,7 +90121,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "A contain transition on a parent narrows every existing non-terminal child entry justified by a contained parent entry, transitively, without changing any child's lifecycle state; a child holding no such entry is untouched.",
-    "local": "The parent's narrowing and its propagation to every Child Mission are one transaction, on the Lifecycle contain path and the protected-event route, so a fault narrowing a child rolls back the parent's narrowing (503), and the source's retry of the same event_id narrows parent and child once (D1482)."
+    "local": "A protected event's narrowing and its propagation to every Child Mission are one transaction (kernel.containOnEvent), so a fault narrowing a child rolls back the parent's narrowing (503 at the protected-event endpoint), and the source's retry of the same event_id narrows parent and child once (D1482)."
    },
    "level": "unit",
    "coverage": "tested",
@@ -90145,7 +90157,7 @@
      "surface": "propagation"
     }
    ],
-   "notes": "Containment profile composed (#412). #1463: under prefix entries, \"justified by it\" reaches a child entry within a contained parent entry, so the removals are widened onto the parent's approved entries before each child is narrowed. D1482 (re-review): the protected-event route committed the parent alone, so a fault narrowing a child left the parent narrowed and the retry skipped the children; the route without its transaction fails the witness (protected-events.test.ts)."
+   "notes": "Containment profile composed (#412). #1463: under prefix entries, \"justified by it\" reaches a child entry within a contained parent entry, so the removals are widened onto the parent's approved entries before each child is narrowed. D1482 (re-review): a protected event's narrowing committed the parent alone, so a fault narrowing a child left the parent narrowed and the retry skipped the children; containOnEvent without its transaction fails the witness (protected-events.test.ts)."
   },
   {
    "id": "containment.selector-matching.exact-default-prefix-declared",
