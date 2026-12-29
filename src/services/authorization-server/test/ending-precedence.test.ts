@@ -271,6 +271,106 @@ describe("the earliest ending wins, whichever Mission of the lineage is decided 
   });
 });
 
+/**
+ * Two children under one parent, each with a child of its own, created in
+ * `order` (a Mission's children are read in creation order): the parent's
+ * revocation schedule falls due at 40 s, child A's own at 20 s, child B
+ * expires at 30 s, grandchild GB's revocation is accepted at 10 s, and
+ * grandchild GA has no ending of its own.
+ */
+const siblings = (order: readonly ["A", "B"] | readonly ["B", "A"]) => {
+  const w = world();
+  const parent = w.approve();
+  const make = { A: () => w.childOf(parent.id), B: () => w.childOf(parent.id, "child-agent", at(30)) };
+  const kids = {} as Record<"A" | "B", MissionRecord>;
+  for (const k of order) kids[k] = make[k]();
+  const grand = {} as Record<"A" | "B", MissionRecord>;
+  for (const k of order) grand[k] = w.childOf(kids[k].id, "grandchild-agent");
+  w.kernel.bindGrant(grand.B.id, `g-${grand.B.id}`);
+  w.scheduleRevoke(kids.A.id, at(20), "svc:a-ops");
+  w.scheduleRevoke(parent.id, at(40), "svc:parent-ops");
+  w.clock.set(10);
+  w.report(`g-${grand.B.id}`, "grandchild-agent");
+  const roles = { parent: parent.id, A: kids.A.id, B: kids.B.id, GA: grand.A.id, GB: grand.B.id };
+  const generation = (id: string) => w.kernel.get(id)?.schedule?.generation as number;
+  return { w, roles, generation: { parent: generation(parent.id), A: generation(kids.A.id) } };
+};
+
+type Siblings = ReturnType<typeof siblings>;
+type SiblingRole = keyof Siblings["roles"];
+const SIBLING_ROLES: readonly SiblingRole[] = ["parent", "A", "B", "GA", "GB"];
+/** Reads in every rotation of the roles, both ways round, then every other path. */
+const SIBLING_ENTRIES: Array<[string, (s: Siblings) => void]> = [
+  ...[...SIBLING_ROLES.keys()].flatMap((i) => {
+    const rotated = [...SIBLING_ROLES.slice(i), ...SIBLING_ROLES.slice(0, i)];
+    return [rotated, [...rotated].reverse()];
+  }).map((order): [string, (s: Siblings) => void] => [
+    `reads ${order.join(", ")}`,
+    (s) => {
+      for (const role of order) s.w.kernel.currentRecord(s.roles[role]);
+    },
+  ]),
+  ["A's timer", (s) => s.w.kernel.fireSchedule(s.roles.A, s.generation.A)],
+  ["the parent's timer", (s) => s.w.kernel.fireSchedule(s.roles.parent, s.generation.parent)],
+  ["a release check on GA", (s) => s.w.kernel.observedForRelease(s.roles.GA)],
+  ["an issuance gate on GB", (s) => expect(() => s.w.kernel.gateActive(s.roles.GB)).toThrow(GateError)],
+  ["a Status read of B", (s) => void s.w.kernel.statusObservation(s.roles.B, { requester: "svc:reader" })],
+  [
+    "an introspection of GA",
+    (s) => void s.w.kernel.introspectionProjection(s.w.kernel.get(s.roles.GA) as MissionRecord, { disclose: new Set() }),
+  ],
+];
+
+/** Decide `scenario` through `entry` at 60 s: what every read sees then, and what the sweep commits. */
+const decideSiblings = (s: Siblings, entry: (s: Siblings) => void) => {
+  s.w.clock.set(60);
+  entry(s);
+  const observed = describeRoles(s.roles, (id) => s.w.kernel.observedRecord(id), false);
+  for (const id of Object.values(s.roles)) s.w.kernel.currentRecord(id);
+  return {
+    observed,
+    committed: describeRoles(s.roles, (id) => s.w.kernel.get(id), true),
+    attributions: endingAttributions(s.w, s.roles),
+  };
+};
+
+describe("the order in which a lineage's siblings are created or walked changes no ending (D1482)", () => {
+  it("two children, each with a child, created in either order and decided by any path: each Mission ends by its own earliest ending, with the same time and attribution", () => {
+    const results = (["A", "B"] as const).flatMap((firstCreated) => {
+      const order = firstCreated === "A" ? (["A", "B"] as const) : (["B", "A"] as const);
+      return SIBLING_ENTRIES.map(([name, entry]) => [`${firstCreated} created first; ${name}`, decideSiblings(siblings(order), entry)] as const);
+    });
+    const [, first] = results[0] as (typeof results)[number];
+    expect(first.committed).toMatchObject({
+      parent: { state: "terminated", termination: { reason: "revoked", terminated_at: at(40) } },
+      A: { state: "terminated", termination: { reason: "revoked", terminated_at: at(20) } },
+      B: { state: "terminated", termination: { reason: "expired", terminated_at: at(30) } },
+      GA: {
+        state: "terminated",
+        termination: { reason: "parent_terminated", terminated_at: at(20), parent: "A", origin: "A", origin_reason: "revoked" },
+      },
+      GB: { state: "terminated", termination: { reason: "revoked", terminated_at: at(10) } },
+    });
+    expect(first.attributions).toEqual({
+      parent: [expect.objectContaining({ operation: "revoke", cause: "schedule", authorizedBy: "svc:parent-ops" })],
+      A: [expect.objectContaining({ operation: "revoke", cause: "schedule", authorizedBy: "svc:a-ops" })],
+      B: [],
+      GA: [],
+      GB: [
+        expect.objectContaining({ operation: "token-revocation", cause: "request", actingParty: { id: "grandchild-agent", kind: "client" } }),
+      ],
+    });
+    expect(results).toHaveLength(2 * SIBLING_ENTRIES.length);
+    for (const [name, result] of results) expect({ name, ...result }).toEqual({ name, ...first });
+    for (const [, result] of results) {
+      for (const role of SIBLING_ROLES) {
+        const { version: _v, ...committed } = result.committed[role]?.termination ?? {};
+        expect(result.observed[role]?.termination).toEqual(committed);
+      }
+    }
+  });
+});
+
 describe("equal effective instants follow the reference order: expiry, then the accepted revocation, then the schedule, then the ancestor (D1482)", () => {
   it("equal deadlines: the child's own schedule outranks its parent's ending at the same instant, as its schedule's", () => {
     const results = ENTRIES.map(([name, entry]) => [name, decide(lineage(20, 20), entry)] as const);
