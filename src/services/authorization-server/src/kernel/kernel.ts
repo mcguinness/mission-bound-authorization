@@ -4255,27 +4255,34 @@ export class MissionKernel {
    * tries to commit the `expired` transition and fire the commit hook, and a
    * failed commit leaves the observed `terminated` bit unchanged).
    * supersedeOnRedemption transitions are likewise reflected because the rows
-   * are re-read here.
+   * are re-read here. The list is one decision (D1482), so a deadline that
+   * passes while it is enumerated changes no bit.
    */
   statusListEntries(): StatusEntry[] {
-    const rows = this.db
-      .prepare("SELECT * FROM missions WHERE status_list_idx IS NOT NULL")
-      .all() as Array<Record<string, unknown>>;
-    return rows.map(rowToRecord).map((r) => {
-      const fresh = this.applyExpiry(r);
-      return { idx: fresh.status_list_idx as number, bit: stateToBit(fresh.state) };
+    return this.decide(() => {
+      const rows = this.db
+        .prepare("SELECT * FROM missions WHERE status_list_idx IS NOT NULL")
+        .all() as Array<Record<string, unknown>>;
+      return rows.map(rowToRecord).map((r) => {
+        const fresh = this.applyExpiry(r);
+        return { idx: fresh.status_list_idx as number, bit: stateToBit(fresh.state) };
+      });
     });
   }
 
-  /** @spec status-list#status-list — sign the current Status List Token. */
+  /**
+   * @spec status-list#status-list — sign the current Status List Token. Its
+   * issue time and its bits are one decision (D1482).
+   */
   publishStatusList(): Promise<string> {
+    const { now, entries } = this.decide(() => ({ now: this.now(), entries: this.statusListEntries() }));
     return signStatusListToken({
       issuer: this.opts.issuer,
       uri: statusListUri(this.opts.issuer),
       kid: this.opts.statusKid,
       key: this.opts.statusKey,
-      now: this.now(),
-      entries: this.statusListEntries(),
+      now,
+      entries,
     });
   }
 
@@ -4287,12 +4294,14 @@ export class MissionKernel {
     return rows.map(rowToRecord);
   }
 
-  /** Active (non-expired) missions for a subject, for catalog status (D9). */
+  /** Active (non-expired) missions for a subject, for catalog status (D9), as one decision (D1482). */
   activeMissionsForSubject(sub: string): MissionRecord[] {
-    const rows = this.db
-      .prepare("SELECT * FROM missions WHERE subject_sub = ? AND state = 'active'")
-      .all(sub) as Array<Record<string, unknown>>;
-    return rows.map(rowToRecord).map((r) => this.applyExpiry(r)).filter((r) => r.state === "active");
+    return this.decide(() => {
+      const rows = this.db
+        .prepare("SELECT * FROM missions WHERE subject_sub = ? AND state = 'active'")
+        .all(sub) as Array<Record<string, unknown>>;
+      return rows.map(rowToRecord).map((r) => this.applyExpiry(r)).filter((r) => r.state === "active");
+    });
   }
 
   /**

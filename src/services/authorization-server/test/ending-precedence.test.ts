@@ -28,7 +28,12 @@ import {
   MissionKernel,
   type MissionRecord,
   MissionStateUnavailableError,
+  readStatusBit,
+  STATUS_SUSPENDED,
+  statusListUri,
+  stateToBit,
   type Termination,
+  verifyStatusListToken,
 } from "../src/index.js";
 import { aiAgents } from "./actor-profiles.helper.js";
 import { testAuthoritySourceCatalog } from "./authority-source.helper.js";
@@ -41,8 +46,9 @@ const FAR = "2027-01-01T00:00:00.000Z";
 const at = (s: number) => new Date(T0 + s * 1000).toISOString();
 
 let key: CryptoKey;
+let publicKey: CryptoKey;
 beforeAll(async () => {
-  key = (await generateKeyPair("ES256")).privateKey;
+  ({ privateKey: key, publicKey } = await generateKeyPair("ES256"));
 });
 const dirs: string[] = [];
 afterAll(() => {
@@ -597,6 +603,54 @@ describe("an ancestor's termination recorded without its time took effect before
     expect(endingAttributions(w, { sibling: sibling.id }).sibling).toEqual([
       expect.objectContaining({ operation: "revoke", cause: "schedule", authorizedBy: "svc:sibling-ops" }),
     ]);
+  });
+});
+
+describe("a status list, its token and a subject's listing are each one decision (D1482)", () => {
+  const DEADLINE = Date.parse(at(20));
+  /** A lineage on the list whose parent's revoke deadline is one millisecond away, and a clock that advances a millisecond at each reading. */
+  const crossing = () => {
+    const w = world();
+    const parent = w.approve();
+    const child = w.childOf(parent.id);
+    const parentIdx = w.kernel.participateInStatusList(parent.id);
+    const childIdx = w.kernel.participateInStatusList(child.id);
+    w.scheduleRevoke(parent.id, at(20), "svc:parent-ops");
+    w.clock.t = DEADLINE - 1;
+    w.clock.tick = 1;
+    return { w, parent, child, parentIdx, childIdx };
+  };
+
+  it("enumerating the list reads every Mission at the instant before a deadline the enumeration crosses: parent and child read as they did, and nothing is written", () => {
+    const { w, parent, child, parentIdx, childIdx } = crossing();
+    const before = [w.kernel.get(parent.id), w.kernel.get(child.id)];
+    const bits = new Map(w.kernel.statusListEntries().map((e) => [e.idx, e.bit]));
+    expect(bits.get(parentIdx)).toBe(STATUS_SUSPENDED);
+    expect(bits.get(childIdx)).toBe(stateToBit((before[1] as MissionRecord).state));
+    expect([w.kernel.get(parent.id), w.kernel.get(child.id)]).toEqual(before);
+  });
+
+  it("a published token's issue time and its bits are one decision: issued before the deadline, it carries the suspension, not the revocation", async () => {
+    const { w, child, parentIdx, childIdx } = crossing();
+    const childBit = stateToBit((w.kernel.get(child.id) as MissionRecord).state);
+    const jws = await w.kernel.publishStatusList();
+    w.clock.tick = 0;
+    const token = await verifyStatusListToken(jws, publicKey, { uri: statusListUri(ISS), now: new Date(DEADLINE - 1) });
+    expect(token.iat).toBe(Math.floor((DEADLINE - 1) / 1000));
+    expect(readStatusBit(token, parentIdx)).toBe(STATUS_SUSPENDED);
+    expect(readStatusBit(token, childIdx)).toBe(childBit);
+  });
+
+  it("a subject's Missions are listed at one instant: two that expire together are both active, or neither", () => {
+    const w = world();
+    const first = w.approve(at(20));
+    const second = w.approve(at(20));
+    w.clock.t = DEADLINE - 1;
+    w.clock.tick = 1;
+    expect(w.kernel.activeMissionsForSubject("alice").map((m) => m.id)).toEqual([first.id, second.id]);
+    w.clock.t = DEADLINE;
+    w.clock.tick = 0;
+    expect(w.kernel.activeMissionsForSubject("alice")).toEqual([]);
   });
 });
 
