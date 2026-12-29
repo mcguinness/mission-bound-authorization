@@ -769,6 +769,24 @@ leaves the Mission `active` until `expires_at` or a revocation, and its
 authorization code is lost with provider memory: the same end state as the
 delivery gap (#1863, D1001).
 
+Two retry limitations are accepted (D1484). An access token presented at the
+RFC 7009 revocation endpoint, whose revocation the AS cannot record, is
+answered 503 `temporarily_unavailable` with `Retry-After`, but a retry with
+the same access token does not recover it: oidc-provider has already
+destroyed the grant's tokens, and only refresh tokens and authorization codes
+keep the association a retry needs, so the retry can answer 200 having
+recorded nothing. The endpoint does not advertise the access-token type
+(D1478 K7); revoking the refresh token, or the Mission's record DELETE, ends
+the lineage. A protected event that meets a fault the AS owns, outside the
+named refusals, is answered 503 `temporarily_unavailable` with `Retry-After`
+and records no rejection, so the source retries the same `event_id` and the
+narrowing applies once the fault clears. A fault that does not clear, such as
+a deployment misconfiguration, is answered 503 on every retry, and the source
+retries without end. The AS records nothing of its own for these 503s:
+monitor the protected-event endpoint's 503 responses by Mission, and treat
+one that persists as a fault of the AS to repair, never a rejection of the
+event.
+
 ## Upgrading a kernel written before #1340
 
 Before #1340 (`fccc1fe1`), the expansion and child-creation exchanges and the
