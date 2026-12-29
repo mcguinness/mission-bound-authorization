@@ -1741,132 +1741,135 @@ export class MissionKernel {
       SCHEMA,
       opts.recoveryWitness ? { ...opts.store, ...durability, exclusive: true } : { ...(opts.store ?? {}), ...durability },
     );
+    // D1482: a construction that fails once the store is open closes it, and
+    // with it the store's exclusive lock and the witness's, so a failed
+    // migration leaves the store free to open again.
     try {
       if (opts.recoveryWitness && opts.store?.file) {
         this.recovery = guardKernelStore(this.db, opts.store.file, opts.recoveryWitness.file);
       } else if (opts.store?.file) refuseUnwitnessedOpen(this.db);
       bindKernelIssuer(this.db, opts.issuer);
+      migrateMissions(this.db);
+      migrateApprovalReservations(this.db);
+      migrateLineageRevocations(this.db);
+      rebuildTransitionAttributions(this.db);
+      this.sourceBindings = new SourceBindingStore(this.db);
+      reconcileSourceBindings(
+        this.db,
+        this.sourceBindings,
+        { deployment: opts.issuer, principalIssuer: this.sourceCatalog.principalIssuer },
+        opts.authoritySourceReconciliation,
+      );
+      this.missionBoundGrants = new MissionBoundGrantStore(opts.now ?? (() => new Date()));
+      this.dispatchHandoffs = new DispatchHandoffStore(opts.now ?? (() => new Date()));
+      this.continuations = new ContinuationStore(this.db);
+      // D1482: while a decision is open, every reading of the clock is its instant.
+      const clock = opts.now ?? (() => new Date());
+      this.now = () => (this.decisionAtMs === undefined ? clock() : new Date(this.decisionAtMs));
+      this.allocateStatusIndex = opts.allocateStatusIndex ?? (() => randomInt(STATUS_LIST_SIZE));
+      // @spec discharge#discharge-idempotency, control-plane#tombstones (issue
+      // #250, owner review) — the effective discharge retention, derived ONCE.
+      // One value reaches both the discharge event store and the composed
+      // tombstone horizon, so a caller that constructs KernelOptions directly
+      // cannot leave the horizon behind the retry window it declared.
+      const dischargeRetentionSeconds =
+        opts.dischargeEventRetentionSeconds ?? DEFAULT_DISCHARGE_EVENT_TTL_S;
+      const declaredHorizons = {
+        credential_artifact_lifetime_seconds: 0,
+        state_staleness_seconds: Number(MISSION_MAX_STALE_SECONDS),
+        clock_skew_seconds: DEFAULT_CLOCK_SKEW_S,
+        idempotency_retry_seconds: 0,
+        child_cascade_seconds: 0,
+        audit_retention_seconds: DEFAULT_AUDIT_RETENTION_S,
+        ...opts.tombstoneHorizons,
+      };
+      this.tombstones = new MissionTombstoneStore(this.db, {
+        now: this.now,
+        horizons: {
+          ...declaredHorizons,
+          // The discharge window is one of the idempotency horizons, never a
+          // separate one: it floors the declared value rather than replacing it.
+          // A non-numeric declaration still reaches the composition as NaN and
+          // is still refused there.
+          idempotency_retry_seconds: Math.max(
+            declaredHorizons.idempotency_retry_seconds,
+            dischargeRetentionSeconds,
+          ),
+        },
+      });
+      this.outbox = new LifecycleOutbox(this.db, {
+        now: this.now,
+        publish: (commit) => this.opts.onLifecycleCommit?.(commit),
+        recoverCascade: (missionId) => this.cascadeChildren(missionId),
+        ...(opts.outboxRetry ? { retry: opts.outboxRetry } : {}),
+      });
+      this.dischargeEvents = new DischargeEventStore(this.db, {
+        now: this.now,
+        retentionSeconds: dischargeRetentionSeconds,
+      });
+      this.derivationReservations = new DerivationReservationStore(this.db, { now: this.now });
+      // @spec approval-governance#activation-policy-commitment, mission#mission-record: the
+      // snapshot horizon is each Mission's expiry plus the SAME declared audit
+      // retention the tombstones compose, so the deployment declares one audit
+      // horizon, not two that can drift.
+      this.drawdownPolicyPins = new DrawdownPolicyPinStore(this.db);
+      this.activationPolicySnapshots = new ActivationPolicySnapshotStore(this.db, {
+        now: this.now,
+        auditRetentionSeconds: this.tombstones.horizons().audit_retention_seconds,
+      });
+      // @spec authority-server#join-assertion-artifact (#1560): the same one
+      // declared audit retention, so a join evidence event is kept for its
+      // Mission's audit horizon.
+      this.joinEvidence = new JoinEvidenceStore(this.db, {
+        now: this.now,
+        auditRetentionSeconds: this.tombstones.horizons().audit_retention_seconds,
+      });
+      // @spec mission-base#gating (#2095): the same one declared audit
+      // retention past each credential's own expiry. Every row past it goes at
+      // open.
+      this.credentialAssociations = new CredentialAssociationStore(this.db, {
+        now: this.now,
+        auditRetentionSeconds: this.tombstones.horizons().audit_retention_seconds,
+      });
+      // @spec mission#approval-idempotency (#1922): the SAME declared clock skew
+      // the tombstones compose, never less than the provider's clock tolerance,
+      // within which it still accepts an expired interaction. Every lapsed
+      // reservation goes at open, after the issuer binding has read the store.
+      this.reservationRetentionMs =
+        (INTERACTION_TTL_S + Math.max(this.tombstones.horizons().clock_skew_seconds, PROVIDER_CLOCK_TOLERANCE_S)) * 1000;
+      this.pruneApprovalReservations();
+      this.dischargePins = new DischargeMappingPinStore(this.db);
+      this.dischargeSelectors = new DischargeSelectorStore(this.db, this.now);
+      // @spec approval-governance#governed-policy: a configuration fault refuses
+      // construction, never an activation at request time.
+      if (opts.governedPolicyApproval) validateGovernedPolicyApprovalConfig(opts.governedPolicyApproval);
+      this.governanceRecords = new ApprovalGovernanceRecordStore(this.db);
+      this.governedPolicyConsents = new GovernedPolicyConsentStore(this.db);
+      this.directApprovalRecords = new DirectApprovalRecordStore(this.db);
+      this.drawdownApprovalRecords = new DrawdownApprovalRecordStore(this.db);
+      this.templateApprovalRecords = new TemplateApprovalRecordStore(this.db);
+      this.standingPayments = new StandingPaymentStore(this.db);
+      if (opts.ceilingDrawdownRecording) {
+        const registered = opts.ceilingDrawdownRecording.rule;
+        this.drawdownRule = {
+          registered,
+          parsed: parseDrawdownRecordingRule(registered.content),
+          ref: drawdownRecordingRuleRef(opts.issuer, registered),
+        };
+      }
+      // A malformed rule refuses construction, never an approval.
+      if (opts.directApprovalRecording) {
+        const registered = opts.directApprovalRecording.rule;
+        this.directRule = {
+          registered,
+          parsed: parseDirectApprovalRule(registered.content),
+          ref: directApprovalRuleRef(opts.issuer, registered),
+        };
+      }
     } catch (e) {
       this.recovery?.release();
       this.db.close();
       throw e;
-    }
-    migrateMissions(this.db);
-    migrateApprovalReservations(this.db);
-    migrateLineageRevocations(this.db);
-    rebuildTransitionAttributions(this.db);
-    this.sourceBindings = new SourceBindingStore(this.db);
-    reconcileSourceBindings(
-      this.db,
-      this.sourceBindings,
-      { deployment: opts.issuer, principalIssuer: this.sourceCatalog.principalIssuer },
-      opts.authoritySourceReconciliation,
-    );
-    this.missionBoundGrants = new MissionBoundGrantStore(opts.now ?? (() => new Date()));
-    this.dispatchHandoffs = new DispatchHandoffStore(opts.now ?? (() => new Date()));
-    this.continuations = new ContinuationStore(this.db);
-    // D1482: while a decision is open, every reading of the clock is its instant.
-    const clock = opts.now ?? (() => new Date());
-    this.now = () => (this.decisionAtMs === undefined ? clock() : new Date(this.decisionAtMs));
-    this.allocateStatusIndex = opts.allocateStatusIndex ?? (() => randomInt(STATUS_LIST_SIZE));
-    // @spec discharge#discharge-idempotency, control-plane#tombstones (issue
-    // #250, owner review) — the effective discharge retention, derived ONCE.
-    // One value reaches both the discharge event store and the composed
-    // tombstone horizon, so a caller that constructs KernelOptions directly
-    // cannot leave the horizon behind the retry window it declared.
-    const dischargeRetentionSeconds =
-      opts.dischargeEventRetentionSeconds ?? DEFAULT_DISCHARGE_EVENT_TTL_S;
-    const declaredHorizons = {
-      credential_artifact_lifetime_seconds: 0,
-      state_staleness_seconds: Number(MISSION_MAX_STALE_SECONDS),
-      clock_skew_seconds: DEFAULT_CLOCK_SKEW_S,
-      idempotency_retry_seconds: 0,
-      child_cascade_seconds: 0,
-      audit_retention_seconds: DEFAULT_AUDIT_RETENTION_S,
-      ...opts.tombstoneHorizons,
-    };
-    this.tombstones = new MissionTombstoneStore(this.db, {
-      now: this.now,
-      horizons: {
-        ...declaredHorizons,
-        // The discharge window is one of the idempotency horizons, never a
-        // separate one: it floors the declared value rather than replacing it.
-        // A non-numeric declaration still reaches the composition as NaN and
-        // is still refused there.
-        idempotency_retry_seconds: Math.max(
-          declaredHorizons.idempotency_retry_seconds,
-          dischargeRetentionSeconds,
-        ),
-      },
-    });
-    this.outbox = new LifecycleOutbox(this.db, {
-      now: this.now,
-      publish: (commit) => this.opts.onLifecycleCommit?.(commit),
-      recoverCascade: (missionId) => this.cascadeChildren(missionId),
-      ...(opts.outboxRetry ? { retry: opts.outboxRetry } : {}),
-    });
-    this.dischargeEvents = new DischargeEventStore(this.db, {
-      now: this.now,
-      retentionSeconds: dischargeRetentionSeconds,
-    });
-    this.derivationReservations = new DerivationReservationStore(this.db, { now: this.now });
-    // @spec approval-governance#activation-policy-commitment, mission#mission-record: the
-    // snapshot horizon is each Mission's expiry plus the SAME declared audit
-    // retention the tombstones compose, so the deployment declares one audit
-    // horizon, not two that can drift.
-    this.drawdownPolicyPins = new DrawdownPolicyPinStore(this.db);
-    this.activationPolicySnapshots = new ActivationPolicySnapshotStore(this.db, {
-      now: this.now,
-      auditRetentionSeconds: this.tombstones.horizons().audit_retention_seconds,
-    });
-    // @spec authority-server#join-assertion-artifact (#1560): the same one
-    // declared audit retention, so a join evidence event is kept for its
-    // Mission's audit horizon.
-    this.joinEvidence = new JoinEvidenceStore(this.db, {
-      now: this.now,
-      auditRetentionSeconds: this.tombstones.horizons().audit_retention_seconds,
-    });
-    // @spec mission-base#gating (#2095): the same one declared audit
-    // retention past each credential's own expiry. Every row past it goes at
-    // open.
-    this.credentialAssociations = new CredentialAssociationStore(this.db, {
-      now: this.now,
-      auditRetentionSeconds: this.tombstones.horizons().audit_retention_seconds,
-    });
-    // @spec mission#approval-idempotency (#1922): the SAME declared clock skew
-    // the tombstones compose, never less than the provider's clock tolerance,
-    // within which it still accepts an expired interaction. Every lapsed
-    // reservation goes at open, after the issuer binding has read the store.
-    this.reservationRetentionMs =
-      (INTERACTION_TTL_S + Math.max(this.tombstones.horizons().clock_skew_seconds, PROVIDER_CLOCK_TOLERANCE_S)) * 1000;
-    this.pruneApprovalReservations();
-    this.dischargePins = new DischargeMappingPinStore(this.db);
-    this.dischargeSelectors = new DischargeSelectorStore(this.db, this.now);
-    // @spec approval-governance#governed-policy: a configuration fault refuses
-    // construction, never an activation at request time.
-    if (opts.governedPolicyApproval) validateGovernedPolicyApprovalConfig(opts.governedPolicyApproval);
-    this.governanceRecords = new ApprovalGovernanceRecordStore(this.db);
-    this.governedPolicyConsents = new GovernedPolicyConsentStore(this.db);
-    this.directApprovalRecords = new DirectApprovalRecordStore(this.db);
-    this.drawdownApprovalRecords = new DrawdownApprovalRecordStore(this.db);
-    this.templateApprovalRecords = new TemplateApprovalRecordStore(this.db);
-    this.standingPayments = new StandingPaymentStore(this.db);
-    if (opts.ceilingDrawdownRecording) {
-      const registered = opts.ceilingDrawdownRecording.rule;
-      this.drawdownRule = {
-        registered,
-        parsed: parseDrawdownRecordingRule(registered.content),
-        ref: drawdownRecordingRuleRef(opts.issuer, registered),
-      };
-    }
-    // A malformed rule refuses construction, never an approval.
-    if (opts.directApprovalRecording) {
-      const registered = opts.directApprovalRecording.rule;
-      this.directRule = {
-        registered,
-        parsed: parseDirectApprovalRule(registered.content),
-        ref: directApprovalRuleRef(opts.issuer, registered),
-      };
     }
   }
 
