@@ -25544,7 +25544,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "a discharge reaches a Child Mission's entry only through that entry's recorded justification (the parent entry it was derived from), recursively, and only when the entry carries the fired condition; a child entry justified by a different parent entry carrying an identical condition is not discharged",
-    "local": "A Child Mission whose lifecycle cannot be read is not skipped as ended: the discharge is refused as unavailable, its latch, propagation and recorded occurrence one transaction rolled back whole, and the same occurrence, once the child reads again, latches the parent and the child (D1484 item 12)."
+    "local": "A Child Mission whose lifecycle cannot be read and that holds an entry the discharge reaches is not skipped as ended: the discharge is refused as unavailable, its latch, propagation and recorded occurrence one transaction rolled back whole, and the same occurrence, once the child reads again, latches the parent and the child; one that holds no such entry blocks nothing (D1484 item 12)."
    },
    "level": "cross-component",
    "coverage": "tested",
@@ -25560,9 +25560,15 @@
      "name": "a discharge propagated to a Child Mission whose lifecycle cannot be read (@spec discharge#discharge-commit, D1482, D1484 item 12) > is refused unavailable as a whole, the parent's latch and the occurrence rolled back, never skipping the child as ended; once the child reads again the same occurrence latches parent and child",
      "level": "unit",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/discharge.test.ts",
+     "name": "a discharge propagated to a Child Mission whose lifecycle cannot be read (@spec discharge#discharge-commit, D1482, D1484 item 12) > a Child Mission whose lifecycle cannot be read and holds no entry the discharge reaches blocks nothing: the parent latches and the child is untouched (D1484 item 12, re-check)",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "`propagateDischargeToChildren` keys on the child entry's recorded justification: `justifyingIndex` (child-delegation.ts), the deterministic first-in-order subset selection that fan-out accounting also counts against. Both Authority Sets are immutable, so recomputing that selection over the approved sets is the recorded mapping; no separate table is kept. A child entry is reached when its justifying parent entry's entry_digest is the discharged one and it carries the fired condition_digest; recursion rides latchDischarge, so a grandchild justified by an already-reached child entry follows. The test gives parent entries E1 and E2 byte-identical conditions on one resource, a child entry justified by E2 and a grandchild under it: discharging E1 reaches neither (both still pass gateDerivation), discharging E2 reaches both (gateDerivation refuses). Observed at the kernel derivation gate the token endpoint calls, not through a full OAuth exchange. D1484 item 12 (re-review): propagation read an unreadable child as terminal and skipped it, so the parent latched and the child, once it read again, kept the entry with no retry to reach it. Mutants, each killed: the skip restored; the discharge's transaction removed."
+   "notes": "`propagateDischargeToChildren` keys on the child entry's recorded justification: `justifyingIndex` (child-delegation.ts), the deterministic first-in-order subset selection that fan-out accounting also counts against. Both Authority Sets are immutable, so recomputing that selection over the approved sets is the recorded mapping; no separate table is kept. A child entry is reached when its justifying parent entry's entry_digest is the discharged one and it carries the fired condition_digest; recursion rides latchDischarge, so a grandchild justified by an already-reached child entry follows. The test gives parent entries E1 and E2 byte-identical conditions on one resource, a child entry justified by E2 and a grandchild under it: discharging E1 reaches neither (both still pass gateDerivation), discharging E2 reaches both (gateDerivation refuses). Observed at the kernel derivation gate the token endpoint calls, not through a full OAuth exchange. D1484 item 12 (re-review): propagation read an unreadable child as terminal and skipped it, so the parent latched and the child, once it read again, kept the entry with no retry to reach it. Mutants, each killed: the skip restored; the discharge's transaction removed. D1484 re-check: the unreadable-child refusal ran before the justification filter, so a child holding nothing the discharge reaches blocked it; the refusal now follows the filter. Mutant: the refusal before the filter, killed by the unrelated-child witness."
   },
   {
    "id": "status.discharge.propagation-downward-only",
@@ -90186,7 +90192,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "A contain transition on a parent narrows every existing non-terminal child entry justified by a contained parent entry, transitively, without changing any child's lifecycle state; a child holding no such entry is untouched.",
-    "local": "A protected event's narrowing and its propagation to every Child Mission are one transaction (kernel.containOnEvent), so a fault narrowing a child rolls back the parent's narrowing (503 at the protected-event endpoint), and the source's retry of the same event_id narrows parent and child once (D1482). A Child Mission whose own lifecycle cannot be read is not skipped as terminal: the parent's narrowing is refused 503 and rolls back, and the same event_id, once the child reads again, narrows both (D1484)."
+    "local": "A protected event's narrowing and its propagation to every Child Mission are one transaction (kernel.containOnEvent), so a fault narrowing a child rolls back the parent's narrowing (503 at the protected-event endpoint), and the source's retry of the same event_id narrows parent and child once (D1482). A Child Mission whose own lifecycle cannot be read and that holds an entry the narrowing reaches is not skipped as terminal: the parent's protected-event narrowing is refused 503 and rolls back, and the same event_id, once the child reads again, narrows both; one that holds no such entry blocks nothing (D1484)."
    },
    "level": "unit",
    "coverage": "tested",
@@ -90226,9 +90232,15 @@
      "name": "protected-event ingestion: JWS source verification -> deterministic containment > a Child Mission whose own lifecycle cannot be read refuses the parent's narrowing 503, never skipped as ended; the same event_id, once the child reads again, narrows parent and child once (D1482, D1484)",
      "level": "endpoint",
      "surface": "propagation"
+    },
+    {
+     "file": "src/services/authorization-server/test/containment.test.ts",
+     "name": "containment propagates entry-wise to existing children (@spec child-delegation#child-state, issue #412) > a child whose lifecycle cannot be read and holds nothing the narrowing reaches blocks nothing: the parent narrows and the child is untouched (D1484, re-check)",
+     "level": "unit",
+     "surface": "propagation"
     }
    ],
-   "notes": "Containment profile composed (#412). #1463: under prefix entries, \"justified by it\" reaches a child entry within a contained parent entry, so the removals are widened onto the parent's approved entries before each child is narrowed. D1482 (re-review): a protected event's narrowing committed the parent alone, so a fault narrowing a child left the parent narrowed and the retry skipped the children; containOnEvent without its transaction fails the witness (protected-events.test.ts). D1484 (re-review of item 12): propagation read an unreadable child as terminal and skipped it, leaving it uncontained once it read again; it now refuses the narrowing (protected-events.test.ts). Mutant: the skip restored, killed."
+   "notes": "Containment profile composed (#412). #1463: under prefix entries, \"justified by it\" reaches a child entry within a contained parent entry, so the removals are widened onto the parent's approved entries before each child is narrowed. D1482 (re-review): a protected event's narrowing committed the parent alone, so a fault narrowing a child left the parent narrowed and the retry skipped the children; containOnEvent without its transaction fails the witness (protected-events.test.ts). D1484 (re-review of item 12): propagation read an unreadable child as terminal and skipped it, leaving it uncontained once it read again; it now refuses the narrowing (protected-events.test.ts). Mutant: the skip restored, killed. Re-check: the refusal ran before the overlap filter, so a child holding nothing the narrowing reaches blocked it; it now follows the filter (containment.test.ts). Mutant: the refusal before the filter, killed."
   },
   {
    "id": "containment.selector-matching.exact-default-prefix-declared",

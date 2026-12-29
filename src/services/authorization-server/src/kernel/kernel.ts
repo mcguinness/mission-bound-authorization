@@ -4824,18 +4824,21 @@ export class MissionKernel {
     const widened = mergeContainmentSelectors(removed, containmentAtEntries(parent.authority_set, removed));
     for (const child of this.findChildren(parent.id)) {
       const fresh = this.applyExpiry(child);
-      // D1482, D1484: a child whose lifecycle cannot be read is not terminal.
-      // Skipping it would leave it uncontained once it reads again, so the
-      // narrowing is refused as unavailable; its callers' transaction rolls the
-      // parent's narrowing back with it, and the retry narrows both.
-      if (fresh.termination?.reason === UNKNOWN_TERMINATION_REASON) {
-        throw new MissionStateUnavailableError(`the lifecycle of ${fresh.id}, or of an ancestor, could not be read`);
-      }
-      if (TERMINAL_STATES.has(fresh.state)) continue;
+      const unreadable = fresh.termination?.reason === UNKNOWN_TERMINATION_REASON;
+      if (!unreadable && TERMINAL_STATES.has(fresh.state)) continue;
       const applicable = widened.filter((r) =>
         fresh.authority_set.some((ce) => selectorOverlapsEntry(r, ce)),
       );
       if (applicable.length === 0) continue;
+      // D1482, D1484: a child whose lifecycle cannot be read is not terminal.
+      // One this narrowing reaches, skipped, would stay uncontained once it
+      // reads again, so the narrowing is refused as unavailable; the AS's
+      // callers (containOnEvent, the Lifecycle contain) hold one transaction,
+      // which rolls the parent's narrowing back with it, and the retry narrows
+      // both. A child it does not reach blocks nothing.
+      if (unreadable) {
+        throw new MissionStateUnavailableError(`the lifecycle of ${fresh.id}, or of an ancestor, could not be read`);
+      }
       this.contain(fresh.id, {
         event,
         remove: applicable,
@@ -5440,8 +5443,10 @@ export class MissionKernel {
       if (!committed) throw new Error(`unknown mission: ${record.id}`);
       accompany?.(committed);
       // Inside the unit deliberately: the signal enqueue commits with the latch
-      // (@spec discharge#discharge-commit, "Atomicity"). Nothing after the
-      // fan-out can fail the transaction, so the hook cannot fire on a rollback.
+      // (@spec discharge#discharge-commit, "Atomicity"). A propagation refused
+      // below rolls the whole discharge back, enqueue included
+      // ({@link dischargeAt}); the outbox publishes only after the outermost
+      // commit, so the hook never fires on a rollback.
       this.emitCommit(committed, committed.state, authorityChanged);
       return committed;
     });
@@ -5493,14 +5498,8 @@ export class MissionKernel {
   ): void {
     for (const child of this.findChildren(parent.id)) {
       const fresh = this.applyExpiry(child);
-      // D1482, D1484 item 12: a child whose lifecycle cannot be read is not
-      // terminal. Skipping it would leave its entry unlatched once it reads
-      // again, with no retry to reach it, so the discharge is refused as
-      // unavailable and rolls back whole ({@link dischargeAt}).
-      if (fresh.termination?.reason === UNKNOWN_TERMINATION_REASON) {
-        throw new MissionStateUnavailableError(`the lifecycle of ${fresh.id}, or of an ancestor, could not be read`);
-      }
-      if (TERMINAL_STATES.has(fresh.state)) continue;
+      const unreadable = fresh.termination?.reason === UNKNOWN_TERMINATION_REASON;
+      if (!unreadable && TERMINAL_STATES.has(fresh.state)) continue;
       const already = new Set((fresh.discharged ?? []).map((d) => d.entry_digest));
       const seen = new Set<string>();
       const latches: Array<Omit<DischargedEntry, "discharged_at">> = [];
@@ -5519,7 +5518,16 @@ export class MissionKernel {
           event_id: latch.event_id,
         });
       }
-      if (latches.length > 0) this.latchDischarge(fresh, latches);
+      if (latches.length === 0) continue;
+      // D1482, D1484 item 12: a child whose lifecycle cannot be read is not
+      // terminal. One holding an entry this discharge reaches, skipped, would
+      // stay unlatched once it reads again, with no retry to reach it, so the
+      // discharge is refused as unavailable and rolls back whole
+      // ({@link dischargeAt}). A child it does not reach blocks nothing.
+      if (unreadable) {
+        throw new MissionStateUnavailableError(`the lifecycle of ${fresh.id}, or of an ancestor, could not be read`);
+      }
+      this.latchDischarge(fresh, latches);
     }
   }
 

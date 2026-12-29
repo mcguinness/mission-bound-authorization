@@ -1277,16 +1277,6 @@ describe("a due schedule whose transition cannot be persisted (@spec status#miss
   });
 });
 
-/**
- * @spec status#lifecycle-authorization, mission-base#management (D1478 K5):
- * the kernel records the authenticated acting party of each committed
- * `suspend`, `resume` and `complete` at the Lifecycle endpoint and of each
- * committed record `DELETE`, in the transaction that commits it, beyond the
- * replay window and across a restart. A request that commits nothing records
- * nothing. A scheduled transition records the schedule as its cause and the
- * party that committed the schedule as the one that authorized it. No
- * response discloses the record.
- */
 describe("a Lifecycle request is one decision (D1482, D1484 item 2)", () => {
   it("decides a Lifecycle request at one instant: the suspend it commits before expires_at is the state its signed response reports, though expires_at passes before the observation is taken (D1482, D1484 item 2)", async () => {
     const m = approve(at(10));
@@ -1317,6 +1307,16 @@ describe("a Lifecycle request is one decision (D1482, D1484 item 2)", () => {
   });
 });
 
+/**
+ * @spec status#lifecycle-authorization, mission-base#management (D1478 K5):
+ * the kernel records the authenticated acting party of each committed
+ * `suspend`, `resume` and `complete` at the Lifecycle endpoint and of each
+ * committed record `DELETE`, in the transaction that commits it, beyond the
+ * replay window and across a restart. A request that commits nothing records
+ * nothing. A scheduled transition records the schedule as its cause and the
+ * party that committed the schedule as the one that authorized it. No
+ * response discloses the record.
+ */
 describe("the acting party of each committed transition is recorded with the commit (@spec status#lifecycle-authorization, mission-base#management, D1478 K5)", () => {
   afterEach(() => {
     vi.restoreAllMocks();

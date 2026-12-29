@@ -771,6 +771,24 @@ describe("a discharge propagated to a Child Mission whose lifecycle cannot be re
     expect((kernel.get(child.id) as MissionRecord).discharged?.map((d) => d.event_id)).toEqual(["close-child-unreadable"]);
     expect(kernel.effectiveAuthoritySet(kernel.get(child.id) as MissionRecord)).toEqual([]);
   });
+
+  it("a Child Mission whose lifecycle cannot be read and holds no entry the discharge reaches blocks nothing: the parent latches and the child is untouched (D1484 item 12, re-check)", () => {
+    const kernel = deepKernel();
+    const parent = approve(kernel, [closing(["payments:invoice.read"]), closing(["payments:journal.write"])]);
+    const child = createChildMission(kernel, {
+      parentId: parent.id,
+      intent: intent("Read invoices"),
+      proposedAuthority: [closing(["payments:invoice.read"])],
+      childActor: { sub: "sub-agent", sub_profile: "ai_agent" },
+    }).child;
+    kernel.db.prepare("UPDATE missions SET state = ?, termination_json = ? WHERE id = ?").run("terminated", "{not json", child.id);
+    const row = (id: string) =>
+      kernel.db.prepare("SELECT state, termination_json, version, discharged_json FROM missions WHERE id = ?").get(id);
+    const childBefore = row(child.id);
+    expect(dischargeEntry(kernel, parent, "payments:journal.write", "close-unrelated-child").result.outcome).toBe("discharged");
+    expect((kernel.get(parent.id) as MissionRecord).discharged?.map((d) => d.event_id)).toEqual(["close-unrelated-child"]);
+    expect(row(child.id)).toEqual(childBefore);
+  });
 });
 
 describe("condition selector mapping for a projected entry (#898 fix 1)", () => {

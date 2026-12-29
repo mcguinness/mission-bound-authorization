@@ -723,6 +723,29 @@ describe("containment propagates entry-wise to existing children (@spec child-de
     expect(revokedChild.termination?.reason).toBe("revoked");
     expect(revokedChild.containment).toBeUndefined();
   });
+
+  it("a child whose lifecycle cannot be read and holds nothing the narrowing reaches blocks nothing: the parent narrows and the child is untouched (D1484, re-check)", () => {
+    const { kernel } = makeHarness();
+    const parent = approve(kernel);
+    const { child } = createChildMission(kernel, {
+      parentId: parent.id,
+      intent: intent({ target_resources: [RES_PAY] }),
+      proposedAuthority: [{ type: "mission_resource_access", resource: RES_PAY, actions: ["payments:invoice.read"] }],
+      childActor: { sub: "subagent-term", sub_profile: "ai_agent" },
+    });
+    kernel.db.prepare("UPDATE missions SET state = ?, termination_json = ? WHERE id = ?").run("terminated", "{not json", child.id);
+    const childRow = () =>
+      kernel.db.prepare("SELECT state, termination_json, containment_json, version FROM missions WHERE id = ?").get(child.id);
+    const before = childRow();
+    const { record } = kernel.contain(parent.id, {
+      event: ev("evt-unrelated-unreadable"),
+      remove: [{ resource: RES_FILE, actions: ["files:doc.read"] }],
+    });
+    expect(record.containment?.containment_version).toBe(1);
+    expect(kernel.effectiveAuthoritySet(record).map((e) => e.resource)).not.toContain(RES_FILE);
+    expect(kernel.effectiveAuthoritySet(record).map((e) => e.resource)).toContain(RES_PAY);
+    expect(childRow()).toEqual(before);
+  });
 });
 
 describe("contain legality by lifecycle state", () => {
