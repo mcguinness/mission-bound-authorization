@@ -635,7 +635,7 @@ describe("a status list, its token and a subject's listing are each one decision
     const childBit = stateToBit((w.kernel.get(child.id) as MissionRecord).state);
     const jws = await w.kernel.publishStatusList();
     w.clock.tick = 0;
-    const token = await verifyStatusListToken(jws, publicKey, { uri: statusListUri(ISS), now: new Date(DEADLINE - 1) });
+    const token = await verifyStatusListToken(jws, publicKey as never, { uri: statusListUri(ISS), now: new Date(DEADLINE - 1) });
     expect(token.iat).toBe(Math.floor((DEADLINE - 1) / 1000));
     expect(readStatusBit(token, parentIdx)).toBe(STATUS_SUSPENDED);
     expect(readStatusBit(token, childIdx)).toBe(childBit);
