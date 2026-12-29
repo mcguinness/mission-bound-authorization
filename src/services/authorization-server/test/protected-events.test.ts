@@ -281,6 +281,13 @@ describe("protected-event ingestion: JWS source verification -> deterministic co
     expect(rec).toHaveLength(1);
     expect(rec[0]).toMatchObject({ outcome: "rejected", rejection_reason: "unknown_event_type", advisory: true });
     expect(as.issuerEvidence.forMission(m.id).containment).toHaveLength(0);
+
+    // The event type is decided before the Mission is looked up: an unknown
+    // type for an unknown Mission is refused 422 all the same.
+    const unknown = "msn_no_such_mission_422";
+    const other = await post(unknown, await sign(harness, eventPayload(unknown, "egress.destination_unlisted", "svc:harness-egress", "ev-422-unknown")));
+    expect(other.status, JSON.stringify(other.body)).toBe(422);
+    expect(other.body.rejection_reason).toBe("unknown_event_type");
   });
 
   it("unknown event_type from a NON-advisory source -> 422, rejected record with advisory absent", async () => {
