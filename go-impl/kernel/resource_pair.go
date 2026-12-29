@@ -1,0 +1,121 @@
+package kernel
+
+import (
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"fmt"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// The two resources are host configuration, not inferred from authority JSON.
+type resourcePairRules struct {
+	targets [2]string
+}
+
+type resourcePairEntry struct {
+	Type     string                    `json:"type"`
+	Resource string                    `json:"resource"`
+	Actions  []string                  `json:"actions"`
+	Extra    map[string]jsontext.Value `json:",embed"`
+}
+
+var pairLiteral = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,64}$`)
+var pairURI = regexp.MustCompile("^(?:[A-Za-z0-9._~:/?\\[\\]@!$&'()*+,;=-]|%[0-9A-Fa-f]{2})+$")
+
+func validPairResource(raw string) bool {
+	if len(raw) > pairLimit || !pairURI.MatchString(raw) {
+		return false
+	}
+	u, err := url.Parse(raw)
+	return err == nil && u.IsAbs() &&
+		(u.Scheme != "http" && u.Scheme != "https" || u.User == nil && u.Hostname() != "")
+}
+
+func (r resourcePairRules) validateProposal(p proposalEntry, target string) error {
+	if r.targets[0] == r.targets[1] || !validPairResource(r.targets[0]) || !validPairResource(r.targets[1]) {
+		return fmt.Errorf("%w: missing or invalid resource configuration", errPairEvaluation)
+	}
+	return r.validate(p.authorityJSON, target)
+}
+
+func (r resourcePairRules) validateCeiling(c ceilingEntry) error {
+	return r.validate(c.authorityJSON, "")
+}
+
+func (r resourcePairRules) validateCandidate(c candidateEntry, target string) error {
+	return r.validate(c.authorityJSON, target)
+}
+
+func (r resourcePairRules) validate(entry authorityJSON, target string) error {
+	var e resourcePairEntry
+	if json.Unmarshal([]byte(entry.originalJSON), &e) != nil || e.Type != MissionResourceAccess ||
+		!slices.Contains(r.targets[:], e.Resource) || e.Resource == "" ||
+		target != "" && e.Resource != target || len(e.Actions) < 1 || len(e.Actions) > 4 {
+		return fmt.Errorf("%w: invalid resource entry fields or target", errPairInvalid)
+	}
+	unsupported := len(e.Extra) != 0
+	if raw, ok := e.Extra["resource_match"]; ok {
+		var mode string
+		if json.Unmarshal(raw, &mode) != nil || mode != "exact" && mode != "prefix" ||
+			mode == "prefix" && strings.Contains(e.Resource, "?") {
+			return fmt.Errorf("%w: invalid resource_match", errPairInvalid)
+		}
+	}
+	for i, a := range e.Actions {
+		if slices.Contains(e.Actions[:i], a) {
+			return fmt.Errorf("%w: duplicate action", errPairInvalid)
+		}
+		if !pairLiteral.MatchString(a) {
+			base, family := strings.CutSuffix(a, ".*")
+			if !family || !pairLiteral.MatchString(base) {
+				return fmt.Errorf("%w: invalid action", errPairInvalid)
+			}
+			unsupported = true
+		}
+	}
+	if unsupported {
+		return errPairUnsupported
+	}
+	return nil
+}
+
+func (resourcePairRules) intersect(p proposalEntry, c ceilingEntry) (string, error) {
+	a, b, err := decodeResourcePair(p.authorityJSON, c.authorityJSON)
+	if err != nil || a.Resource != b.Resource {
+		return "", err
+	}
+	out := resourcePairEntry{Type: a.Type, Resource: a.Resource}
+	for _, action := range a.Actions {
+		if slices.Contains(b.Actions, action) {
+			out.Actions = append(out.Actions, action)
+		}
+	}
+	if len(out.Actions) == 0 {
+		return "", nil
+	}
+	raw, err := json.Marshal(out, json.Deterministic(true))
+	return string(raw), err
+}
+
+func (resourcePairRules) contains(ref authorityJSON, candidate candidateEntry) (bool, error) {
+	a, b, err := decodeResourcePair(ref, candidate.authorityJSON)
+	if err != nil || a.Type != b.Type || a.Resource != b.Resource {
+		return false, err
+	}
+	for _, action := range b.Actions {
+		if !slices.Contains(a.Actions, action) {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+func decodeResourcePair(a, b authorityJSON) (x, y resourcePairEntry, err error) {
+	if err = json.Unmarshal([]byte(a.originalJSON), &x); err == nil {
+		err = json.Unmarshal([]byte(b.originalJSON), &y)
+	}
+	return x, y, err
+}
