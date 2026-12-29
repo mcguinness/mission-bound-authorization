@@ -1254,6 +1254,29 @@ describe("a due schedule whose transition cannot be persisted (@spec status#miss
     await clock.advance(0);
   });
 
+  it("decides a Lifecycle request at one instant: the suspend it commits before expires_at is the state its signed response reports, though expires_at passes before the observation is taken (D1482, D1484 item 2)", async () => {
+    const m = approve(at(10));
+    const before = stored(as.kernel, m.id);
+    // Time passes between the request's transition and the observation it reports: past expires_at.
+    const transition = as.kernel.transition.bind(as.kernel);
+    const spy = vi.spyOn(as.kernel, "transition").mockImplementationOnce((...args: Parameters<MissionKernel["transition"]>) => {
+      const record = transition(...args);
+      clock.skip(20_000);
+      return record;
+    });
+    let answer: LifecycleAnswer;
+    try {
+      answer = await op(owner, { mission_id: m.id, operation: "suspend" });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(answer.status, answer.text).toBe(200);
+    expect(decodeStatusResponse(answer.text).mission).toMatchObject({ state: "suspended", version: before.version + 1 });
+    expect(stored(as.kernel, m.id)).toEqual({ state: "suspended", version: before.version + 1 });
+    expect(events(as.kernel, m.id).at(-1)).toMatchObject({ prior_state: "active", state: "suspended" });
+    await clock.advance(0);
+  });
+
   it("reports the state another request committed when the due write loses the race, never unavailable", async () => {
     const m = approve();
     expect((await op(operator, { mission_id: m.id, operation: "suspend", suspend_until: at(30), on_expiry: "resume" })).status).toBe(200);
