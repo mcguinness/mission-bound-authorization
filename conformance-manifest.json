@@ -55,8 +55,8 @@
     "content_sha256": "b83eec26f3409b409f76bd4b9acd1ca686fdabe55ab975e2ba830d24fc67a0c0"
    },
    "draft-mcguinness-oauth-mission-status.md": {
-    "revision": "a0e4a3deaa80491a34e567a5547db93f1798b080",
-    "content_sha256": "d3873e6e1ceec70a55a21a0a1674ba479f48b66f78582578f1447a6131c89e1c"
+    "revision": "d85e1237c1300580a347102b9c4d8d7e6e9480c5",
+    "content_sha256": "c26a5cbfc14ae8251e451d768cbc01d330bd66cd02e58a6f8d820d7a343aa427"
    },
    "draft-mcguinness-oauth-mission-management.md": {
     "revision": "097f5950cfb05d9a2101fdb3a16d45ee0423cc44",
@@ -29760,7 +29760,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1002 (D416). Proved by arming no timer on a committed schedule, by disabling the due-schedule application, and by terminating a revoke schedule with another reason (the deadline test fails each time). Requoted (#1724 C13, D847): names the D649 finding 11 expiry exception; no requirement change."
+   "notes": "#1002 (D416). Proved by arming no timer on a committed schedule, by disabling the due-schedule application, and by terminating a revoke schedule with another reason (the deadline test fails each time). Requoted (#1724 C13, D847): names the D649 finding 11 expiry exception; no requirement change. D1486 narrows the D649 exception: a revoke deadline before expires_at applies however late it is delivered; expiry governs a late resume and any deadline at or after expires_at."
   },
   {
    "id": "status.lifecycle.schedule-reported",
@@ -30054,7 +30054,7 @@
    "id": "status.lifecycle.schedule-late-delivery-expiry",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "mission-lifecycle-endpoint",
-   "text": "If the first decision after the deadline comes at or after the Mission's `expires_at`, expiry governs instead and the Mission is `terminated` with reason `expired` ({{legal-transitions}}); a revocation committed at its deadline before `expires_at` keeps reason `revoked`.",
+   "text": "For `resume`, if the first decision after the deadline comes at or after the Mission's `expires_at`, expiry governs instead and the Mission is `terminated` with reason `expired` ({{legal-transitions}}).",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -30065,7 +30065,7 @@
    "surface": "lifecycle-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a Mission whose schedule deadline passed before expires_at but which is first decided at or after expires_at is terminated expired and never observed in the scheduled state, while a revocation the deadline committed before expires_at keeps reason revoked after expires_at passes"
+    "normative": "a Mission whose resume deadline passed before expires_at but which is first decided at or after expires_at is terminated expired and never observed active from its schedule"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -30075,33 +30075,15 @@
      "level": "endpoint",
      "surface": "lifecycle-endpoint",
      "name": "suspension schedule deadlines (@spec status#mission-lifecycle-endpoint, status#legal-transitions, status#state-machine, #1002) > lets expiry govern a deadline before expires_at whose delivery comes only after expires_at: the Mission is terminated expired, never resumed"
-    },
-    {
-     "file": "src/services/authorization-server/test/suspension-schedule.test.ts",
-     "level": "endpoint",
-     "surface": "lifecycle-endpoint",
-     "name": "suspension schedule deadlines (@spec status#mission-lifecycle-endpoint, status#legal-transitions, status#state-machine, #1002) > lets expiry govern a revoke deadline delivered only after expires_at, and keeps a revocation committed before it: terminated expired, or terminated revoked, never rewritten"
-    },
-    {
-     "file": "src/services/authorization-server/test/ending-precedence.test.ts",
-     "name": "late delivery: a schedule first decided at or after expires_at gives way to expiry (status#mission-lifecycle-endpoint, D649, D1482) > a revocation deadline before expires_at, first decided after it, ends the Mission expired at expires_at, not revoked, and its child, with the same expires_at, expired too",
-     "level": "unit",
-     "surface": "lifecycle-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/ending-precedence.test.ts",
-     "name": "late delivery: a schedule first decided at or after expires_at gives way to expiry (status#mission-lifecycle-endpoint, D649, D1482) > a revocation deadline whose write failed before expires_at, retried after it, ends expired; an accepted revocation in the same place keeps revoked",
-     "level": "unit",
-     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1535 finding 11 (D649, -01; #1638 review), stating the #1246 review ruling on late deliveries. Existing #1002 witnesses, mutation-proved under status.lifecycle.schedule-expiry-governs: applying a due schedule before the expiry clock fails both, and letting the expiry clock rewrite an already-terminal reason fails the late-revoke test. D1482 keeps this exception inside the shared precedence: a schedule is a candidate only while the decision is before expires_at. Dropping that condition fails the D1482 late-delivery witnesses, the carryover witness and the #1002 late-revoke witness. A due revocation schedule whose write fails before expires_at, and whose retry comes after it, ends expired, while an accepted revocation in the same position keeps revoked at its instant: the failed decision recorded nothing."
+   "notes": "#1535 finding 11 (D649, -01; #1638 review), stating the #1246 review ruling on late deliveries. Existing #1002 witnesses, mutation-proved under status.lifecycle.schedule-expiry-governs: applying a due schedule before the expiry clock fails both, and letting the expiry clock rewrite an already-terminal reason fails the late-revoke test. D1482 keeps this exception inside the shared precedence: a schedule is a candidate only while the decision is before expires_at. Dropping that condition fails the D1482 late-delivery witnesses, the carryover witness and the #1002 late-revoke witness. A due revocation schedule whose write fails before expires_at, and whose retry comes after it, ends expired, while an accepted revocation in the same position keeps revoked at its instant: the failed decision recorded nothing. D1486 supersedes D649's exception for `revoke`: a revoke deadline before expires_at ends revoked at the deadline however late it is first decided (status.lifecycle.schedule-revoke-late-processing), so this sentence and its witness are `resume`'s alone; the revoke witnesses moved to that row."
   },
   {
    "id": "status.lifecycle.schedule-revoke-terminated-at",
    "spec": "draft-mcguinness-oauth-mission-status.md",
    "anchor": "mission-lifecycle-endpoint",
-   "text": "For `on_expiry` `revoke`, the termination's `terminated_at` is the schedule's `suspend_until`.",
+   "text": "A current schedule whose `on_expiry` is `revoke` and whose `suspend_until` precedes the Mission's `expires_at` terminates the Mission with reason `revoked` at `suspend_until`",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -30124,7 +30106,67 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1535 finding 11 (D649, -01). Mutation: recording the time the schedule is applied (finite nowMs) instead of suspend_until fails only the cited test, on the late-read case."
+   "notes": "#1535 finding 11 (D649, -01). Mutation: recording the time the schedule is applied (finite nowMs) instead of suspend_until fails only the cited test, on the late-read case. Requoted (D1486): the separate terminated_at sentence is folded into the scheduled-revocation sentence; the claim is unchanged."
+  },
+  {
+   "id": "status.lifecycle.schedule-revoke-late-processing",
+   "spec": "draft-mcguinness-oauth-mission-status.md",
+   "anchor": "mission-lifecycle-endpoint",
+   "text": "A current schedule whose `on_expiry` is `revoke` and whose `suspend_until` precedes the Mission's `expires_at` terminates the Mission with reason `revoked` at `suspend_until`, regardless of when the AS processes or persists the transition.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "capability",
+    "capability": "status.lifecycle"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "a revoke deadline before expires_at ends the Mission terminated with reason revoked at suspend_until even when the AS first commits it after expires_at: by a timer delivered only after expires_at, by a retry after a write that failed before expires_at, after a restart following an observation the release check reported before expires_at, or after a restart with no decision before expires_at; it is never later recorded expired, and a Child Mission sharing the expires_at ends parent_terminated at that deadline",
+    "local": "ownEndings offers a current revoke schedule from its deadline at any decision instant, and earliestEnding selects it over expiry when the deadline is earlier; a deadline at or after expires_at loses to expiry by instant and rank (status.lifecycle.schedule-expiry-governs). The release check stays read-only and nothing new is written on a read: the committed schedule row is the durable record. A failed write of the due revocation is still answered unavailable and retried (status.lifecycle.schedule-deadline-governs)."
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/suspension-schedule.test.ts",
+     "name": "suspension schedule deadlines (@spec status#mission-lifecycle-endpoint, status#legal-transitions, status#state-machine, #1002) > decides a revoke deadline before expires_at by its schedule, whenever delivered: delivered only after expires_at, it ends the Mission revoked at the deadline, as an on-time delivery does, and neither is rewritten (D1486)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/suspension-schedule.test.ts",
+     "name": "a scheduled revocation is decided by its committed schedule, whenever first processed (D1486, D1484 item 1) > observed revoked before expires_at, its write failing, then reopened after expires_at: revoked at the deadline",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/suspension-schedule.test.ts",
+     "name": "a scheduled revocation is decided by its committed schedule, whenever first processed (D1486, D1484 item 1) > observed revoked before expires_at with nothing committed before the process stops, then reopened after expires_at: revoked at the deadline",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/suspension-schedule.test.ts",
+     "name": "a scheduled revocation is decided by its committed schedule, whenever first processed (D1486, D1484 item 1) > never decided between the deadline and expires_at, first processed after a restart past expires_at: revoked at the deadline",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ending-precedence.test.ts",
+     "name": "late delivery: a revocation deadline before expires_at decides the ending however late it is first decided (status#mission-lifecycle-endpoint, D1486, D1482) > a revocation deadline before expires_at, first decided after it, ends the Mission revoked at the deadline, and its child, with the same expires_at, parent_terminated at that deadline",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ending-precedence.test.ts",
+     "name": "late delivery: a revocation deadline before expires_at decides the ending however late it is first decided (status#mission-lifecycle-endpoint, D1486, D1482) > a revocation deadline whose write failed before expires_at, retried after it, ends revoked at the deadline, as an accepted revocation in the same place keeps revoked",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "D1486 item 1 (option A), superseding D649 for `revoke`; the D1484 item 1 probe is the restart regression. "
   },
   {
    "id": "status.lifecycle.schedule-past-deadline-new-request",
@@ -30177,7 +30219,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "with suspend_until equal to or later than expires_at, the Mission is terminated with reason expired at expires_at and is never observed active from the scheduled resume (nor terminated with reason revoked from a revoke schedule)",
-    "local": "Expiry precedence is the expiry clock's order: the clock materializes expiry before it applies a due schedule, so a deadline at or after expires_at never applies, and neither does one before it whose delivery comes after it: a Mission first observed past expires_at, by a late resume or revoke delivery included, is terminated expired and never transiently active. A revocation committed at its deadline before expires_at keeps its revoked reason once expires_at passes."
+    "local": "Expiry precedence is the shared ending precedence (D1482): expiry takes effect at expires_at, so a deadline at or after it never applies, and ties go to expiry. A resume deadline before expires_at whose first decision comes after it gives way to expiry too, so the Mission is terminated expired and never transiently active (status.lifecycle.schedule-late-delivery-expiry). A revoke deadline before expires_at ends revoked at the deadline however late it is decided (status.lifecycle.schedule-revoke-late-processing, D1486)."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -30193,15 +30235,9 @@
      "name": "suspension schedule deadlines (@spec status#mission-lifecycle-endpoint, status#legal-transitions, status#state-machine, #1002) > lets expiry govern a deadline before expires_at whose delivery comes only after expires_at: the Mission is terminated expired, never resumed",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
-    },
-    {
-     "file": "src/services/authorization-server/test/suspension-schedule.test.ts",
-     "name": "suspension schedule deadlines (@spec status#mission-lifecycle-endpoint, status#legal-transitions, status#state-machine, #1002) > lets expiry govern a revoke deadline delivered only after expires_at, and keeps a revocation committed before it: terminated expired, or terminated revoked, never rewritten",
-     "level": "endpoint",
-     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1002 (D416; the #1246 review ruling on late deliveries). Proved by applying a due schedule before the expiry clock (all three tests fail) and by letting the expiry clock rewrite an already-terminal reason (the late-revoke test fails)."
+   "notes": "#1002 (D416; the #1246 review ruling on late deliveries). Proved by applying a due schedule before the expiry clock (all three tests fail) and by letting the expiry clock rewrite an already-terminal reason (the late-revoke test fails). D1486: the late-revoke witness moved to status.lifecycle.schedule-revoke-late-processing, since a revoke deadline before expires_at is no longer governed by expiry."
   },
   {
    "id": "status.lifecycle.schedule-replacement",
@@ -89943,7 +89979,7 @@
     },
     {
      "file": "src/services/authorization-server/test/ending-precedence.test.ts",
-     "name": "carryover decides each row with the same precedence (child-delegation#carryover, D1482) > a row whose own revocation fell due before the carried cascade ends revoked at its deadline, as its schedule's; one whose expires_at passed first ends expired; one whose deadline is later ends parent_terminated at the cascade",
+     "name": "carryover decides each row with the same precedence (child-delegation#carryover, D1482) > a row whose own revocation fell due before the carried cascade ends revoked at its deadline, as its schedule's; one whose expires_at passed before its deadline ends expired; one whose deadline is later ends parent_terminated at the cascade",
      "level": "unit",
      "surface": "lifecycle-endpoint"
     },
