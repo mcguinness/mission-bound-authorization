@@ -451,29 +451,35 @@ describe("equal effective instants follow the reference order: expiry, then the 
 });
 
 describe("carryover decides each row with the same precedence (child-delegation#carryover, D1482)", () => {
-  it("a row whose own revocation fell due before the carried cascade ends revoked at its deadline, as its schedule's; one whose expires_at passed before its deadline ends expired; one whose deadline is later ends parent_terminated at the cascade", () => {
+  it("a row whose own revocation fell due before the carried cascade ends revoked at its deadline, as its schedule's, even when its expires_at passed between that deadline and the cascade (D1486); one whose expires_at passed before its deadline ends expired; one whose deadline is later ends parent_terminated at the cascade", () => {
     const w = world();
     const parent = w.approve();
     const due = w.childOf(parent.id);
     const lapsed = w.childOf(parent.id, "child-agent", at(25));
     const later = w.childOf(parent.id);
+    const overtaken = w.childOf(parent.id, "child-agent", at(25));
     w.scheduleRevoke(due.id, at(20), "svc:due");
+    w.scheduleRevoke(overtaken.id, at(20), "svc:overtaken");
     w.scheduleRevoke(lapsed.id, at(28), "svc:lapsed");
     w.scheduleRevoke(later.id, at(40), "svc:later");
     w.clock.set(30);
     const cascade = { terminatedAt: at(30), origin: parent.id, originReason: "superseded" };
-    const [d, l, n] = withTransaction(w.kernel.db, () =>
-      [due, lapsed, later].map((c) => w.kernel.carryTerminalInCallerTx(w.kernel.get(c.id) as MissionRecord, { cascade })),
+    const [d, l, n, o] = withTransaction(w.kernel.db, () =>
+      [due, lapsed, later, overtaken].map((c) =>
+        w.kernel.carryTerminalInCallerTx(w.kernel.get(c.id) as MissionRecord, { cascade }),
+      ),
     );
     expect(d?.termination).toMatchObject({ reason: "revoked", terminated_at: at(20) });
+    expect(o?.termination).toMatchObject({ reason: "revoked", terminated_at: at(20) });
     expect(l?.termination).toMatchObject({ reason: "expired", terminated_at: at(25) });
     expect(n?.termination).toMatchObject({ reason: "parent_terminated", terminated_at: at(30), origin: parent.id, origin_reason: "superseded" });
-    expect(endingAttributions(w, { due: due.id, lapsed: lapsed.id, later: later.id })).toEqual({
+    expect(endingAttributions(w, { due: due.id, lapsed: lapsed.id, later: later.id, overtaken: overtaken.id })).toEqual({
       due: [expect.objectContaining({ operation: "revoke", cause: "schedule", authorizedBy: "svc:due" })],
       lapsed: [],
       later: [],
+      overtaken: [expect.objectContaining({ operation: "revoke", cause: "schedule", authorizedBy: "svc:overtaken" })],
     });
-    for (const c of [due, lapsed, later]) expect(w.kernel.get(c.id)?.schedule).toBeUndefined();
+    for (const c of [due, lapsed, later, overtaken]) expect(w.kernel.get(c.id)?.schedule).toBeUndefined();
   });
 });
 

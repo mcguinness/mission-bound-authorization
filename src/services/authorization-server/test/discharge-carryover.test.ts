@@ -498,7 +498,7 @@ describe("discharge forwarding after carryover (@spec discharge#discharge-carryo
     expect(as.kernel.transitionAttributions(child.id)).toEqual([]);
   });
 
-  it("refuses a forwarded discharge 503 while the replacement's parent cannot be read, latching and recording nothing, whether its answer would be the Status envelope or a Discharge Receipt; the source's retry forwards it once the parent reads again (D1482, D1484 item 12, D1486)", async () => {
+  it("refuses a forwarded discharge 503 while the replacement's parent cannot be read, latching and recording nothing, whether its answer would be the Status envelope or a Discharge Receipt; the source's retry forwards it once the parent reads again, latching the replacement exactly once, and a repeat replays it (D1482, D1484 item 12, D1486)", async () => {
     const pred = approvePredecessor();
     const child = addChild(pred.id);
     const batch = expandAndCarry(pred.id);
@@ -536,6 +536,17 @@ describe("discharge forwarding after carryover (@spec discharge#discharge-carryo
       forwarded_from: { issuer: ISSUER, id: child.id },
     });
     expect(latched(replacement.id)).toEqual([digestOf(replacement, "payments:invoice.list")]);
+    const afterRetry = as.kernel.get(replacement.id) as MissionRecord;
+    expect(afterRetry.version).toBe(before.version + 1);
+    expect(occurrences()).toBe(recorded + 1);
+    const repeat = await lifecycle(child.id, body(child, "payments:invoice.list"));
+    expect(repeat.status).toBe(200);
+    expect((decodeJwt(await repeat.text()) as Record<string, unknown>).discharge_result).toMatchObject({
+      outcome: "discharged",
+      forwarded_from: { issuer: ISSUER, id: child.id },
+    });
+    expect(as.kernel.get(replacement.id)).toEqual(afterRetry);
+    expect(occurrences()).toBe(recorded + 1);
   });
 
   it("refuses expected_version on a forwarded discharge before resolving its target: the guard binds no record, and neither the old child nor the replacement latches (#1191)", async () => {
