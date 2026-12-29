@@ -7362,8 +7362,15 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           reject(422, "unknown_event_type", { event_type: type, source, event_id, advisory });
         } else if (e instanceof LifecycleConflictError) {
           reject(409, "mission_terminal", { event_type: type, source, event_id, advisory });
-        } else {
+        } else if (e instanceof MissionNotFoundError) {
           reject(404, "unknown_mission", { event_type: type, source, event_id, advisory });
+        } else {
+          // D1482: any other fault is the AS's, not the event's: answered 503
+          // with Retry-After, and no rejection is recorded, so the source
+          // retries the same event_id and containment, idempotent by event_id,
+          // completes then.
+          ctx.status = 503;
+          ctx.body = { error: "temporarily_unavailable" };
         }
       }
       return;

@@ -13,7 +13,7 @@
 import type { Server } from "node:http";
 import { CANONICAL_RESOURCE, DEV_SERVICE_TOKEN, type SeededTrustedSource } from "@mission/demo-data";
 import { type CryptoKey, generateKeyPair, importJWK, SignJWT } from "jose";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { type AuthorityEntry, type BuiltAs, buildAuthorizationServer, validateMissionIntent } from "../src/index.js";
 import type { MissionRecord } from "../src/kernel/types.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
@@ -71,7 +71,7 @@ async function sign(
   return new SignJWT(payload).setProtectedHeader({ alg, kid: override?.kid ?? src.kid }).setIssuedAt().sign(key);
 }
 
-async function post(missionId: string, jws: string): Promise<{ status: number; body: Record<string, unknown> }> {
+async function post(missionId: string, jws: string): Promise<{ status: number; body: Record<string, unknown>; retryAfter?: string }> {
   const res = await fetch(`${ISSUER}/missions/${missionId}/protected-events`, {
     method: "POST",
     headers: { "content-type": "application/protected-event+jwt" },
@@ -84,7 +84,8 @@ async function post(missionId: string, jws: string): Promise<{ status: number; b
   } catch {
     body = { raw: text };
   }
-  return { status: res.status, body };
+  const retryAfter = res.headers.get("retry-after");
+  return { status: res.status, body, ...(retryAfter !== null ? { retryAfter } : {}) };
 }
 
 const effectiveActions = (id: string): string[] => {
@@ -152,15 +153,47 @@ describe("protected-event ingestion: JWS source verification -> deterministic co
     expect(as.kernel.get(m.id)?.version).toBe(m.version + 1);
   });
 
+  it("a fault outside the named refusals is answered 503 with Retry-After and records no rejection; the same event_id, once the fault clears, narrows the Mission once; an unknown Mission is still refused 404 unknown_mission (D1482)", async () => {
+    const m = approve();
+    const event = eventPayload(m.id, "content.tainted_read", "svc:soc", "ev-fault-retry-1");
+    const retain = vi.spyOn(as.issuerEvidence, "retainContainment").mockImplementationOnce(() => {
+      throw new Error("evidence store unavailable");
+    });
+    try {
+      expect(await post(m.id, await sign(soc, event))).toEqual({
+        status: 503,
+        body: { error: "temporarily_unavailable" },
+        retryAfter: "5",
+      });
+    } finally {
+      retain.mockRestore();
+    }
+    expect(as.issuerEvidence.forMission(m.id).ingestion).toEqual([]);
+    const retry = await post(m.id, await sign(soc, event));
+    expect(retry.status, JSON.stringify(retry.body)).toBe(200);
+    expect(retry.body.containment_version).toBe(1);
+    expect(effectiveActions(m.id)).not.toContain("payments:remittance.send");
+    expect(as.kernel.get(m.id)?.version).toBe(m.version + 1);
+    const joined = as.issuerEvidence.forMission(m.id);
+    expect(joined.ingestion.map((r) => [r.outcome, r.event_id])).toEqual([["applied", "ev-fault-retry-1"]]);
+    expect(joined.containment).toHaveLength(1);
+
+    const unknown = "msn_no_such_mission_d1482";
+    expect(await post(unknown, await sign(soc, eventPayload(unknown, "content.tainted_read", "svc:soc", "ev-unknown-1")))).toEqual({
+      status: 404,
+      body: { error: "protected_event_rejected", rejection_reason: "unknown_mission" },
+    });
+    expect(as.issuerEvidence.forMission(unknown).ingestion.map((r) => r.rejection_reason)).toEqual(["unknown_mission"]);
+  });
+
   it("a protected event whose containment cannot be attributed changes nothing on the Mission: no narrowing, no version, no attribution; the retry commits both once (D1480 KF3)", async () => {
     const m = approve();
     const before = as.kernel.get(m.id) as MissionRecord;
     as.kernel.db.exec("CREATE TEMP TRIGGER test_refuse_event_contain_attribution BEFORE INSERT ON mission_transition_attributions WHEN NEW.operation = 'contain' BEGIN SELECT RAISE(ABORT, 'attribution fault'); END");
     try {
       const refused = await post(m.id, await sign(soc, eventPayload(m.id, "content.tainted_read", "svc:soc", "ev-attr-fault-1")));
-      // The endpoint answers a fault outside its named refusals as it always
-      // has, unknown_mission; what matters here is that nothing committed.
-      expect(refused).toEqual({ status: 404, body: { error: "protected_event_rejected", rejection_reason: "unknown_mission" } });
+      // D1482: a fault outside the named refusals is the AS's, answered 503.
+      expect(refused).toEqual({ status: 503, body: { error: "temporarily_unavailable" }, retryAfter: "5" });
     } finally { as.kernel.db.exec("DROP TRIGGER test_refuse_event_contain_attribution"); }
     expect(as.kernel.get(m.id)).toEqual(before);
     expect(as.kernel.transitionAttributions(m.id)).toEqual([]);
