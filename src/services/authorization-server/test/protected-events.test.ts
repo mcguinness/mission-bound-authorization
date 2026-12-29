@@ -231,6 +231,40 @@ describe("protected-event ingestion: JWS source verification -> deterministic co
     expect(as.issuerEvidence.forMission(m.id).containment.map((e) => [e.prior_containment_version, e.new_containment_version])).toEqual([[0, 1]]);
   });
 
+  it("a Child Mission whose own lifecycle cannot be read refuses the parent's narrowing 503, never skipped as ended; the same event_id, once the child reads again, narrows parent and child once (D1482, D1484)", async () => {
+    const m = approve();
+    const child = createChildMission(as.kernel, {
+      parentId: m.id,
+      intent: intent("Send Acme remittances"),
+      proposedAuthority: authority(),
+      childActor: { sub: "subagent-invoice-extractor", sub_profile: "ai_agent" },
+    }).child;
+    const parentBefore = as.kernel.get(m.id) as MissionRecord;
+    const event = eventPayload(m.id, "content.tainted_read", "svc:soc", "ev-unreadable-child-1");
+    const setChild = (state: string, termination: string | null) =>
+      as.kernel.db.prepare("UPDATE missions SET state = ?, termination_json = ? WHERE id = ?").run(state, termination, child.id);
+    setChild("terminated", "{not json");
+    try {
+      expect(await post(m.id, await sign(soc, event))).toEqual({
+        status: 503,
+        body: { error: "temporarily_unavailable" },
+        retryAfter: "5",
+      });
+      expect(as.kernel.get(m.id)).toEqual(parentBefore);
+      expect(as.kernel.db.prepare("SELECT containment_json, version FROM missions WHERE id = ?").get(child.id)).toEqual({
+        containment_json: null,
+        version: child.version,
+      });
+      expect(as.issuerEvidence.forMission(m.id)).toEqual({ ingestion: [], containment: [] });
+    } finally {
+      setChild("active", null);
+    }
+    const retry = await post(m.id, await sign(soc, event));
+    expect(retry.status, JSON.stringify(retry.body)).toBe(200);
+    for (const id of [m.id, child.id]) expect(effectiveActions(id)).not.toContain("payments:remittance.send");
+    expect(as.kernel.get(child.id)?.containment?.containment_version).toBe(1);
+  });
+
   it("a protected event for a Mission past its expires_at is refused 409 mission_terminal, and the expired transition discovering it committed stands (D1482)", async () => {
     const m = approve();
     as.kernel.db.prepare("UPDATE missions SET expires_at = ? WHERE id = ?").run(new Date(Date.now() - 1000).toISOString(), m.id);

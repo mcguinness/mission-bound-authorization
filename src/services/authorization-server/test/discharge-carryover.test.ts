@@ -498,6 +498,41 @@ describe("discharge forwarding after carryover (@spec discharge#discharge-carryo
     expect(as.kernel.transitionAttributions(child.id)).toEqual([]);
   });
 
+  it("refuses a forwarded discharge 503 while the replacement's parent cannot be read, latching and recording nothing; the source's retry forwards it once the parent reads again (D1482, D1484 item 12)", async () => {
+    const pred = approvePredecessor();
+    const child = addChild(pred.id);
+    const batch = expandAndCarry(pred.id);
+    const replacement = replacementOf(batch, child);
+    const parentId = replacement.parent?.id as string;
+    const stored = as.kernel.db.prepare("SELECT state, termination_json FROM missions WHERE id = ?").get(parentId) as {
+      state: string;
+      termination_json: string | null;
+    };
+    const setParent = (state: string, termination: string | null) =>
+      as.kernel.db.prepare("UPDATE missions SET state = ?, termination_json = ? WHERE id = ?").run(state, termination, parentId);
+    const occurrences = () => (as.kernel.db.prepare("SELECT COUNT(*) AS n FROM discharge_events").get() as { n: number }).n;
+    const recorded = occurrences();
+    const before = as.kernel.get(replacement.id) as MissionRecord;
+    setParent("terminated", "{not json");
+    try {
+      const res = await lifecycle(child.id, body(child, "payments:invoice.list"));
+      expect(res.status).toBe(503);
+      expect(((await res.json()) as Record<string, unknown>).error).toBe("unavailable");
+    } finally {
+      setParent(stored.state, stored.termination_json);
+    }
+    expect(latched(replacement.id)).toEqual([]);
+    expect((as.kernel.get(replacement.id) as MissionRecord).version).toBe(before.version);
+    expect(occurrences()).toBe(recorded);
+    const retry = await lifecycle(child.id, body(child, "payments:invoice.list"));
+    expect(retry.status).toBe(200);
+    expect((decodeJwt(await retry.text()) as Record<string, unknown>).discharge_result).toMatchObject({
+      outcome: "discharged",
+      forwarded_from: { issuer: ISSUER, id: child.id },
+    });
+    expect(latched(replacement.id)).toEqual([digestOf(replacement, "payments:invoice.list")]);
+  });
+
   it("refuses expected_version on a forwarded discharge before resolving its target: the guard binds no record, and neither the old child nor the replacement latches (#1191)", async () => {
     // @spec discharge#discharge-operation ("No `expected_version`"): discharge
     // adopts no stale-version guard, so the request is refused as malformed

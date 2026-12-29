@@ -4824,6 +4824,13 @@ export class MissionKernel {
     const widened = mergeContainmentSelectors(removed, containmentAtEntries(parent.authority_set, removed));
     for (const child of this.findChildren(parent.id)) {
       const fresh = this.applyExpiry(child);
+      // D1482, D1484: a child whose lifecycle cannot be read is not terminal.
+      // Skipping it would leave it uncontained once it reads again, so the
+      // narrowing is refused as unavailable; its callers' transaction rolls the
+      // parent's narrowing back with it, and the retry narrows both.
+      if (fresh.termination?.reason === UNKNOWN_TERMINATION_REASON) {
+        throw new MissionStateUnavailableError(`the lifecycle of ${fresh.id}, or of an ancestor, could not be read`);
+      }
       if (TERMINAL_STATES.has(fresh.state)) continue;
       const applicable = widened.filter((r) =>
         fresh.authority_set.some((ce) => selectorOverlapsEntry(r, ce)),
@@ -4973,21 +4980,27 @@ export class MissionKernel {
     const event = { eventKey, fingerprint, audit, selectors, input, actingParty: opts.actingParty };
 
     // --- forwarding after carryover (@spec discharge#discharge-carryover) ---
-    switch (route.kind) {
-      case "own-latch":
-        return this.applyDischarge(record, target, event, undefined, { latchFirst: true });
-      case "broken":
-        throw new DischargeTraversalError(route.reason);
-      case "forwarded":
-        return this.applyDischarge(
-          route.record,
-          { entry_digest: route.entryDigest, condition_digest: target.condition_digest },
-          event,
-          forwardedFrom,
-        );
-      default:
-        return this.applyDischarge(record, target, event);
-    }
+    // D1484 item 12: the latch, its propagation to every Child Mission and the
+    // recorded occurrence are one transaction, so a refusal while propagating
+    // (a child whose lifecycle cannot be read) leaves nothing behind, and the
+    // source's retry is decided fresh. The expiry clock above stays outside it.
+    return withTransaction(this.db, () => {
+      switch (route.kind) {
+        case "own-latch":
+          return this.applyDischarge(record, target, event, undefined, { latchFirst: true });
+        case "broken":
+          throw new DischargeTraversalError(route.reason);
+        case "forwarded":
+          return this.applyDischarge(
+            route.record,
+            { entry_digest: route.entryDigest, condition_digest: target.condition_digest },
+            event,
+            forwardedFrom,
+          );
+        default:
+          return this.applyDischarge(record, target, event);
+      }
+    });
   }
 
   /**
@@ -5480,6 +5493,13 @@ export class MissionKernel {
   ): void {
     for (const child of this.findChildren(parent.id)) {
       const fresh = this.applyExpiry(child);
+      // D1482, D1484 item 12: a child whose lifecycle cannot be read is not
+      // terminal. Skipping it would leave its entry unlatched once it reads
+      // again, with no retry to reach it, so the discharge is refused as
+      // unavailable and rolls back whole ({@link dischargeAt}).
+      if (fresh.termination?.reason === UNKNOWN_TERMINATION_REASON) {
+        throw new MissionStateUnavailableError(`the lifecycle of ${fresh.id}, or of an ancestor, could not be read`);
+      }
       if (TERMINAL_STATES.has(fresh.state)) continue;
       const already = new Set((fresh.discharged ?? []).map((d) => d.entry_digest));
       const seen = new Set<string>();
