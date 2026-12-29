@@ -375,7 +375,7 @@ describe("a descendant of an ancestor whose stored lifecycle cannot be read read
     for (const m of all) expect(repaired.get(m.idx), m.id).toBe(STATUS_INVALID);
   });
 
-  it("an ancestor above the unreadable row decides by what the kernel reads of it: a readable termination stored beside active is terminated, 0x01; a revocation accepted at or after its descendant's expires_at proves nothing before it, 0x03; an ancestor that cannot be hydrated proves nothing and stops no list (D1488)", () => {
+  it("an ancestor above the unreadable row decides by what the kernel reads of it: a readable termination stored beside active is terminated, 0x01; a revocation accepted at or after its descendant's expires_at proves nothing before it, 0x03; an ancestor that cannot be hydrated stops no list and proves nothing beyond its terminal stored state, legacy included (D1488)", () => {
     const unrelated = enrolled(approve());
     // A readable termination stored beside `active` on the grandparent: the kernel reads it terminated.
     const inconsistent = approve();
@@ -388,6 +388,10 @@ describe("a descendant of an ancestor whose stored lifecycle cannot be read read
     const damagedAbove = approve();
     const underDamaged = enrolled(childOf(damagedAbove.id));
     const belowDamaged = enrolled(childOf(underDamaged.id, "grandchild-agent"));
+    // A grandparent stored with a legacy terminal value whose authority column cannot be parsed either.
+    const legacyDamaged = approve();
+    const underLegacyDamaged = enrolled(childOf(legacyDamaged.id));
+    const belowLegacyDamaged = enrolled(childOf(underLegacyDamaged.id, "grandchild-agent"));
 
     storeLifecycle(inconsistent.id, "active", JSON.stringify({ reason: "revoked", terminated_at: "2026-11-02T11:00:00Z" }));
     storeLifecycle(underInconsistent.id, "corrupt", null);
@@ -401,6 +405,9 @@ describe("a descendant of an ancestor whose stored lifecycle cannot be read read
     clock = new Date("2026-11-02T12:30:00Z");
     kernel.db.prepare("UPDATE missions SET authority_set_json = ? WHERE id = ?").run("{not json", damagedAbove.id);
     storeLifecycle(underDamaged.id, "corrupt", null);
+    storeLifecycle(legacyDamaged.id, "revoked", null);
+    kernel.db.prepare("UPDATE missions SET authority_set_json = ? WHERE id = ?").run("{not json", legacyDamaged.id);
+    storeLifecycle(underLegacyDamaged.id, "corrupt", null);
 
     let published: Map<number, number> = new Map();
     expect(() => {
@@ -409,6 +416,7 @@ describe("a descendant of an ancestor whose stored lifecycle cannot be read read
     expect([published.get(underInconsistent.idx), published.get(belowInconsistent.idx)]).toEqual([STATUS_INVALID, STATUS_INVALID]);
     expect(published.get(late.idx)).toBe(STATUS_UNAVAILABLE);
     expect([published.get(underDamaged.idx), published.get(belowDamaged.idx)]).toEqual([STATUS_UNAVAILABLE, STATUS_UNAVAILABLE]);
+    expect([published.get(underLegacyDamaged.idx), published.get(belowLegacyDamaged.idx)]).toEqual([STATUS_INVALID, STATUS_INVALID]);
     expect(published.get(unrelated.idx)).toBe(STATUS_VALID);
   });
 
