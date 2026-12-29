@@ -335,7 +335,8 @@ export async function serveRecord(
       // representation reports no lifecycle that cannot be read, the
       // Mission's own or an ancestor's: the read answers 503 after its
       // authorization, as the signed one does, until the state reads again.
-      // A DELETE still revokes.
+      // A DELETE is decided by the kernel: under an unreadable ancestor it
+      // revokes; for the Mission's own unreadable lifecycle it answers 503.
       if (read && !signed && record.termination?.reason === UNKNOWN_TERMINATION_REASON) return fail(503, "unavailable");
       const reader = grant && policy.clients.find((c) => c.id === grant?.id && c.scopes.includes("mission:read"));
       const body = reader && !signed ? JSON.stringify(recordReadBody(record, issuer, reader, implemented)) : undefined;

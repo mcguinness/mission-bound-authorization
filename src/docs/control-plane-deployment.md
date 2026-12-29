@@ -614,9 +614,10 @@ lifecycle, its own or an ancestor's, cannot be read, none of them reports a
 state it has not established: the signed and JSON reads answer 503
 `unavailable` after authorization, introspection answers `active: false` with
 no `mission` member, and the Status List publishes the application-specific
-0x03, or 0x01 where a stored row, the Mission's own or an ancestor's,
-establishes termination (D1488). These four are the deployment's whole set of
-state-observation surfaces: it defines no parallel
+0x03, or 0x01 where termination is nonetheless established: a stored
+termination, an expiry or an accepted revocation of the Mission or an ancestor,
+or a readable ancestor's due revocation schedule (D1488). These four are the
+deployment's whole set of state-observation surfaces: it defines no parallel
 signed state-snapshot protocol (a deployment-inventory conclusion, D874). The
 Signals surface's signed artifact, the SET, is a transition record dated by its
 `committed_at`, not a signed state observation (D993); the signed-artifact
@@ -810,7 +811,7 @@ holding nothing the operation reaches blocks nothing. The reference's cascade
 skips a descendant it cannot read, so a revocation of the parent is not refused
 by it: the parent ends `revoked` and its readable descendants
 `parent_terminated`, and a descendant the cascade could not read, with any
-under it, is not written, is refused by every gate, and reads
+under it, is not written, `gateActive` refuses it, and it reads
 `parent_terminated` once it reads again (`record-conditional-revocation.test.ts`,
 D1488). The follow-up, before release, commits the parent's restriction first,
 gates descendant issuance on it, and applies each descendant's restriction
@@ -823,7 +824,13 @@ as unreadable: the signed and JSON reads answer 503, introspection answers
 `active: false` with no `mission` member, and the Status List publishes 0x01,
 since the stored `terminated` state establishes termination. This issuer never
 records that reason. Before the reference supports imported stores, a typed
-internal representation replaces the string sentinel.
+internal representation replaces the string sentinel. Introspection of a Mission
+stored `terminated` whose termination record cannot be read answers bare
+`active: false`: the binding requires `mission.state` and `mission.termination`
+for a terminated Mission, and no answer gives the reason without inventing one.
+The operator console's fleet view reads the kernel in process and shows a
+Mission whose lifecycle cannot be read as read (`terminated`, reason
+`unknown`); it is an operator diagnostic, not a state-observation surface.
 
 ## Upgrading a kernel written before #1340
 
