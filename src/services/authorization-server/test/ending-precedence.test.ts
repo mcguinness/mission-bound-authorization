@@ -572,6 +572,34 @@ describe("an unreadable ancestor establishes no ending and prevents none (D1482)
   });
 });
 
+describe("an ancestor's termination recorded without its time took effect before the decision that reads it (D1482)", () => {
+  it("a revocation reported for a child whose parent is recorded terminated with no time stages nothing: the child ends parent_terminated, its time unknown, unattributed; a sibling's own schedule due before the decision still wins", () => {
+    const w = world();
+    const parent = w.approve();
+    const child = w.childOf(parent.id);
+    const sibling = w.childOf(parent.id);
+    w.kernel.bindGrant(child.id, "untimed-child");
+    w.scheduleRevoke(sibling.id, at(20), "svc:sibling-ops");
+    w.kernel.db
+      .prepare("UPDATE missions SET state = 'terminated', termination_json = ? WHERE id = ?")
+      .run(JSON.stringify({ reason: "revoked", version: parent.version + 1 }), parent.id);
+    w.clock.set(30);
+    w.report("untimed-child", "child-agent");
+    expect(w.staged("untimed-child")).toBe(0);
+    const ended = w.kernel.get(child.id);
+    expect(ended).toMatchObject({
+      state: "terminated",
+      termination: { reason: "parent_terminated", parent: parent.id, origin: parent.id, origin_reason: "revoked" },
+    });
+    expect(ended?.termination).not.toHaveProperty("terminated_at");
+    expect(endingAttributions(w, { child: child.id }).child).toEqual([]);
+    expect(w.kernel.currentRecord(sibling.id)?.termination).toMatchObject({ reason: "revoked", terminated_at: at(20) });
+    expect(endingAttributions(w, { sibling: sibling.id }).sibling).toEqual([
+      expect.objectContaining({ operation: "revoke", cause: "schedule", authorizedBy: "svc:sibling-ops" }),
+    ]);
+  });
+});
+
 describe("a pending ending outranks a projected suspension (D1482)", () => {
   it("a child whose revocation is pending is not suspended with its parent: the revocation commits instead, with its source, and the parent's resume restores nothing", () => {
     const w = world();

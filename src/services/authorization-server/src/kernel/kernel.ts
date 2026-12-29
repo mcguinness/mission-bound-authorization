@@ -5906,9 +5906,13 @@ export class MissionKernel {
     }
     if (termination?.reason === UNKNOWN_TERMINATION_REASON) return "unreadable";
     const at = termination?.terminated_at;
+    // D1482: an ancestor's termination recorded without its time took effect
+    // before this decision, so it ranks just before the decision's instant:
+    // after any earlier ending of the Mission's own, before any ending this
+    // decision makes. Only the comparison uses the rank; the time stays unknown.
     return {
       cause: "ancestor",
-      atMs: at ? Date.parse(at) : Number.POSITIVE_INFINITY,
+      atMs: at ? Date.parse(at) : atMs - 0.5,
       termination: parentTerminatedTermination({ id: parent.id, ...(termination ? { termination } : {}) }),
     };
   }
