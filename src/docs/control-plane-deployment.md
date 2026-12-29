@@ -791,6 +791,21 @@ within the endpoint's clock bounds (24 hours); a later retry is refused
 `invalid_request` and never latches, and the source asserts the condition
 again with a current `observed_at`.
 
+One propagation limitation is accepted for W2 (D1486). A discharge or a
+narrowing (a Lifecycle `contain` or a protected event) that reaches a Child
+Mission, or a deeper descendant, whose lifecycle cannot be read is refused 503
+as a whole and commits nothing, so the restriction has not taken effect
+anywhere: the parent and its readable descendants keep the authority it would
+remove, keep obtaining credentials under it, and can create Child Missions
+within it. Neither the 300-second acceptance window nor a token's lifetime
+bounds this exposure. It lasts until that descendant reads again and the source
+retries, a discharge's retry within the `observed_at` bound above. A descendant
+holding nothing the operation reaches blocks nothing. The reference's cascade
+skips a descendant it cannot read, so a revocation of the parent is not refused
+by it, but no test witnesses that. The follow-up, before release, commits the
+parent's restriction first, gates descendant issuance on it, and applies each
+descendant's restriction recoverably (PLAN O-48).
+
 ## Upgrading a kernel written before #1340
 
 Before #1340 (`fccc1fe1`), the expansion and child-creation exchanges and the
