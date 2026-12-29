@@ -986,6 +986,7 @@ export {
   STATUS_VALID,
   STATUS_INVALID,
   STATUS_SUSPENDED,
+  STATUS_UNAVAILABLE,
   type StatusListPayload,
   type StatusListClaim,
   type StatusEntry,

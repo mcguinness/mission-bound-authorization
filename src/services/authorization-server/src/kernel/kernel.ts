@@ -263,6 +263,7 @@ import {
   signStatusListToken,
   STATUS_LIST_SIZE,
   type StatusEntry,
+  STATUS_UNAVAILABLE,
   stateToBit,
   statusListUri,
 } from "./status-list.js";
@@ -304,6 +305,7 @@ import {
   type ApproverAuthentication,
 } from "./types.js";
 import {
+  LEGACY_TERMINAL_REASONS,
   normalizeStoredLifecycle,
   parentTerminatedTermination,
   UNKNOWN_TERMINATION_REASON,
@@ -4273,11 +4275,44 @@ export class MissionKernel {
       const rows = this.db
         .prepare("SELECT * FROM missions WHERE status_list_idx IS NOT NULL")
         .all() as Array<Record<string, unknown>>;
-      return rows.map(rowToRecord).map((r) => {
-        const fresh = this.applyExpiry(r);
-        return { idx: fresh.status_list_idx as number, bit: stateToBit(fresh.state) };
+      return rows.map((row) => {
+        const fresh = this.applyExpiry(rowToRecord(row));
+        // @spec status-list#status-list Mapping (D1488): a Mission whose
+        // lifecycle state cannot be established publishes 0x03, which
+        // establishes no transition or termination reason. The list conveys
+        // state alone, so one a stored row establishes as terminated stays
+        // INVALID however unreadable its termination record; an unrelated
+        // entry keeps its own bit.
+        const bit =
+          fresh.termination?.reason === UNKNOWN_TERMINATION_REASON && !this.terminationEstablished(row)
+            ? STATUS_UNAVAILABLE
+            : stateToBit(fresh.state);
+        return { idx: fresh.status_list_idx as number, bit };
       });
     });
+  }
+
+  /**
+   * D1488: whether a Mission that reads as the unreadable sentinel is still
+   * established as terminated by a stored row, its own or an ancestor's,
+   * stored `terminated` (or a legacy terminal value) whatever its termination
+   * record holds: an ancestor's termination ends every descendant. Read-only.
+   */
+  private terminationEstablished(row: Record<string, unknown>): boolean {
+    const seen = new Set<string>();
+    let current: Record<string, unknown> | undefined = row;
+    while (current !== undefined && typeof current.id === "string" && !seen.has(current.id)) {
+      seen.add(current.id);
+      const state = current.state;
+      if (state === "terminated" || (typeof state === "string" && LEGACY_TERMINAL_REASONS.has(state))) return true;
+      current =
+        typeof current.parent_id === "string"
+          ? (this.db.prepare("SELECT id, state, parent_id FROM missions WHERE id = ?").get(current.parent_id) as
+              | Record<string, unknown>
+              | undefined)
+          : undefined;
+    }
+    return false;
   }
 
   /**

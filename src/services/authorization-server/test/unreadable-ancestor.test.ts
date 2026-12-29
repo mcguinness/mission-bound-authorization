@@ -36,7 +36,15 @@ import {
   MissionKernel,
   type MissionRecord,
   MissionStateUnavailableError,
+  readStatus,
+  readStatusBit,
+  STATUS_INVALID,
+  STATUS_SUSPENDED,
+  STATUS_UNAVAILABLE,
+  STATUS_VALID,
+  statusListUri,
   UNKNOWN_TERMINATION_REASON,
+  verifyStatusListToken,
 } from "../src/index.js";
 import { aiAgents } from "./actor-profiles.helper.js";
 import { floorApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
@@ -76,13 +84,14 @@ describe("a descendant of an ancestor whose stored lifecycle cannot be read read
   ];
 
   let key: CryptoKey;
+  let publicKey: CryptoKey;
   let kernel: MissionKernel;
   let clock: Date;
   let commits: LifecycleCommit[];
   let seq = 0;
 
   beforeAll(async () => {
-    key = (await generateKeyPair("ES256")).privateKey;
+    ({ privateKey: key, publicKey } = await generateKeyPair("ES256"));
   });
 
   beforeEach(() => {
@@ -242,6 +251,115 @@ describe("a descendant of an ancestor whose stored lifecycle cannot be read read
     const committed = kernel.applyExpiry(kernel.get(expiring.id) as MissionRecord);
     expect(committed.termination?.reason).toBe("expired");
     expect(kernel.get(expiring.id)).toMatchObject({ state: "terminated", termination: { reason: "expired" } });
+  });
+
+  // -------------------------------------------------------------------------
+  // The Status List (D1488 item 1): 0x03 where the state cannot be
+  // established, 0x01 wherever a stored row establishes termination.
+  // -------------------------------------------------------------------------
+
+  /** A raw write of the lifecycle columns, as a damaged or foreign store might hold them. */
+  const storeLifecycle = (id: string, state: string, terminationJson: string | null) =>
+    kernel.db.prepare("UPDATE missions SET state = ?, termination_json = ? WHERE id = ?").run(state, terminationJson, id);
+  /** An enrolled Mission: active, then on the list. */
+  const enrolled = (m: MissionRecord): { id: string; idx: number } => ({ id: m.id, idx: kernel.participateInStatusList(m.id) });
+  /** The published bit of each enrolled index, as one enumeration. */
+  const bits = (): Map<number, number> => new Map(kernel.statusListEntries().map((e) => [e.idx, e.bit]));
+  const bitOf = (m: { idx: number }) => bits().get(m.idx);
+  const REVOKED = JSON.stringify({ reason: "revoked", terminated_at: "2026-11-02T11:30:00Z", version: 2 });
+
+  it("publishes 0x03 for a Mission whose lifecycle cannot be established, its own or an ancestor's, and an unrelated Mission keeps 0x00 in the same signed token (@spec status-list#status-list Mapping, D1488)", async () => {
+    const unrelated = enrolled(approve());
+    const corrupt = enrolled(approve());
+    const activeBeside = enrolled(approve());
+    const suspendedBeside = enrolled(approve());
+    const parent = enrolled(approve());
+    const child = enrolled(childOf(parent.id));
+    const grandchild = enrolled(childOf(child.id, "grandchild-agent"));
+    storeLifecycle(corrupt.id, "corrupt", null);
+    storeLifecycle(activeBeside.id, "active", MALFORMED_TERMINATION);
+    storeLifecycle(suspendedBeside.id, "suspended", "[]");
+    storeLifecycle(parent.id, "corrupt", null);
+    const rows = [corrupt, activeBeside, suspendedBeside, parent, child, grandchild].map((m) => storedRow(m.id));
+    commits = [];
+
+    const token = await verifyStatusListToken(await kernel.publishStatusList(), publicKey as never, {
+      uri: statusListUri(ISS),
+      now: clock,
+    });
+    for (const m of [corrupt, activeBeside, suspendedBeside, parent, child, grandchild]) {
+      expect(readStatusBit(token, m.idx), m.id).toBe(STATUS_UNAVAILABLE);
+      expect(readStatus(token, m.idx, clock), m.id).toBe("non-active");
+    }
+    expect(readStatusBit(token, unrelated.idx)).toBe(STATUS_VALID);
+    expect(readStatus(token, unrelated.idx, clock)).toBe("active");
+    // Publishing establishes no transition: no row changes and no commit runs.
+    expect([corrupt, activeBeside, suspendedBeside, parent, child, grandchild].map((m) => storedRow(m.id))).toEqual(rows);
+    expect(commits).toEqual([]);
+  });
+
+  it("keeps 0x01 wherever a stored row establishes termination: an unfamiliar reason, an unreadable or missing termination record, a legacy terminal value, and every descendant of such a row (@spec status-list#status-list Mapping, D1488)", () => {
+    const unfamiliar = enrolled(approve());
+    const malformed = enrolled(approve());
+    const missing = enrolled(approve());
+    const legacy = enrolled(approve());
+    const child = enrolled(childOf(malformed.id));
+    const grandchild = enrolled(childOf(child.id, "grandchild-agent"));
+    const besideUnderTerminated = enrolled(childOf(missing.id));
+    storeLifecycle(unfamiliar.id, "terminated", JSON.stringify({ reason: "retired_by_policy", terminated_at: "2026-11-02T11:00:00Z" }));
+    storeLifecycle(malformed.id, "terminated", MALFORMED_TERMINATION);
+    storeLifecycle(missing.id, "terminated", null);
+    storeLifecycle(legacy.id, "revoked", null);
+    storeLifecycle(besideUnderTerminated.id, "active", MALFORMED_TERMINATION);
+    // The kernel still reports no reason for the unreadable ones: the list conveys state alone.
+    expect(kernel.observe(kernel.get(child.id) as MissionRecord).termination).toEqual(SENTINEL);
+    expect(kernel.observe(kernel.get(malformed.id) as MissionRecord).termination).toEqual(SENTINEL);
+
+    const published = bits();
+    for (const m of [unfamiliar, malformed, missing, legacy, child, grandchild, besideUnderTerminated]) {
+      expect(published.get(m.idx), m.id).toBe(STATUS_INVALID);
+    }
+  });
+
+  it("recovers from 0x03 to each known state once the Mission's own lifecycle reads again: active 0x00, suspended 0x02, terminated 0x01 (D1488)", () => {
+    const m = enrolled(approve());
+    const unrelated = enrolled(approve());
+    const recoveries: Array<[string, string | null, number]> = [
+      ["active", null, STATUS_VALID],
+      ["suspended", null, STATUS_SUSPENDED],
+      ["terminated", REVOKED, STATUS_INVALID],
+    ];
+    for (const [state, termination, bit] of recoveries) {
+      storeLifecycle(m.id, "corrupt", null);
+      expect(bitOf(m), state).toBe(STATUS_UNAVAILABLE);
+      storeLifecycle(m.id, state, termination);
+      expect(bitOf(m), state).toBe(bit);
+      expect(bitOf(unrelated), state).toBe(STATUS_VALID);
+    }
+  });
+
+  it("recovers from 0x03 under an unreadable parent to the state the descendant then reads: active 0x00, its suspension hold 0x02, and parent_terminated 0x01 once the parent reads terminated (D1488)", () => {
+    const parent = enrolled(approve());
+    const child = enrolled(childOf(parent.id));
+
+    storeLifecycle(parent.id, "corrupt", null);
+    expect([bitOf(parent), bitOf(child)]).toEqual([STATUS_UNAVAILABLE, STATUS_UNAVAILABLE]);
+    storeLifecycle(parent.id, "active", null);
+    expect([bitOf(parent), bitOf(child)]).toEqual([STATUS_VALID, STATUS_VALID]);
+
+    // The parent's suspension holds the child suspended; the hold outlasts the damage.
+    kernel.transition(parent.id, "suspend");
+    expect(kernel.get(child.id)?.state).toBe("suspended");
+    storeLifecycle(parent.id, "corrupt", null);
+    expect([bitOf(parent), bitOf(child)]).toEqual([STATUS_UNAVAILABLE, STATUS_UNAVAILABLE]);
+    storeLifecycle(parent.id, "suspended", null);
+    expect([bitOf(parent), bitOf(child)]).toEqual([STATUS_SUSPENDED, STATUS_SUSPENDED]);
+
+    storeLifecycle(parent.id, "corrupt", null);
+    expect([bitOf(parent), bitOf(child)]).toEqual([STATUS_UNAVAILABLE, STATUS_UNAVAILABLE]);
+    storeLifecycle(parent.id, "terminated", REVOKED);
+    expect([bitOf(parent), bitOf(child)]).toEqual([STATUS_INVALID, STATUS_INVALID]);
+    expect(kernel.get(child.id)?.termination).toMatchObject({ reason: "parent_terminated", origin_reason: "revoked" });
   });
 });
 
