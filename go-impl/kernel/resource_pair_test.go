@@ -66,6 +66,53 @@ func TestResourcePair(t *testing.T) {
 	}
 }
 
+func TestResourcePairRefusals(t *testing.T) {
+	h := resourceTestHost()
+	p, c := pairWire(pairBilling, `"a"`), pairWire(pairRepo, `"b"`)
+	refuse := func(h pairHost, target, p, c string, want error) {
+		t.Helper()
+		if got, err := h.derive(t.Context(), target, submittedJSON(p), policyJSON(c)); got != (candidateEntry{}) || !errors.Is(err, want) {
+			t.Fatalf("got %#v, %v; want zero and %v (target=%q p=%q c=%q)", got, err, want, target, p, c)
+		}
+	}
+	for _, base := range []string{p, c} {
+		reject := func(raw string, want error) {
+			if base == p {
+				refuse(h, pairBilling, raw, c, want)
+			} else {
+				refuse(h, pairBilling, p, raw, want)
+			}
+		}
+		for _, raw := range []string{"{", "[]", "null", `{}`, base + ` {}`, base + strings.Repeat(" ", pairLimit+1-len(base)),
+			strings.Replace(base, `"mission_resource_access"`, `null`, 1), strings.Replace(base, `"actions"`, `"Actions"`, 1),
+			strings.Replace(base, `"actions"`, `"action"`, 1), base[:len(base)-1] + `,"\u0074ype":"mission_resource_access"}`,
+			base[:len(base)-1] + `,"extra":null}`, base[:len(base)-1] + `,"resource_match":5}`} {
+			reject(raw, errPairInvalid)
+		}
+		for _, actions := range []string{``, `null`, `17`, `""`, `"é"`, `"a*"`, `"a","a"`, `"a","b","c","d","e"`, `"x` + strings.Repeat("x", 64) + `"`, `"a.*",null`} {
+			reject(base[:strings.Index(base, `"actions"`)]+`"actions":[`+actions+`]}`, errPairInvalid)
+		}
+		for _, extra := range []string{`"resource_match":"prefix"`, `"resource_match":"exact"`, `"constraints":{"requires_action_approval":true}`, `"extension":true`,
+			`"constraints":{"vendors":["Acme"]}`, `"constraints":{"max_amount":{"amount":"100.00","currency":"USD"},"extension":true}`,
+			`"resource_contract":{"id":"https://api.acme.example/contracts/billing","version":"1","digest":"47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU"}`, `"delegation":{"max_depth":0}`, `"capability_sources":[]`} {
+			reject(base[:len(base)-1]+","+extra+"}", errPairUnsupported)
+		}
+		reject(base[:strings.Index(base, `"actions"`)]+`"actions":["a.*"]}`, errPairUnsupported)
+		reject(strings.Replace(base, MissionResourceAccess, "payment", 1), errPairUnsupported)
+	}
+	for _, target := range []string{"http://user@example.com", "https://user@example.com"} {
+		bad := resourcePairRules{targets: [2]string{pairBilling, target}}
+		refuse(pairHost{MissionResourceAccess, bad}, pairBilling, p, p, errPairEvaluation)
+	}
+	refuse(h, pairBilling, c, p, errPairInvalid)
+	refuse(h, strings.ToUpper(pairBilling), p, c, errPairInvalid)
+	refuse(h, pairBilling, p, pairWire(pairRepo+"/", `"a"`), errPairInvalid)
+	refuse(h, pairBilling+strings.Repeat("x", pairLimit), p, c, errPairInvalid)
+	for _, host := range []pairHost{{}, {MissionResourceAccess, (*resourcePairRules)(nil)}, {MissionResourceAccess, resourcePairRules{}}} {
+		refuse(host, pairBilling, p, c, errPairEvaluation)
+	}
+}
+
 func TestResourcePairBounds(t *testing.T) {
 	h := resourceTestHost()
 	a, errA := h.parse(pairWire(pairBilling, `"a"`))
