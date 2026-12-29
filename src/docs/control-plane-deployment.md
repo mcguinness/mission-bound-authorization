@@ -614,9 +614,10 @@ lifecycle, its own or an ancestor's, cannot be read, none of them reports a
 state it has not established: the signed and JSON reads answer 503
 `unavailable` after authorization, introspection answers `active: false` with
 no `mission` member, and the Status List publishes the application-specific
-0x03, or 0x01 where termination is nonetheless established: a stored
-termination, an expiry or an accepted revocation of the Mission or an ancestor,
-or a readable ancestor's due revocation schedule (D1488). These four are the
+0x03, or 0x01 where termination is nonetheless established, by the Mission's
+own row or an ancestor's: a stored termination, an expiry, a revocation
+accepted before `expires_at`, or a readable ancestor's due revocation schedule
+(D1488). These four are the
 deployment's whole set of state-observation surfaces: it defines no parallel
 signed state-snapshot protocol (a deployment-inventory conclusion, D874). The
 Signals surface's signed artifact, the SET, is a transition record dated by its
@@ -824,13 +825,15 @@ as unreadable: the signed and JSON reads answer 503, introspection answers
 `active: false` with no `mission` member, and the Status List publishes 0x01,
 since the stored `terminated` state establishes termination. This issuer never
 records that reason. Before the reference supports imported stores, a typed
-internal representation replaces the string sentinel. Introspection of a Mission
+internal representation replaces the string sentinel.
+
+Two behaviors are open with the owner (D1489). Introspection of a Mission
 stored `terminated` whose termination record cannot be read answers bare
 `active: false`: the binding requires `mission.state` and `mission.termination`
 for a terminated Mission, and no answer gives the reason without inventing one.
 The operator console's fleet view reads the kernel in process and shows a
-Mission whose lifecycle cannot be read as read (`terminated`, reason
-`unknown`); it is an operator diagnostic, not a state-observation surface.
+Mission whose lifecycle cannot be read as the kernel reads it (`terminated`,
+reason `unknown`).
 
 ## Upgrading a kernel written before #1340
 
