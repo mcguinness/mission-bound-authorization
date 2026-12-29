@@ -4486,11 +4486,13 @@ export class MissionKernel {
    * while the stored row is `suspended` under a schedule of exactly that
    * generation, so a stale or replaced timer, a duplicate delivery, and a
    * delivery after any manual transition change nothing. A claimed delivery
-   * runs the expiry clock ({@link applyExpiry}), which gives a Mission past
-   * its `expires_at` the `expired` termination (or one under a terminated
-   * parent its `parent_terminated` termination) and applies a due schedule
-   * whose deadline precedes `expires_at` under the `(version, state)`
-   * compare-and-set. Nothing re-checks the committing party's authority: the
+   * runs the expiry clock ({@link applyExpiry}), which commits the
+   * Mission's earliest ending (D1482): a due `revoke` deadline before
+   * `expires_at` ends it `revoked` at that deadline however late the
+   * delivery (D1486); otherwise a Mission past its `expires_at` takes the
+   * `expired` termination (or one under a terminated parent its
+   * `parent_terminated` termination); a due `resume` before `expires_at`
+   * commits under the `(version, state)` compare-and-set. Nothing re-checks the committing party's authority: the
    * schedule was authorized when it was committed.
    */
   fireSchedule(id: string, generation: number): ScheduleFire {
@@ -5868,9 +5870,9 @@ export class MissionKernel {
    * no write. A recorded termination is kept as recorded. Otherwise the
    * Mission's ending is the one {@link projectEnding} selects among those that
    * apply now: its own expiry; an accepted revocation of its grant lineage
-   * made before `expires_at`; a due `on_expiry=revoke` schedule, from its
-   * deadline, while the decision comes before `expires_at` (decided at or
-   * after `expires_at`, expiry governs instead); and an ancestor's
+   * made before `expires_at`; a due `on_expiry=revoke` schedule, at its
+   * deadline, whenever it is first decided (D1486: a deadline at or after
+   * `expires_at` loses to expiry by instant and rank); and an ancestor's
    * termination, recorded or itself observed, as `parent_terminated` at the
    * ancestor's instant. The earliest effective instant wins; equal instants
    * go to expiry, then the accepted revocation, then the schedule, then the
@@ -5920,9 +5922,12 @@ export class MissionKernel {
    * from `expires_at`; an accepted revocation of its grant lineage made
    * before `expires_at`, at the request's instant, with the source staged
    * with it; and its current `on_expiry=revoke` schedule, at its deadline,
-   * once the deadline has passed and only while `atMs` is before
-   * `expires_at` (status#mission-lifecycle-endpoint: a first decision at or
-   * after `expires_at` is governed by expiry, D649).
+   * once the deadline has passed, however late it is first decided
+   * (status#mission-lifecycle-endpoint, D1486: the committed schedule
+   * records the decision and its deadline, so the outcome does not depend
+   * on when the AS processes or persists it; D649's late-delivery exception
+   * no longer applies to `revoke`). A deadline at or after `expires_at`
+   * loses to expiry in {@link earliestEnding}.
    */
   private ownEndings(record: MissionRecord, atMs: number): PendingEnding[] {
     const endings: PendingEnding[] = [];
@@ -5940,7 +5945,7 @@ export class MissionKernel {
       });
     }
     const schedule = record.schedule;
-    if (record.state === "suspended" && schedule?.on_expiry === "revoke" && atMs < expiresMs) {
+    if (record.state === "suspended" && schedule?.on_expiry === "revoke") {
       const deadline = Date.parse(schedule.suspend_until);
       if (deadline <= atMs) {
         endings.push({
@@ -6295,9 +6300,10 @@ export class MissionKernel {
    * @spec status#mission-lifecycle-endpoint ("Operations"), mission#issuance-gating
    * (#1659, D771, D1482): the record as the release fence decides on it,
    * which is as every decision does ({@link observe}): a due
-   * `on_expiry=revoke` schedule of the Mission or an ancestor reads as its
-   * `revoked` termination at `suspend_until` while the decision comes before
-   * `expires_at`. A due `resume` projects nothing: the suspension it ends was
+   * `on_expiry=revoke` schedule of the Mission or an ancestor whose deadline
+   * precedes `expires_at` reads as its `revoked` termination at
+   * `suspend_until`, before or after `expires_at` (D1486). A due `resume`
+   * projects nothing: the suspension it ends was
    * committed after the gate, which still releases. Nothing is written, no
    * version advances, no event is emitted and no derivation is refunded.
    */
@@ -6322,7 +6328,10 @@ export class MissionKernel {
    * revocation or ancestor ending is still reported, re-observed from the
    * current row. A due schedule is never only reported: when its write fails
    * and the row did not move, {@link MissionStateUnavailableError} is raised,
-   * since nothing records that the decision came before `expires_at`.
+   * so the operation answers unavailable and the timer retries the commit.
+   * A scheduled revocation is decided by its stored schedule alone (D1486),
+   * so a retry after `expires_at` still commits it `revoked` at its
+   * deadline.
    *
    * @spec mission-base#gating (#2095, D1378 ruling 5): an observation that
    * reads as unreadable because an ancestor's stored lifecycle cannot be

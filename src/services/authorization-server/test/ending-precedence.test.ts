@@ -451,14 +451,14 @@ describe("equal effective instants follow the reference order: expiry, then the 
 });
 
 describe("carryover decides each row with the same precedence (child-delegation#carryover, D1482)", () => {
-  it("a row whose own revocation fell due before the carried cascade ends revoked at its deadline, as its schedule's; one whose expires_at passed first ends expired; one whose deadline is later ends parent_terminated at the cascade", () => {
+  it("a row whose own revocation fell due before the carried cascade ends revoked at its deadline, as its schedule's; one whose expires_at passed before its deadline ends expired; one whose deadline is later ends parent_terminated at the cascade", () => {
     const w = world();
     const parent = w.approve();
     const due = w.childOf(parent.id);
     const lapsed = w.childOf(parent.id, "child-agent", at(25));
     const later = w.childOf(parent.id);
     w.scheduleRevoke(due.id, at(20), "svc:due");
-    w.scheduleRevoke(lapsed.id, at(20), "svc:lapsed");
+    w.scheduleRevoke(lapsed.id, at(28), "svc:lapsed");
     w.scheduleRevoke(later.id, at(40), "svc:later");
     w.clock.set(30);
     const cascade = { terminatedAt: at(30), origin: parent.id, originReason: "superseded" };
@@ -729,19 +729,20 @@ describe("a pending ending is not undone by a parent's resume (D1482)", () => {
   });
 });
 
-describe("late delivery: a schedule first decided at or after expires_at gives way to expiry (status#mission-lifecycle-endpoint, D649, D1482)", () => {
-  it("a revocation deadline before expires_at, first decided after it, ends the Mission expired at expires_at, not revoked, and its child, with the same expires_at, expired too", () => {
+describe("late delivery: a revocation deadline before expires_at decides the ending however late it is first decided (status#mission-lifecycle-endpoint, D1486, D1482)", () => {
+  it("a revocation deadline before expires_at, first decided after it, ends the Mission revoked at the deadline, and its child, with the same expires_at, parent_terminated at that deadline", () => {
     const w = world();
     const m = w.approve(at(60));
     const child = w.childOf(m.id, "child-agent", at(60));
     w.scheduleRevoke(m.id, at(20), "svc:ops");
     w.clock.set(90);
-    expect(w.kernel.observedRecord(child.id)?.termination).toEqual({ reason: "expired", terminated_at: at(60) });
-    expect(w.kernel.currentRecord(m.id)?.termination).toMatchObject({ reason: "expired", terminated_at: at(60) });
-    expect(w.kernel.get(child.id)?.termination).toMatchObject({ reason: "expired", terminated_at: at(60) });
+    const cascaded = { reason: "parent_terminated", terminated_at: at(20), parent: m.id, origin: m.id, origin_reason: "revoked" };
+    expect(w.kernel.observedRecord(child.id)?.termination).toEqual(cascaded);
+    expect(w.kernel.currentRecord(m.id)?.termination).toMatchObject({ reason: "revoked", terminated_at: at(20) });
+    expect(w.kernel.get(child.id)?.termination).toMatchObject(cascaded);
   });
 
-  it("a revocation deadline whose write failed before expires_at, retried after it, ends expired; an accepted revocation in the same place keeps revoked", () => {
+  it("a revocation deadline whose write failed before expires_at, retried after it, ends revoked at the deadline, as an accepted revocation in the same place keeps revoked", () => {
     const w = world();
     const scheduled = w.approve(at(60));
     const reported = w.approve(at(60));
@@ -754,7 +755,7 @@ describe("late delivery: a schedule first decided at or after expires_at gives w
     expect(w.kernel.currentRecord(reported.id)?.termination).toEqual({ reason: "revoked", terminated_at: at(30) });
     w.restoreTerminationWrites();
     w.clock.set(90);
-    expect(w.kernel.currentRecord(scheduled.id)?.termination).toMatchObject({ reason: "expired", terminated_at: at(60) });
+    expect(w.kernel.currentRecord(scheduled.id)?.termination).toMatchObject({ reason: "revoked", terminated_at: at(20) });
     expect(w.kernel.currentRecord(reported.id)?.termination).toMatchObject({ reason: "revoked", terminated_at: at(30) });
   });
 });

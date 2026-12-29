@@ -915,10 +915,11 @@ describe("suspension schedule deadlines (@spec status#mission-lifecycle-endpoint
     expect(events(as.kernel, m.id).some((e) => e.state === "active" && e.prior_state === "suspended")).toBe(false);
   });
 
-  it("lets expiry govern a revoke deadline delivered only after expires_at, and keeps a revocation committed before it: terminated expired, or terminated revoked, never rewritten", async () => {
+  it("decides a revoke deadline before expires_at by its schedule, whenever delivered: delivered only after expires_at, it ends the Mission revoked at the deadline, as an on-time delivery does, and neither is rewritten (D1486)", async () => {
     // Delivered late: the Mission is past expires_at when the timer first runs.
     const late = approve(at(120));
-    expect((await op(owner, { mission_id: late.id, operation: "suspend", suspend_until: at(60), on_expiry: "revoke" })).status).toBe(200);
+    const lateDeadline = at(60);
+    expect((await op(owner, { mission_id: late.id, operation: "suspend", suspend_until: lateDeadline, on_expiry: "revoke" })).status).toBe(200);
     const lateGeneration = as.kernel.get(late.id)?.schedule?.generation as number;
     // Delivered on time: the revocation commits at its deadline, before expires_at.
     const onTime = approve(at(120));
@@ -929,12 +930,14 @@ describe("suspension schedule deadlines (@spec status#mission-lifecycle-endpoint
     expect(stored(as.kernel, onTime.id)).toMatchObject({ state: "terminated", termination: "revoked" });
     const revoked = as.kernel.get(onTime.id);
     clock.skip(61_000);
-    expect(await scheduler().deliver({ missionId: late.id, generation: lateGeneration })).toBe("ended");
-    expect(stored(as.kernel, late.id)).toMatchObject({ state: "terminated", termination: "expired" });
-    expect(await status(late.id)).toMatchObject({ state: "terminated", termination: { reason: "expired" } });
-    expect(events(as.kernel, late.id).filter((e) => e.state === "terminated").map((e) => e.termination?.reason)).toEqual([
-      "expired",
-    ]);
+    expect(await scheduler().deliver({ missionId: late.id, generation: lateGeneration })).toBe("applied");
+    expect(stored(as.kernel, late.id)).toMatchObject({ state: "terminated", termination: "revoked" });
+    expect(await status(late.id)).toMatchObject({
+      state: "terminated",
+      termination: { reason: "revoked", terminated_at: lateDeadline },
+    });
+    const lateEnded = events(as.kernel, late.id).filter((e) => e.state === "terminated");
+    expect(lateEnded.map((e) => [e.termination?.reason, e.termination?.terminated_at])).toEqual([["revoked", lateDeadline]]);
     // Past expires_at, the committed revocation keeps its reason.
     expect(await status(onTime.id)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
     expect(as.kernel.get(onTime.id)).toEqual(revoked);
@@ -1761,6 +1764,84 @@ describe("the acting party of each committed transition is recorded with the com
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+/**
+ * @spec status#mission-lifecycle-endpoint (D1486, D1484 item 1): a current
+ * `revoke` schedule whose deadline precedes `expires_at` ends the Mission
+ * `revoked` at `suspend_until`, however late the AS first processes or
+ * persists it. Observed before `expires_at` with its write failing, observed
+ * with no commit at all, and never decided before a restart past
+ * `expires_at`: each recovers `revoked` at the deadline, never `expired`, so
+ * an observation the release fence reported before expiry is the ending
+ * later recorded.
+ */
+describe("a scheduled revocation is decided by its committed schedule, whenever first processed (D1486, D1484 item 1)", () => {
+  const dirs: string[] = [];
+  afterAll(() => {
+    for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+  });
+  const boot = (file: string, c: ControlledClock) =>
+    buildAuthorizationServer({ issuer: RESTART_ISSUER, kernelStore: { file }, suspensionSchedules: { timers: c }, now: c.now });
+  async function setup() {
+    const dir = mkdtempSync(join(tmpdir(), "mission-item1-"));
+    dirs.push(dir);
+    const file = join(dir, "kernel.db");
+    const c = new ControlledClock(new Date(clock.at.getTime()));
+    const first = await boot(file, c);
+    const expires = at(600, c);
+    const deadline = at(60, c);
+    const m = approveOn(first.kernel, RESTART_ISSUER, expires);
+    first.kernel.transition(m.id, "suspend", { schedule: { suspend_until: deadline, on_expiry: "revoke", committing_party: "svc:ops" } });
+    return { file, c, first, m, deadline };
+  }
+  async function reopenAfterExpiry(file: string, c: ControlledClock) {
+    const up = new ControlledClock(new Date(c.at.getTime() + 600_000));
+    return boot(file, up);
+  }
+  it("observed revoked before expires_at, its write failing, then reopened after expires_at: revoked at the deadline", async () => {
+    const { file, c, first, m, deadline } = await setup();
+    c.skip(61_000);
+    expect(first.kernel.observedForRelease(m.id)).toMatchObject({ state: "terminated", termination: { reason: "revoked", terminated_at: deadline } });
+    first.kernel.db.exec("CREATE TRIGGER item1_block BEFORE UPDATE OF state ON missions WHEN NEW.state = 'terminated' BEGIN SELECT RAISE(ABORT, 'disk'); END");
+    expect(() => first.kernel.materializeExpiry(m.id)).toThrow();
+    first.kernel.db.exec("DROP TRIGGER item1_block");
+    first.suspensionScheduler?.stop();
+    first.kernel.db.close();
+    const second = await reopenAfterExpiry(file, c);
+    try {
+      expect(second.kernel.get(m.id)).toMatchObject({ state: "terminated", termination: { reason: "revoked", terminated_at: deadline } });
+    } finally {
+      second.suspensionScheduler?.stop();
+      second.kernel.db.close();
+    }
+  });
+  it("observed revoked before expires_at with nothing committed before the process stops, then reopened after expires_at: revoked at the deadline", async () => {
+    const { file, c, first, m, deadline } = await setup();
+    c.skip(61_000);
+    expect(first.kernel.observedForRelease(m.id)).toMatchObject({ state: "terminated", termination: { reason: "revoked", terminated_at: deadline } });
+    first.suspensionScheduler?.stop();
+    first.kernel.db.close();
+    const second = await reopenAfterExpiry(file, c);
+    try {
+      expect(second.kernel.get(m.id)).toMatchObject({ state: "terminated", termination: { reason: "revoked", terminated_at: deadline } });
+    } finally {
+      second.suspensionScheduler?.stop();
+      second.kernel.db.close();
+    }
+  });
+  it("never decided between the deadline and expires_at, first processed after a restart past expires_at: revoked at the deadline", async () => {
+    const { file, c, first, m, deadline } = await setup();
+    first.suspensionScheduler?.stop();
+    first.kernel.db.close();
+    const second = await reopenAfterExpiry(file, c);
+    try {
+      expect(second.kernel.get(m.id)).toMatchObject({ state: "terminated", termination: { reason: "revoked", terminated_at: deadline } });
+    } finally {
+      second.suspensionScheduler?.stop();
+      second.kernel.db.close();
     }
   });
 });
