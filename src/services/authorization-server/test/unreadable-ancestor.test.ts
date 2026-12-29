@@ -364,6 +364,52 @@ describe("a descendant of an ancestor whose stored lifecycle cannot be read read
     for (const m of all) expect(ended.get(m.idx), m.id).toBe(STATUS_INVALID);
     expect(storedRow(grandparent.id)).toMatchObject({ state: "suspended" });
     expect(storedRow(corruptExpiring.id)).toMatchObject({ state: "corrupt" });
+
+    // Repaired to the states they held before the damage, each reads terminated, so the bit never reverts.
+    storeLifecycle(corruptExpiring.id, "active", null);
+    storeLifecycle(besideExpiring.id, "active", null);
+    storeLifecycle(revocable.id, "active", null);
+    storeLifecycle(parent.id, "suspended", null);
+    for (const m of all) expect(kernel.observe(kernel.get(m.id) as MissionRecord).state, m.id).toBe("terminated");
+    const repaired = bits();
+    for (const m of all) expect(repaired.get(m.idx), m.id).toBe(STATUS_INVALID);
+  });
+
+  it("an ancestor above the unreadable row decides by what the kernel reads of it: a readable termination stored beside active is terminated, 0x01; a revocation accepted at or after its descendant's expires_at proves nothing before it, 0x03; an ancestor that cannot be hydrated proves nothing and stops no list (D1488)", () => {
+    const unrelated = enrolled(approve());
+    // A readable termination stored beside `active` on the grandparent: the kernel reads it terminated.
+    const inconsistent = approve();
+    const underInconsistent = enrolled(childOf(inconsistent.id));
+    const belowInconsistent = enrolled(childOf(underInconsistent.id, "grandchild-agent"));
+    // An unreadable Mission whose revocation was accepted only after its expires_at, read on an earlier clock.
+    const late = enrolled(childOf(approve().id, "child-agent", "2026-11-02T13:00:00Z"));
+    kernel.bindGrant(late.id, "grant-accepted-late");
+    // A grandparent whose authority column cannot be parsed, off the list.
+    const damagedAbove = approve();
+    const underDamaged = enrolled(childOf(damagedAbove.id));
+    const belowDamaged = enrolled(childOf(underDamaged.id, "grandchild-agent"));
+
+    storeLifecycle(inconsistent.id, "active", JSON.stringify({ reason: "revoked", terminated_at: "2026-11-02T11:00:00Z" }));
+    storeLifecycle(underInconsistent.id, "corrupt", null);
+    storeLifecycle(late.id, "corrupt", null);
+    clock = new Date("2026-11-02T13:30:00Z");
+    kernel.requestLineageRevocation("grant-accepted-late", {
+      cause: "request",
+      operation: "token-revocation",
+      actingParty: { id: "child-agent", kind: "client" },
+    });
+    clock = new Date("2026-11-02T12:30:00Z");
+    kernel.db.prepare("UPDATE missions SET authority_set_json = ? WHERE id = ?").run("{not json", damagedAbove.id);
+    storeLifecycle(underDamaged.id, "corrupt", null);
+
+    let published: Map<number, number> = new Map();
+    expect(() => {
+      published = bits();
+    }).not.toThrow();
+    expect([published.get(underInconsistent.idx), published.get(belowInconsistent.idx)]).toEqual([STATUS_INVALID, STATUS_INVALID]);
+    expect(published.get(late.idx)).toBe(STATUS_UNAVAILABLE);
+    expect([published.get(underDamaged.idx), published.get(belowDamaged.idx)]).toEqual([STATUS_UNAVAILABLE, STATUS_UNAVAILABLE]);
+    expect(published.get(unrelated.idx)).toBe(STATUS_VALID);
   });
 
   it("recovers from 0x03 to each known state once the Mission's own lifecycle reads again: active 0x00, suspended 0x02, terminated 0x01 (D1488)", () => {

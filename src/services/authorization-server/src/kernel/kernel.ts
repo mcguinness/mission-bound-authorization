@@ -4296,12 +4296,15 @@ export class MissionKernel {
    * nonetheless established as terminated at `atMs`, by its own row or an
    * ancestor's (an ancestor's termination ends every descendant): a row
    * stored `terminated`, or a legacy terminal value, whatever its termination
-   * record holds; a row whose lifecycle cannot be read, past its `expires_at`
-   * or with an accepted revocation of its grant lineage, either of which ends
-   * it whatever its stored state; or a readable row with an ending its
-   * projection selects ({@link projectEnding}). Read-only, and a function of
-   * the stored rows and `atMs` alone, so the order in which the list is
-   * enumerated, and the commits it drives, change no bit.
+   * record holds; a readable termination stored beside another state, which
+   * the kernel reads as terminated; a row whose lifecycle cannot be read,
+   * past its `expires_at` or with a revocation of its grant lineage accepted
+   * before it, either of which ends it whatever its stored state; or a
+   * readable row with an ending its projection selects ({@link projectEnding}).
+   * A row that cannot be hydrated proves nothing, and the walk stops there
+   * (fail safe: `0x03`). Read-only, and a function of the stored rows and
+   * `atMs` alone, so the order in which the list is enumerated, and the
+   * commits it drives, change no bit.
    */
   private terminationEstablished(row: Record<string, unknown>, atMs: number): boolean {
     const seen = new Set<string>();
@@ -4311,16 +4314,26 @@ export class MissionKernel {
       seen.add(current.id);
       const stored = current.state;
       if (stored === "terminated" || (typeof stored === "string" && LEGACY_TERMINAL_REASONS.has(stored))) return true;
-      const record = rowToRecord(current);
+      let record: MissionRecord;
+      try {
+        record = rowToRecord(current);
+      } catch {
+        return false;
+      }
       if (record.state === "active" || record.state === "suspended") {
         const ending = this.projectEnding(record, atMs);
         if (ending !== undefined && ending !== "unreadable") return true;
-      } else if (
-        Date.parse(record.expires_at) <= atMs ||
-        (typeof record.grant_id === "string" &&
-          this.db.prepare("SELECT 1 FROM lineage_revocations WHERE grant_id = ?").get(record.grant_id) !== undefined)
-      ) {
+      } else if (record.termination?.reason !== UNKNOWN_TERMINATION_REASON) {
         return true;
+      } else {
+        const expiresMs = Date.parse(record.expires_at);
+        const revocation =
+          typeof record.grant_id === "string"
+            ? (this.db.prepare("SELECT requested_at FROM lineage_revocations WHERE grant_id = ?").get(record.grant_id) as
+                | { requested_at: string }
+                | undefined)
+            : undefined;
+        if (expiresMs <= atMs || (revocation !== undefined && Date.parse(revocation.requested_at) < expiresMs)) return true;
       }
       const parentId = record.parent?.id;
       current = parentId
