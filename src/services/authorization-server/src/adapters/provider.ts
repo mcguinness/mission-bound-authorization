@@ -7366,9 +7366,9 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           reject(404, "unknown_mission", { event_type: type, source, event_id, advisory });
         } else {
           // D1482: any other fault is the AS's, not the event's: answered 503
-          // with Retry-After, and no rejection is recorded, so the source
-          // retries the same event_id and containment, idempotent by event_id,
-          // completes then.
+          // with Retry-After, recording no rejection. A fault inside the
+          // containment commit rolls it back, so the source's retry of the
+          // same event_id applies it once.
           ctx.status = 503;
           ctx.body = { error: "temporarily_unavailable" };
         }

@@ -13,7 +13,7 @@
 import type { Server } from "node:http";
 import { CANONICAL_RESOURCE, DEV_SERVICE_TOKEN, type SeededTrustedSource } from "@mission/demo-data";
 import { type CryptoKey, generateKeyPair, importJWK, SignJWT } from "jose";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type AuthorityEntry, type BuiltAs, buildAuthorizationServer, validateMissionIntent } from "../src/index.js";
 import type { MissionRecord } from "../src/kernel/types.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
@@ -156,9 +156,10 @@ describe("protected-event ingestion: JWS source verification -> deterministic co
   it("a fault outside the named refusals is answered 503 with Retry-After and records no rejection; the same event_id, once the fault clears, narrows the Mission once; an unknown Mission is still refused 404 unknown_mission (D1482)", async () => {
     const m = approve();
     const event = eventPayload(m.id, "content.tainted_read", "svc:soc", "ev-fault-retry-1");
-    const retain = vi.spyOn(as.issuerEvidence, "retainContainment").mockImplementationOnce(() => {
-      throw new Error("evidence store unavailable");
-    });
+    // The containment commit fails and rolls back.
+    as.kernel.db.exec(
+      "CREATE TEMP TRIGGER test_refuse_event_containment BEFORE UPDATE OF containment_json ON missions BEGIN SELECT RAISE(ABORT, 'kernel store unavailable'); END",
+    );
     try {
       expect(await post(m.id, await sign(soc, event))).toEqual({
         status: 503,
@@ -166,9 +167,10 @@ describe("protected-event ingestion: JWS source verification -> deterministic co
         retryAfter: "5",
       });
     } finally {
-      retain.mockRestore();
+      as.kernel.db.exec("DROP TRIGGER test_refuse_event_containment");
     }
-    expect(as.issuerEvidence.forMission(m.id).ingestion).toEqual([]);
+    expect(as.kernel.get(m.id)?.version).toBe(m.version);
+    expect(as.issuerEvidence.forMission(m.id)).toEqual({ ingestion: [], containment: [] });
     const retry = await post(m.id, await sign(soc, event));
     expect(retry.status, JSON.stringify(retry.body)).toBe(200);
     expect(retry.body.containment_version).toBe(1);
@@ -176,7 +178,7 @@ describe("protected-event ingestion: JWS source verification -> deterministic co
     expect(as.kernel.get(m.id)?.version).toBe(m.version + 1);
     const joined = as.issuerEvidence.forMission(m.id);
     expect(joined.ingestion.map((r) => [r.outcome, r.event_id])).toEqual([["applied", "ev-fault-retry-1"]]);
-    expect(joined.containment).toHaveLength(1);
+    expect(joined.containment.map((e) => [e.prior_containment_version, e.new_containment_version])).toEqual([[0, 1]]);
 
     const unknown = "msn_no_such_mission_d1482";
     expect(await post(unknown, await sign(soc, eventPayload(unknown, "content.tainted_read", "svc:soc", "ev-unknown-1")))).toEqual({
