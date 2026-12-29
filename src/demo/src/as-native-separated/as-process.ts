@@ -9,6 +9,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { stopChild } from "../mas-pilot/launcher.js";
 import type { StatusClientRegistration } from "../mas-pilot/mas-as.js";
 import type { ApproverLoginConfig } from "./as-server.js";
 
@@ -28,6 +29,8 @@ export interface SeparatedAsProcessOptions {
   kernelStore?: { file: string; witness: string; cookieKeys: string };
   /** The process clock's offset from real time at start (operator channel; `setClockOffset` moves it). */
   clockOffsetMs?: number;
+  /** How long the process has to print its ready line (default 60 s). */
+  readyTimeoutMs?: number;
 }
 
 export interface SeparatedAsProcess {
@@ -89,20 +92,33 @@ export async function startSeparatedAsProcess(opts: SeparatedAsProcessOptions): 
     out += d.toString();
   });
   const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
-  await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`the AS process did not start within 60 s\n${out}`)), 60_000);
-    const check = () => {
-      if (out.includes("as-native-separated: ready")) {
-        clearTimeout(timer);
+  const readyTimeoutMs = opts.readyTimeoutMs ?? 60_000;
+  // D1482: a startup that fails stops the process it started.
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const check = () => {
+        if (!out.includes("as-native-separated: ready")) return;
+        settle();
         resolve();
-      }
-    };
-    child.stdout?.on("data", check);
-    void exited.then(() => {
-      clearTimeout(timer);
-      reject(new Error(`the AS process exited before it was ready\n${out}`));
+      };
+      const timer = setTimeout(() => {
+        settle();
+        reject(Object.assign(new Error(`the AS process did not start within ${readyTimeoutMs} ms\n${out}`), { pid: child.pid }));
+      }, readyTimeoutMs);
+      const settle = () => {
+        clearTimeout(timer);
+        child.stdout?.off("data", check);
+      };
+      child.stdout?.on("data", check);
+      void exited.then(() => {
+        settle();
+        reject(new Error(`the AS process exited before it was ready\n${out}`));
+      });
     });
-  });
+  } catch (e) {
+    await stopChild(child);
+    throw e;
+  }
 
   let next = 0;
   type Reply = { ok: boolean; error?: string; agentClientJwk?: Record<string, unknown> };
