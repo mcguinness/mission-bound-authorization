@@ -6,6 +6,66 @@ import (
 	"testing"
 )
 
+func TestResourceAmounts(t *testing.T) {
+	h := resourceTestHost()
+	bare := pairWire(pairBilling, `"pay"`)
+	withCap := func(raw string) string {
+		return bare[:len(bare)-1] + `,"constraints":{"max_amount":` + raw + `}}`
+	}
+	eur := func(amount string) string {
+		return withCap(`{"amount":"` + amount + `","currency":"EUR"}`)
+	}
+	low, high := eur("100.00"), eur("500")
+	usd := withCap(`{"amount":"500","currency":"USD"}`)
+	for _, tc := range []struct{ p, c, want string }{
+		{low, high, low}, {high, low, low}, {bare, low, low}, {low, bare, low},
+		{eur("00100.0"), low, eur("00100.0")}, {low, eur("0"), eur("0")},
+		{eur("9007199254740993"), eur("9007199254740992"), eur("9007199254740992")},
+		{eur("1.000000000000000002"), eur("1.000000000000000001"), eur("1.000000000000000001")},
+	} {
+		got, err := h.derive(t.Context(), pairBilling, submittedJSON(tc.p), policyJSON(tc.c))
+		if err != nil || got.originalJSON != tc.want {
+			t.Fatalf("got %s, %v; want %s", got.originalJSON, err, tc.want)
+		}
+	}
+	for _, bounds := range [][2]string{{low, high}, {high, low}, {low, eur("100")}} {
+		got, err := h.derive(t.Context(), pairBilling, submittedJSON(bounds[0]), policyJSON(bounds[1]))
+		const golden = `{"actions":["pay"],"constraints":{"max_amount":{"amount":"100.00","currency":"EUR"}},"resource":"https://api.acme.example/billing","type":"mission_resource_access"}`
+		if err != nil || got.originalJSON != low || got.canonical != golden {
+			t.Fatalf("unexpected monetary commitment input: %#v, %v", got, err)
+		}
+	}
+	p := proposalSet{submittedJSON(high)}
+	c := ceilingSet{policyJSON(usd), policyJSON(low)}
+	if got, err := h.deriveSet(t.Context(), pairBilling, p, c[:1]); got != nil || !errors.Is(err, errNoOverlap) {
+		t.Fatalf("mixed units: %#v, %v", got, err)
+	}
+	if got, err := h.deriveSet(t.Context(), pairBilling, p, c); err != nil || len(got) != 1 || got[0].originalJSON != low {
+		t.Fatalf("expected only EUR match: %#v, %v", got, err)
+	}
+	for _, raw := range []string{`null`, `{}`, `{"amount":1,"currency":"EUR"}`, `{"amount":"1","currency":"eur"}`,
+		`{"amount":"1","currency":"EUR\n"}`, `{"amount":"1","currency":"EUR","extra":true}`,
+		`{"amount":"-1","currency":"EUR"}`, `{"amount":"1e2","currency":"EUR"}`, `{"amount":"1.1234567890123456789","currency":"EUR"}`} {
+		bad := withCap(raw)
+		if got, err := h.deriveSet(t.Context(), pairBilling, append(p, submittedJSON(bad)), c); got != nil || !errors.Is(err, errPairInvalid) {
+			t.Fatalf("bad proposal %s: %#v, %v", raw, got, err)
+		}
+		if got, err := h.deriveSet(t.Context(), pairBilling, p, append(c, policyJSON(bad))); got != nil || !errors.Is(err, errPairInvalid) {
+			t.Fatalf("bad ceiling %s: %#v, %v", raw, got, err)
+		}
+	}
+	r := h.rules.(resourcePairRules)
+	for _, wrong := range []string{bare, high, usd} {
+		h.rules = pairProbeRules{r, func(proposalEntry, ceilingEntry) (string, error) { return wrong, nil }}
+		for _, bounds := range [][2]string{{low, bare}, {bare, low}} {
+			got, err := h.derive(t.Context(), pairBilling, submittedJSON(bounds[0]), policyJSON(bounds[1]))
+			if got != (candidateEntry{}) || !errors.Is(err, errPairEvaluation) {
+				t.Fatalf("widened candidate %s: %#v, %v", wrong, got, err)
+			}
+		}
+	}
+}
+
 func TestResourceSet(t *testing.T) {
 	h := resourceTestHost()
 	a, b := pairWire(pairBilling, `"a"`), pairWire(pairBilling, `"b"`)
