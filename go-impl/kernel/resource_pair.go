@@ -4,6 +4,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"math/big"
 	"net/url"
 	"regexp"
 	"slices"
@@ -16,10 +17,32 @@ type resourcePairRules struct {
 }
 
 type resourcePairEntry struct {
-	Type     string                    `json:"type"`
-	Resource string                    `json:"resource"`
-	Actions  []string                  `json:"actions"`
-	Extra    map[string]jsontext.Value `json:",embed"`
+	Type        string                    `json:"type"`
+	Resource    string                    `json:"resource"`
+	Actions     []string                  `json:"actions"`
+	Constraints map[string]jsontext.Value `json:"constraints,omitzero"`
+	Extra       map[string]jsontext.Value `json:",embed"`
+}
+
+var pairDecimal = regexp.MustCompile(`^[0-9]+(\.[0-9]{1,18})?$`)
+var pairCurrency = regexp.MustCompile(`^[A-Z]{3}$`)
+
+// Keep the wire value for output. Parse only the comparison value, never a float.
+func (e resourcePairEntry) amount() (*big.Rat, string, error) {
+	raw, present := e.Constraints["max_amount"]
+	if !present {
+		return nil, "", nil
+	}
+	var cap AmountLimit
+	if json.Unmarshal(raw, &cap, json.RejectUnknownMembers(true)) != nil ||
+		!pairDecimal.MatchString(cap.Amount) || !pairCurrency.MatchString(cap.Currency) {
+		return nil, "", errPairInvalid
+	}
+	value, ok := new(big.Rat).SetString(cap.Amount)
+	if !ok {
+		return nil, "", errPairInvalid
+	}
+	return value, cap.Currency, nil
 }
 
 var pairLiteral = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,64}$`)
@@ -56,7 +79,15 @@ func (r resourcePairRules) validate(entry authorityJSON, target string) error {
 		target != "" && e.Resource != target || len(e.Actions) < 1 || len(e.Actions) > 4 {
 		return fmt.Errorf("%w: invalid resource entry fields or target", errPairInvalid)
 	}
+	if _, _, err := e.amount(); err != nil {
+		return err
+	}
 	unsupported := len(e.Extra) != 0
+	for key := range e.Constraints {
+		if key != "max_amount" {
+			unsupported = true
+		}
+	}
 	if raw, ok := e.Extra["resource_match"]; ok {
 		var mode string
 		if json.Unmarshal(raw, &mode) != nil || mode != "exact" && mode != "prefix" ||
@@ -96,6 +127,24 @@ func (resourcePairRules) intersect(p proposalEntry, c ceilingEntry) (string, err
 	if len(out.Actions) == 0 {
 		return "", nil
 	}
+	requested, unit, err := a.amount()
+	if err != nil {
+		return "", err
+	}
+	ceiling, policyUnit, err := b.amount()
+	if err != nil {
+		return "", err
+	}
+	cap := a.Constraints["max_amount"]
+	if requested != nil && ceiling != nil && unit != policyUnit {
+		return "", nil
+	}
+	if requested == nil || ceiling != nil && requested.Cmp(ceiling) > 0 {
+		cap = b.Constraints["max_amount"]
+	}
+	if cap != nil {
+		out.Constraints = map[string]jsontext.Value{"max_amount": cap}
+	}
 	raw, err := json.Marshal(out, json.Deterministic(true))
 	return string(raw), err
 }
@@ -110,7 +159,15 @@ func (resourcePairRules) contains(ref authorityJSON, candidate candidateEntry) (
 			return false, nil
 		}
 	}
-	return true, nil
+	bound, unit, err := a.amount()
+	if err != nil || bound == nil {
+		return err == nil, err
+	}
+	amount, candidateUnit, err := b.amount()
+	if err != nil {
+		return false, err
+	}
+	return amount != nil && candidateUnit == unit && amount.Cmp(bound) <= 0, nil
 }
 
 func decodeResourcePair(a, b authorityJSON) (x, y resourcePairEntry, err error) {

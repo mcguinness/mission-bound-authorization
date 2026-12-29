@@ -44,6 +44,11 @@ A trace, fake, green experiment or planned test is not closure.
     and duplicates, and discards all output on failure or cancellation. One
     Intent target, literal actions, at most 64 pairs. No issuer wiring or mapping.
     `TestResourceSet` and `TestResourceSetCancellation` passed with `go test -race -count=1 ./...` and `go vet ./...`.
+  - **Private monetary bounds | Reviewed proof.** `kernel/resource_pair.go`
+    takes the exact smaller cap, retaining proposal text on ties. Incompatible
+    currencies skip that pair only. `TestResourceAmounts` covers malformed
+    siblings, precision, mixed ceilings and dropped or widened bounds. Race
+    suite and vet passed. No issuer wiring or frozen-reference parity claim.
 - **AR-02 | Open, first repair after AR-01.** C19 `287e94aa2` hardwires
   `issuer/pending.go` to public `ValidatePaymentProposal` in `kernel/payment_proposal.go`
   with rewritten CEL source. Replace that dependency with deployment-selected
