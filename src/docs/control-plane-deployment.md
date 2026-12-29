@@ -609,8 +609,14 @@ the record, with the expiry clock materialized in that read, and it carries its
 read and are never restamped; its freshness is 60 seconds, within
 `mission_max_stale_seconds` (300). Introspection reads the same record, the
 Mission Status List is rebuilt from the record set, and the Signals event is
-the committed lifecycle event, published after its commit. These four are the
-deployment's whole set of state-observation surfaces: it defines no parallel
+the committed lifecycle event, published after its commit. Where a Mission's
+lifecycle, its own or an ancestor's, cannot be read, none of them reports a
+state it has not established: the signed and JSON reads answer 503
+`unavailable` after authorization, introspection answers `active: false` with
+no `mission` member, and the Status List publishes the application-specific
+0x03, or 0x01 where a stored row, the Mission's own or an ancestor's,
+establishes termination (D1488). These four are the deployment's whole set of
+state-observation surfaces: it defines no parallel
 signed state-snapshot protocol (a deployment-inventory conclusion, D874). The
 Signals surface's signed artifact, the SET, is a transition record dated by its
 `committed_at`, not a signed state observation (D993); the signed-artifact
@@ -802,9 +808,22 @@ bounds this exposure. It lasts until that descendant reads again and the source
 retries, a discharge's retry within the `observed_at` bound above. A descendant
 holding nothing the operation reaches blocks nothing. The reference's cascade
 skips a descendant it cannot read, so a revocation of the parent is not refused
-by it, but no test witnesses that. The follow-up, before release, commits the
-parent's restriction first, gates descendant issuance on it, and applies each
-descendant's restriction recoverably (PLAN O-48).
+by it: the parent ends `revoked` and its readable descendants
+`parent_terminated`, and a descendant the cascade could not read, with any
+under it, is not written, is refused by every gate, and reads
+`parent_terminated` once it reads again (`record-conditional-revocation.test.ts`,
+D1488). The follow-up, before release, commits the parent's restriction first,
+gates descendant issuance on it, and applies each descendant's restriction
+recoverably (PLAN O-48).
+
+One reference-store limitation is accepted (D1488). The kernel represents a
+lifecycle it cannot read as a termination with the reason `unknown`, so a
+stored termination whose recorded reason is the literal string `unknown` reads
+as unreadable: the signed and JSON reads answer 503, introspection answers
+`active: false` with no `mission` member, and the Status List publishes 0x01,
+since the stored `terminated` state establishes termination. This issuer never
+records that reason. Before the reference supports imported stores, a typed
+internal representation replaces the string sentinel.
 
 ## Upgrading a kernel written before #1340
 
