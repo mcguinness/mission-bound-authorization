@@ -166,11 +166,11 @@ assembly serves a request. A delivery claims its generation inside one kernel
 transaction and acts only on that exact schedule of a `suspended` Mission, so a
 stale or replaced timer, a duplicate delivery and a delivery racing a manual
 transition change nothing; nothing depends on cancelling a timer. The expiry
-clock applies a due schedule after expiry, on any read of the record as well as
-at the timer, so a Mission past its `expires_at` is `expired` and never resumed:
-one first observed past `expires_at`, by a late resume or revoke delivery
-included, ends `expired`, while a revocation committed before `expires_at` keeps
-`revoked`. The transition and its durable lifecycle event commit together, as
+clock decides a due schedule with the Mission's other endings, on any read of
+the record as well as at the timer (D1482): a `revoke` deadline before
+`expires_at` ends the Mission `revoked` at that deadline, however late it is
+first decided (D1486), and a Mission otherwise past its `expires_at` is
+`expired` and never resumed, a late `resume` delivery included. The transition and its durable lifecycle event commit together, as
 for every other transition, and every effect outside the kernel follows that
 commit: the commit names the schedule it applied, and a scheduled revocation's
 destruction of the Mission's OAuth grant is a durable delivery of it, owed
