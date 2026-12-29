@@ -416,11 +416,12 @@ match against the Mission record
 `state`:
 : An array of strings. Matches a Mission whose current lifecycle
   state equals any listed value, drawn from the issuance profile's
-  open state space as extended by the profiles the deployment runs. A
-  Mission at or past its `expires_at` is `terminated` with reason
-  `expired` for this match and in its summary, whether or not that
-  transition was persisted ({{I-D.draft-mcguinness-oauth-mission}},
-  Section "Mission Lifecycle").
+  open state space as extended by the profiles the deployment runs.
+  Unless it ended earlier, a Mission at or past its `expires_at` is
+  `terminated` with reason `expired` at its `expires_at` for this match
+  and in its summary, whether or not that transition was persisted
+  ({{I-D.draft-mcguinness-oauth-mission}}, Section "Mission
+  Lifecycle").
   The AS MUST NOT refuse a filter for carrying a state value it does
   not produce; such a value matches no Mission.
 
@@ -1140,6 +1141,8 @@ this surface.
 
 \[\[ To be removed from the final specification ]]
 
+- A `filter.state` match and a summary report a Mission past its
+  `expires_at` as `expired` only where it did not end earlier.
 - A bulk `revoke` is the base's `DELETE` on each member, with its own
   outcome, under the caller's bulk `revoke` authorization; a member
   that has already ended is unchanged.
