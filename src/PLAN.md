@@ -2502,6 +2502,12 @@ resolution and date; never delete them.
   client; it correlates only that client's own Missions (W2 closure F7). An
   independently allocated `approval_event_id` is preferred. Owner: Expansion,
   W3. Opened 2026-12-23 (D1478 K6 and K8).
+- **O-47. Protected-event evidence after the narrowing commits.** A fault
+  after the containment commit, while the Containment Evidence is retained or
+  the ingestion recorded, is answered 503, and the source's retry of the same
+  `event_id` takes the idempotent arm without retaining either, so the
+  narrowing stands with no retained evidence. Owner: the reference AS,
+  evidence recovery, before release. Opened 2026-12-28 (D1484 item 5).
 
 ### Resolved
 
