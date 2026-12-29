@@ -313,38 +313,47 @@ export async function serveRecord(
     if (!read && grant && !recordEndAuthorized(policy, kernel, grant.id, id)) return fail(404, "not_found");
     // The caller is authorized for this Mission: the record, its lineage and
     // any ancestor are read now, and a failure is 503.
-    const record = kernel.observedRecord(id);
-    if (!record) return fail(404, "not_found");
-    if (record.issuer !== issuer || !["active", "suspended", "terminated"].includes(record.state)) return fail(503, "unavailable");
-    // @spec status#conditional-revocation (W2, D1422 3b, D1426): the selected
-    // representation is the JSON body the record policy's read authorization
-    // gives the authenticated party for this Mission: the policy's
-    // `mission:read` grant for the token's client, which owns the Mission,
-    // whatever scopes the request's own token carries. An operator, or a
-    // client without that grant, has none, so no listed tag matches it. A
-    // signed read carries no tag.
-    const reader = grant && policy.clients.find((c) => c.id === grant?.id && c.scopes.includes("mission:read"));
-    const body = reader && !signed ? JSON.stringify(recordReadBody(record, issuer, reader, implemented)) : undefined;
-    const tag = body !== undefined ? recordEntityTag(record.version, body) : undefined;
-    // RFC 9110, Sections 13.1.1 and 13.2.1: evaluated after every check above,
-    // so a request that fails one gets that response. A false condition is
-    // 412 with no body and no tag, the Mission unchanged, even where it has
-    // already ended (D1426: no "already applied" success).
-    const conditional = ctx.req.headersDistinct["if-match"];
-    const condition = conditional === undefined ? undefined : ifMatchTags(conditional.join(", "));
     const preconditionFailed = () => {
       ctx.body = null;
       ctx.status = 412;
     };
-    if (conditional !== undefined && condition !== "*" && !(tag !== undefined && condition?.includes(tag))) {
-      return preconditionFailed();
-    }
+    // D1482: the read of the record, the condition and the ending a DELETE
+    // observes are one decision, so the ending it observes is the ending it
+    // commits. A revocation it commits is a decision of its own (below).
+    const seen = kernel.decide(() => {
+      const record = kernel.observedRecord(id);
+      if (!record) return fail(404, "not_found");
+      if (record.issuer !== issuer || !["active", "suspended", "terminated"].includes(record.state)) return fail(503, "unavailable");
+      // @spec status#conditional-revocation (W2, D1422 3b, D1426): the selected
+      // representation is the JSON body the record policy's read authorization
+      // gives the authenticated party for this Mission: the policy's
+      // `mission:read` grant for the token's client, which owns the Mission,
+      // whatever scopes the request's own token carries. An operator, or a
+      // client without that grant, has none, so no listed tag matches it. A
+      // signed read carries no tag.
+      const reader = grant && policy.clients.find((c) => c.id === grant?.id && c.scopes.includes("mission:read"));
+      const body = reader && !signed ? JSON.stringify(recordReadBody(record, issuer, reader, implemented)) : undefined;
+      const tag = body !== undefined ? recordEntityTag(record.version, body) : undefined;
+      // RFC 9110, Sections 13.1.1 and 13.2.1: evaluated after every check above,
+      // so a request that fails one gets that response. A false condition is
+      // 412 with no body and no tag, the Mission unchanged, even where it has
+      // already ended (D1426: no "already applied" success).
+      const conditional = ctx.req.headersDistinct["if-match"];
+      const condition = conditional === undefined ? undefined : ifMatchTags(conditional.join(", "));
+      if (conditional !== undefined && condition !== "*" && !(tag !== undefined && condition?.includes(tag))) {
+        return preconditionFailed();
+      }
+      // D1482: an ending a DELETE only observes (a due schedule, or expiry,
+      // not yet written) commits at the same instant, before it answers; a due
+      // schedule that cannot be written is 503.
+      const ended = !read && record.state === "terminated" ? kernel.currentRecord(id) : undefined;
+      return { record, body, tag, condition, ended };
+    });
+    if (!seen) return;
+    const { record, body, tag, condition, ended } = seen;
     if (!read) {
-      // D1482: an ending only observed (a due schedule, or expiry, not yet
-      // written) commits before it answers the request, and a due schedule
-      // that cannot be written is 503. The unreadable lifecycle an unreadable
-      // ancestor gives is no ending, so the revocation proceeds.
-      const ended = record.state === "terminated" ? kernel.currentRecord(id) : undefined;
+      // The unreadable lifecycle an unreadable ancestor gives is no ending, so
+      // the revocation proceeds.
       if (ended?.state !== "terminated" || ended.termination?.reason === UNKNOWN_TERMINATION_REASON) {
         // @spec status#conditional-revocation (D1426): a listed tag matched
         // the representation at this version, so the revocation commits only
