@@ -229,7 +229,8 @@ export class EndedMissionCredentials {
    * presentation keeps the route's 200: an unknown value, or a code, and it
    * changes nothing. A token past its own `exp` is past its
    * Mission's `expires_at`, and the lineage revocation keeps that Mission's
-   * `expired`. A revocation the kernel cannot record is answered 503
+   * `expired`. A revocation the AS cannot record, its association
+   * unreadable or the kernel's write failed, is answered 503
    * `temporarily_unavailable` with `Retry-After`, never as done (RFC 7009
    * Section 2.2.1, D1482): the client keeps the token and retries, and the
    * association, untouched, revokes the lineage then.
@@ -249,7 +250,13 @@ export class EndedMissionCredentials {
       const token = (ctx.oidc.params as { token?: unknown } | undefined)?.token;
       const client = ctx.oidc.client as unknown as PresentingClient | undefined;
       if (typeof token !== "string" || !token || !client) return;
-      const held = this.deps.store.find(credentialDigest(token));
+      let held: ReturnType<CredentialAssociationStore["find"]>;
+      try {
+        held = this.deps.store.find(credentialDigest(token));
+      } catch {
+        this.unrecorded(ctx);
+        return;
+      }
       if (held?.kind !== "refresh_token") return;
       if (held.clientId !== client.clientId) {
         if (client.clientAuthMethod === "none") return;
@@ -270,13 +277,21 @@ export class EndedMissionCredentials {
       try {
         await revoke(held.grantId, ctx);
       } catch {
-        // Rendered here, outside the provider's error handler and the
-        // middleware that stamps Retry-After on its responses.
-        ctx.status = 503;
-        ctx.body = { error: "temporarily_unavailable", error_description: REVOCATION_UNRECORDED };
-        ctx.set("Retry-After", String(this.deps.retryAfterSeconds ?? 5));
+        this.unrecorded(ctx);
       }
     };
+  }
+
+  /**
+   * A revocation the AS cannot record, its association unreadable or the
+   * kernel's write failed: 503 `temporarily_unavailable` with Retry-After
+   * (RFC 7009 Section 2.2.1, D1482). Rendered here, outside the provider's
+   * error handler and the middleware that stamps Retry-After on its responses.
+   */
+  private unrecorded(ctx: KoaContextWithOIDC): void {
+    ctx.status = 503;
+    ctx.body = { error: "temporarily_unavailable", error_description: REVOCATION_UNRECORDED };
+    ctx.set("Retry-After", String(this.deps.retryAfterSeconds ?? 5));
   }
 
   private async refresh(

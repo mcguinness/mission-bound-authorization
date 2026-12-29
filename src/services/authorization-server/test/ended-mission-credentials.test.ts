@@ -853,6 +853,32 @@ async function unrecordedRevocation(loss: "held" | "eviction" | "restart"): Prom
   expect(await revoke7009("not-a-token-this-authorization-server-issued")).toEqual(ACCEPTED);
 }
 
+/**
+ * D1482: on the fallback, an association the AS cannot read is a revocation it
+ * cannot record: answered 503 with Retry-After, ending nothing, and the retry
+ * ends the lineage.
+ */
+async function unreadableAssociation(): Promise<void> {
+  const target = await lineage();
+  await settle("eviction");
+  const digest = credentialDigest(target.refreshToken);
+  const store = as.kernel.credentialAssociations;
+  const find = store.find.bind(store);
+  let reads = 0;
+  vi.spyOn(store, "find").mockImplementation((d: string) => {
+    if (d === digest && reads++ === 0) throw new Error("kernel store unavailable");
+    return find(d);
+  });
+  const refused = await revoke7009(target.refreshToken);
+  vi.restoreAllMocks();
+  expect(reads).toBe(1);
+  expect(refused).toEqual(UNRECORDED);
+  expect(ending(target.missionId)).toEqual(["active", undefined]);
+  expect(as.kernel.transitionAttributions(target.missionId)).toEqual([]);
+  expect(await revoke7009(target.refreshToken)).toEqual(ACCEPTED);
+  expect(ending(target.missionId)).toEqual(["terminated", "revoked"]);
+}
+
 /** A Mission completed before the provider lost its replaced refresh token keeps its recorded termination and version when that token is presented again. */
 async function endedReuseAfterLoss(loss: Loss): Promise<void> {
   const { missionId, replaced, keys } = await rotatedLineage();
@@ -1394,6 +1420,10 @@ describe("an RFC 7009 revocation the AS cannot record is answered 503 with Retry
 
   it("held: a revocation the kernel cannot record after the provider destroyed the token is answered 503 with Retry-After and ends nothing; the retry, the token gone, ends the Mission revoked through the retained association, as the client's", async () => {
     await unrecordedRevocation("held");
+  });
+
+  it("eviction: a revocation whose retained association the AS cannot read is answered 503 with Retry-After and ends nothing; the retry ends the Mission revoked", async () => {
+    await unreadableAssociation();
   });
 });
 
