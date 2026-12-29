@@ -39,7 +39,7 @@ import type { AddressInfo } from "node:net";
 import { DERIVATION_POLICY } from "@mission/demo-data";
 import { importJWK, SignJWT, type CryptoKey } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { buildAuthorizationServer, type BuiltAs } from "../src/index.js";
+import { buildAuthorizationServer, type BuiltAs, createChildMission, GateError } from "../src/index.js";
 import type { MissionRecord } from "../src/kernel/types.js";
 import { TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
 import { lifecycleRequest, newLifecycleClient, type LifecycleTestClient } from "./lifecycle-endpoint.helper.js";
@@ -619,5 +619,150 @@ describe("the Lifecycle endpoint in the Mission Record configuration (@spec stat
     const suspended = await lifecycleRequest(issuer, lifecycleConsole, { mission_id: record.id, operation: "suspend", nonce: crypto.randomUUID() });
     expect(suspended.status, suspended.text).toBe(200);
     expect(stored(record.id).state).toBe("suspended");
+  });
+});
+
+describe("the JSON read of a Mission whose lifecycle cannot be read (@spec mission-base#record, mission-base#gating, D1488 item 2)", () => {
+  const setLifecycle = (id: string, state: string, termination: string | null) =>
+    as.kernel.db.prepare("UPDATE missions SET state = ?, termination_json = ? WHERE id = ?").run(state, termination, id);
+  const lifecycleRow = (id: string) => as.kernel.db.prepare("SELECT state, termination_json, version FROM missions WHERE id = ?").get(id);
+  const childOf = (parentId: string, sub: string): MissionRecord => {
+    const parent = as.kernel.get(parentId) as MissionRecord;
+    return createChildMission(as.kernel, {
+      parentId,
+      intent: { goal: "Read Q3 invoices", target_resources: [RESOURCE], expires_at: parent.expires_at },
+      proposedAuthority: parent.authority_set,
+      childActor: { sub, sub_profile: "ai_agent" },
+    }).child;
+  };
+  const expectUnavailable = (res: Answer, label: string): void => {
+    expect(res.status, `${label} ${res.text}`).toBe(503);
+    expect(JSON.parse(res.text), label).toEqual(expect.objectContaining({ error: "unavailable" }));
+    expect(res.etag, label).toBeNull();
+    expect(res.text, label).not.toContain("terminated");
+  };
+
+  it("answers 503 unavailable with no tag after authorization, for the Mission's own unreadable lifecycle and for a Mission under an unreadable parent, writing nothing; another client's Mission stays the unknown-identifier 404; once the state reads again the read is 200 with its tag", async () => {
+    const read = await recordToken("mission:read");
+    const ownCorrupt = mission();
+    const ownMalformed = mission();
+    const theirs = mission(3_600_000, STRANGER);
+    // The client's own Mission under another client's parent: the reference
+    // policy admits no client of this file as a child actor, so the lineage a
+    // real child of that parent carries is written onto the client's Mission.
+    const parent = mission(3_600_000, STRANGER);
+    const lineage = as.kernel.db.prepare("SELECT parent_id, parent_json FROM missions WHERE id = ?").get(childOf(parent.id, STRANGER).id) as Json;
+    const child = mission();
+    as.kernel.db.prepare("UPDATE missions SET parent_id = ?, parent_json = ? WHERE id = ?").run(lineage.parent_id, lineage.parent_json, child.id);
+    expect(as.kernel.get(child.id)?.parent?.id).toBe(parent.id);
+    setLifecycle(ownCorrupt.id, "corrupt", null);
+    setLifecycle(ownMalformed.id, "terminated", "{not json");
+    setLifecycle(theirs.id, "corrupt", null);
+    setLifecycle(parent.id, "corrupt", null);
+    const ids = [ownCorrupt.id, ownMalformed.id, theirs.id, parent.id, child.id];
+    const rows = ids.map(lifecycleRow);
+    const before = events(child.id).length;
+    try {
+      for (const [label, id] of [
+        ["its own unrecognized state", ownCorrupt.id],
+        ["its own unreadable termination", ownMalformed.id],
+        ["an unreadable parent", child.id],
+      ] as const) {
+        expectUnavailable(await get(read, id), label);
+        expectUnavailable(await get(read, id, { "if-match": "*" }), `${label}, If-Match *`);
+      }
+      const refused = await get(read, theirs.id);
+      const unknown = await get(read, "unknown-mission");
+      expect(refused.status, refused.text).toBe(404);
+      expect([refused.status, refused.text]).toEqual([unknown.status, unknown.text]);
+      expect(ids.map(lifecycleRow)).toEqual(rows);
+      expect(events(child.id)).toHaveLength(before);
+    } finally {
+      setLifecycle(ownCorrupt.id, "active", null);
+      setLifecycle(ownMalformed.id, "active", null);
+      setLifecycle(parent.id, "active", null);
+    }
+    for (const id of [ownCorrupt.id, ownMalformed.id, child.id]) {
+      const res = await get(read, id);
+      expect(res.status, res.text).toBe(200);
+      expect(JSON.parse(res.text), id).toMatchObject({ id, state: "active" });
+      expect(res.etag, id).toBe(expectedTag(stored(id).version as number, res.text));
+    }
+  });
+
+  it("reads a recorded termination whose reason this AS does not recognize as recorded: an unfamiliar reason is an established ending, not an unreadable lifecycle", async () => {
+    const m = mission();
+    const recorded = { reason: "withdrawn_by_sponsor", terminated_at: new Date(Date.now()).toISOString() };
+    setLifecycle(m.id, "terminated", JSON.stringify(recorded));
+    const res = await get(await recordToken("mission:read"), m.id);
+    expect(res.status, res.text).toBe(200);
+    expect(JSON.parse(res.text)).toMatchObject({ state: "terminated", termination: { reason: "withdrawn_by_sponsor" } });
+  });
+});
+
+describe("the parent's revocation past an unreadable descendant (@spec mission-base#management, child-delegation#cascade, mission-base#gating, D1488)", () => {
+  const setLifecycle = (id: string, state: string, termination: string | null) =>
+    as.kernel.db.prepare("UPDATE missions SET state = ?, termination_json = ? WHERE id = ?").run(state, termination, id);
+  const lifecycleRow = (id: string) => as.kernel.db.prepare("SELECT state, termination_json, version FROM missions WHERE id = ?").get(id);
+  const childOf = (parentId: string, sub: string): MissionRecord => {
+    const parent = as.kernel.get(parentId) as MissionRecord;
+    return createChildMission(as.kernel, {
+      parentId,
+      intent: { goal: "Read Q3 invoices", target_resources: [RESOURCE], expires_at: parent.expires_at },
+      proposedAuthority: parent.authority_set,
+      childActor: { sub, sub_profile: "ai_agent" },
+    }).child;
+  };
+  const refusal = (fn: () => unknown): string => {
+    try {
+      fn();
+    } catch (e) {
+      expect(e).toBeInstanceOf(GateError);
+      return (e as GateError).reason;
+    }
+    throw new Error("expected a gate refusal");
+  };
+
+  it("the operator's DELETE of the parent is 204 and ends it revoked with every readable descendant parent_terminated; an unreadable child, an unreadable grandchild and a grandchild under the unreadable child are not written and no gate admits them; once they read again each reads parent_terminated", async () => {
+    const parent = mission();
+    const readable = childOf(parent.id, STRANGER);
+    const damagedGrandchild = childOf(readable.id, STRANGER);
+    const damagedChild = childOf(parent.id, STRANGER);
+    const under = childOf(damagedChild.id, STRANGER);
+    setLifecycle(damagedChild.id, "corrupt", null);
+    setLifecycle(damagedGrandchild.id, "terminated", "{not json");
+    const untouched = [damagedChild.id, damagedGrandchild.id, under.id];
+    const rows = untouched.map(lifecycleRow);
+    expect(lifecycleRow(under.id)).toMatchObject({ state: "active", termination_json: null });
+
+    const res = await del(operator, parent.id);
+    expect(res.status, res.text).toBe(204);
+    expect(stored(parent.id)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+    expect(revokedEvents(parent.id)).toHaveLength(1);
+    expect(stored(readable.id)).toMatchObject({
+      state: "terminated",
+      termination: { reason: "parent_terminated", parent: parent.id, origin: parent.id, origin_reason: "revoked" },
+    });
+    // Nothing is written for a row the cascade cannot read, or for one under it.
+    expect(untouched.map(lifecycleRow)).toEqual(rows);
+    for (const id of untouched) {
+      expect(refusal(() => as.kernel.gateActive(id)), id).toBe("mission_not_active");
+      expect(as.kernel.observedRecord(id)?.termination, id).toEqual({ reason: "unknown" });
+    }
+
+    // Repaired to the state they held before the damage, each reads parent_terminated, never active.
+    setLifecycle(damagedChild.id, "active", null);
+    setLifecycle(damagedGrandchild.id, "active", null);
+    for (const [id, from] of [
+      [damagedChild.id, parent.id],
+      [damagedGrandchild.id, readable.id],
+      [under.id, damagedChild.id],
+    ] as const) {
+      expect(as.kernel.observedRecord(id), id).toMatchObject({
+        state: "terminated",
+        termination: { reason: "parent_terminated", parent: from, origin: parent.id, origin_reason: "revoked" },
+      });
+      expect(refusal(() => as.kernel.gateActive(id)), id).toBe("mission_not_active");
+    }
   });
 });

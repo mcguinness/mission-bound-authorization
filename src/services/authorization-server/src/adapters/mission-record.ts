@@ -331,6 +331,12 @@ export async function serveRecord(
       // whatever scopes the request's own token carries. An operator, or a
       // client without that grant, has none, so no listed tag matches it. A
       // signed read carries no tag.
+      // @spec mission-base#record, mission-base#gating (D1488 item 2): the JSON
+      // representation reports no lifecycle that cannot be read, the
+      // Mission's own or an ancestor's: the read answers 503 after its
+      // authorization, as the signed one does, until the state reads again.
+      // A DELETE still revokes.
+      if (read && !signed && record.termination?.reason === UNKNOWN_TERMINATION_REASON) return fail(503, "unavailable");
       const reader = grant && policy.clients.find((c) => c.id === grant?.id && c.scopes.includes("mission:read"));
       const body = reader && !signed ? JSON.stringify(recordReadBody(record, issuer, reader, implemented)) : undefined;
       const tag = body !== undefined ? recordEntityTag(record.version, body) : undefined;
