@@ -89992,7 +89992,7 @@
    "assertion": "refusal",
    "observation": {
     "normative": "a derivation under a Child Mission, at any depth, while an ancestor's state cannot be read and no readable state ends the descendant or refuses the derivation, is refused HTTP 503 temporarily_unavailable with neither mission_error nor mission_refusal, and the presented grant is not consumed, rotated or revoked: the descendant records no termination and keeps its stored state, and the same request, once the ancestor's state reads again, is decided on that state",
-    "local": "the reference AS reads an unreadable stored lifecycle as its sentinel (terminated with an unknown reason) and observes every descendant as that sentinel, never parent_terminated; the token endpoint answers it 503 temporarily_unavailable with Retry-After and keeps the grant, and neither the expiry clock, the gates nor a cascade commits anything for the descendant. A descendant's own termination, expiry, accepted revocation or due revocation schedule still comes first, at its own instant and with its own attribution, and an authorized revocation of the descendant commits revoked at the decision as its requester's; a suspend, complete or contain of it, whose legality the ancestor decides, is refused as unavailable (503 at the Lifecycle endpoint) and writes nothing (D1482)."
+    "local": "the reference AS reads an unreadable stored lifecycle as its sentinel (terminated with an unknown reason) and observes every descendant as that sentinel, never parent_terminated; the token endpoint answers it 503 temporarily_unavailable with Retry-After and keeps the grant, and neither the expiry clock, the gates nor a cascade commits anything for the descendant. A descendant's own termination, expiry, accepted revocation or due revocation schedule still comes first, at its own instant and with its own attribution, and an authorized revocation of the descendant commits revoked at the decision as its requester's; a suspend, complete, contain or discharge of it, whose outcome the ancestor decides, is refused as unavailable (503 at the Lifecycle endpoint) and writes nothing, and a discharge records no occurrence, so the source's retry is decided once the ancestor reads again (D1482, D1484 item 12)."
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -90032,9 +90032,15 @@
      "name": "the acting party of each committed transition is recorded with the commit (@spec status#lifecycle-authorization, mission-base#management, D1478 K5) > ends a Mission whose parent cannot be read by its authorized record DELETE, revoked as the operator's, and refuses a Lifecycle suspend of it 503, writing nothing (D1482)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/discharge.test.ts",
+     "name": "a discharge decided while a lifecycle cannot be read (@spec mission-base#gating, discharge#discharge-commit, D1482, D1484 item 12) > is refused unavailable, recording nothing, while the parent or the Mission itself cannot be read, never terminal_noop; once both read again the same occurrence discharges",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "D1378 ruling 5 (k5). Witnessed: at the kernel, a child and a grandchild both observe as the unreadable sentinel, never parent_terminated, the gates (gateActive, gateDerivation) refuse, the child's refusal maps to no Mission member, and neither applyExpiry nor a cascade writes or emits anything; at the token endpoint, the child's JWT-bearer redemption is refused 503 temporarily_unavailable with Retry-After and neither member, its stored lifecycle and count unchanged, the same assertion redeems once the parent reads again, and once the parent reads as terminated the child ends parent_terminated. Partial: no endpoint assertion shows the transient answer, with neither member, for a grandchild, or for a refresh or Token Exchange under a Child Mission; those rest on the kernel gate refusal alone. #2095 (cold-read finding 2): re-quoted with the wire response. #2095 (dr4): re-quoted. Not asserted: the precedence of a readable state that ends or refuses the descendant over the unreadable ancestor at the token endpoint, and no rotation (the witness is a JWT-bearer redemption, which rotates nothing). #2095 (cold read of the D1380 wording): re-quoted. D1482: at the kernel, the child's own due revocation schedule commits at its deadline under an unreadable parent, and a sibling with no ending of its own stays unwritten; an unreadable ancestor blocking the descendant's own endings fails that witness (ending-precedence.test.ts). D1482 (re-review): an authorized revoke under an unreadable parent commits revoked at the decision as its requester's, at the kernel and through the record DELETE, and stands once the parent reads again; a suspend, complete or contain is refused as unavailable and writes nothing, and a revoke of a Mission whose own lifecycle cannot be read is refused the same way. Mutants, each killed: the revoke refused as a conflict, or as unavailable; the other operations answered as a conflict; the contain check removed; a Mission whose own lifecycle cannot be read revoked from its stored row."
+   "notes": "D1378 ruling 5 (k5). Witnessed: at the kernel, a child and a grandchild both observe as the unreadable sentinel, never parent_terminated, the gates (gateActive, gateDerivation) refuse, the child's refusal maps to no Mission member, and neither applyExpiry nor a cascade writes or emits anything; at the token endpoint, the child's JWT-bearer redemption is refused 503 temporarily_unavailable with Retry-After and neither member, its stored lifecycle and count unchanged, the same assertion redeems once the parent reads again, and once the parent reads as terminated the child ends parent_terminated. Partial: no endpoint assertion shows the transient answer, with neither member, for a grandchild, or for a refresh or Token Exchange under a Child Mission; those rest on the kernel gate refusal alone. #2095 (cold-read finding 2): re-quoted with the wire response. #2095 (dr4): re-quoted. Not asserted: the precedence of a readable state that ends or refuses the descendant over the unreadable ancestor at the token endpoint, and no rotation (the witness is a JWT-bearer redemption, which rotates nothing). #2095 (cold read of the D1380 wording): re-quoted. D1482: at the kernel, the child's own due revocation schedule commits at its deadline under an unreadable parent, and a sibling with no ending of its own stays unwritten; an unreadable ancestor blocking the descendant's own endings fails that witness (ending-precedence.test.ts). D1482 (re-review): an authorized revoke under an unreadable parent commits revoked at the decision as its requester's, at the kernel and through the record DELETE, and stands once the parent reads again; a suspend, complete or contain is refused as unavailable and writes nothing, and a revoke of a Mission whose own lifecycle cannot be read is refused the same way. Mutants, each killed: the revoke refused as a conflict, or as unavailable; the other operations answered as a conflict; the contain check removed; a Mission whose own lifecycle cannot be read revoked from its stored row. D1484 item 12: a discharge under an unreadable parent, or of a Mission whose own lifecycle cannot be read, answered terminal_noop and recorded the occurrence, so the retry replayed terminal_noop once the parent read again and the entry never latched; it is now refused as unavailable and records nothing (discharge.test.ts). Mutant: the guard removed, killed."
   },
   {
    "id": "child-delegation.denial-reasons.parent-not-active-code",
@@ -90076,6 +90082,46 @@
     }
    ],
    "notes": "#1154 (D369)."
+  },
+  {
+   "id": "child-delegation.child-state.parent-terminated-at",
+   "spec": "draft-mcguinness-oauth-mission-child-delegation.md",
+   "anchor": "child-state",
+   "text": "Its `terminated_at` is the Parent Mission's `terminated_at`: a cascade propagates one instant, so every Child Mission one cascade terminates reports the same `terminated_at`, whenever its own transition commits.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "a Child Mission terminated with reason `parent_terminated` records its Parent Mission's `terminated_at`, and every descendant one cascade terminates records that same instant, whether its own transition commits with the parent's, later than the parent's, or on the Child Mission Carryover path"
+   },
+   "level": "unit",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/ending-precedence.test.ts",
+     "name": "the earliest ending wins, whichever Mission of the lineage is decided first and by whichever path (D1482) > an earlier parent deadline than its child's: the child ends parent_terminated at the parent's deadline, unattributed, and the grandchild's earlier revocation still stands",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/lifecycle-termination.test.ts",
+     "name": "a child's pending lineage revocation outranks its parent's ending, and commits with the source it staged (@spec mission-base#lifecycle, #2095, D1480 KF1) > a revocation reported once the Mission already reads ended through an ancestor stages nothing: a child's report and a grandchild's reuse, while no ending can be written, leave both parent_terminated at the parent's instant, unattributed",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/carryover.test.ts",
+     "name": "Child Mission Carryover decides each row by the shared ending precedence at one instant (@spec child-delegation#child-state, child-delegation#cascade, D1482) > a grandchild under a child whose own revocation fell due before completion ends at its parent's instant, with its parent as origin, whether completion or a read decides it first (child-delegation#child-state, D1482)",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "D1484 item 3: the row Child Mission Carryover's D1482 fix rests on, citing the existing witnesses. A child under a parent revoked at its deadline ends parent_terminated at that deadline (ending-precedence.test.ts); a child and a grandchild whose transitions commit after the parent's, when the parent's commit lands, both carry the parent's instant (lifecycle-termination.test.ts); and on the Carryover path a grandchild decided at completion or on an earlier read carries its parent's deadline, not the completion's instant (carryover.test.ts)."
   },
   {
    "id": "child-delegation.child-state.legacy-parent-no-instant",
