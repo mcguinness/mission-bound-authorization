@@ -63,6 +63,7 @@ import {
   MISSION_STATUS_SCOPE,
   MissionKernel,
   type MissionRecord,
+  MissionStateUnavailableError,
   validateMissionIntent,
 } from "../src/index.js";
 import { aiAgents } from "./actor-profiles.helper.js";
@@ -689,6 +690,44 @@ describe("discharge propagation by recorded justification, downward only (#898 f
     expect(kernel.gateDerivation(parent.id).id).toBe(parent.id);
     expect(kernel.gateDerivation(sibling.id).id).toBe(sibling.id);
     expect(() => kernel.gateDerivation(first.id)).toThrow(GateError);
+  });
+});
+
+describe("a discharge decided while a lifecycle cannot be read (@spec mission-base#gating, discharge#discharge-commit, D1482, D1484 item 12)", () => {
+  it("is refused unavailable, recording nothing, while the parent or the Mission itself cannot be read, never terminal_noop; once both read again the same occurrence discharges", () => {
+    const kernel = deepKernel();
+    const parent = approve(kernel, [closing(["payments:invoice.read"]), closing(["payments:journal.write"])]);
+    const child = createChildMission(kernel, {
+      parentId: parent.id,
+      intent: intent("Post journal entries"),
+      proposedAuthority: [closing(["payments:journal.write"])],
+      childActor: { sub: "sub-agent", sub_profile: "ai_agent" },
+    }).child;
+    const setLifecycle = (id: string, state: string, termination: string | null) =>
+      kernel.db.prepare("UPDATE missions SET state = ?, termination_json = ? WHERE id = ?").run(state, termination, id);
+    const row = (id: string) =>
+      kernel.db.prepare("SELECT state, termination_json, version, discharged_json FROM missions WHERE id = ?").get(id);
+    const occurrences = () => (kernel.db.prepare("SELECT COUNT(*) AS n FROM discharge_events").get() as { n: number }).n;
+    const recorded = occurrences();
+    const before = row(child.id);
+
+    // The parent cannot be read: no ending is established, so none is acknowledged.
+    setLifecycle(parent.id, "terminated", "{not json");
+    expect(() => dischargeEntry(kernel, child, "payments:journal.write", "close-unreadable")).toThrow(MissionStateUnavailableError);
+    expect(row(child.id)).toEqual(before);
+    expect(occurrences()).toBe(recorded);
+
+    // The Mission's own stored lifecycle cannot be read.
+    setLifecycle(parent.id, "active", null);
+    setLifecycle(child.id, "terminated", "{not json");
+    expect(() => dischargeEntry(kernel, child, "payments:journal.write", "close-unreadable")).toThrow(MissionStateUnavailableError);
+    expect(occurrences()).toBe(recorded);
+
+    // Both read again: the same occurrence is decided fresh and latches.
+    setLifecycle(child.id, "active", null);
+    expect(dischargeEntry(kernel, child, "payments:journal.write", "close-unreadable").result.outcome).toBe("discharged");
+    expect((kernel.get(child.id) as MissionRecord).discharged?.map((d) => d.event_id)).toEqual(["close-unreadable"]);
+    expect(occurrences()).toBe(recorded + 1);
   });
 });
 

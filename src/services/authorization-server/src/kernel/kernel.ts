@@ -5179,6 +5179,17 @@ export class MissionKernel {
     order: { latchFirst?: boolean } = {},
   ): { record: MissionRecord; result: DischargeResult } {
     const { eventKey, fingerprint, audit, selectors, input } = event;
+    // @spec mission-base#gating (#2095, D1482, D1484 item 12): a lifecycle that
+    // cannot be read, the Mission's own or an ancestor's, establishes no
+    // ending, so it is never answered `terminal_noop`. The outcome depends on
+    // the unread state, as a completion's does, so the discharge is refused as
+    // unavailable and records nothing; the source's retry is decided once the
+    // lifecycle reads again. Issuance is refused meanwhile, so nothing the
+    // narrowing would stop is released. Decided after the target's
+    // authorization, so an unauthorized caller still learns nothing.
+    if (record.termination?.reason === UNKNOWN_TERMINATION_REASON) {
+      throw new MissionStateUnavailableError(`the lifecycle of ${record.id}, or of an ancestor, could not be read`);
+    }
     const resolved = forwardedFrom
       ? { missionId: record.id, entryDigest: target.entry_digest }
       : undefined;
