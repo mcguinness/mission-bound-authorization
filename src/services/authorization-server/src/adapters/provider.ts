@@ -7329,17 +7329,10 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         return;
       }
       try {
-        // D1482: as on the Lifecycle contain path, the narrowing and its
-        // propagation to every Child Mission are one decision and one
-        // transaction, so a fault anywhere rolls all of it back and the
-        // source's retry of the same event_id narrows the whole lineage. The
-        // expiry clock runs first, outside it, so a refusal never rolls back
-        // the `expired` transition discovering it committed; an unknown
-        // Mission is left to the refusals below.
-        const { record, evidence } = kernel.decide(() => {
-          if (kernel.clientIdOf(missionId) !== undefined) kernel.materializeExpiry(missionId);
-          return withTransaction(kernel.db, () => kernel.containOnEvent(missionId, { type, source, observed_at, event_id }));
-        });
+        // D1482: one decision and one transaction for the narrowing and its
+        // propagation to every Child Mission, after the event type and the
+        // Mission are decided (kernel.containOnEvent).
+        const { record, evidence } = kernel.containOnEvent(missionId, { type, source, observed_at, event_id });
         // Retain the returned Containment Evidence issuer-side (no longer dropped)
         // and record the ACCEPTED ingestion, carrying the rule_id that fired.
         issuerEvidence.retainContainment(evidence);

@@ -29,6 +29,7 @@ import {
   type MissionRecord,
   MissionStateUnavailableError,
   readStatusBit,
+  StaleVersionError,
   STATUS_SUSPENDED,
   statusListUri,
   stateToBit,
@@ -551,6 +552,17 @@ describe("an unreadable ancestor establishes no ending and prevents none (D1482)
     w.clock.set(30);
     const actingParty = { id: "svc:ops", kind: "service-principal" as const };
     const before = w.kernel.get(sibling.id);
+    // The stored version reads whatever the ancestor: a stale guard is refused first.
+    const stale = (before?.version ?? 0) + 1;
+    expect(() => w.kernel.transition(sibling.id, "suspend", { actingParty, expectedVersion: stale })).toThrow(StaleVersionError);
+    expect(() =>
+      w.kernel.contain(sibling.id, {
+        event: { type: "content.tainted_read", source: "svc:soc", observed_at: at(30), event_id: "ev-unreadable-stale" },
+        remove: [{ resource: RESOURCE, actions: ["payments:invoice.read"] }],
+        actingParty,
+        expectedVersion: stale,
+      }),
+    ).toThrow(StaleVersionError);
     expect(() => w.kernel.transition(sibling.id, "suspend", { actingParty })).toThrow(MissionStateUnavailableError);
     expect(() => w.kernel.transition(sibling.id, "complete", { actingParty })).toThrow(MissionStateUnavailableError);
     expect(() =>

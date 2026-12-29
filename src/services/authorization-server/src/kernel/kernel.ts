@@ -4359,6 +4359,13 @@ export class MissionKernel {
     // materialization left behind (or, when that write fails, the observed
     // `expired` termination), never the pre-expiry snapshot.
     let record = this.applyExpiry(this.mustGet(id));
+    // The stored version reads whatever the ancestor: a stale guard is refused
+    // first (status#lifecycle-processing).
+    if (opts.expectedVersion !== undefined && opts.expectedVersion !== record.version) {
+      throw new StaleVersionError(
+        `expected_version ${staleVersionLabel(opts.expectedVersion)} differs from the current state version`,
+      );
+    }
     // D1482: an unreadable ancestor proves no ending and prevents none. With
     // no ending of the Mission's own due (`applyExpiry` has committed any),
     // an authorized revoke is decided against its stored record and commits;
@@ -4370,11 +4377,6 @@ export class MissionKernel {
         throw new MissionStateUnavailableError(`the lifecycle of ${id}, or of an ancestor, could not be read`);
       }
       record = stored;
-    }
-    if (opts.expectedVersion !== undefined && opts.expectedVersion !== record.version) {
-      throw new StaleVersionError(
-        `expected_version ${staleVersionLabel(opts.expectedVersion)} differs from the current state version`,
-      );
     }
     const rule = LEGAL_TRANSITIONS[op];
     // @spec status#lifecycle-authorization, mission-base#management (D1478
@@ -4550,13 +4552,25 @@ export class MissionKernel {
         `no containment rule for protected-event type '${event.type}'`,
       );
     }
-    // D1480 KF3: the event's source, verified by its signature before this
-    // call, is the party that requested the narrowing.
-    return this.contain(id, {
-      event,
-      remove: rule.remove,
-      policyRule: rule.rule_id,
-      actingParty: { id: event.source, kind: "event-source" },
+    // D1482: one decision. The event type is decided first, above; the
+    // expiry clock then runs outside the narrowing's transaction, so a refusal
+    // never rolls back the `expired` transition discovering it committed, and
+    // an unknown Mission is refused there. The narrowing and its propagation
+    // to every Child Mission are one transaction, so a fault anywhere rolls
+    // all of it back and the source's retry of the same event_id narrows the
+    // whole lineage.
+    return this.atDecision(() => {
+      this.materializeExpiry(id);
+      return withTransaction(this.db, () =>
+        // D1480 KF3: the event's source, verified by its signature before this
+        // call, is the party that requested the narrowing.
+        this.contain(id, {
+          event,
+          remove: rule.remove,
+          policyRule: rule.rule_id,
+          actingParty: { id: event.source, kind: "event-source" },
+        }),
+      );
     });
   }
 
@@ -4645,14 +4659,14 @@ export class MissionKernel {
     },
   ): { record: MissionRecord; evidence: ContainmentEvidence } {
     const record = this.applyExpiry(this.mustGet(id));
-    // D1482: an unreadable lifecycle is no terminal state; refused as unavailable.
-    if (record.termination?.reason === UNKNOWN_TERMINATION_REASON) {
-      throw new MissionStateUnavailableError(`the lifecycle of ${id}, or of an ancestor, could not be read`);
-    }
     if (input.expectedVersion !== undefined && input.expectedVersion !== record.version) {
       throw new StaleVersionError(
         `expected_version ${staleVersionLabel(input.expectedVersion)} differs from the current state version`,
       );
+    }
+    // D1482: an unreadable lifecycle is no terminal state; refused as unavailable.
+    if (record.termination?.reason === UNKNOWN_TERMINATION_REASON) {
+      throw new MissionStateUnavailableError(`the lifecycle of ${id}, or of an ancestor, could not be read`);
     }
     if (TERMINAL_STATES.has(record.state)) {
       throw new LifecycleConflictError(`contain is not legal from ${describeLifecycle(record)}`);
@@ -5905,7 +5919,7 @@ export class MissionKernel {
    * `record`'s parent's ending as `record` takes it (D1482): the parent's
    * recorded termination, or the one {@link projectEnding} gives it at the
    * same instant, as `parent_terminated` at the parent's `terminated_at`
-   * (ranked after every timed ending when the parent retained none).
+   * (ranked just before the decision's instant when the parent retained none).
    * `"unreadable"` when the parent's stored lifecycle cannot be read, or
    * reads unreadable through its own ancestor.
    */
@@ -7617,8 +7631,8 @@ type EndingCause = keyof typeof ENDING_RANK;
 
 /**
  * @spec (D1482): an ending of a Mission that no commit has applied: its
- * cause, its effective instant (unknown, so ranked after every timed ending,
- * for an ancestor recorded without one), the termination it commits, and
+ * cause, its effective instant (for an ancestor recorded without one,
+ * just before the decision's instant), the termination it commits, and
  * what its commit is attributed to.
  */
 interface PendingEnding {

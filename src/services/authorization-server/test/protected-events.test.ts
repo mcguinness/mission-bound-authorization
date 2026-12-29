@@ -282,8 +282,15 @@ describe("protected-event ingestion: JWS source verification -> deterministic co
     expect(rec[0]).toMatchObject({ outcome: "rejected", rejection_reason: "unknown_event_type", advisory: true });
     expect(as.issuerEvidence.forMission(m.id).containment).toHaveLength(0);
 
-    // The event type is decided before the Mission is looked up: an unknown
-    // type for an unknown Mission is refused 422 all the same.
+    // The event type is decided before the Mission is read or written: for a
+    // Mission past its expires_at, nothing commits; for an unknown Mission,
+    // the refusal is 422 all the same.
+    const lapsed = approve();
+    as.kernel.db.prepare("UPDATE missions SET expires_at = ? WHERE id = ?").run(new Date(Date.now() - 1000).toISOString(), lapsed.id);
+    const untouched = as.kernel.get(lapsed.id);
+    const refused = await post(lapsed.id, await sign(harness, eventPayload(lapsed.id, "egress.destination_unlisted", "svc:harness-egress", "ev-422-lapsed")));
+    expect(refused.status, JSON.stringify(refused.body)).toBe(422);
+    expect(as.kernel.get(lapsed.id)).toEqual(untouched);
     const unknown = "msn_no_such_mission_422";
     const other = await post(unknown, await sign(harness, eventPayload(unknown, "egress.destination_unlisted", "svc:harness-egress", "ev-422-unknown")));
     expect(other.status, JSON.stringify(other.body)).toBe(422);
