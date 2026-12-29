@@ -19,8 +19,13 @@ import { testAuthoritySourceCatalog } from "./authority-source.helper.js";
 
 const ISSUER = "https://issuer-durability.test";
 
-/** Every handle `openStore` returns, so a test sees whether a failed open closed its own (D1482). */
-const opened = vi.hoisted(() => [] as Array<{ readonly open: boolean }>);
+/**
+ * Every handle `openStore` returns, so a test sees whether a failed open closed
+ * its own (D1482); with `failClose.next` set, the next close of a handle fails
+ * once, leaving it open.
+ */
+const opened = vi.hoisted(() => [] as Array<{ readonly open: boolean; close(): unknown }>);
+const failClose = vi.hoisted(() => ({ next: false }));
 
 vi.mock("@mission/store", async (importOriginal) => {
   const store = await importOriginal<typeof import("@mission/store")>();
@@ -28,6 +33,14 @@ vi.mock("@mission/store", async (importOriginal) => {
     ...store,
     openStore: (...args: Parameters<typeof store.openStore>) => {
       const db = store.openStore(...args);
+      const close = db.close.bind(db);
+      db.close = () => {
+        if (failClose.next) {
+          failClose.next = false;
+          throw new Error("injected close failure");
+        }
+        return close();
+      };
       opened.push(db);
       return db;
     },
@@ -157,5 +170,22 @@ describe("a kernel whose store cannot be migrated closes it (D1482)", () => {
     expect(String(pragma(reopened, "locking_mode")).toLowerCase()).toBe("exclusive");
     expect(attributionRows(reopened)).toEqual({ n: 0 });
     reopened.close();
+  });
+
+  it("a witnessed store whose handle fails to close: the failed open still reports the migration's failure and releases the witness's lock", () => {
+    const store = join(dir(), "kernel.db");
+    const witness = join(dir(), "kernel.witness");
+    reconcileKernelRecovery({ storeFile: store, witnessFile: witness, action: "init" });
+    const first = open(store, witness);
+    first.db.exec(UNMIGRATABLE);
+    first.close();
+    failClose.next = true;
+    expect(() => open(store, witness)).toThrow(/CHECK constraint failed/);
+    const leaked = opened[opened.length - 1];
+    expect(leaked?.open).toBe(true);
+    // The handle that could not be closed is closed as a restart would; the
+    // witness's lock was released, so the next open reaches the same failure.
+    leaked?.close();
+    expect(() => open(store, witness)).toThrow(/CHECK constraint failed/);
   });
 });

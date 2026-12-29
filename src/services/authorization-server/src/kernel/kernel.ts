@@ -1867,8 +1867,18 @@ export class MissionKernel {
         };
       }
     } catch (e) {
-      this.recovery?.release();
-      this.db.close();
+      // Closed as close() closes, the store and then the witness's lock; a
+      // failure closing either never hides the error that refused construction.
+      try {
+        this.db.close();
+      } catch {
+        // The construction error is the one reported.
+      }
+      try {
+        this.recovery?.release();
+      } catch {
+        // The construction error is the one reported.
+      }
       throw e;
     }
   }
