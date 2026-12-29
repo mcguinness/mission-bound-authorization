@@ -34,6 +34,8 @@ A trace, fake, green experiment or planned test is not closure.
   budget failure: no authority or fallback. A safe standalone private subset
   may land with full validation and refusal tests, explicitly rejecting all
   unsupported semantics. It does not close AR-01.
+  - **AR-01N | Private literal pairs.** `TestResourcePair` checks exact output;
+    `TestResourcePairBounds` rejects widening against either input.
 - **AR-02 | Open, first repair after AR-01.** C19 `287e94aa2` hardwires
   `issuer/pending.go` to public `ValidatePaymentProposal` in `kernel/payment_proposal.go`
   with rewritten CEL source. Replace that dependency with deployment-selected
