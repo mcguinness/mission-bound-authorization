@@ -498,7 +498,7 @@ describe("discharge forwarding after carryover (@spec discharge#discharge-carryo
     expect(as.kernel.transitionAttributions(child.id)).toEqual([]);
   });
 
-  it("refuses a forwarded discharge 503 while the replacement's parent cannot be read, latching and recording nothing; the source's retry forwards it once the parent reads again (D1482, D1484 item 12)", async () => {
+  it("refuses a forwarded discharge 503 while the replacement's parent cannot be read, latching and recording nothing, whether its answer would be the Status envelope or a Discharge Receipt; the source's retry forwards it once the parent reads again (D1482, D1484 item 12, D1486)", async () => {
     const pred = approvePredecessor();
     const child = addChild(pred.id);
     const batch = expandAndCarry(pred.id);
@@ -515,9 +515,14 @@ describe("discharge forwarding after carryover (@spec discharge#discharge-carryo
     const before = as.kernel.get(replacement.id) as MissionRecord;
     setParent("terminated", "{not json");
     try {
-      const res = await lifecycle(child.id, body(child, "payments:invoice.list"));
-      expect(res.status).toBe(503);
-      expect(((await res.json()) as Record<string, unknown>).error).toBe("unavailable");
+      // The console reads Status, so its answer is the signed envelope; the
+      // source does not, so its answer is a receipt, which builds no
+      // observation: the refusal must come from the discharge itself.
+      for (const caller of [CONSOLE, SOURCE_ONLY]) {
+        const res = await lifecycle(child.id, body(child, "payments:invoice.list"), caller);
+        expect(res.status, caller.client).toBe(503);
+        expect(((await res.json()) as Record<string, unknown>).error, caller.client).toBe("unavailable");
+      }
     } finally {
       setParent(stored.state, stored.termination_json);
     }

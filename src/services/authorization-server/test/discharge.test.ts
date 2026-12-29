@@ -1576,6 +1576,42 @@ describe("the discharge operation on the lifecycle endpoint", () => {
     expect(lifecycleRowOnAs(record.id)).toEqual(after);
   });
 
+  it("answers a repeat of a discharged occurrence 503 unavailable, signing nothing, while the Mission's own lifecycle or its parent's cannot be read; once it reads again the repeat replays the recorded result (D1486 item 2)", async () => {
+    const parent = approveOnAs();
+    const child = createChildMission(as.kernel, {
+      parentId: parent.id,
+      intent: endpointIntent(),
+      proposedAuthority: [endpointProposal()[1] as AuthorityEntry],
+      childActor: { sub: "subagent-invoice-extractor", sub_profile: "ai_agent" },
+    }).child;
+    const body = () => dischargeBody(child, { event_id: "close-replay-unreadable" });
+    const discharged = await lifecycle(child.id, body());
+    expect(discharged.status).toBe(200);
+    const first = await dischargeResultOf(discharged);
+    expect(first).toMatchObject({ outcome: "discharged" });
+    const rows = () => [parent.id, child.id].map(lifecycleRowOnAs);
+    const after = rows();
+    for (const [label, unreadable] of [
+      ["its own lifecycle", child.id],
+      ["its parent's lifecycle", parent.id],
+    ] as const) {
+      setLifecycleOnAs(unreadable, "terminated", "{not json");
+      try {
+        const refused = await lifecycle(child.id, body());
+        expect(refused.status, label).toBe(503);
+        expect(refused.headers.get("content-type"), label).not.toContain("mission-status-response+jwt");
+        expect(((await refused.json()) as { error?: string }).error, label).toBe("unavailable");
+      } finally {
+        setLifecycleOnAs(unreadable, "active", null);
+      }
+      expect(rows(), label).toEqual(after);
+    }
+    const replayed = await lifecycle(child.id, body());
+    expect(replayed.status).toBe(200);
+    expect(await dischargeResultOf(replayed)).toEqual(first);
+    expect(rows()).toEqual(after);
+  });
+
   it("answers a discharge 503 unavailable while a Child Mission, or a grandchild behind a readable child, that it reaches cannot be read, latching nothing at any level; once each reads again the same occurrence latches parent, child and grandchild exactly once, and a repeat replays it (D1484 item 12, D1486)", async () => {
     const parent = approveOnAs();
     const reached = endpointProposal()[1] as AuthorityEntry;
