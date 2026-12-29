@@ -111,8 +111,8 @@
     "content_sha256": "fc686f5f5c8911967e95a865b3b074db0d400b384282d85054d1539b488be78c"
    },
    "draft-mcguinness-oauth-mission-child-delegation.md": {
-    "revision": "3a5ede2bf588401a9be66a9a49276acb19d6f91d",
-    "content_sha256": "13ae02ef13769684a8a5bab67b68fba2fa12b1aae22f8946e7ed99cf6c697fb2"
+    "revision": "2e04bcf9cc5122de6f127a1575cda51cc3654420",
+    "content_sha256": "1486729f4ea5a3d18b6e3ff8cc218ec2ac9ce0404e4ee064823d01368c0f87eb"
    },
    "draft-mcguinness-oauth-mission-derivation-limits.md": {
     "revision": "44fc2a4d13864d8c9834d531823659c6c89a58c4",
@@ -90156,7 +90156,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "D1482: carryover decides a row as a read does, so a grandchild read before completion and one completion decides record the same termination. D1488 item 5: descendants the parent's cascade could not read, and a grandchild under one of them, read `parent_terminated` with the parent as origin once they read again, though no transition of theirs committed."
+   "notes": "D1482: carryover decides a row as a read does, so a grandchild read before completion and one completion decides record the same termination. D1488 item 6: descendants the parent's cascade could not read, and a grandchild under one of them, read `parent_terminated` with the parent as origin once they read again, though no transition of theirs committed."
   },
   {
    "id": "child-delegation.child-state.unreadable-ancestor-transient",
@@ -122464,7 +122464,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "A separately registered operator uses bodyless Basic DELETE with no access token. A wrong credential and an out-of-policy owner are refused. With grant storage failing, so that the lineage cannot refresh, the operator DELETE answers 204 once the ending commits; the lineage stays refused with mission_error, and a later DELETE removes the grant. D1488 item 5: the operator's DELETE of a parent commits past an unreadable child and an unreadable grandchild, the emergency termination path while the propagation limitation stands (PLAN O-48): 204, the parent `revoked`, its readable child `parent_terminated`, the unreadable rows and a grandchild under them unwritten and refused by the gate."
+   "notes": "A separately registered operator uses bodyless Basic DELETE with no access token. A wrong credential and an out-of-policy owner are refused. With grant storage failing, so that the lineage cannot refresh, the operator DELETE answers 204 once the ending commits; the lineage stays refused with mission_error, and a later DELETE removes the grant. D1488 item 6: the operator's DELETE of a parent commits past an unreadable child and an unreadable grandchild, the emergency termination path while the propagation limitation stands (PLAN O-48): 204, the parent `revoked`, its readable child `parent_terminated`, the unreadable rows and a grandchild under them unwritten and refused by the gate."
   },
   {
    "id": "base.token-response.no-downgrade",
