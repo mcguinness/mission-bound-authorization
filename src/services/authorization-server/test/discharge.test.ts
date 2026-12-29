@@ -785,7 +785,11 @@ describe("a discharge propagated to a Child Mission whose lifecycle cannot be re
     const row = (id: string) =>
       kernel.db.prepare("SELECT state, termination_json, version, discharged_json FROM missions WHERE id = ?").get(id);
     const childBefore = row(child.id);
-    expect(dischargeEntry(kernel, parent, "payments:journal.write", "close-unrelated-child").result.outcome).toBe("discharged");
+    let decided: ReturnType<typeof dischargeEntry> | undefined;
+    expect(() => {
+      decided = dischargeEntry(kernel, parent, "payments:journal.write", "close-unrelated-child");
+    }).not.toThrow();
+    expect(decided?.result.outcome).toBe("discharged");
     expect((kernel.get(parent.id) as MissionRecord).discharged?.map((d) => d.event_id)).toEqual(["close-unrelated-child"]);
     expect(row(child.id)).toEqual(childBefore);
   });

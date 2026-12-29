@@ -737,10 +737,14 @@ describe("containment propagates entry-wise to existing children (@spec child-de
     const childRow = () =>
       kernel.db.prepare("SELECT state, termination_json, containment_json, version FROM missions WHERE id = ?").get(child.id);
     const before = childRow();
-    const { record } = kernel.contain(parent.id, {
-      event: ev("evt-unrelated-unreadable"),
-      remove: [{ resource: RES_FILE, actions: ["files:doc.read"] }],
-    });
+    let contained: ReturnType<MissionKernel["contain"]> | undefined;
+    expect(() => {
+      contained = kernel.contain(parent.id, {
+        event: ev("evt-unrelated-unreadable"),
+        remove: [{ resource: RES_FILE, actions: ["files:doc.read"] }],
+      });
+    }).not.toThrow();
+    const record = contained?.record as NonNullable<ReturnType<MissionKernel["get"]>>;
     expect(record.containment?.containment_version).toBe(1);
     expect(kernel.effectiveAuthoritySet(record).map((e) => e.resource)).not.toContain(RES_FILE);
     expect(kernel.effectiveAuthoritySet(record).map((e) => e.resource)).toContain(RES_PAY);
