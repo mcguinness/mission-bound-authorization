@@ -9,8 +9,8 @@ remains the normative text; consult its own front matter for
 authorship, status, and boilerplate.
 
 Edition: agent
-Generated: 2026-12-21T06:23:29Z
-Source repository commit: 424cf292f08e9cb2da62d2813339078442dbc872
+Generated: 2026-12-29T18:27:18Z
+Source repository commit: 3508e5762337a7c5f20368939d3d6c84416f700e
 Member count: 9
 
 Reading order:
@@ -30,8 +30,8 @@ Reading order:
 
 Network Working Group                                      K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Informational                          21 December 2026
-Expires: 24 June 2027
+Intended status: Informational                          29 December 2026
+Expires: 2 July 2027
 
 
             An Architecture for Mission-Bound Authorization
@@ -84,7 +84,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 24 June 2027.
+   This Internet-Draft will expire on 2 July 2027.
 
 Copyright Notice
 
@@ -6905,8 +6905,8 @@ Author's Address
 
 Network Working Group                                      K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        21 December 2026
-Expires: 24 June 2027
+Intended status: Standards Track                        29 December 2026
+Expires: 2 July 2027
 
 
                      Mission Substrate Requirements
@@ -6964,7 +6964,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 24 June 2027.
+   This Internet-Draft will expire on 2 July 2027.
 
 Copyright Notice
 
@@ -8516,8 +8516,8 @@ Author's Address
 
 Web Authorization Protocol                                 K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        21 December 2026
-Expires: 24 June 2027
+Intended status: Standards Track                        29 December 2026
+Expires: 2 July 2027
 
 
                Mission-Bound Authorization for OAuth 2.0
@@ -8561,7 +8561,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 24 June 2027.
+   This Internet-Draft will expire on 2 July 2027.
 
 Copyright Notice
 
@@ -16108,8 +16108,8 @@ Author's Address
 
 Web Authorization Protocol                                 K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        21 December 2026
-Expires: 24 June 2027
+Intended status: Standards Track                        29 December 2026
+Expires: 2 July 2027
 
 
                Mission Status and Lifecycle for OAuth 2.0
@@ -16161,7 +16161,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 24 June 2027.
+   This Internet-Draft will expire on 2 July 2027.
 
 Copyright Notice
 
@@ -17141,13 +17141,14 @@ Table of Contents
    From a current schedule's deadline, every decision treats the Mission
    as in the state its on_expiry produces, whether or not that
    transition is persisted, so a request the AS decides after the
-   deadline is decided against that state.  If the first decision after
-   the deadline comes at or after the Mission's expires_at, expiry
-   governs instead and the Mission is terminated with reason expired
-   (Section 5.2); a revocation committed at its deadline before
-   expires_at keeps reason revoked.  For on_expiry revoke, the
-   termination's terminated_at is the schedule's suspend_until.  A new
-   suspend whose suspend_until is not later than the time the AS
+   deadline is decided against that state.  A current schedule whose
+   on_expiry is revoke and whose suspend_until precedes the Mission's
+   expires_at terminates the Mission with reason revoked at
+   suspend_until, regardless of when the AS processes or persists the
+   transition.  For resume, if the first decision after the deadline
+   comes at or after the Mission's expires_at, expiry governs instead
+   and the Mission is terminated with reason expired (Section 5.2).  A
+   new suspend whose suspend_until is not later than the time the AS
    processes it is refused invalid_request; a retransmit of an accepted
    request still replays its original response after the deadline passes
    (Section 5.6).
@@ -18607,6 +18608,11 @@ Appendix A.  Document History
       Record does not carry them.  Authorization, atomicity, versioning
       and scheduling rules are unchanged (#1879).
 
+   *  A scheduled revoke whose suspend_until precedes expires_at ends
+      the Mission revoked at suspend_until, however late the AS
+      processes it; a late first decision gives way to expiry only for
+      resume.
+
    *  Each rule that was stated twice has one normative home, and the
       other statement points to it: the freshness cap and reliance bound
       (Caching), the response checks, the nonce check and the RFC 9701
@@ -18647,8 +18653,8 @@ Author's Address
 
 Network Working Group                                      K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        21 December 2026
-Expires: 24 June 2027
+Intended status: Standards Track                        29 December 2026
+Expires: 2 July 2027
 
 
                    Mission-Bound Runtime Enforcement
@@ -18707,7 +18713,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 24 June 2027.
+   This Internet-Draft will expire on 2 July 2027.
 
 Copyright Notice
 
@@ -23655,9 +23661,9 @@ Table of Contents
               Jiang, Y., Lun, L., Song, Y., and F. Liu, "Intent
               Admission Assertions for Agentic Systems", Work in
               Progress, Internet-Draft, draft-jiang-oauth-intent-
-              admission-00, 23 June 2026,
+              admission-01, 28 December 2026,
               <https://datatracker.ietf.org/doc/html/draft-jiang-oauth-
-              intent-admission-00>.
+              intent-admission-01>.
 
    [I-D.draft-mcguinness-mission-aauth]
               McGuinness, K., "Mission Context Binding for AAuth", 2026,
@@ -24324,8 +24330,8 @@ Author's Address
 
 Network Working Group                                      K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        21 December 2026
-Expires: 24 June 2027
+Intended status: Standards Track                        29 December 2026
+Expires: 2 July 2027
 
 
                         Mission Runtime Evidence
@@ -24375,7 +24381,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 24 June 2027.
+   This Internet-Draft will expire on 2 July 2027.
 
 Copyright Notice
 
@@ -27533,8 +27539,8 @@ Author's Address
 
 Network Working Group                                      K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        21 December 2026
-Expires: 24 June 2027
+Intended status: Standards Track                        29 December 2026
+Expires: 2 July 2027
 
 
            Mission-Bound Runtime Enforcement: AuthZEN Profile
@@ -27584,7 +27590,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 24 June 2027.
+   This Internet-Draft will expire on 2 July 2027.
 
 Copyright Notice
 
@@ -31722,8 +31728,8 @@ Author's Address
 
 Network Working Group                                      K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        21 December 2026
-Expires: 24 June 2027
+Intended status: Standards Track                        29 December 2026
+Expires: 2 July 2027
 
 
                      Mission-Aware Agent Harnesses
@@ -31775,7 +31781,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 24 June 2027.
+   This Internet-Draft will expire on 2 July 2027.
 
 Copyright Notice
 
@@ -34188,8 +34194,8 @@ Author's Address
 
 Web Authorization Protocol                                 K. McGuinness
 Internet-Draft                                               Independent
-Intended status: Standards Track                        21 December 2026
-Expires: 24 June 2027
+Intended status: Standards Track                        29 December 2026
+Expires: 2 July 2027
 
 
                  Mission Consent Evidence for OAuth 2.0
@@ -34244,7 +34250,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 24 June 2027.
+   This Internet-Draft will expire on 2 July 2027.
 
 Copyright Notice
 
