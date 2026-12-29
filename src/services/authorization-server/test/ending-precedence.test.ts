@@ -534,7 +534,7 @@ describe("an unreadable ancestor establishes no ending and prevents none (D1482)
     expect(w.kernel.get(child.id)?.termination).toEqual(ended.termination);
   });
 
-  it("an authorized revoke of a Mission whose parent cannot be read commits revoked at the decision, as its requester's, and stands once the parent reads again; a suspend, a complete or a contain is refused as unavailable and writes nothing", () => {
+  it("an authorized revoke of a Mission whose parent cannot be read commits revoked at the decision, as its requester's, and stands once the parent reads again; a suspend, a complete or a contain is refused as unavailable and writes nothing, as is a revoke of the Mission whose own lifecycle cannot be read", () => {
     const w = world();
     const parent = w.approve();
     const child = w.childOf(parent.id);
@@ -555,6 +555,11 @@ describe("an unreadable ancestor establishes no ending and prevents none (D1482)
       }),
     ).toThrow(MissionStateUnavailableError);
     expect(w.kernel.get(sibling.id)).toEqual(before);
+    const row = () => w.kernel.db.prepare("SELECT state, termination_json, version FROM missions WHERE id = ?").get(parent.id);
+    const unreadable = row();
+    expect(() => w.kernel.transition(parent.id, "revoke", { actingParty })).toThrow(MissionStateUnavailableError);
+    expect(row()).toEqual(unreadable);
+    expect(w.kernel.transitionAttributions(parent.id)).toEqual([]);
     expect(w.kernel.transition(child.id, "revoke", { actingParty })).toMatchObject({
       state: "terminated",
       termination: { reason: "revoked", terminated_at: at(30) },
