@@ -747,8 +747,10 @@ describe("the parent's revocation past an unreadable descendant (@spec mission-b
     expect(untouched.map(lifecycleRow)).toEqual(rows);
     for (const id of untouched) {
       expect(refusal(() => as.kernel.gateActive(id)), id).toBe("mission_not_active");
+      expect(refusal(() => as.kernel.gateDerivation(id)), id).toBe("mission_not_active");
       expect(as.kernel.observedRecord(id)?.termination, id).toEqual({ reason: "unknown" });
     }
+    expect(untouched.map(lifecycleRow)).toEqual(rows);
 
     // Repaired to the state they held before the damage, each reads parent_terminated, never active.
     setLifecycle(damagedChild.id, "active", null);
@@ -763,6 +765,7 @@ describe("the parent's revocation past an unreadable descendant (@spec mission-b
         termination: { reason: "parent_terminated", parent: from, origin: parent.id, origin_reason: "revoked" },
       });
       expect(refusal(() => as.kernel.gateActive(id)), id).toBe("mission_not_active");
+      expect(refusal(() => as.kernel.gateDerivation(id)), id).toBe("mission_not_active");
     }
   });
 });
