@@ -785,7 +785,11 @@ a deployment misconfiguration, is answered 503 on every retry, and the source
 retries without end. The AS records nothing of its own for these 503s:
 monitor the protected-event endpoint's 503 responses by Mission, and treat
 one that persists as a fault of the AS to repair, never a rejection of the
-event.
+event. A discharge refused 503 because a lifecycle it depends on cannot be
+read is decided on the source's retry only while its `observed_at` stays
+within the endpoint's clock bounds (24 hours); a later retry is refused
+`invalid_request` and never latches, and the source asserts the condition
+again with a current `observed_at`.
 
 ## Upgrading a kernel written before #1340
 

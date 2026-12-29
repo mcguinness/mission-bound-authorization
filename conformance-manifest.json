@@ -25543,7 +25543,8 @@
    "surface": "token-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a discharge reaches a Child Mission's entry only through that entry's recorded justification (the parent entry it was derived from), recursively, and only when the entry carries the fired condition; a child entry justified by a different parent entry carrying an identical condition is not discharged"
+    "normative": "a discharge reaches a Child Mission's entry only through that entry's recorded justification (the parent entry it was derived from), recursively, and only when the entry carries the fired condition; a child entry justified by a different parent entry carrying an identical condition is not discharged",
+    "local": "A Child Mission whose lifecycle cannot be read is not skipped as ended: the discharge is refused as unavailable, its latch, propagation and recorded occurrence one transaction rolled back whole, and the same occurrence, once the child reads again, latches the parent and the child (D1484 item 12)."
    },
    "level": "cross-component",
    "coverage": "tested",
@@ -25553,9 +25554,15 @@
      "name": "discharge propagation by recorded justification, downward only (#898 fix 2) > reaches a child entry only through its recorded justification, never a parent entry with an identical condition",
      "level": "cross-component",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/discharge.test.ts",
+     "name": "a discharge propagated to a Child Mission whose lifecycle cannot be read (@spec discharge#discharge-commit, D1482, D1484 item 12) > is refused unavailable as a whole, the parent's latch and the occurrence rolled back, never skipping the child as ended; once the child reads again the same occurrence latches parent and child",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "`propagateDischargeToChildren` keys on the child entry's recorded justification: `justifyingIndex` (child-delegation.ts), the deterministic first-in-order subset selection that fan-out accounting also counts against. Both Authority Sets are immutable, so recomputing that selection over the approved sets is the recorded mapping; no separate table is kept. A child entry is reached when its justifying parent entry's entry_digest is the discharged one and it carries the fired condition_digest; recursion rides latchDischarge, so a grandchild justified by an already-reached child entry follows. The test gives parent entries E1 and E2 byte-identical conditions on one resource, a child entry justified by E2 and a grandchild under it: discharging E1 reaches neither (both still pass gateDerivation), discharging E2 reaches both (gateDerivation refuses). Observed at the kernel derivation gate the token endpoint calls, not through a full OAuth exchange."
+   "notes": "`propagateDischargeToChildren` keys on the child entry's recorded justification: `justifyingIndex` (child-delegation.ts), the deterministic first-in-order subset selection that fan-out accounting also counts against. Both Authority Sets are immutable, so recomputing that selection over the approved sets is the recorded mapping; no separate table is kept. A child entry is reached when its justifying parent entry's entry_digest is the discharged one and it carries the fired condition_digest; recursion rides latchDischarge, so a grandchild justified by an already-reached child entry follows. The test gives parent entries E1 and E2 byte-identical conditions on one resource, a child entry justified by E2 and a grandchild under it: discharging E1 reaches neither (both still pass gateDerivation), discharging E2 reaches both (gateDerivation refuses). Observed at the kernel derivation gate the token endpoint calls, not through a full OAuth exchange. D1484 item 12 (re-review): propagation read an unreadable child as terminal and skipped it, so the parent latched and the child, once it read again, kept the entry with no retry to reach it. Mutants, each killed: the skip restored; the discharge's transaction removed."
   },
   {
    "id": "status.discharge.propagation-downward-only",
@@ -89992,7 +89999,7 @@
    "assertion": "refusal",
    "observation": {
     "normative": "a derivation under a Child Mission, at any depth, while an ancestor's state cannot be read and no readable state ends the descendant or refuses the derivation, is refused HTTP 503 temporarily_unavailable with neither mission_error nor mission_refusal, and the presented grant is not consumed, rotated or revoked: the descendant records no termination and keeps its stored state, and the same request, once the ancestor's state reads again, is decided on that state",
-    "local": "the reference AS reads an unreadable stored lifecycle as its sentinel (terminated with an unknown reason) and observes every descendant as that sentinel, never parent_terminated; the token endpoint answers it 503 temporarily_unavailable with Retry-After and keeps the grant, and neither the expiry clock, the gates nor a cascade commits anything for the descendant. A descendant's own termination, expiry, accepted revocation or due revocation schedule still comes first, at its own instant and with its own attribution, and an authorized revocation of the descendant commits revoked at the decision as its requester's; a suspend, complete, contain or discharge of it, whose outcome the ancestor decides, is refused as unavailable (503 at the Lifecycle endpoint) and writes nothing, and a discharge records no occurrence, so the source's retry is decided once the ancestor reads again (D1482, D1484 item 12)."
+    "local": "the reference AS reads an unreadable stored lifecycle as its sentinel (terminated with an unknown reason) and observes every descendant as that sentinel, never parent_terminated; the token endpoint answers it 503 temporarily_unavailable with Retry-After and keeps the grant, and neither the expiry clock, the gates nor a cascade commits anything for the descendant. A descendant's own termination, expiry, accepted revocation or due revocation schedule still comes first, at its own instant and with its own attribution, and an authorized revocation of the descendant commits revoked at the decision as its requester's; a suspend, complete, contain or discharge of it, whose outcome the ancestor decides, is refused as unavailable and writes nothing; a discharge records no occurrence, at the kernel and, forwarded to a Carryover replacement whose parent cannot be read, as 503 at the Lifecycle endpoint, so the source's retry is decided once the ancestor reads again (D1482, D1484 item 12)."
    },
    "level": "endpoint",
    "coverage": "partial",
@@ -90038,9 +90045,15 @@
      "name": "a discharge decided while a lifecycle cannot be read (@spec mission-base#gating, discharge#discharge-commit, D1482, D1484 item 12) > is refused unavailable, recording nothing, while the parent or the Mission itself cannot be read, never terminal_noop; once both read again the same occurrence discharges",
      "level": "unit",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/discharge-carryover.test.ts",
+     "name": "discharge forwarding after carryover (@spec discharge#discharge-carryover, #898 fix 3) > refuses a forwarded discharge 503 while the replacement's parent cannot be read, latching and recording nothing; the source's retry forwards it once the parent reads again (D1482, D1484 item 12)",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "D1378 ruling 5 (k5). Witnessed: at the kernel, a child and a grandchild both observe as the unreadable sentinel, never parent_terminated, the gates (gateActive, gateDerivation) refuse, the child's refusal maps to no Mission member, and neither applyExpiry nor a cascade writes or emits anything; at the token endpoint, the child's JWT-bearer redemption is refused 503 temporarily_unavailable with Retry-After and neither member, its stored lifecycle and count unchanged, the same assertion redeems once the parent reads again, and once the parent reads as terminated the child ends parent_terminated. Partial: no endpoint assertion shows the transient answer, with neither member, for a grandchild, or for a refresh or Token Exchange under a Child Mission; those rest on the kernel gate refusal alone. #2095 (cold-read finding 2): re-quoted with the wire response. #2095 (dr4): re-quoted. Not asserted: the precedence of a readable state that ends or refuses the descendant over the unreadable ancestor at the token endpoint, and no rotation (the witness is a JWT-bearer redemption, which rotates nothing). #2095 (cold read of the D1380 wording): re-quoted. D1482: at the kernel, the child's own due revocation schedule commits at its deadline under an unreadable parent, and a sibling with no ending of its own stays unwritten; an unreadable ancestor blocking the descendant's own endings fails that witness (ending-precedence.test.ts). D1482 (re-review): an authorized revoke under an unreadable parent commits revoked at the decision as its requester's, at the kernel and through the record DELETE, and stands once the parent reads again; a suspend, complete or contain is refused as unavailable and writes nothing, and a revoke of a Mission whose own lifecycle cannot be read is refused the same way. Mutants, each killed: the revoke refused as a conflict, or as unavailable; the other operations answered as a conflict; the contain check removed; a Mission whose own lifecycle cannot be read revoked from its stored row. D1484 item 12: a discharge under an unreadable parent, or of a Mission whose own lifecycle cannot be read, answered terminal_noop and recorded the occurrence, so the retry replayed terminal_noop once the parent read again and the entry never latched; it is now refused as unavailable and records nothing (discharge.test.ts). Mutant: the guard removed, killed."
+   "notes": "D1378 ruling 5 (k5). Witnessed: at the kernel, a child and a grandchild both observe as the unreadable sentinel, never parent_terminated, the gates (gateActive, gateDerivation) refuse, the child's refusal maps to no Mission member, and neither applyExpiry nor a cascade writes or emits anything; at the token endpoint, the child's JWT-bearer redemption is refused 503 temporarily_unavailable with Retry-After and neither member, its stored lifecycle and count unchanged, the same assertion redeems once the parent reads again, and once the parent reads as terminated the child ends parent_terminated. Partial: no endpoint assertion shows the transient answer, with neither member, for a grandchild, or for a refresh or Token Exchange under a Child Mission; those rest on the kernel gate refusal alone. #2095 (cold-read finding 2): re-quoted with the wire response. #2095 (dr4): re-quoted. Not asserted: the precedence of a readable state that ends or refuses the descendant over the unreadable ancestor at the token endpoint, and no rotation (the witness is a JWT-bearer redemption, which rotates nothing). #2095 (cold read of the D1380 wording): re-quoted. D1482: at the kernel, the child's own due revocation schedule commits at its deadline under an unreadable parent, and a sibling with no ending of its own stays unwritten; an unreadable ancestor blocking the descendant's own endings fails that witness (ending-precedence.test.ts). D1482 (re-review): an authorized revoke under an unreadable parent commits revoked at the decision as its requester's, at the kernel and through the record DELETE, and stands once the parent reads again; a suspend, complete or contain is refused as unavailable and writes nothing, and a revoke of a Mission whose own lifecycle cannot be read is refused the same way. Mutants, each killed: the revoke refused as a conflict, or as unavailable; the other operations answered as a conflict; the contain check removed; a Mission whose own lifecycle cannot be read revoked from its stored row. D1484 item 12: a discharge under an unreadable parent answered terminal_noop and recorded the occurrence, so the retry replayed terminal_noop once the parent read again and the entry never latched; it is now refused as unavailable, after the target's authorization, and records nothing: at the kernel on the direct route (discharge.test.ts, which also shows an unauthorized authority still refused not found, and the Mission's own unreadable lifecycle refused the same way, beyond this row), and at the Lifecycle endpoint on the forwarded route (discharge-carryover.test.ts). Mutants, each killed: the guard removed; the guard before the target's authorization; the guard on the direct route only."
   },
   {
    "id": "child-delegation.denial-reasons.parent-not-active-code",
@@ -90110,6 +90123,12 @@
     },
     {
      "file": "src/services/authorization-server/test/lifecycle-termination.test.ts",
+     "name": "the ancestor-termination projection (#705 witness 7) > a child reads terminated parent_terminated before its cascade commits and while that write fails, and materializing keeps the cause",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/lifecycle-termination.test.ts",
      "name": "a child's pending lineage revocation outranks its parent's ending, and commits with the source it staged (@spec mission-base#lifecycle, #2095, D1480 KF1) > a revocation reported once the Mission already reads ended through an ancestor stages nothing: a child's report and a grandchild's reuse, while no ending can be written, leave both parent_terminated at the parent's instant, unattributed",
      "level": "unit",
      "surface": "lifecycle-endpoint"
@@ -90121,7 +90140,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "D1484 item 3: the row Child Mission Carryover's D1482 fix rests on, citing the existing witnesses. A child under a parent revoked at its deadline ends parent_terminated at that deadline (ending-precedence.test.ts); a child and a grandchild whose transitions commit after the parent's, when the parent's commit lands, both carry the parent's instant (lifecycle-termination.test.ts); and on the Carryover path a grandchild decided at completion or on an earlier read carries its parent's deadline, not the completion's instant (carryover.test.ts)."
+   "notes": "D1484 item 3: the row Child Mission Carryover's D1482 fix rests on, citing existing witnesses. With the parent's commit: a child under a parent revoked at its deadline ends parent_terminated at that deadline (ending-precedence.test.ts), and a child and a grandchild the parent's cascade commits both carry the parent's instant (lifecycle-termination.test.ts, the lineage revocation describe). Later than the parent's: a parent terminated by a raw write without its cascade, its child and grandchild materialized afterwards, both at the parent's terminated_at (lifecycle-termination.test.ts, #705 witness 7). On the Carryover path: a grandchild decided at completion or on an earlier read carries its parent's deadline, not the completion's instant (carryover.test.ts). Re-review: the later-commit witness added and this note corrected."
   },
   {
    "id": "child-delegation.child-state.legacy-parent-no-instant",
@@ -90167,7 +90186,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "A contain transition on a parent narrows every existing non-terminal child entry justified by a contained parent entry, transitively, without changing any child's lifecycle state; a child holding no such entry is untouched.",
-    "local": "A protected event's narrowing and its propagation to every Child Mission are one transaction (kernel.containOnEvent), so a fault narrowing a child rolls back the parent's narrowing (503 at the protected-event endpoint), and the source's retry of the same event_id narrows parent and child once (D1482)."
+    "local": "A protected event's narrowing and its propagation to every Child Mission are one transaction (kernel.containOnEvent), so a fault narrowing a child rolls back the parent's narrowing (503 at the protected-event endpoint), and the source's retry of the same event_id narrows parent and child once (D1482). A Child Mission whose own lifecycle cannot be read is not skipped as terminal: the parent's narrowing is refused 503 and rolls back, and the same event_id, once the child reads again, narrows both (D1484)."
    },
    "level": "unit",
    "coverage": "tested",
@@ -90201,9 +90220,15 @@
      "name": "protected-event ingestion: JWS source verification -> deterministic containment > a fault narrowing a Child Mission rolls back the parent's narrowing too, answered 503; the same event_id, once the fault clears, narrows parent and child once (D1482)",
      "level": "endpoint",
      "surface": "propagation"
+    },
+    {
+     "file": "src/services/authorization-server/test/protected-events.test.ts",
+     "name": "protected-event ingestion: JWS source verification -> deterministic containment > a Child Mission whose own lifecycle cannot be read refuses the parent's narrowing 503, never skipped as ended; the same event_id, once the child reads again, narrows parent and child once (D1482, D1484)",
+     "level": "endpoint",
+     "surface": "propagation"
     }
    ],
-   "notes": "Containment profile composed (#412). #1463: under prefix entries, \"justified by it\" reaches a child entry within a contained parent entry, so the removals are widened onto the parent's approved entries before each child is narrowed. D1482 (re-review): a protected event's narrowing committed the parent alone, so a fault narrowing a child left the parent narrowed and the retry skipped the children; containOnEvent without its transaction fails the witness (protected-events.test.ts)."
+   "notes": "Containment profile composed (#412). #1463: under prefix entries, \"justified by it\" reaches a child entry within a contained parent entry, so the removals are widened onto the parent's approved entries before each child is narrowed. D1482 (re-review): a protected event's narrowing committed the parent alone, so a fault narrowing a child left the parent narrowed and the retry skipped the children; containOnEvent without its transaction fails the witness (protected-events.test.ts). D1484 (re-review of item 12): propagation read an unreadable child as terminal and skipped it, leaving it uncontained once it read again; it now refuses the narrowing (protected-events.test.ts). Mutant: the skip restored, killed."
   },
   {
    "id": "containment.selector-matching.exact-default-prefix-declared",
