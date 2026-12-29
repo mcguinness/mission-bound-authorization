@@ -735,6 +735,31 @@ describe("a pending ending is not undone by a parent's resume (D1482)", () => {
   });
 });
 
+describe("a child's own expiry during its parent's suspension, unless it ended earlier (@spec child-delegation#child-state, D1488)", () => {
+  it("a child held suspended whose expires_at passes during the suspension ends expired at its expires_at; a sibling whose revocation was accepted before its expires_at ends revoked at that instant, though its expires_at passed too; the parent's resume restores neither", () => {
+    const w = world();
+    const parent = w.approve();
+    const expiring = w.childOf(parent.id, "child-agent", at(100));
+    const revoked = w.childOf(parent.id, "child-agent", at(100));
+    w.kernel.bindGrant(revoked.id, "held-then-revoked");
+    w.kernel.transition(parent.id, "suspend");
+    for (const child of [expiring, revoked]) expect(w.kernel.get(child.id)).toMatchObject({ state: "suspended", projected_from: "active" });
+    // The revocation is accepted before expires_at; its write fails, so it is pending when expires_at passes.
+    w.clock.set(10);
+    w.failTerminationWrites();
+    w.report("held-then-revoked", "child-agent");
+    expect(w.staged("held-then-revoked")).toBe(1);
+    w.clock.set(200);
+    expect(w.kernel.observedRecord(expiring.id)?.termination).toEqual({ reason: "expired", terminated_at: at(100) });
+    expect(w.kernel.observedRecord(revoked.id)?.termination).toEqual({ reason: "revoked", terminated_at: at(10) });
+    w.restoreTerminationWrites();
+    w.kernel.transition(parent.id, "resume");
+    expect(w.kernel.get(parent.id)?.state).toBe("active");
+    expect(w.kernel.get(expiring.id)).toMatchObject({ state: "terminated", termination: { reason: "expired", terminated_at: at(100) } });
+    expect(w.kernel.get(revoked.id)).toMatchObject({ state: "terminated", termination: { reason: "revoked", terminated_at: at(10) } });
+  });
+});
+
 describe("late delivery: a revocation deadline before expires_at decides the ending however late it is first decided (status#mission-lifecycle-endpoint, D1486, D1482)", () => {
   it("a revocation deadline before expires_at, first decided after it, ends the Mission revoked at the deadline, and its child, with the same expires_at, parent_terminated at that deadline", () => {
     const w = world();
