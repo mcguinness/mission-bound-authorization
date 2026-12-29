@@ -1651,11 +1651,12 @@ exactly.<a href="#section-5-2.2.1" class="pilcrow">¶</a></p>
         <dd style="margin-left: 1.5em" id="section-5-2.6">
           <p id="section-5-2.6.1">An array of strings. Matches a Mission whose current lifecycle
 state equals any listed value, drawn from the issuance profile's
-open state space as extended by the profiles the deployment runs. A
-Mission at or past its <code>expires_at</code> is <code>terminated</code> with reason
-<code>expired</code> for this match and in its summary, whether or not that
-transition was persisted (<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>,
-Section "Mission Lifecycle").
+open state space as extended by the profiles the deployment runs.
+Unless it ended earlier, a Mission at or past its <code>expires_at</code> is
+<code>terminated</code> with reason <code>expired</code> at its <code>expires_at</code> for this match
+and in its summary, whether or not that transition was persisted
+(<span>[<a href="#I-D.draft-mcguinness-oauth-mission" class="cite xref">I-D.draft-mcguinness-oauth-mission</a>]</span>, Section "Mission
+Lifecycle").
 The AS <span class="bcp14">MUST NOT</span> refuse a filter for carrying a state value it does
 not produce; such a value matches no Mission.<a href="#section-5-2.6.1" class="pilcrow">¶</a></p>
 </dd>
@@ -2812,44 +2813,48 @@ this surface.<a href="#section-16-1" class="pilcrow">¶</a></p>
 <p id="appendix-A-1">[[ To be removed from the final specification ]]<a href="#appendix-A-1" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="appendix-A-2.1">
-          <p id="appendix-A-2.1.1">A bulk <code>revoke</code> is the base's <code>DELETE</code> on each member, with its own
-outcome, under the caller's bulk <code>revoke</code> authorization; a member
-that has already ended is unchanged.<a href="#appendix-A-2.1.1" class="pilcrow">¶</a></p>
+          <p id="appendix-A-2.1.1">A <code>filter.state</code> match and a summary report a Mission past its
+<code>expires_at</code> as <code>expired</code> only where it did not end earlier.<a href="#appendix-A-2.1.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.2">
-          <p id="appendix-A-2.2.1">Mission summaries carry <code>termination</code> beside <code>state</code>, and a
+          <p id="appendix-A-2.2.1">A bulk <code>revoke</code> is the base's <code>DELETE</code> on each member, with its own
+outcome, under the caller's bulk <code>revoke</code> authorization; a member
+that has already ended is unchanged.<a href="#appendix-A-2.2.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-2.3">
+          <p id="appendix-A-2.3.1">Mission summaries carry <code>termination</code> beside <code>state</code>, and a
 superseded Mission's <code>successor</code> inside it; for a transition period
 a terminal state value in <code>filter.state</code> matches a Mission
 terminated with that reason. <code>already_terminal</code> covers every
 terminated Mission and never reports a revocation or changes the
 recorded termination. The administrative <code>owner</code> is distinct from
-<code>approval_basis.consent_principal</code> (#705).<a href="#appendix-A-2.2.1" class="pilcrow">¶</a></p>
+<code>approval_basis.consent_principal</code> (#705).<a href="#appendix-A-2.3.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.3">
-          <p id="appendix-A-2.3.1">A bulk <code>suspend</code> whose <code>on_expiry</code> is <code>resume</code> needs the distinct or
+        <li class="normal" id="appendix-A-2.4">
+          <p id="appendix-A-2.4.1">A bulk <code>suspend</code> whose <code>on_expiry</code> is <code>resume</code> needs the distinct or
 elevated <code>resume</code> grant, checked at dry run and again at execute
 before any member changes. The caller is each committed schedule's
 committing party, an omitted schedule is preserved, and an execute
 must match the dry run's <code>suspend_until</code> as well as its <code>on_expiry</code>
-(#1002).<a href="#appendix-A-2.3.1" class="pilcrow">¶</a></p>
-</li>
-        <li class="normal" id="appendix-A-2.4">
-          <p id="appendix-A-2.4.1">A bulk <code>suspend</code> whose <code>on_expiry</code> is <code>revoke</code> needs the caller's
-bulk <code>revoke</code> authorization as well, checked at dry run and again
-at execute (#1535).<a href="#appendix-A-2.4.1" class="pilcrow">¶</a></p>
+(#1002).<a href="#appendix-A-2.4.1" class="pilcrow">¶</a></p>
 </li>
         <li class="normal" id="appendix-A-2.5">
-          <p id="appendix-A-2.5.1">The bulk token pins each member's state version. An execute skips a
+          <p id="appendix-A-2.5.1">A bulk <code>suspend</code> whose <code>on_expiry</code> is <code>revoke</code> needs the caller's
+bulk <code>revoke</code> authorization as well, checked at dry run and again
+at execute (#1535).<a href="#appendix-A-2.5.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="appendix-A-2.6">
+          <p id="appendix-A-2.6.1">The bulk token pins each member's state version. An execute skips a
 member whose version moved and reports it <code>stale_version</code>, and a
 terminated member still reports <code>already_terminal</code>. The pinned
 versions are the bulk-path form of the status profile's
-<code>expected_version</code> guard (#997, D995).<a href="#appendix-A-2.5.1" class="pilcrow">¶</a></p>
+<code>expected_version</code> guard (#997, D995).<a href="#appendix-A-2.6.1" class="pilcrow">¶</a></p>
 </li>
-        <li class="normal" id="appendix-A-2.6">
-          <p id="appendix-A-2.6.1">A <code>filter.state</code> value of <code>revoked</code>, <code>expired</code>, <code>completed</code>,
+        <li class="normal" id="appendix-A-2.7">
+          <p id="appendix-A-2.7.1">A <code>filter.state</code> value of <code>revoked</code>, <code>expired</code>, <code>completed</code>,
 <code>superseded</code>, or <code>cascaded</code> matches no Mission, like any other state
 value the AS does not produce: the issuance profile no longer reads
-those values as a state (#1504, D1006).<a href="#appendix-A-2.6.1" class="pilcrow">¶</a></p>
+those values as a state (#1504, D1006).<a href="#appendix-A-2.7.1" class="pilcrow">¶</a></p>
 </li>
       </ul>
 </section>
