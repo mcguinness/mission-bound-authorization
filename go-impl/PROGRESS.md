@@ -23,19 +23,27 @@ that fails at the intended assertion without the repair. Run `go test -count=1 .
 in each affected module under the [patch gates](PORT_PLAN.md#patch-and-learning-gates).
 A trace, fake, green experiment or planned test is not closure.
 
-- **AR-01 | Open, next private proof.** C10d `kernel/authority_cel.go` only
-  decides; `kernel/authority_model.go` has a context-free transform seam tested
-  with a fake and reuses the input schema. Keep decisions boolean and valueless.
-  Test real pinned CEL with bounded input, cost, cancellation and bounded output
-  construction. Strictly validate the result against its own contract. Assert
+- **AR-01 | Open, private proof.** Native Go implements the supported
+  standard resource semantics. Deployment decisions remain boolean CEL;
+  the earlier CEL transform experiment is not the selected design.
+  Strictly validate the result against its own contract. Assert
   [exact candidate and commitments](ARCHITECTURE.md#learning-sequence-and-integration-gates)
   for both cap orderings; independently reject widening against either input.
   Distinguish no overlap, missing transform, malformed output, cancellation and
   budget failure: no authority or fallback. A safe standalone private subset
   may land with full validation and refusal tests, explicitly rejecting all
   unsupported semantics. It does not close AR-01.
-  - **AR-01N | Private literal pairs.** `TestResourcePair` checks exact output;
-    `TestResourcePairBounds` rejects widening against either input.
+  - **AR-01N | Native pair design accepted.** `kernel/pair.go` and `kernel/resource_pair.go`
+    prove one bounded literal pair with separate proposal and ceiling checks.
+    `TestResourcePair` asserts exact ordered intersection: a proper subset can
+    silently omit permitted actions. Repository actions reuse the same rules
+    with different data only; the distinct-type AR-07 proof remains pending.
+    Passed: `go -C go-impl test -count=1 ./kernel -run ResourcePair`.
+  - **Private set derivation | Reviewed proof.** `kernel/pair.go:98`
+    validates both nonempty sets before matching, preserves ordered fragments
+    and duplicates, and discards all output on failure or cancellation. One
+    Intent target, literal actions, at most 64 pairs. No issuer wiring or mapping.
+    `TestResourceSet` and `TestResourceSetCancellation` passed with `go test -race -count=1 ./...` and `go vet ./...`.
 - **AR-02 | Open, first repair after AR-01.** C19 `287e94aa2` hardwires
   `issuer/pending.go` to public `ValidatePaymentProposal` in `kernel/payment_proposal.go`
   with rewritten CEL source. Replace that dependency with deployment-selected
