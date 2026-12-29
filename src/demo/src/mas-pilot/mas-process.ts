@@ -7,6 +7,7 @@
  */
 
 import { type ChildProcess, spawn } from "node:child_process";
+import { stopChild } from "./launcher.js";
 import type { StatusClientRegistration } from "./mas-as.js";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -39,6 +40,8 @@ export interface MasProcessOptions {
   scopeBindings?: string;
   /** Serve the MAS's operator console on an ephemeral loopback port behind a bearer generated here (#1561). */
   operatorConsole?: boolean;
+  /** How long the process has to print its ready line (default 60 s). */
+  readyTimeoutMs?: number;
 }
 
 export interface MasProcess {
@@ -49,7 +52,7 @@ export interface MasProcess {
   setClockOffset: (offsetMs: number) => Promise<void>;
   /** The MAS's operator console and its bearer, where `operatorConsole` asked for one (#1561). */
   console?: { url: string; token: string };
-  /** SIGTERM, and resolve once the process has exited. */
+  /** SIGTERM, then SIGKILL after 5 s, and resolve once the process has exited. */
   stop: () => Promise<void>;
   output: () => string;
 }
@@ -86,8 +89,12 @@ export async function startMasProcess(opts: MasProcessOptions): Promise<MasProce
     ...(opts.scopeBindings ? { MAS_PILOT_SCOPE_BINDINGS: opts.scopeBindings } : {}),
     ...(opts.recordOperatorSecret ? { MAS_PILOT_RECORD_OPERATOR_SECRET: opts.recordOperatorSecret } : {}),
     ...(consoleToken ? { MAS_PILOT_OPERATOR_TOKEN: consoleToken, MAS_PILOT_OPERATOR_CONSOLE_PORT: "0" } : {}),
+    // D1482: its stdin is a pipe this process never writes, so the MAS shuts
+    // down when this process exits, however it exits, and no test leaves one
+    // running.
+    MAS_PILOT_EXIT_WITH_PARENT: "1",
   });
-  const child = spawn(process.execPath, ["--import", TSX_LOADER, SERVE_ENTRY], { env, stdio: ["ignore", "pipe", "pipe", "ipc"] });
+  const child = spawn(process.execPath, ["--import", TSX_LOADER, SERVE_ENTRY], { env, stdio: ["pipe", "pipe", "pipe", "ipc"] });
   let out = "";
   child.stdout?.on("data", (d: Buffer) => {
     out += d.toString();
@@ -96,20 +103,35 @@ export async function startMasProcess(opts: MasProcessOptions): Promise<MasProce
     out += d.toString();
   });
   const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
-  await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`the MAS process did not start within 60 s\n${out}`)), 60_000);
-    const check = () => {
-      if (out.includes("mas-pilot: ready")) {
-        clearTimeout(timer);
+  const readyTimeoutMs = opts.readyTimeoutMs ?? 60_000;
+  // D1482: a startup that fails stops the process it started.
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const check = () => {
+        if (!out.includes("mas-pilot: ready")) return;
+        settle();
         resolve();
-      }
-    };
-    child.stdout?.on("data", check);
-    void exited.then(() => {
-      clearTimeout(timer);
-      reject(new Error(`the MAS process exited before it was ready\n${out}`));
+      };
+      const timer = setTimeout(() => {
+        settle();
+        reject(
+          Object.assign(new Error(`the MAS process did not start within ${readyTimeoutMs} ms\n${out}`), { pid: child.pid }),
+        );
+      }, readyTimeoutMs);
+      const settle = () => {
+        clearTimeout(timer);
+        child.stdout?.off("data", check);
+      };
+      child.stdout?.on("data", check);
+      void exited.then(() => {
+        settle();
+        reject(new Error(`the MAS process exited before it was ready\n${out}`));
+      });
     });
-  });
+  } catch (e) {
+    await stopChild(child);
+    throw e;
+  }
 
   let next = 0;
   const pending = new Map<number, (reply: { ok: boolean; missionId?: string; error?: string }) => void>();
@@ -126,7 +148,10 @@ export async function startMasProcess(opts: MasProcessOptions): Promise<MasProce
     });
 
   const consoleUrl = /mas-pilot: operator console (\S+)/.exec(out)?.[1];
-  if (consoleToken && !consoleUrl) throw new Error(`the MAS process printed no operator console address\n${out}`);
+  if (consoleToken && !consoleUrl) {
+    await stopChild(child);
+    throw new Error(`the MAS process printed no operator console address\n${out}`);
+  }
   return {
     child,
     ...(consoleToken && consoleUrl ? { console: { url: consoleUrl, token: consoleToken } } : {}),
@@ -138,10 +163,7 @@ export async function startMasProcess(opts: MasProcessOptions): Promise<MasProce
     setClockOffset: async (offsetMs) => {
       await ask({ op: "clock", offsetMs });
     },
-    stop: async () => {
-      if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
-      await exited;
-    },
+    stop: () => stopChild(child),
     output: () => out,
   };
 }
