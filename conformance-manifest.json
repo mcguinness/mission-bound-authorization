@@ -59,8 +59,8 @@
     "content_sha256": "c26a5cbfc14ae8251e451d768cbc01d330bd66cd02e58a6f8d820d7a343aa427"
    },
    "draft-mcguinness-oauth-mission-management.md": {
-    "revision": "097f5950cfb05d9a2101fdb3a16d45ee0423cc44",
-    "content_sha256": "bb075bee309a049937dec49644c8f54e10d47545a328afccf492365ad140a87f"
+    "revision": "9bfc32b002ac8feaad268389590154cdcf10e551",
+    "content_sha256": "640bc6c60e64ae09c71bda3b50661a91ca63751c9ae02e5f93a5c401dc9262b0"
    },
    "draft-mcguinness-oauth-mission-template.md": {
     "revision": "772e65079adedab490a4448dd5b3b7acb064e10b",
@@ -111,8 +111,8 @@
     "content_sha256": "fc686f5f5c8911967e95a865b3b074db0d400b384282d85054d1539b488be78c"
    },
    "draft-mcguinness-oauth-mission-child-delegation.md": {
-    "revision": "6f4bf8d029d0a1959e0a295e2fb182c94763a3e9",
-    "content_sha256": "a45fd3f80ebd03dd05df75c6b77db077652be08b13cd24869d136c1514d186a0"
+    "revision": "3a5ede2bf588401a9be66a9a49276acb19d6f91d",
+    "content_sha256": "13ae02ef13769684a8a5bab67b68fba2fa12b1aae22f8946e7ed99cf6c697fb2"
    },
    "draft-mcguinness-oauth-mission-derivation-limits.md": {
     "revision": "44fc2a4d13864d8c9834d531823659c6c89a58c4",
@@ -20569,6 +20569,50 @@
    "coverage": "todo",
    "tests": [],
    "notes": "#2095: item 5 states the base's resource_metadata and mission_required members, which the error table's row also names. No reference resource server under this binding is cited for the challenge members yet; the base-only bounded-work demo asserts mission_denial=\"mission_required\" (src/demo/test/bounded-work/independent.test.ts), which is not this binding's resource server."
+  },
+  {
+   "id": "core.introspection.active-only-when-mission-active",
+   "spec": "draft-mcguinness-oauth-mission.md",
+   "anchor": "composite-active",
+   "text": "the AS MUST return `active: true` only when the access token passes that section's checks (valid signature, unexpired, and not individually revoked) and the Mission is `active`",
+   "role": "AS",
+   "strength": "MUST",
+   "applicability": {
+    "kind": "capability",
+    "capability": "core.introspection"
+   },
+   "profiles": [
+    "issuance",
+    "runtime-enforced"
+   ],
+   "surface": "introspection",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "an otherwise valid token introspects `active: true` only while its Mission is `active`: on a terminated Mission it introspects `active: false`, and while the Mission's lifecycle, its own or an ancestor's, cannot be read, the access token and the refresh token each introspect exactly `{active: false}`, reporting no lifecycle fact; once the lifecycle reads `active` again the same tokens introspect `active: true`"
+   },
+   "level": "endpoint",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/introspection-endpoint.test.ts",
+     "name": "composite non-active: active:false WITH mission.state (@spec mission#composite-active) > revoked Mission + valid token: only { active, mission }, state terminated with termination revoked, NO top-level or mission authorization_details",
+     "level": "endpoint",
+     "surface": "introspection"
+    },
+    {
+     "file": "src/services/authorization-server/test/introspection-endpoint.test.ts",
+     "name": "a Mission whose lifecycle cannot be read: bare active:false, no invented lifecycle facts (@spec mission#composite-active, mission#introspection, D1488 item 2) > the access token and the refresh token introspect exactly { active: false } while the Mission's own lifecycle cannot be read, an unrecognized state or an unreadable termination; once it reads again both are active",
+     "level": "endpoint",
+     "surface": "introspection"
+    },
+    {
+     "file": "src/services/authorization-server/test/introspection-endpoint.test.ts",
+     "name": "a Mission whose lifecycle cannot be read: bare active:false, no invented lifecycle facts (@spec mission#composite-active, mission#introspection, D1488 item 2) > a Mission under a parent whose lifecycle cannot be read introspects { active: false } for both tokens, never parent_terminated; once the parent reads again both are active",
+     "level": "endpoint",
+     "surface": "introspection"
+    }
+   ],
+   "notes": "D1488 item 2. An unreadable lifecycle establishes no termination, so the terminated-Mission requirement (core.introspection.composite-active) does not apply and the response carries no `mission` member. A row stored `terminated` whose termination record cannot be read is also bare `active: false`: `mission.termination` cannot be supplied without inventing a reason (the D1488 review record flags it)."
   },
   {
    "id": "core.introspection.composite-active",
@@ -89977,10 +90021,10 @@
    "notes": "#1118 (D326) specification slice. Unconditional: the clause binds every Child-Mission-capable Mission Issuer on either basis, and carves out carryover replacements itself. The reference AS copies the parent's authority_source verbatim (child-delegation.ts); the candidate witness 'a Child Mission carries the parent's source verbatim' in src/services/authorization-server/test/authority-source.test.ts is not mapped or mutation-proved under this row."
   },
   {
-   "id": "child-delegation.child-state.own-expiry-precedence",
+   "id": "child-delegation.child-state.own-expiry-during-suspension",
    "spec": "draft-mcguinness-oauth-mission-child-delegation.md",
    "anchor": "child-state",
-   "text": "the child is `terminated` with reason `expired`, not `parent_terminated`.",
+   "text": "Unless it ended earlier, a child whose own `expires_at` passes during the suspension is `terminated` with reason `expired` at its `expires_at`: expiry takes precedence over the projected `suspended` state.",
    "role": "AS",
    "strength": "stated",
    "applicability": {
@@ -89990,7 +90034,35 @@
    "surface": "lifecycle-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "a child whose own `expires_at` is at or before its parent's terminal cascade terminates with reason `expired`, not `parent_terminated`, on the ordinary cascade and on the Child Mission Carryover path"
+    "normative": "a child held `suspended` by its parent's suspension whose own `expires_at` passes during it reads and commits `terminated` with reason `expired` at its `expires_at`, and the parent's resume does not restore it; a held child whose revocation was accepted before its `expires_at` ends `revoked` at that instant instead"
+   },
+   "level": "unit",
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/ending-precedence.test.ts",
+     "name": "a child's own expiry during its parent's suspension, unless it ended earlier (@spec child-delegation#child-state, D1488) > a child held suspended whose expires_at passes during the suspension ends expired at its expires_at; a sibling whose revocation was accepted before its expires_at ends revoked at that instant, though its expires_at passed too; the parent's resume restores neither",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
+    }
+   ],
+   "notes": "D1488 item 3: the sentence carries \"unless it ended earlier\" and \"at its `expires_at`\". The witness holds two children of one suspended parent past their shared `expires_at`: one ends `expired` at it, and one whose revocation was accepted, its write failing, before `expires_at` ends `revoked` at the acceptance; neither is restored at the resume."
+  },
+  {
+   "id": "child-delegation.child-state.own-expiry-precedence",
+   "spec": "draft-mcguinness-oauth-mission-child-delegation.md",
+   "anchor": "child-state",
+   "text": "the child, unless it ended earlier, is `terminated` with reason `expired` at its `expires_at`, not `parent_terminated`.",
+   "role": "AS",
+   "strength": "stated",
+   "applicability": {
+    "kind": "unconditional"
+   },
+   "profiles": [],
+   "surface": "lifecycle-endpoint",
+   "assertion": "output-bound",
+   "observation": {
+    "normative": "a child whose own `expires_at` is at or before its parent's terminal cascade terminates with reason `expired` at its `expires_at`, not `parent_terminated`, on the ordinary cascade and on the Child Mission Carryover path, unless it ended earlier: an earlier ending of its own, or its parent's termination before its `expires_at`, stands"
    },
    "level": "unit",
    "coverage": "tested",
@@ -90036,9 +90108,15 @@
      "name": "the order in which a lineage's siblings are created or walked changes no ending (D1482) > two children, each with a child, created in either order and decided by any path: each Mission ends by its own earliest ending, with the same time and attribution",
      "level": "unit",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/ending-precedence.test.ts",
+     "name": "late delivery: a revocation deadline before expires_at decides the ending however late it is first decided (status#mission-lifecycle-endpoint, D1486, D1482) > a revocation deadline before expires_at, first decided after it, ends the Mission revoked at the deadline, and its child, with the same expires_at, parent_terminated at that deadline",
+     "level": "unit",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "#1674: a carried row whose own expiry arrives before the completion commit is excluded and recorded `expired` under a plan committing state changes. D1482: in the shared precedence, expiry is first at equal instants. The tie order reversed, or the ancestor first at ties, fails the equal-instant witnesses (ending-precedence.test.ts, lifecycle-termination.test.ts, carryover.test.ts). A child whose own expires_at precedes its parent's later revocation ends expired at it, whichever sibling was created first (D1482). D1486: the carryover witness also asserts revoked, at the schedule's deadline, for a child whose own revoke deadline precedes an expires_at at or before the cascade; the sentence names only expiry for that case, and its wording is open with the owner (D1487)."
+   "notes": "#1674: a carried row whose own expiry arrives before the completion commit is excluded and recorded `expired` under a plan committing state changes. D1482: in the shared precedence, expiry is first at equal instants. The tie order reversed, or the ancestor first at ties, fails the equal-instant witnesses (ending-precedence.test.ts, lifecycle-termination.test.ts, carryover.test.ts). A child whose own expires_at precedes its parent's later revocation ends expired at it, whichever sibling was created first (D1482). D1488: \"unless it ended earlier\" is witnessed on the carryover path by the row whose own revocation fell due before its expires_at (revoked at its deadline) and on the ordinary cascade by the child whose parent's revocation deadline precedes their shared expires_at (parent_terminated at that deadline). Every witness asserts `terminated_at` equal to the child's `expires_at` where expiry wins."
   },
   {
    "id": "child-delegation.child-state.projection-before-materialization",
@@ -90070,9 +90148,15 @@
      "name": "Child Mission Carryover decides each row by the shared ending precedence at one instant (@spec child-delegation#child-state, child-delegation#cascade, D1482) > a grandchild under a child whose own revocation fell due before completion ends at its parent's instant, with its parent as origin, whether completion or a read decides it first (child-delegation#child-state, D1482)",
      "level": "unit",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "the parent's revocation past an unreadable descendant (@spec mission-base#management, child-delegation#cascade, mission-base#gating, D1488) > the operator's DELETE of the parent is 204 and ends it revoked with every readable descendant parent_terminated; an unreadable child, an unreadable grandchild and a grandchild under the unreadable child are not written and no gate admits them; once they read again each reads parent_terminated",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "D1482: carryover decides a row as a read does, so a grandchild read before completion and one completion decides record the same termination."
+   "notes": "D1482: carryover decides a row as a read does, so a grandchild read before completion and one completion decides record the same termination. D1488 item 5: descendants the parent's cascade could not read, and a grandchild under one of them, read `parent_terminated` with the parent as origin once they read again, though no transition of theirs committed."
   },
   {
    "id": "child-delegation.child-state.unreadable-ancestor-transient",
@@ -122372,9 +122456,15 @@
      "name": "the Mission request lifetime and the Mission Record endpoint's representations and outages > answers an operator DELETE with 204 once the Mission has ended while grant storage, and with it token issuance, is unavailable; the lineage stays refused and a later DELETE finishes the cleanup (@spec mission-base#management)",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "the parent's revocation past an unreadable descendant (@spec mission-base#management, child-delegation#cascade, mission-base#gating, D1488) > the operator's DELETE of the parent is 204 and ends it revoked with every readable descendant parent_terminated; an unreadable child, an unreadable grandchild and a grandchild under the unreadable child are not written and no gate admits them; once they read again each reads parent_terminated",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "A separately registered operator uses bodyless Basic DELETE with no access token. A wrong credential and an out-of-policy owner are refused. With grant storage failing, so that the lineage cannot refresh, the operator DELETE answers 204 once the ending commits; the lineage stays refused with mission_error, and a later DELETE removes the grant."
+   "notes": "A separately registered operator uses bodyless Basic DELETE with no access token. A wrong credential and an out-of-policy owner are refused. With grant storage failing, so that the lineage cannot refresh, the operator DELETE answers 204 once the ending commits; the lineage stays refused with mission_error, and a later DELETE removes the grant. D1488 item 5: the operator's DELETE of a parent commits past an unreadable child and an unreadable grandchild, the emergency termination path while the propagation limitation stands (PLAN O-48): 204, the parent `revoked`, its readable child `parent_terminated`, the unreadable rows and a grandchild under them unwritten and refused by the gate."
   },
   {
    "id": "base.token-response.no-downgrade",
@@ -128453,7 +128543,7 @@
    "surface": "lifecycle-endpoint",
    "assertion": "output-bound",
    "observation": {
-    "normative": "A Mission read returns `id`, `issuer`, `state`, `expires_at` and, once terminated, `termination`."
+    "normative": "A Mission read returns `id`, `issuer`, `state`, `expires_at` and, once terminated, `termination`. Where the Mission's lifecycle, its own or an ancestor's, cannot be read, the read reports no state it has not established: after authorization it answers 503 `unavailable` with no `ETag` and writes nothing, and once the lifecycle reads again it returns 200 with that state; a recorded termination with an unfamiliar reason is established and reads as recorded."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -128469,9 +128559,21 @@
      "name": "Mission requests and the Mission Record endpoint > advertises one record URL, separates scope from ownership and signs a fresh read after operator DELETE",
      "level": "endpoint",
      "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "the JSON read of a Mission whose lifecycle cannot be read (@spec mission-base#record, mission-base#gating, D1488 item 2) > answers 503 unavailable with no tag after authorization, for the Mission's own unreadable lifecycle and for a Mission under an unreadable parent, writing nothing; another client's Mission stays the unknown-identifier 404; once the state reads again the read is 200 with its tag",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-conditional-revocation.test.ts",
+     "name": "the JSON read of a Mission whose lifecycle cannot be read (@spec mission-base#record, mission-base#gating, D1488 item 2) > reads a recorded termination whose reason this AS does not recognize as recorded: an unfamiliar reason is an established ending, not an unreadable lifecycle",
+     "level": "endpoint",
+     "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "The test matches the active JSON object exactly and checks the termination reason on a subsequent read. A signed projection is separate from Approved Authority."
+   "notes": "The test matches the active JSON object exactly and checks the termination reason on a subsequent read. A signed projection is separate from Approved Authority. D1488 item 2: the JSON read refuses an unreadable lifecycle as the signed read does (status.response.state-required). The ancestor case links the client's own Mission under another client's damaged parent by copying a real child's lineage columns, since the reference policy admits no client of that file as a child actor."
   },
   {
    "id": "base.disclosure.opaque-association",
