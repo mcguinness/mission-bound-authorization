@@ -1215,6 +1215,21 @@ describe("a due schedule whose transition cannot be persisted (@spec status#miss
     await clock.advance(0);
   });
 
+  it("commits a due revoke deadline before a record DELETE answers: 503 while it cannot be written, then 204 with the Mission terminated revoked at its deadline, as the schedule's (D1482)", async () => {
+    const m = approve();
+    const until = at(30);
+    expect((await op(owner, { mission_id: m.id, operation: "suspend", suspend_until: until, on_expiry: "revoke" })).status).toBe(200);
+    const suspended = stored(as.kernel, m.id);
+    clock.skip(30_000);
+    failNextWrite();
+    expect(await revoke(m.id)).toBe(503);
+    expect(stored(as.kernel, m.id)).toEqual(suspended);
+    expect(await revoke(m.id)).toBe(204);
+    expect(as.kernel.get(m.id)).toMatchObject({ state: "terminated", termination: { reason: "revoked", terminated_at: until } });
+    expect(as.kernel.transitionAttributions(m.id).at(-1)).toMatchObject({ operation: "revoke", cause: "schedule" });
+    await clock.advance(0);
+  });
+
   it("reports the state another request committed when the due write loses the race, never unavailable", async () => {
     const m = approve();
     expect((await op(operator, { mission_id: m.id, operation: "suspend", suspend_until: at(30), on_expiry: "resume" })).status).toBe(200);

@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type Provider from "oidc-provider";
 import { LifecycleConflictError, type MissionKernel, StaleVersionError } from "../kernel/kernel.js";
+import { UNKNOWN_TERMINATION_REASON } from "../kernel/termination.js";
 import type { MissionRecord } from "../kernel/types.js";
 import type { KoaCtx } from "./provider.js";
 
@@ -339,7 +340,12 @@ export async function serveRecord(
       return preconditionFailed();
     }
     if (!read) {
-      if (record.state !== "terminated") {
+      // D1482: an ending only observed (a due schedule, or expiry, not yet
+      // written) commits before it answers the request, and a due schedule
+      // that cannot be written is 503. The unreadable lifecycle an unreadable
+      // ancestor gives is no ending, so the revocation proceeds.
+      const ended = record.state === "terminated" ? kernel.currentRecord(id) : undefined;
+      if (ended?.state !== "terminated" || ended.termination?.reason === UNKNOWN_TERMINATION_REASON) {
         // @spec status#conditional-revocation (D1426): a listed tag matched
         // the representation at this version, so the revocation commits only
         // at that version; a commit since, the expiry clock's included, is
