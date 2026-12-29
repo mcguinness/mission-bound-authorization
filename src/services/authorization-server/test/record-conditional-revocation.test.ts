@@ -504,7 +504,8 @@ describe("If-Match on the record DELETE: the condition, its order and its atomic
     } finally {
       spy.mockRestore();
     }
-    expect(stored(conditional.id)).toMatchObject({ state: "terminated", termination: { reason: "expired" } });
+    // D1484 item 9: expiry wins with its original instant, not the DELETE's.
+    expect(stored(conditional.id)).toMatchObject({ state: "terminated", termination: { reason: "expired", terminated_at: conditional.expires_at } });
     expect(revokedEvents(conditional.id)).toHaveLength(0);
     // Created after the first crossing, so it is active when the DELETE observes it.
     const unconditional = mission(60_000);
@@ -516,7 +517,8 @@ describe("If-Match on the record DELETE: the condition, its order and its atomic
     } finally {
       spy.mockRestore();
     }
-    expect(stored(unconditional.id)).toMatchObject({ state: "terminated", termination: { reason: "expired" } });
+    // D1484 item 9: expiry wins with its original instant, not the DELETE's.
+    expect(stored(unconditional.id)).toMatchObject({ state: "terminated", termination: { reason: "expired", terminated_at: unconditional.expires_at } });
     expect(revokedEvents(unconditional.id)).toHaveLength(0);
   });
 

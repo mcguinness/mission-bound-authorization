@@ -121443,7 +121443,7 @@
      "surface": "lifecycle-endpoint"
     }
    ],
-   "notes": "Stage 3 W2 slice 1 (D1422 3b, D1426). Reference AS, base Mission Record endpoint (mission-record.ts). The revoke commits by compare-and-set at the version the tag was computed from."
+   "notes": "Stage 3 W2 slice 1 (D1422 3b, D1426). Reference AS, base Mission Record endpoint (mission-record.ts). The revoke commits by compare-and-set at the version the tag was computed from. D1484 item 9 confirms D1426: when expiry wins, the Mission ends expired at its expires_at, the 204 or 412 unchanged; the atomic-expiry witness asserts the instant."
   },
   {
    "id": "submission-evidence.presenter-binding.match-established",
