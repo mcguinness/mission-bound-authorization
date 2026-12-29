@@ -43,6 +43,7 @@ import {
   type LifecycleCommit,
   LifecycleConflictError,
   MissionKernel,
+  type MissionRecord,
   mintChildGrant,
   readStatusBit,
   STATUS_VALID,
@@ -984,5 +985,69 @@ describe("lifecycle endpoint operation: contain (end-to-end)", () => {
       contained,
       { version: 3, operation: "complete", cause: "request", actingParty: { id: "svc:console", kind: "service-principal" }, committedAt: expect.any(String) },
     ]);
+  });
+
+  it("refuses a contain 503 while a Child Mission, or a grandchild behind a readable child, that it reaches cannot be read, committing nothing at any level; once each reads again the same event_id narrows parent, child and grandchild exactly once, and a repeat changes nothing (D1484, D1486)", async () => {
+    const parent = as.kernel.approve({
+      intent: validateMissionIntent(
+        JSON.stringify({ goal: "Pay Acme invoices for Q3", target_resources: [CANONICAL_RESOURCE], expires_at: EXPIRES_AT }),
+      ),
+      subject: { iss: ISSUER, sub: "alice" },
+      approver: { iss: ISSUER, sub: "bob" },
+      clientId: "ap-agent",
+      approvalEventId: "apev-cnt-e2e-unreadable",
+    });
+    const descend = (parentId: string, proposed: AuthorityEntry[]) =>
+      createChildMission(as.kernel, {
+        parentId,
+        intent: validateMissionIntent(
+          JSON.stringify({ goal: "Schedule Acme payments", target_resources: [CANONICAL_RESOURCE], expires_at: EXPIRES_AT }),
+        ),
+        proposedAuthority: proposed,
+        childActor: { sub: "subagent-invoice-extractor", sub_profile: "ai_agent" },
+      }).child;
+    const child = descend(parent.id, parent.authority_set);
+    const grandchild = descend(child.id, child.authority_set);
+    const ids = [parent.id, child.id, grandchild.id];
+    const removed = "payments:payment.schedule";
+    expect(as.kernel.effectiveAuthoritySet(grandchild).flatMap((e) => e.actions)).toContain(removed);
+    const containBody = {
+      operation: "contain",
+      event: ev("evt-e2e-unreadable"),
+      remove: [{ resource: CANONICAL_RESOURCE, actions: [removed] }],
+    };
+    const setLifecycle = (id: string, state: string, termination: string | null) =>
+      as.kernel.db.prepare("UPDATE missions SET state = ?, termination_json = ? WHERE id = ?").run(state, termination, id);
+    const rows = () =>
+      ids.map(
+        (id) =>
+          as.kernel.db.prepare("SELECT state, termination_json, containment_json, version FROM missions WHERE id = ?").get(id) as {
+            version: number;
+          },
+      );
+    const before = rows();
+    for (const unreadable of [child.id, grandchild.id]) {
+      setLifecycle(unreadable, "terminated", "{not json");
+      try {
+        const refused = await lifecycle(parent.id, containBody);
+        expect(refused.status, unreadable).toBe(503);
+      } finally {
+        setLifecycle(unreadable, "active", null);
+      }
+      expect(rows(), unreadable).toEqual(before);
+    }
+    const retried = await lifecycle(parent.id, containBody);
+    expect(retried.status).toBe(200);
+    expect(await retried.json()).toMatchObject({ id: parent.id, containment_version: 1 });
+    const after = rows();
+    for (const [i, id] of ids.entries()) {
+      expect(after[i]?.version, id).toBe((before[i]?.version as number) + 1);
+      const record = as.kernel.get(id) as MissionRecord;
+      expect(record.containment?.containment_version, id).toBe(1);
+      expect(as.kernel.effectiveAuthoritySet(record).flatMap((e) => e.actions), id).not.toContain(removed);
+    }
+    const repeat = await lifecycle(parent.id, containBody);
+    expect(repeat.status).toBe(200);
+    expect(rows()).toEqual(after);
   });
 });

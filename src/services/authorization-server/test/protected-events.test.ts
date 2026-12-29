@@ -265,6 +265,67 @@ describe("protected-event ingestion: JWS source verification -> deterministic co
     expect(as.kernel.get(child.id)?.containment?.containment_version).toBe(1);
   });
 
+  it("a grandchild behind a readable child, reached by the narrowing while it cannot be read, refuses the protected event 503 with nothing committed or retained at any level; the same event_id, once it reads again, narrows parent, child and grandchild exactly once, and a repeat commits nothing (D1486)", async () => {
+    const m = approve();
+    const descend = (parentId: string) =>
+      createChildMission(as.kernel, {
+        parentId,
+        intent: intent("Send Acme remittances"),
+        proposedAuthority: authority(),
+        childActor: { sub: "subagent-invoice-extractor", sub_profile: "ai_agent" },
+      }).child;
+    const child = descend(m.id);
+    const grandchild = descend(child.id);
+    const ids = [m.id, child.id, grandchild.id];
+    const rows = () =>
+      ids.map(
+        (id) =>
+          as.kernel.db.prepare("SELECT state, termination_json, containment_json, version FROM missions WHERE id = ?").get(id) as {
+            version: number;
+          },
+      );
+    const setGrandchild = (state: string, termination: string | null) =>
+      as.kernel.db.prepare("UPDATE missions SET state = ?, termination_json = ? WHERE id = ?").run(state, termination, grandchild.id);
+    const event = eventPayload(m.id, "content.tainted_read", "svc:soc", "ev-unreadable-grandchild-1");
+    const before = rows();
+    setGrandchild("terminated", "{not json");
+    try {
+      expect(await post(m.id, await sign(soc, event))).toEqual({
+        status: 503,
+        body: { error: "temporarily_unavailable" },
+        retryAfter: "5",
+      });
+    } finally {
+      setGrandchild("active", null);
+    }
+    expect(rows()).toEqual(before);
+    expect(as.issuerEvidence.forMission(m.id)).toEqual({ ingestion: [], containment: [] });
+
+    const retry = await post(m.id, await sign(soc, event));
+    expect(retry.status, JSON.stringify(retry.body)).toBe(200);
+    expect(retry.body.containment_version).toBe(1);
+    const after = rows();
+    for (const [i, id] of ids.entries()) {
+      expect(after[i]?.version, id).toBe((before[i]?.version as number) + 1);
+      expect(as.kernel.get(id)?.containment?.containment_version, id).toBe(1);
+      expect(effectiveActions(id), id).not.toContain("payments:remittance.send");
+    }
+    expect(as.issuerEvidence.forMission(m.id).containment.map((e) => [e.prior_containment_version, e.new_containment_version])).toEqual([[0, 1]]);
+
+    const repeat = await post(m.id, await sign(soc, event));
+    expect(repeat.status, JSON.stringify(repeat.body)).toBe(200);
+    expect(rows()).toEqual(after);
+    // The repeat commits no second transition: one attributed narrowing, and
+    // no evidence of a containment change beyond the first.
+    expect(as.kernel.transitionAttributions(m.id)).toHaveLength(1);
+    expect(
+      as.issuerEvidence
+        .forMission(m.id)
+        .containment.filter((e) => e.new_containment_version > e.prior_containment_version)
+        .map((e) => [e.prior_containment_version, e.new_containment_version]),
+    ).toEqual([[0, 1]]);
+  });
+
   it("a protected event for a Mission past its expires_at is refused 409 mission_terminal, and the expired transition discovering it committed stands (D1482)", async () => {
     const m = approve();
     as.kernel.db.prepare("UPDATE missions SET expires_at = ? WHERE id = ?").run(new Date(Date.now() - 1000).toISOString(), m.id);

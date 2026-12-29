@@ -795,6 +795,78 @@ describe("a discharge propagated to a Child Mission whose lifecycle cannot be re
   });
 });
 
+describe("a discharge propagated past one level of Child Missions while a lifecycle cannot be read (@spec discharge#discharge-commit, D1484 item 12, D1486)", () => {
+  const setLifecycle = (kernel: MissionKernel, id: string, state: string, termination: string | null) =>
+    kernel.db.prepare("UPDATE missions SET state = ?, termination_json = ? WHERE id = ?").run(state, termination, id);
+  const row = (kernel: MissionKernel, id: string) =>
+    kernel.db.prepare("SELECT state, termination_json, version, discharged_json FROM missions WHERE id = ?").get(id) as {
+      version: number;
+    };
+  const occurrences = (kernel: MissionKernel) =>
+    (kernel.db.prepare("SELECT COUNT(*) AS n FROM discharge_events").get() as { n: number }).n;
+  const lineage = (kernel: MissionKernel, grandchildActions: string[]) => {
+    const parent = approve(kernel, [closing(["payments:invoice.read"]), closing(["payments:journal.write"])]);
+    const child = createChildMission(kernel, {
+      parentId: parent.id,
+      intent: intent("Read invoices and post journal entries"),
+      proposedAuthority: [closing(["payments:invoice.read"]), closing(["payments:journal.write"])],
+      childActor: { sub: "sub-agent", sub_profile: "ai_agent" },
+    }).child;
+    const grandchild = createChildMission(kernel, {
+      parentId: child.id,
+      intent: intent("One step of the close"),
+      proposedAuthority: [closing(grandchildActions)],
+      childActor: { sub: "sub-agent-2", sub_profile: "ai_agent" },
+    }).child;
+    return { parent, child, grandchild };
+  };
+
+  it("a grandchild that the discharge reaches through a readable child refuses it as a whole, nothing latched at any level and no occurrence; once the grandchild reads again the same occurrence latches each Mission exactly once, and a repeat replays it and changes nothing", () => {
+    const kernel = deepKernel();
+    const { parent, child, grandchild } = lineage(kernel, ["payments:journal.write"]);
+    const ids = [parent.id, child.id, grandchild.id];
+    const recorded = occurrences(kernel);
+    setLifecycle(kernel, grandchild.id, "terminated", "{not json");
+    const before = ids.map((id) => row(kernel, id));
+    expect(() => dischargeEntry(kernel, parent, "payments:journal.write", "close-grandchild")).toThrow(MissionStateUnavailableError);
+    expect(ids.map((id) => row(kernel, id))).toEqual(before);
+    expect(occurrences(kernel)).toBe(recorded);
+
+    setLifecycle(kernel, grandchild.id, "active", null);
+    const readable = ids.map((id) => row(kernel, id));
+    const first = dischargeEntry(kernel, parent, "payments:journal.write", "close-grandchild").result;
+    expect(first.outcome).toBe("discharged");
+    const after = ids.map((id) => row(kernel, id));
+    for (const [i, id] of ids.entries()) {
+      expect((kernel.get(id) as MissionRecord).discharged?.map((d) => d.event_id), id).toEqual(["close-grandchild"]);
+      expect(after[i]?.version, id).toBe((readable[i]?.version as number) + 1);
+    }
+    expect(kernel.effectiveAuthoritySet(kernel.get(grandchild.id) as MissionRecord)).toEqual([]);
+    expect(occurrences(kernel)).toBe(recorded + 1);
+
+    // The same occurrence again replays its recorded result and changes nothing.
+    expect(dischargeEntry(kernel, parent, "payments:journal.write", "close-grandchild").result).toEqual(first);
+    expect(ids.map((id) => row(kernel, id))).toEqual(after);
+    expect(occurrences(kernel)).toBe(recorded + 1);
+  });
+
+  it("a grandchild whose lifecycle cannot be read and holds nothing the discharge reaches blocks nothing: the parent and the child latch, and the grandchild is untouched", () => {
+    const kernel = deepKernel();
+    const { parent, child, grandchild } = lineage(kernel, ["payments:invoice.read"]);
+    setLifecycle(kernel, grandchild.id, "terminated", "{not json");
+    const grandchildBefore = row(kernel, grandchild.id);
+    let decided: ReturnType<typeof dischargeEntry> | undefined;
+    expect(() => {
+      decided = dischargeEntry(kernel, parent, "payments:journal.write", "close-unrelated-grandchild");
+    }).not.toThrow();
+    expect(decided?.result.outcome).toBe("discharged");
+    for (const id of [parent.id, child.id]) {
+      expect((kernel.get(id) as MissionRecord).discharged?.map((d) => d.event_id), id).toEqual(["close-unrelated-grandchild"]);
+    }
+    expect(row(kernel, grandchild.id)).toEqual(grandchildBefore);
+  });
+});
+
 describe("condition selector mapping for a projected entry (#898 fix 1)", () => {
   /** A + B carry the same condition; A is [read, write], B is [read]. */
   const siblings = (kernel: MissionKernel): MissionRecord =>
@@ -1468,6 +1540,81 @@ describe("the discharge operation on the lifecycle endpoint", () => {
       new_version: 3,
     });
     expect(as.kernel.get(record.id)?.version).toBe(3);
+  });
+
+  /** D1484 item 12, D1486: the endpoint's 503 while a lifecycle the discharge depends on cannot be read. */
+  const setLifecycleOnAs = (id: string, state: string, termination: string | null) =>
+    as.kernel.db.prepare("UPDATE missions SET state = ?, termination_json = ? WHERE id = ?").run(state, termination, id);
+  const lifecycleRowOnAs = (id: string) =>
+    as.kernel.db.prepare("SELECT state, termination_json, version, discharged_json FROM missions WHERE id = ?").get(id) as {
+      version: number;
+    };
+
+  it("answers a discharge 503 unavailable while the target's own lifecycle cannot be read, latching nothing, and a caller without the discharge grant the not-found response; the source's retry of the same occurrence, once it reads again, discharges it exactly once, and a repeat replays it (D1484 item 12, D1486)", async () => {
+    const record = approveOnAs();
+    const body = () => dischargeBody(record, { event_id: "close-own-unreadable" });
+    setLifecycleOnAs(record.id, "terminated", "{not json");
+    const before = lifecycleRowOnAs(record.id);
+    try {
+      const refused = await lifecycle(record.id, body());
+      expect(refused.status).toBe(503);
+      expect(((await refused.json()) as { error?: string }).error).toBe("unavailable");
+      expect((await lifecycle(record.id, body(), LIFECYCLE_ONLY_TOKEN)).status).toBe(404);
+      expect(lifecycleRowOnAs(record.id)).toEqual(before);
+    } finally {
+      setLifecycleOnAs(record.id, "active", null);
+    }
+    const retried = await lifecycle(record.id, body());
+    expect(retried.status).toBe(200);
+    const first = await dischargeResultOf(retried);
+    expect(first).toMatchObject({ outcome: "discharged", prior_version: before.version, new_version: before.version + 1 });
+    const after = lifecycleRowOnAs(record.id);
+    expect(after.version).toBe(before.version + 1);
+    const repeat = await lifecycle(record.id, body());
+    expect(repeat.status).toBe(200);
+    expect(await dischargeResultOf(repeat)).toEqual(first);
+    expect(lifecycleRowOnAs(record.id)).toEqual(after);
+  });
+
+  it("answers a discharge 503 unavailable while a Child Mission, or a grandchild behind a readable child, that it reaches cannot be read, latching nothing at any level; once each reads again the same occurrence latches parent, child and grandchild exactly once, and a repeat replays it (D1484 item 12, D1486)", async () => {
+    const parent = approveOnAs();
+    const reached = endpointProposal()[1] as AuthorityEntry;
+    const descend = (parentId: string, sub: string) =>
+      createChildMission(as.kernel, {
+        parentId,
+        intent: endpointIntent(),
+        proposedAuthority: [reached],
+        childActor: { sub, sub_profile: "ai_agent" },
+      }).child;
+    const child = descend(parent.id, "subagent-invoice-extractor");
+    const grandchild = descend(child.id, "subagent-invoice-extractor");
+    const ids = [parent.id, child.id, grandchild.id];
+    const body = () => dischargeBody(parent, { event_id: "close-descendant-unreadable" });
+    const before = ids.map(lifecycleRowOnAs);
+    for (const unreadable of [child.id, grandchild.id]) {
+      setLifecycleOnAs(unreadable, "terminated", "{not json");
+      try {
+        const refused = await lifecycle(parent.id, body());
+        expect(refused.status, unreadable).toBe(503);
+        expect(((await refused.json()) as { error?: string }).error, unreadable).toBe("unavailable");
+      } finally {
+        setLifecycleOnAs(unreadable, "active", null);
+      }
+      expect(ids.map(lifecycleRowOnAs), unreadable).toEqual(before);
+    }
+    const retried = await lifecycle(parent.id, body());
+    expect(retried.status).toBe(200);
+    const first = await dischargeResultOf(retried);
+    expect(first).toMatchObject({ outcome: "discharged" });
+    const after = ids.map(lifecycleRowOnAs);
+    for (const [i, id] of ids.entries()) {
+      expect(after[i]?.version, id).toBe((before[i]?.version as number) + 1);
+      expect((as.kernel.get(id) as MissionRecord).discharged?.map((d) => d.event_id), id).toEqual(["close-descendant-unreadable"]);
+    }
+    const repeat = await lifecycle(parent.id, body());
+    expect(repeat.status).toBe(200);
+    expect(await dischargeResultOf(repeat)).toEqual(first);
+    expect(ids.map(lifecycleRowOnAs)).toEqual(after);
   });
 
   it("discharges duplicate entries as one equivalence-class transition", async () => {
