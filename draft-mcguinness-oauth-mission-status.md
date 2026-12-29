@@ -994,16 +994,17 @@ state ({{legal-transitions}}) and never changes a `terminated` Mission.
 From a current schedule's deadline, every decision treats the Mission
 as in the state its `on_expiry` produces, whether or not that
 transition is persisted, so a request the AS decides after the
-deadline is decided against that state. If the first decision after
-the deadline comes at or after the Mission's `expires_at`, expiry
-governs instead and the Mission is `terminated` with reason `expired`
-({{legal-transitions}}); a revocation committed at its deadline before
-`expires_at` keeps reason `revoked`. For `on_expiry` `revoke`, the
-termination's `terminated_at` is the schedule's `suspend_until`. A new
-`suspend` whose `suspend_until` is not later than the time the AS
-processes it is refused `invalid_request`; a retransmit of an accepted
-request still replays its original response after the deadline passes
-({{idempotency}}).
+deadline is decided against that state. A current schedule whose
+`on_expiry` is `revoke` and whose `suspend_until` precedes the
+Mission's `expires_at` terminates the Mission with reason `revoked` at
+`suspend_until`, regardless of when the AS processes or persists the
+transition. For `resume`, if the first decision after the deadline
+comes at or after the Mission's `expires_at`, expiry governs instead
+and the Mission is `terminated` with reason `expired`
+({{legal-transitions}}). A new `suspend` whose `suspend_until` is not
+later than the time the AS processes it is refused `invalid_request`;
+a retransmit of an accepted request still replays its original
+response after the deadline passes ({{idempotency}}).
 
 ## Legal Transitions {#legal-transitions}
 
@@ -2218,6 +2219,10 @@ Termination Reasons registry
   store them with the record, and a signed or exchanged Mission
   Record does not carry them. Authorization, atomicity, versioning
   and scheduling rules are unchanged (#1879).
+- A scheduled `revoke` whose `suspend_until` precedes `expires_at`
+  ends the Mission `revoked` at `suspend_until`, however late the AS
+  processes it; a late first decision gives way to expiry only for
+  `resume`.
 - Each rule that was stated twice has one normative home, and the
   other statement points to it: the freshness cap and reliance bound
   (Caching), the response checks, the `nonce` check and the RFC 9701
