@@ -4271,7 +4271,7 @@ export class MissionKernel {
    * passes while it is enumerated changes no bit.
    */
   statusListEntries(): StatusEntry[] {
-    return this.decide(() => {
+    return this.atDecision((at) => {
       const rows = this.db
         .prepare("SELECT * FROM missions WHERE status_list_idx IS NOT NULL")
         .all() as Array<Record<string, unknown>>;
@@ -4280,11 +4280,10 @@ export class MissionKernel {
         // @spec status-list#status-list Mapping (D1488): a Mission whose
         // lifecycle state cannot be established publishes 0x03, which
         // establishes no transition or termination reason. The list conveys
-        // state alone, so one a stored row establishes as terminated stays
-        // INVALID however unreadable its termination record; an unrelated
-        // entry keeps its own bit.
+        // state alone, so one whose termination is established stays INVALID
+        // however unreadable its reason; an unrelated entry keeps its own bit.
         const bit =
-          fresh.termination?.reason === UNKNOWN_TERMINATION_REASON && !this.terminationEstablished(row)
+          fresh.termination?.reason === UNKNOWN_TERMINATION_REASON && !this.terminationEstablished(row, at)
             ? STATUS_UNAVAILABLE
             : stateToBit(fresh.state);
         return { idx: fresh.status_list_idx as number, bit };
@@ -4293,24 +4292,40 @@ export class MissionKernel {
   }
 
   /**
-   * D1488: whether a Mission that reads as the unreadable sentinel is still
-   * established as terminated by a stored row, its own or an ancestor's,
-   * stored `terminated` (or a legacy terminal value) whatever its termination
-   * record holds: an ancestor's termination ends every descendant. Read-only.
+   * D1488: whether a Mission that reads as the unreadable sentinel is
+   * nonetheless established as terminated at `atMs`, by its own row or an
+   * ancestor's (an ancestor's termination ends every descendant): a row
+   * stored `terminated`, or a legacy terminal value, whatever its termination
+   * record holds; a row whose lifecycle cannot be read, past its `expires_at`
+   * or with an accepted revocation of its grant lineage, either of which ends
+   * it whatever its stored state; or a readable row with an ending its
+   * projection selects ({@link projectEnding}). Read-only, and a function of
+   * the stored rows and `atMs` alone, so the order in which the list is
+   * enumerated, and the commits it drives, change no bit.
    */
-  private terminationEstablished(row: Record<string, unknown>): boolean {
+  private terminationEstablished(row: Record<string, unknown>, atMs: number): boolean {
     const seen = new Set<string>();
     let current: Record<string, unknown> | undefined = row;
-    while (current !== undefined && typeof current.id === "string" && !seen.has(current.id)) {
+    for (let depth = 0; current !== undefined && depth <= 64; depth++) {
+      if (typeof current.id !== "string" || seen.has(current.id)) return false;
       seen.add(current.id);
-      const state = current.state;
-      if (state === "terminated" || (typeof state === "string" && LEGACY_TERMINAL_REASONS.has(state))) return true;
-      current =
-        typeof current.parent_id === "string"
-          ? (this.db.prepare("SELECT id, state, parent_id FROM missions WHERE id = ?").get(current.parent_id) as
-              | Record<string, unknown>
-              | undefined)
-          : undefined;
+      const stored = current.state;
+      if (stored === "terminated" || (typeof stored === "string" && LEGACY_TERMINAL_REASONS.has(stored))) return true;
+      const record = rowToRecord(current);
+      if (record.state === "active" || record.state === "suspended") {
+        const ending = this.projectEnding(record, atMs);
+        if (ending !== undefined && ending !== "unreadable") return true;
+      } else if (
+        Date.parse(record.expires_at) <= atMs ||
+        (typeof record.grant_id === "string" &&
+          this.db.prepare("SELECT 1 FROM lineage_revocations WHERE grant_id = ?").get(record.grant_id) !== undefined)
+      ) {
+        return true;
+      }
+      const parentId = record.parent?.id;
+      current = parentId
+        ? (this.db.prepare("SELECT * FROM missions WHERE id = ?").get(parentId) as Record<string, unknown> | undefined)
+        : undefined;
     }
     return false;
   }

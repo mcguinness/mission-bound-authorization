@@ -324,6 +324,48 @@ describe("a descendant of an ancestor whose stored lifecycle cannot be read read
     }
   });
 
+  it("keeps 0x01 where termination is established by an ending no row has committed: an unreadable Mission past its expires_at or with an accepted revocation, a child under it, and a descendant under an unreadable parent whose own parent's revocation deadline has passed; before each ending, 0x03 (@spec status-list#status-list Mapping, D1488)", () => {
+    const holder = approve();
+    const corruptExpiring = enrolled(childOf(holder.id, "child-agent", "2026-11-02T13:00:00Z"));
+    const besideExpiring = enrolled(childOf(holder.id, "child-agent", "2026-11-02T13:00:00Z"));
+    const revocable = enrolled(approve());
+    const underRevocable = enrolled(childOf(revocable.id));
+    kernel.bindGrant(revocable.id, "grant-of-an-unreadable-mission");
+    const grandparent = approve(); // never on the list, so the list's own decisions commit nothing for it
+    const parent = enrolled(childOf(grandparent.id));
+    const child = enrolled(childOf(parent.id, "grandchild-agent"));
+    kernel.transition(grandparent.id, "suspend", {
+      schedule: { suspend_until: "2026-11-02T12:30:00Z", on_expiry: "revoke", committing_party: "svc:ops" },
+    });
+    expect(kernel.get(child.id)?.state).toBe("suspended");
+    storeLifecycle(corruptExpiring.id, "corrupt", null);
+    storeLifecycle(besideExpiring.id, "active", MALFORMED_TERMINATION);
+    storeLifecycle(revocable.id, "corrupt", null);
+    storeLifecycle(parent.id, "corrupt", null);
+    const all = [corruptExpiring, besideExpiring, revocable, underRevocable, parent, child];
+
+    // Before any ending: unavailable.
+    const before = bits();
+    for (const m of all) expect(before.get(m.idx), m.id).toBe(STATUS_UNAVAILABLE);
+
+    // An accepted revocation of the unreadable Mission's grant lineage ends it, and its child.
+    kernel.requestLineageRevocation("grant-of-an-unreadable-mission", {
+      cause: "request",
+      operation: "token-revocation",
+      actingParty: { id: "parent-agent", kind: "client" },
+    });
+    const revoked = bits();
+    expect([revoked.get(revocable.idx), revoked.get(underRevocable.idx)]).toEqual([STATUS_INVALID, STATUS_INVALID]);
+    for (const m of [corruptExpiring, besideExpiring, parent, child]) expect(revoked.get(m.idx), m.id).toBe(STATUS_UNAVAILABLE);
+
+    // Past the grandparent's revocation deadline and the two Missions' expires_at, though nothing committed either.
+    clock = new Date("2026-11-02T14:00:00Z");
+    const ended = bits();
+    for (const m of all) expect(ended.get(m.idx), m.id).toBe(STATUS_INVALID);
+    expect(storedRow(grandparent.id)).toMatchObject({ state: "suspended" });
+    expect(storedRow(corruptExpiring.id)).toMatchObject({ state: "corrupt" });
+  });
+
   it("recovers from 0x03 to each known state once the Mission's own lifecycle reads again: active 0x00, suspended 0x02, terminated 0x01 (D1488)", () => {
     const m = enrolled(approve());
     const unrelated = enrolled(approve());
