@@ -4339,7 +4339,19 @@ export class MissionKernel {
     // terminal transition here, so the legality check reads the record that
     // materialization left behind (or, when that write fails, the observed
     // `expired` termination), never the pre-expiry snapshot.
-    const record = this.applyExpiry(this.mustGet(id));
+    let record = this.applyExpiry(this.mustGet(id));
+    // D1482: an unreadable ancestor proves no ending and prevents none. With
+    // no ending of the Mission's own due (`applyExpiry` has committed any),
+    // an authorized revoke is decided against its stored record and commits;
+    // any other operation, whose legality the ancestor decides, is refused as
+    // unavailable.
+    if (record.termination?.reason === UNKNOWN_TERMINATION_REASON) {
+      const stored = this.mustGet(id);
+      if (op !== "revoke" || (stored.state !== "active" && stored.state !== "suspended")) {
+        throw new MissionStateUnavailableError(`the lifecycle of ${id}, or of an ancestor, could not be read`);
+      }
+      record = stored;
+    }
     if (opts.expectedVersion !== undefined && opts.expectedVersion !== record.version) {
       throw new StaleVersionError(
         `expected_version ${staleVersionLabel(opts.expectedVersion)} differs from the current state version`,
@@ -4614,6 +4626,10 @@ export class MissionKernel {
     },
   ): { record: MissionRecord; evidence: ContainmentEvidence } {
     const record = this.applyExpiry(this.mustGet(id));
+    // D1482: an unreadable lifecycle is no terminal state; refused as unavailable.
+    if (record.termination?.reason === UNKNOWN_TERMINATION_REASON) {
+      throw new MissionStateUnavailableError(`the lifecycle of ${id}, or of an ancestor, could not be read`);
+    }
     if (input.expectedVersion !== undefined && input.expectedVersion !== record.version) {
       throw new StaleVersionError(
         `expected_version ${staleVersionLabel(input.expectedVersion)} differs from the current state version`,

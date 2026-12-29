@@ -79,6 +79,7 @@ const UNKNOWN = "msn_unknown_0000000000000000000000";
 const OWNER = "ap-agent";
 /** The record policy's operator for ap-agent's Missions: a revocation is its DELETE. */
 const STOP = { id: "sched-stop", secret: crypto.randomUUID() };
+const CHILD_CLIENT = "subagent-invoice-extractor";
 
 /**
  * The kernel's clock and the scheduler's timers in one: `advance` moves time
@@ -323,7 +324,8 @@ beforeAll(async () => {
         { id: ender.clientId, scopes: ["mission:end"], exclusiveControl: true },
         { id: uncontrolled.clientId, scopes: ["mission:end"] },
       ],
-      operators: [{ ...STOP, owners: [OWNER] }],
+      // D1482: the operator also ends the Child Missions of `CHILD_CLIENT`.
+      operators: [{ ...STOP, owners: [OWNER, CHILD_CLIENT] }],
     },
     missionStatusRateLimit: { requests: 100_000, windowSeconds: 60 },
   });
@@ -1338,6 +1340,36 @@ describe("the acting party of each committed transition is recorded with the com
     for (const a of [...as.kernel.transitionAttributions(m.id), ...as.kernel.transitionAttributions(byOperator.id)]) {
       expect(a.committedAt).toBe(clock.at.toISOString());
     }
+  });
+
+  it("ends a Mission whose parent cannot be read by its authorized record DELETE, revoked as the operator's, and refuses a Lifecycle suspend of it 503, writing nothing (D1482)", async () => {
+    const parent = approve();
+    const child = createChildMission(as.kernel, {
+      parentId: parent.id,
+      intent: validateMissionIntent(
+        JSON.stringify({ goal: "Reconcile one ledger", target_resources: [CANONICAL_RESOURCE], expires_at: at(30 * 86400) }),
+        { now: as.kernel.nowDate() },
+      ),
+      proposedAuthority: proposal(),
+      childActor: { sub: CHILD_CLIENT, sub_profile: "ai_agent" },
+    }).child;
+    const setParent = (sets: string, ...args: unknown[]) =>
+      as.kernel.db.prepare(`UPDATE missions SET ${sets} WHERE id = ?`).run(...args, parent.id);
+    setParent("state = 'terminated', termination_json = ?", "{not json");
+    try {
+      const before = stored(as.kernel, child.id);
+      const suspended = await op(operator, { mission_id: child.id, operation: "suspend" });
+      expect(suspended.status, JSON.stringify(suspended)).toBe(503);
+      expect(stored(as.kernel, child.id)).toEqual(before);
+      expect(await revoke(child.id)).toBe(204);
+      expect(as.kernel.transitionAttributions(child.id)).toMatchObject([requested(child.version + 1, "revoke", STOP.id, "operator")]);
+    } finally {
+      setParent("state = 'active', termination_json = NULL");
+    }
+    expect(as.kernel.currentRecord(child.id)).toMatchObject({
+      state: "terminated",
+      termination: { reason: "revoked", terminated_at: clock.at.toISOString() },
+    });
   });
 
   it("keeps the original attribution through a retry, a repeated operation by another party, a repeated DELETE, and a retry after the replay window has passed", async () => {

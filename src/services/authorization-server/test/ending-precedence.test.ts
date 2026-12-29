@@ -533,6 +533,38 @@ describe("an unreadable ancestor establishes no ending and prevents none (D1482)
     setParent("state = 'active', termination_json = NULL");
     expect(w.kernel.get(child.id)?.termination).toEqual(ended.termination);
   });
+
+  it("an authorized revoke of a Mission whose parent cannot be read commits revoked at the decision, as its requester's, and stands once the parent reads again; a suspend, a complete or a contain is refused as unavailable and writes nothing", () => {
+    const w = world();
+    const parent = w.approve();
+    const child = w.childOf(parent.id);
+    const sibling = w.childOf(parent.id);
+    const setParent = (sets: string, ...args: unknown[]) =>
+      w.kernel.db.prepare(`UPDATE missions SET ${sets} WHERE id = ?`).run(...args, parent.id);
+    setParent("state = 'terminated', termination_json = ?", "{not json");
+    w.clock.set(30);
+    const actingParty = { id: "svc:ops", kind: "service-principal" as const };
+    const before = w.kernel.get(sibling.id);
+    expect(() => w.kernel.transition(sibling.id, "suspend", { actingParty })).toThrow(MissionStateUnavailableError);
+    expect(() => w.kernel.transition(sibling.id, "complete", { actingParty })).toThrow(MissionStateUnavailableError);
+    expect(() =>
+      w.kernel.contain(sibling.id, {
+        event: { type: "content.tainted_read", source: "svc:soc", observed_at: at(30), event_id: "ev-unreadable-parent" },
+        remove: [{ resource: RESOURCE, actions: ["payments:invoice.read"] }],
+        actingParty,
+      }),
+    ).toThrow(MissionStateUnavailableError);
+    expect(w.kernel.get(sibling.id)).toEqual(before);
+    expect(w.kernel.transition(child.id, "revoke", { actingParty })).toMatchObject({
+      state: "terminated",
+      termination: { reason: "revoked", terminated_at: at(30) },
+    });
+    expect(endingAttributions(w, { child: child.id }).child).toEqual([
+      expect.objectContaining({ operation: "revoke", cause: "request", actingParty }),
+    ]);
+    setParent("state = 'active', termination_json = NULL");
+    expect(w.kernel.currentRecord(child.id)).toMatchObject({ state: "terminated", termination: { reason: "revoked", terminated_at: at(30) } });
+  });
 });
 
 describe("a pending ending outranks a projected suspension (D1482)", () => {
