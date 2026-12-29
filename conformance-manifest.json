@@ -28465,8 +28465,8 @@
    "surface": "verification",
    "assertion": "output-bound",
    "observation": {
-    "normative": "the signed Mission Status Response's `mission` object carries `state`",
-    "local": "witnessed on the dedicated Mission Status operation and on the signed state-only response the Lifecycle endpoint returns for suspend, resume and complete, idempotent success included (#1191)"
+    "normative": "the signed Mission Status Response's `mission` object carries `state`, the Mission's current lifecycle state as the AS establishes it: while the Mission's own stored lifecycle, or an ancestor's, cannot be read, no response is signed and the read answers 503 unavailable after authorization, never a terminal state it has not established; once the lifecycle reads again the same read signs that state; a recorded termination whose reason the AS does not recognize is reported as recorded",
+    "local": "witnessed on the dedicated Mission Status operation and on the signed state-only response the Lifecycle endpoint returns for suspend, resume and complete, idempotent success included (#1191). D1486 item 2: observeInCallerTx, the one builder of every new signed observation (the signed read at the Mission Record endpoint, the Lifecycle response and the discharge response), refuses the kernel's unreadable sentinel with MissionStateUnavailableError; the signed read maps it to 503 unavailable after its authorization, so an unauthorized reader still gets the unknown-identifier 404. The Lifecycle and discharge operations already refuse an unreadable lifecycle before they reach the builder (a revocation, which proceeds, answers 204 with no signed body), so the endpoint witnesses are the signed read's."
    },
    "level": "unit",
    "coverage": "tested",
@@ -28488,9 +28488,27 @@
      "name": "Mission Lifecycle endpoint signed state-only response (@spec status#mission-status-response, status#mission-lifecycle-endpoint, #1191) > answers suspend, resume and complete with the same signed shape, and an idempotent success with the current state",
      "level": "endpoint",
      "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-status-processing.test.ts",
+     "name": "the signed Status read of a Mission whose lifecycle cannot be read (@spec status#mission-status-response, mission-base#gating, D1486 item 2) > answers 503 unavailable, signing nothing, for the Mission's own unreadable lifecycle and for a Child Mission under it, after authorization: an unauthorized reader gets the unknown-identifier 404; once the lifecycle reads again the same reads sign the established state",
+     "level": "endpoint",
+     "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/record-status-processing.test.ts",
+     "name": "the signed Status read of a Mission whose lifecycle cannot be read (@spec status#mission-status-response, mission-base#gating, D1486 item 2) > signs a recorded termination whose reason this AS does not recognize as recorded: an unfamiliar reason is an established ending, not an unreadable lifecycle",
+     "level": "endpoint",
+     "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/unreadable-ancestor.test.ts",
+     "name": "a descendant of an ancestor whose stored lifecycle cannot be read reads as unreadable and is never ended by it (@spec mission-base#gating, child-delegation#child-state, #2095, D1378) > builds no signed observation while a lifecycle cannot be read: the Mission's own, and a child's and a grandchild's under it, refuse unavailable and write nothing; once it reads again the same calls sign the established state (D1486 item 2)",
+     "level": "unit",
+     "surface": "verification"
     }
    ],
-   "notes": "Status interface audit (#705). W2 slice 7 (D1441): the revoke-only witness is deleted with Lifecycle revoke."
+   "notes": "Status interface audit (#705). W2 slice 7 (D1441): the revoke-only witness is deleted with Lifecycle revoke. D1486 item 2: an unreadable lifecycle establishes no termination, so no signed observation reports the sentinel."
   },
   {
    "id": "status.response.expires-at-required",
