@@ -827,10 +827,15 @@ since the stored `terminated` state establishes termination. This issuer never
 records that reason. Before the reference supports imported stores, a typed
 internal representation replaces the string sentinel.
 
-Two behaviors are open with the owner (D1489). Introspection of a Mission
-stored `terminated` whose termination record cannot be read answers bare
-`active: false`: the binding requires `mission.state` and `mission.termination`
-for a terminated Mission, and no answer gives the reason without inventing one.
+Two behaviors are open with the owner (D1489). Introspection answers bare
+`active: false` for a Mission whose termination is established but cannot be
+read: one stored `terminated` whose termination record cannot be read, an
+unreadable Mission past its `expires_at` or with a revocation accepted before
+it, and any Mission under such a Mission or under an unreadable parent whose
+readable ancestor's deadline is due, the Missions the Status List gives `0x01`
+while they read as unreadable. The binding requires `mission.state` and
+`mission.termination` for a terminated Mission, and no answer gives the reason
+without inventing one.
 The operator console's fleet view reads the kernel in process and shows a
 Mission whose lifecycle cannot be read as the kernel reads it (`terminated`,
 reason `unknown`).

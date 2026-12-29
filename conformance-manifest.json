@@ -20612,7 +20612,7 @@
      "surface": "introspection"
     }
    ],
-   "notes": "D1488 item 2. An unreadable lifecycle establishes no termination, so the terminated-Mission requirement (core.introspection.composite-active) does not apply and the response carries no `mission` member. A row stored `terminated` whose termination record cannot be read is also bare `active: false`: `mission.termination` cannot be supplied without inventing a reason (the D1488 review record flags it)."
+   "notes": "D1488 item 2. Where an unreadable lifecycle establishes no termination, the terminated-Mission requirement (core.introspection.composite-active) does not apply and the response carries no `mission` member. A Mission whose termination is established but cannot be read (stored `terminated` with an unreadable termination record, an unreadable Mission past its `expires_at` or with a revocation accepted before it, or a Mission under such a Mission or under an unreadable parent whose readable ancestor's deadline is due) is also bare `active: false`: `mission.termination` cannot be supplied without inventing a reason (open with the owner, D1489)."
   },
   {
    "id": "core.introspection.composite-active",
@@ -20650,7 +20650,7 @@
      "surface": "introspection"
     }
    ],
-   "notes": "D1488 review: for a Mission stored `terminated` whose termination record cannot be read, the reference answers bare `active: false`, since `mission.termination` cannot be given without inventing a reason; this requirement is unmet for that input, which only a damaged store produces, and the case is open with the owner (D1489). The observation above covers revoked and expired Missions, which the cited witnesses assert."
+   "notes": "D1488 review: for a Mission whose termination is established but cannot be read (stored `terminated` with an unreadable termination record, an unreadable Mission past its `expires_at` or with a revocation accepted before it, or a Mission under such a Mission or under an unreadable parent whose readable ancestor's deadline is due), the reference answers bare `active: false`, since `mission.termination` cannot be given without inventing a reason; this requirement is unmet for that input, which only a damaged store produces, and the case is open with the owner (D1489). The observation above covers revoked and expired Missions, which the cited witnesses assert."
   },
   {
    "id": "core.introspection.malformed-token-inactive",
