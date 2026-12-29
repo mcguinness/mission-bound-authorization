@@ -1113,8 +1113,9 @@ describe("a Mission whose lifecycle cannot be read: bare active:false, no invent
     }
   });
 
-  it("a Mission under a parent whose lifecycle cannot be read introspects { active: false } for both tokens, never parent_terminated; once the parent reads again both are active", async () => {
-    const f = await flow();
+  // The flow's Mission takes the lineage a real child of a new parent carries
+  // (the reference admits no client of this file as a child actor).
+  const underParent = (f: FlowResult): string => {
     const record = as.kernel.get(f.missionId) as MissionRecord;
     const parent = as.kernel.approve({
       intent: { goal: "Parent of the unreadable-lifecycle fixture", target_resources: [PAYMENTS], expires_at: record.expires_at },
@@ -1123,7 +1124,6 @@ describe("a Mission whose lifecycle cannot be read: bare active:false, no invent
       clientId: "ap-agent",
       approvalEventId: `apev_${crypto.randomUUID()}`,
     });
-    // The flow's Mission takes the lineage a real child of that parent carries.
     const child = createChildMission(as.kernel, {
       parentId: parent.id,
       intent: { goal: "Read Q3 invoices", target_resources: [PAYMENTS], expires_at: parent.expires_at },
@@ -1133,14 +1133,36 @@ describe("a Mission whose lifecycle cannot be read: bare active:false, no invent
     const lineage = as.kernel.db.prepare("SELECT parent_id, parent_json FROM missions WHERE id = ?").get(child.id) as Record<string, unknown>;
     as.kernel.db.prepare("UPDATE missions SET parent_id = ?, parent_json = ? WHERE id = ?").run(lineage.parent_id, lineage.parent_json, f.missionId);
     expect(as.kernel.get(f.missionId)?.parent?.id).toBe(parent.id);
+    return parent.id;
+  };
 
-    setLifecycle(parent.id, "corrupt", null);
+  it("a Mission under a parent whose lifecycle cannot be read introspects { active: false } for both tokens, never parent_terminated; once the parent reads again both are active", async () => {
+    const f = await flow();
+    const parentId = underParent(f);
+
+    setLifecycle(parentId, "corrupt", null);
     for (const res of await both(f)) expect(res.body).toEqual({ active: false });
     expect(as.kernel.get(f.missionId)).toMatchObject({ state: "active" });
-    setLifecycle(parent.id, "active", null);
+    setLifecycle(parentId, "active", null);
     for (const res of await both(f)) {
       expect(res.body.active).toBe(true);
       expect(res.body.mission).toMatchObject({ id: f.missionId, state: "active" });
+    }
+  });
+
+  it("a Mission under a parent stored terminated whose termination record cannot be read introspects exactly { active: false } for both tokens, the accepted deviation (D1490); once the record reads, active: false with mission.state terminated and reason parent_terminated", async () => {
+    const f = await flow();
+    const parentId = underParent(f);
+
+    // Termination is established (the parent's stored state), its cause is not:
+    // no `mission` member, since `mission.termination` would invent a reason.
+    setLifecycle(parentId, "terminated", "{not json");
+    for (const res of await both(f)) expect(res.body).toEqual({ active: false });
+    expect(as.kernel.get(f.missionId)).toMatchObject({ state: "active" });
+    setLifecycle(parentId, "terminated", JSON.stringify({ reason: "revoked", version: 2 }));
+    for (const res of await both(f)) {
+      expect(res.body.active).toBe(false);
+      expect(res.body.mission).toMatchObject({ id: f.missionId, state: "terminated", termination: { reason: "parent_terminated" } });
     }
   });
 });
