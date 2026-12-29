@@ -306,17 +306,20 @@ describe("a descendant of an ancestor whose stored lifecycle cannot be read read
     const child = enrolled(childOf(malformed.id));
     const grandchild = enrolled(childOf(child.id, "grandchild-agent"));
     const besideUnderTerminated = enrolled(childOf(missing.id));
+    const corruptUnderLegacy = enrolled(childOf(legacy.id));
     storeLifecycle(unfamiliar.id, "terminated", JSON.stringify({ reason: "retired_by_policy", terminated_at: "2026-11-02T11:00:00Z" }));
     storeLifecycle(malformed.id, "terminated", MALFORMED_TERMINATION);
     storeLifecycle(missing.id, "terminated", null);
     storeLifecycle(legacy.id, "revoked", null);
     storeLifecycle(besideUnderTerminated.id, "active", MALFORMED_TERMINATION);
+    storeLifecycle(corruptUnderLegacy.id, "corrupt", null);
     // The kernel still reports no reason for the unreadable ones: the list conveys state alone.
     expect(kernel.observe(kernel.get(child.id) as MissionRecord).termination).toEqual(SENTINEL);
     expect(kernel.observe(kernel.get(malformed.id) as MissionRecord).termination).toEqual(SENTINEL);
+    expect(kernel.observe(kernel.get(corruptUnderLegacy.id) as MissionRecord).termination).toEqual(SENTINEL);
 
     const published = bits();
-    for (const m of [unfamiliar, malformed, missing, legacy, child, grandchild, besideUnderTerminated]) {
+    for (const m of [unfamiliar, malformed, missing, legacy, child, grandchild, besideUnderTerminated, corruptUnderLegacy]) {
       expect(published.get(m.idx), m.id).toBe(STATUS_INVALID);
     }
   });

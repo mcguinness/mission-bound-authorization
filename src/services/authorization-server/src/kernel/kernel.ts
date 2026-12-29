@@ -7754,8 +7754,8 @@ function earliestEnding(candidates: readonly PendingEnding[]): PendingEnding | u
  * `terminated` with that reason, folding the legacy `successor` /
  * `carried_to` columns (and, for `cascaded`, the lineage `parent.id`) into
  * the termination, and inventing no member the row never retained; an
- * unrecognized state reads `terminated` with that value as its reason; a
- * malformed `termination_json` reads `terminated` with reason `unknown`.
+ * unrecognized state, and a missing or malformed `termination_json`, read as
+ * the unreadable sentinel, `terminated` with reason `unknown`.
  * Persisted truth only: no clock is applied here ({@link MissionKernel.observe}).
  * The `approver_*` columns are never read: the Approver is
  * `approval_basis.consent_principal`.
