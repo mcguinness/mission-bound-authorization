@@ -2590,10 +2590,6 @@ apply unchanged.
 
 \[\[ To be removed from the final specification ]]
 
-- Unless a Child Mission ended earlier, its own expiry ends it
-  `expired` at its `expires_at`: during a parent's suspension, at a
-  terminal cascade and at carryover.
-
 - A token's `parent` member omits `authority_hash`, which the Child
   Mission's record keeps.
 
@@ -2713,9 +2709,10 @@ apply unchanged.
   registered in the Mission Termination Reasons registry, whose
   `termination` names the immediate `parent`, takes the parent's
   `terminated_at` (none where the parent's retained none), and carries
-  Carryover's `carried_to`; the child's own
-  expiry takes precedence on both paths, and the record's accountable
-  human is `approval_basis.consent_principal` (#705).
+  Carryover's `carried_to`. Unless the child ended earlier, its own
+  expiry ends it `expired` at its `expires_at` on both paths and
+  during a parent's suspension. The record's accountable human is
+  `approval_basis.consent_principal` (#705).
 - Derivation Budget Is Not Inherited: for a `policy_drawdown` entry,
   the rendered per-child derivation limit is Mission Derivation
   Limits' standing-consent maximum, taken from the policy state the
