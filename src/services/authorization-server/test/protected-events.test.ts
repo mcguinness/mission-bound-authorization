@@ -14,7 +14,13 @@ import type { Server } from "node:http";
 import { CANONICAL_RESOURCE, DEV_SERVICE_TOKEN, type SeededTrustedSource } from "@mission/demo-data";
 import { type CryptoKey, generateKeyPair, importJWK, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type AuthorityEntry, type BuiltAs, buildAuthorizationServer, validateMissionIntent } from "../src/index.js";
+import {
+  type AuthorityEntry,
+  type BuiltAs,
+  buildAuthorizationServer,
+  createChildMission,
+  validateMissionIntent,
+} from "../src/index.js";
 import type { MissionRecord } from "../src/kernel/types.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
@@ -186,6 +192,52 @@ describe("protected-event ingestion: JWS source verification -> deterministic co
       body: { error: "protected_event_rejected", rejection_reason: "unknown_mission" },
     });
     expect(as.issuerEvidence.forMission(unknown).ingestion.map((r) => r.rejection_reason)).toEqual(["unknown_mission"]);
+  });
+
+  it("a fault narrowing a Child Mission rolls back the parent's narrowing too, answered 503; the same event_id, once the fault clears, narrows parent and child once (D1482)", async () => {
+    const m = approve();
+    const child = createChildMission(as.kernel, {
+      parentId: m.id,
+      intent: intent("Send Acme remittances"),
+      proposedAuthority: authority(),
+      childActor: { sub: "subagent-invoice-extractor", sub_profile: "ai_agent" },
+    }).child;
+    const parentBefore = as.kernel.get(m.id) as MissionRecord;
+    const childBefore = as.kernel.get(child.id) as MissionRecord;
+    expect(effectiveActions(child.id)).toContain("payments:remittance.send");
+    const event = eventPayload(m.id, "content.tainted_read", "svc:soc", "ev-child-fault-1");
+    as.kernel.db.exec(
+      `CREATE TEMP TRIGGER test_refuse_child_containment BEFORE UPDATE OF containment_json ON missions WHEN NEW.id = '${child.id}' BEGIN SELECT RAISE(ABORT, 'kernel store unavailable'); END`,
+    );
+    try {
+      expect(await post(m.id, await sign(soc, event))).toEqual({
+        status: 503,
+        body: { error: "temporarily_unavailable" },
+        retryAfter: "5",
+      });
+    } finally {
+      as.kernel.db.exec("DROP TRIGGER test_refuse_child_containment");
+    }
+    expect(as.kernel.get(m.id)).toEqual(parentBefore);
+    expect(as.kernel.get(child.id)).toEqual(childBefore);
+    expect(as.kernel.transitionAttributions(m.id)).toEqual([]);
+    expect(as.issuerEvidence.forMission(m.id)).toEqual({ ingestion: [], containment: [] });
+    const retry = await post(m.id, await sign(soc, event));
+    expect(retry.status, JSON.stringify(retry.body)).toBe(200);
+    expect(retry.body.containment_version).toBe(1);
+    for (const id of [m.id, child.id]) expect(effectiveActions(id)).not.toContain("payments:remittance.send");
+    expect(as.kernel.get(m.id)?.version).toBe(parentBefore.version + 1);
+    expect(as.kernel.get(child.id)?.containment?.containment_version).toBe(1);
+    expect(as.issuerEvidence.forMission(m.id).containment.map((e) => [e.prior_containment_version, e.new_containment_version])).toEqual([[0, 1]]);
+  });
+
+  it("a protected event for a Mission past its expires_at is refused 409 mission_terminal, and the expired transition discovering it committed stands (D1482)", async () => {
+    const m = approve();
+    as.kernel.db.prepare("UPDATE missions SET expires_at = ? WHERE id = ?").run(new Date(Date.now() - 1000).toISOString(), m.id);
+    const { status, body } = await post(m.id, await sign(soc, eventPayload(m.id, "content.tainted_read", "svc:soc", "ev-expired-1")));
+    expect(status, JSON.stringify(body)).toBe(409);
+    expect(body.rejection_reason).toBe("mission_terminal");
+    expect(as.kernel.get(m.id)).toMatchObject({ state: "terminated", termination: { reason: "expired" } });
   });
 
   it("a protected event whose containment cannot be attributed changes nothing on the Mission: no narrowing, no version, no attribution; the retry commits both once (D1480 KF3)", async () => {

@@ -7329,11 +7329,16 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         return;
       }
       try {
-        const { record, evidence } = kernel.containOnEvent(missionId, {
-          type,
-          source,
-          observed_at,
-          event_id,
+        // D1482: as on the Lifecycle contain path, the narrowing and its
+        // propagation to every Child Mission are one decision and one
+        // transaction, so a fault anywhere rolls all of it back and the
+        // source's retry of the same event_id narrows the whole lineage. The
+        // expiry clock runs first, outside it, so a refusal never rolls back
+        // the `expired` transition discovering it committed; an unknown
+        // Mission is left to the refusals below.
+        const { record, evidence } = kernel.decide(() => {
+          if (kernel.clientIdOf(missionId) !== undefined) kernel.materializeExpiry(missionId);
+          return withTransaction(kernel.db, () => kernel.containOnEvent(missionId, { type, source, observed_at, event_id }));
         });
         // Retain the returned Containment Evidence issuer-side (no longer dropped)
         // and record the ACCEPTED ingestion, carrying the rule_id that fired.
@@ -7367,8 +7372,8 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         } else {
           // D1482: any other fault is the AS's, not the event's: answered 503
           // with Retry-After, recording no rejection. A fault inside the
-          // containment commit rolls it back, so the source's retry of the
-          // same event_id applies it once.
+          // containment transaction rolls it back, so the source's retry of
+          // the same event_id applies it once.
           ctx.status = 503;
           ctx.body = { error: "temporarily_unavailable" };
         }
