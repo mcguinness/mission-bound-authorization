@@ -1879,9 +1879,10 @@ Mission Status operation and token introspection,
 {{I-D.draft-mcguinness-oauth-mission-status}}), and MUST restore the
 child's own state when the parent resumes to `active`.
 
-A child whose own `expires_at` passes during the suspension is
-`terminated` with reason `expired`: expiry takes precedence over the
-projected `suspended` state.
+Unless it ended earlier, a child whose own `expires_at` passes during
+the suspension is `terminated` with reason `expired` at its
+`expires_at`: expiry takes precedence over the projected `suspended`
+state.
 
 Projection onset and lift are not silent. Each is a committed
 metadata-only change on every affected child for the purposes of the
@@ -1915,10 +1916,11 @@ A child's own expiry takes precedence over `parent_terminated` as it
 does over the projected `suspended` state: where a child's own
 `expires_at` is at or before a terminal cascade of its parent (for
 example, a child whose `expires_at` equals the parent's on parent
-expiry), the child is `terminated` with reason `expired`, not
-`parent_terminated`. This matches `parent_terminated`, which a child
-receives only when its own expiry was not reached. The same precedence
-applies on the Child Mission Carryover path ({{carryover-cas}}).
+expiry), the child, unless it ended earlier, is `terminated` with
+reason `expired` at its `expires_at`, not `parent_terminated`. This
+matches `parent_terminated`, which a child receives only when its own
+expiry was not reached. The same precedence applies on the Child
+Mission Carryover path ({{carryover-cas}}).
 
 Mission Status for a Child Mission SHOULD also include a parent
 projection for authorized callers, as additional context:
@@ -2016,9 +2018,10 @@ New descendants absent from the manifest are never carried; under
 disclosed-exclusions they cascade and appear in the completion evidence.
 Already-terminated old children retain their termination and are recorded as
 excluded, never terminated again with reason `parent_terminated`. An old child
-whose own `expires_at` is at or before the completion commit is among them: it
-is `terminated` with reason `expired`, whether or not that transition has been
-persisted, never `parent_terminated` ({{child-state}}). Each final outcome is
+whose own `expires_at` is at or before the completion commit is among them:
+unless it ended earlier, it is `terminated` with reason `expired` at its
+`expires_at`, whether or not that transition has been persisted, never
+`parent_terminated` ({{child-state}}). Each final outcome is
 recorded against its rendered row, not inferred from set equality over the
 subtree.
 
@@ -2586,6 +2589,10 @@ apply unchanged.
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- Unless a Child Mission ended earlier, its own expiry ends it
+  `expired` at its `expires_at`: during a parent's suspension, at a
+  terminal cascade and at carryover.
 
 - A token's `parent` member omits `authority_hash`, which the Child
   Mission's record keeps.
