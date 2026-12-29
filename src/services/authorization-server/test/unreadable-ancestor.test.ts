@@ -35,6 +35,7 @@ import {
   type LifecycleCommit,
   MissionKernel,
   type MissionRecord,
+  MissionStateUnavailableError,
   UNKNOWN_TERMINATION_REASON,
 } from "../src/index.js";
 import { aiAgents } from "./actor-profiles.helper.js";
@@ -169,6 +170,28 @@ describe("a descendant of an ancestor whose stored lifecycle cannot be read read
     expect(storedRow(grandchild.id)).toEqual(grandchildRow);
     expect(childRow).toMatchObject({ state: "active", termination_json: null, derivation_count: 0 });
     expect(commits).toEqual([]);
+  });
+
+  it("builds no signed observation while a lifecycle cannot be read: the Mission's own, and a child's and a grandchild's under it, refuse unavailable and write nothing; once it reads again the same calls sign the established state (D1486 item 2)", async () => {
+    const parent = approve();
+    const child = childOf(parent.id);
+    const grandchild = childOf(child.id, "grandchild-agent");
+    const ids = [parent.id, child.id, grandchild.id];
+    unreadable(parent.id);
+    const rows = ids.map(storedRow);
+    commits = [];
+    for (const id of ids) {
+      expect(() => kernel.statusObservation(id, { requester: "svc:reader" }), id).toThrow(MissionStateUnavailableError);
+      await expect(kernel.signedStatus(id, { requester: "svc:reader" }), id).rejects.toThrow(MissionStateUnavailableError);
+    }
+    expect(ids.map(storedRow)).toEqual(rows);
+    expect(commits).toEqual([]);
+    readable(parent.id);
+    for (const id of ids) {
+      const payload = decodeJwt(await kernel.signedStatus(id, { requester: "svc:reader" }));
+      expect(payload.mission, id).toMatchObject({ id, state: "active" });
+      expect(payload.mission, id).not.toHaveProperty("termination");
+    }
   });
 
   it("once the parent reads again the child follows it: active continues, and a recorded termination ends the child parent_terminated", () => {

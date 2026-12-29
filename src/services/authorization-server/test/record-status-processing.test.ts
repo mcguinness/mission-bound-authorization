@@ -33,7 +33,7 @@ import type { AddressInfo } from "node:net";
 import { DERIVATION_POLICY } from "@mission/demo-data";
 import { createLocalJWKSet, type CryptoKey, decodeJwt, exportJWK, generateKeyPair, importJWK, jwtVerify, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { type BuiltAs, buildAuthorizationServer, MISSION_STATUS_SCOPE } from "../src/index.js";
+import { type BuiltAs, buildAuthorizationServer, createChildMission, MISSION_STATUS_SCOPE } from "../src/index.js";
 import type { MissionRecord } from "../src/kernel/types.js";
 import { renderedRevision, TEST_APPROVAL_PRINCIPALS, trustedApprovalHeaders } from "./approval-fixture.js";
 import { CLIENT_ASSERTION_TYPE, type LifecycleTestClient, lifecycleClientAssertion, newLifecycleClient } from "./lifecycle-endpoint.helper.js";
@@ -310,6 +310,70 @@ describe("the signed Status read at the Mission Record endpoint, in the Status d
       expect(payload.sub, caller).toBe(caller);
       expect(payload.nonce, caller).toBe(n);
     }
+  });
+});
+
+describe("the signed Status read of a Mission whose lifecycle cannot be read (@spec status#mission-status-response, mission-base#gating, D1486 item 2)", () => {
+  const setLifecycle = (id: string, state: string, termination: string | null) =>
+    main.as.kernel.db.prepare("UPDATE missions SET state = ?, termination_json = ? WHERE id = ?").run(state, termination, id);
+  const lifecycleRow = (id: string) =>
+    main.as.kernel.db.prepare("SELECT state, termination_json, version FROM missions WHERE id = ?").get(id);
+  const signedRead = (auth: string, id: string) =>
+    raw(url(main, id), { authorization: auth, accept: SIGNED, "mission-nonce": nonce(), "mission-audience": RESOURCE });
+
+  it("answers 503 unavailable, signing nothing, for the Mission's own unreadable lifecycle and for a Child Mission under it, after authorization: an unauthorized reader gets the unknown-identifier 404; once the lifecycle reads again the same reads sign the established state", async () => {
+    const parent = mission(main);
+    const child = createChildMission(main.as.kernel, {
+      parentId: parent.id,
+      intent: { goal: "Read Q3 invoices", target_resources: [RESOURCE], expires_at: parent.expires_at },
+      proposedAuthority: parent.authority_set,
+      childActor: { sub: "subagent-invoice-extractor", sub_profile: "ai_agent" },
+    }).child;
+    const unknown = `mission-${crypto.randomUUID()}`;
+    const own = await token(main, "owner");
+    const delegated = await token(main, reader);
+    const outsider = await token(main, unauthorized);
+    const keys = createLocalJWKSet(await (await fetch(`${main.issuer}/jwks`)).json());
+    setLifecycle(parent.id, "terminated", "{not json");
+    const rows = [lifecycleRow(parent.id), lifecycleRow(child.id)];
+    try {
+      for (const [label, auth, id] of [
+        ["the owner, its own Mission", own, parent.id],
+        ["a Status reader, the Mission", delegated, parent.id],
+        ["a Status reader, the Child Mission", delegated, child.id],
+      ] as const) {
+        const answer = await signedRead(auth, id);
+        expect(answer.status, `${label} ${answer.text}`).toBe(503);
+        expect(answer.headers["content-type"], label).not.toContain(SIGNED);
+        expect((JSON.parse(answer.text) as Json).error, label).toBe("unavailable");
+      }
+      for (const id of [parent.id, child.id]) {
+        const refused = await signedRead(outsider, id);
+        expect(refused.status, refused.text).toBe(404);
+        expect(observable(refused)).toEqual(observable(await signedRead(outsider, unknown)));
+      }
+      expect([lifecycleRow(parent.id), lifecycleRow(child.id)]).toEqual(rows);
+    } finally {
+      setLifecycle(parent.id, "active", null);
+    }
+    for (const [auth, id] of [[own, parent.id], [delegated, child.id]] as const) {
+      const answer = await signedRead(auth, id);
+      expect(answer.status, answer.text).toBe(200);
+      const { payload } = await jwtVerify(answer.text, keys, { issuer: main.issuer, audience: RESOURCE, typ: "mission-status-response+jwt", currentDate: new Date(FIXED_MS) });
+      expect(payload.mission).toMatchObject({ id, state: "active" });
+      expect(payload.mission).not.toHaveProperty("termination");
+    }
+  });
+
+  it("signs a recorded termination whose reason this AS does not recognize as recorded: an unfamiliar reason is an established ending, not an unreadable lifecycle", async () => {
+    const m = mission(main);
+    const recorded = { reason: "withdrawn_by_sponsor", terminated_at: new Date(FIXED_MS).toISOString() };
+    setLifecycle(m.id, "terminated", JSON.stringify(recorded));
+    const keys = createLocalJWKSet(await (await fetch(`${main.issuer}/jwks`)).json());
+    const answer = await signedRead(await token(main, "owner"), m.id);
+    expect(answer.status, answer.text).toBe(200);
+    const { payload } = await jwtVerify(answer.text, keys, { issuer: main.issuer, audience: RESOURCE, typ: "mission-status-response+jwt", currentDate: new Date(FIXED_MS) });
+    expect(payload.mission).toMatchObject({ id: m.id, state: "terminated", termination: recorded });
   });
 });
 

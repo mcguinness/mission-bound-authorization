@@ -7038,6 +7038,16 @@ export class MissionKernel {
 
   private observeInCallerTxAt(id: string, opts: StatusObservationOptions): StatusObservation {
     const record = this.applyExpiry(this.mustGet(id));
+    // @spec status#mission-status-response (`state`: the current Mission
+    // lifecycle state), mission-base#gating (D1486 item 2): a lifecycle that
+    // cannot be read, the Mission's own or an ancestor's, establishes no
+    // state and no termination, so no observation signs the sentinel it
+    // reads as: the operation answers unavailable until the state reads
+    // again. A recorded termination whose reason this AS does not recognize
+    // is an established ending and is reported as recorded.
+    if (record.termination?.reason === UNKNOWN_TERMINATION_REASON) {
+      throw new MissionStateUnavailableError(`the lifecycle of ${id}, or of an ancestor, could not be read`);
+    }
     const nowS = Math.floor(this.now().getTime() / 1000);
     const freshness = this.statusFreshnessSeconds(opts.freshnessSeconds);
     // Audience-scoped entries project the EFFECTIVE set (approved minus
