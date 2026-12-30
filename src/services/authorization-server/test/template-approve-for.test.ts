@@ -636,4 +636,33 @@ describe("approve-for authority at the template consent routes and the token end
       stored: as.templateStore.getByApprovalEvent(event)?.approver.sub,
     }).toEqual({ bobAgain: [201, true], dana: [400, "access_denied", undefined], stored: "bob" });
   });
+
+  it("the consent page refuses a viewer the decision would refuse, 403 with a notice carrying nothing of the request and no render revision kept: Alice for Bob and Bob for Dana (approve-for), Alice for herself write-bearing (D37); Bob for Alice renders the consent with a revision", async () => {
+    const view = async (approver: string, recipients: string[], ceiling: AuthorityEntry[]) => {
+      const proposed = await post("/templates/proposals", templateBody(undefined, recipients, ceiling));
+      const { proposal_id: id } = (await proposed.json()) as { proposal_id: string };
+      expect(proposed.status).toBe(201);
+      const { "content-type": _type, "x-csrf-token": _csrf, ...rendering } = browserApprovalHeaders(SESSIONS, id, { sub: approver }, "");
+      const page = await fetch(`${issuer}/templates/proposals/${id}`, { headers: rendering });
+      const html = await page.text();
+      return {
+        status: page.status,
+        revision: page.headers.get("x-approval-render-revision") !== null,
+        // Anything of the request: its ceiling, resource, action or a decision control.
+        shows: [RESOURCE, "payments:invoice.read", "template-ceiling", "Approve", "dispatch-bounds", "render_revision"].filter((t) => html.includes(t)),
+        notice: html.match(/<p class="consent-refused">([^<]*)<\/p>/)?.[1],
+      };
+    };
+    expect({
+      aliceForBob: await view("alice", ["bob"], [READ]),
+      bobForDana: await view("bob", ["dana"], [READ, WRITE]),
+      aliceForSelfWrite: await view("alice", ["alice"], [READ, WRITE]),
+    }).toEqual({
+      aliceForBob: { status: 403, revision: false, shows: [], notice: "the Approver is not authorized to approve for a listed Subject" },
+      bobForDana: { status: 403, revision: false, shows: [], notice: "the Approver is not authorized to approve for a listed Subject" },
+      aliceForSelfWrite: { status: 403, revision: false, shows: [], notice: "write-bearing missions require a distinct approver" },
+    });
+    const allowed = await view("bob", ["alice"], [READ]);
+    expect([allowed.status, allowed.revision, allowed.shows.includes("template-ceiling"), allowed.shows.includes("Approve")]).toEqual([200, true, true, true]);
+  });
 });
