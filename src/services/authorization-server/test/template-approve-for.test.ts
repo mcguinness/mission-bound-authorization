@@ -29,8 +29,8 @@ const controlledClock = await vi.hoisted(async () => {
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { computeAnchor, MISSION_TEMPLATE_TYP, type JsonValue } from "@mission/core";
-import { AUTHORITY_SOURCES, DERIVATION_POLICY, DEV_SERVICE_TOKEN, USERS } from "@mission/demo-data";
-import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { APPROVAL_FLOOR, AUTHORITY_SOURCES, DERIVATION_POLICY, DEV_SERVICE_TOKEN, USERS } from "@mission/demo-data";
+import { calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MISSION_DISPATCH_GRANT_TYPE } from "../src/adapters/provider.js";
 import {
@@ -674,5 +674,79 @@ describe("approve-for authority at the template consent routes and the token end
     });
     const allowed = await view("bob", ["alice"], [READ]);
     expect([allowed.status, allowed.revision, allowed.shows.includes("template-ceiling"), allowed.shows.includes('name="decision"')]).toEqual([200, true, true, true]);
+  });
+  describe("the Subject of a Dispatch is the template's sole listed Subject, never the Approver and never Dispatcher input (@spec mission-template#the-mission-template, mission-template#dispatch, D1498)", () => {
+    const counts = (templateId: string, event: string) => ({
+      missions: as.kernel.allMissions().length,
+      dispatches: as.templateStore.dispatchesSince(templateId, "1970-01-01T00:00:00.000Z"),
+      reserved: as.creationIdempotency.find(CLIENT, event) !== undefined,
+    });
+
+    it("refuses a Dispatch of a template listing several Subjects recipient_not_allowed, read-only or write-bearing, committing, counting and reserving nothing, and answers a repeat alike; a template listing one Subject dispatches for it", async () => {
+      const outcomes: Record<string, unknown> = {};
+      for (const [label, subjects, ceiling] of [
+        // Bob, the Approver, is listed: the Approver fallback would select him.
+        ["severalRead", ["alice", "bob"], [READ]],
+        ["severalWrite", ["alice", "acme-accounts-payable"], [READ, WRITE]],
+      ] as const) {
+        const made = await post("/templates", templateBody("bob", [...subjects], [...ceiling], `ss-${label}`));
+        const { template_id: id } = (await made.json()) as { template_id: string };
+        expect(made.status, label).toBe(201);
+        const event = `ss-dispatch-${label}`;
+        const before = counts(id, event);
+        const first = await dispatchOf(id, event);
+        const repeat = await dispatchOf(id, event);
+        outcomes[label] = {
+          first: [first.status, first.body.error, first.body.mission_denial_reason, typeof first.body.access_token],
+          repeat: [repeat.status, repeat.body.error, repeat.body.mission_denial_reason, typeof repeat.body.access_token],
+          before,
+          after: counts(id, event),
+        };
+      }
+      const refused = [403, "access_denied", "recipient_not_allowed", "undefined"];
+      const nothing = { missions: expect.any(Number), dispatches: 0, reserved: false };
+      expect(outcomes).toEqual({
+        severalRead: { first: refused, repeat: refused, before: nothing, after: nothing },
+        severalWrite: { first: refused, repeat: refused, before: nothing, after: nothing },
+      });
+      for (const label of ["severalRead", "severalWrite"]) {
+        const o = outcomes[label] as { before: { missions: number }; after: { missions: number } };
+        expect(o.after.missions, label).toBe(o.before.missions);
+      }
+      const single = await post("/templates", templateBody("bob", ["alice"], [READ], "ss-single"));
+      const { template_id: singleId } = (await single.json()) as { template_id: string };
+      const dispatched = await dispatchOf(singleId, "ss-dispatch-single");
+      expect([dispatched.status, as.kernel.get(dispatched.body.mission_id as string)?.subject]).toEqual([200, { iss: issuer, sub: "alice" }]);
+    });
+
+    it("recovers a Dispatch committed for a template listing several Subjects (as the Approver fallback committed it): the retry under its dispatch_event_id returns the recorded instance and commits no other", async () => {
+      const made = await post("/templates", templateBody("bob", ["alice", "bob"], [READ], "ss-recover"));
+      const { template_id: id } = (await made.json()) as { template_id: string };
+      expect(made.status).toBe(201);
+      const event = "ss-dispatch-recover";
+      // The instance the Approver fallback committed: the same Dispatcher, key, event id and Intent the retry presents, Bob as its Subject.
+      const seeded = dispatchFromTemplate(as.kernel, as.templateStore, {
+        templateId: id,
+        dispatchEventId: event,
+        dispatcher: CLIENT,
+        idempotency: as.creationIdempotency,
+        presenterJkt: await calculateJwkThumbprint(await exportJWK(dpop.publicKey)),
+        dispatchPolicies: REGISTRY,
+        intent: as.kernel.validateSubmission(JSON.stringify({ intent: { goal: "Reconcile Acme invoices", target_resources: [RESOURCE], expires_at: EXPIRES_AT } })).intent,
+        subject: { iss: issuer, sub: "bob" },
+        policyVersion: DERIVATION_POLICY.policy_version,
+        approverRoleSubs: ROLE,
+        approvalFloor: APPROVAL_FLOOR,
+      } as DispatchInput);
+      const before = as.kernel.allMissions().length;
+      const retry = await dispatchOf(id, event);
+      expect({
+        status: retry.status,
+        error: retry.body.error,
+        mission: retry.body.mission_id,
+        subject: as.kernel.get(seeded.mission.id)?.subject,
+        committed: as.kernel.allMissions().length - before,
+      }).toEqual({ status: 200, error: undefined, mission: seeded.mission.id, subject: { iss: issuer, sub: "bob" }, committed: 0 });
+    });
   });
 });
