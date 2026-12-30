@@ -4,7 +4,8 @@
  * A name the JavaScript object prototype carries (`constructor`, `__proto__`,
  * `toString`, `hasOwnProperty`) is no configured type, so a request naming
  * one is refused as an unsupported type value, before the client's own list
- * is read, at PAR and at a refresh naming `authorization_details`.
+ * is read, in a pushed Mission submission (the proposal this server checks
+ * itself, #1411) and at a refresh naming `authorization_details`.
  *
  * The file runs on a controlled clock (D1091).
  */
@@ -15,10 +16,11 @@ const controlledClock = await vi.hoisted(async () => {
 
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { payEntry } from "./payment-type.helper.js";
-import { approvedMission, newKeys, type PayHarness, payAssembly, payServers, push, RS_A, redeem, token } from "./registered-type-as.helper.js";
+import { approvedMission, clientAuth, newKeys, PAY_AGENT, type PayHarness, payAssembly, payServers, RS_A, redeem, token } from "./registered-type-as.helper.js";
 
 const PROTOTYPE_NAMES = ["constructor", "__proto__", "toString", "hasOwnProperty"];
 const UNSUPPORTED = "unsupported authorization details type value (authorization details index 0)";
+const EXPIRES_AT = "2027-01-01T00:00:00Z"; // date-literal: controlled-clock
 
 let h: PayHarness;
 
@@ -32,12 +34,28 @@ afterAll(async () => {
 });
 
 describe("a type name the JavaScript object prototype carries is an unsupported type value (@spec mission#other-types, mission#authority-proposal, D1497)", () => {
-  it("PAR refuses each invalid_authorization_details as an unsupported type value, pushing nothing", async () => {
+  it("a pushed Mission submission naming each is refused invalid_authorization_details as an unsupported type value, pushing nothing", async () => {
     // Pairs, not an object keyed by type: `__proto__` as a key would set the prototype.
     const outcomes: Array<[string, unknown]> = [];
     for (const type of PROTOTYPE_NAMES) {
-      const pushed = await push(h, [{ ...payEntry(RS_A, 100), type }], RS_A);
-      outcomes.push([type, [pushed.status, pushed.body.error, pushed.body.error_description, typeof pushed.body.request_uri]]);
+      const auth = await clientAuth(h, PAY_AGENT);
+      const res = await fetch(`${h.issuer}/request`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", ...auth.headers },
+        body: new URLSearchParams({
+          client_id: PAY_AGENT,
+          response_type: "code",
+          redirect_uri: "http://localhost:9999/cb",
+          resource: RS_A,
+          code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+          code_challenge_method: "S256",
+          mission_intent: JSON.stringify({ intent: { goal: "Pay an Acme invoice", target_resources: [RS_A], expires_at: EXPIRES_AT } }),
+          authorization_details: JSON.stringify([{ ...payEntry(RS_A, 100), type }]),
+          ...auth.params,
+        }).toString(),
+      });
+      const pushed = (await res.json()) as Record<string, unknown>;
+      outcomes.push([type, [res.status, pushed.error, pushed.error_description, typeof pushed.request_uri]]);
     }
     expect(outcomes).toEqual(PROTOTYPE_NAMES.map((type) => [type, [400, "invalid_authorization_details", UNSUPPORTED, "undefined"]]));
   });
