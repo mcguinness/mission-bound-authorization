@@ -49,6 +49,12 @@ A trace, fake, green experiment or planned test is not closure.
     currencies skip that pair only. `TestResourceAmounts` covers malformed
     siblings, precision, mixed ceilings and dropped or widened bounds. Race
     suite and vet passed. No issuer wiring or frozen-reference parity claim.
+  - **Private scoped string sets | Bounded proof.** One trusted resource/action/key
+    per host uses the same rules for billing `pay`/`vendors` and infrastructure
+    `inspect`/`regions`. `TestResourcePairStringSet*` covers ordered narrowing,
+    whole-set refusal, independent containment, and separate EUR100 Acme and
+    EUR300 Globex ceilings. Focused kernel tests passed. No issuer wiring,
+    public API change, or AR-01/AR-07 closure.
 - **AR-02 | Open, first repair after AR-01.** C19 `287e94aa2` hardwires
   `issuer/pending.go` to public `ValidatePaymentProposal` in `kernel/payment_proposal.go`
   with rewritten CEL source. Replace that dependency with deployment-selected

@@ -3,6 +3,7 @@ package kernel
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -142,5 +143,146 @@ func TestResourcePairBounds(t *testing.T) {
 	h.rules = pairProbeRules{r, func(proposalEntry, ceilingEntry) (string, error) { cancel(cause); return a.originalJSON, nil }}
 	if got, err := h.derive(ctx, pairBilling, submittedJSON(a.originalJSON), policyJSON(ab.originalJSON)); got != (candidateEntry{}) || !errors.Is(err, cause) || !errors.Is(err, errPairEvaluation) {
 		t.Fatalf("canceled evaluation: %#v, %v", got, err)
+	}
+}
+
+const pairInfrastructure = `https://ops.example/infrastructure`
+
+func pairSetTestHost(resource, action, key string) pairHost {
+	return pairHost{MissionResourceAccess, resourcePairRules{
+		targets: [2]string{pairBilling, pairInfrastructure},
+		set:     pairStringSet{resource, action, key},
+	}}
+}
+
+func pairConstraints(wire, members string) string {
+	return wire[:len(wire)-1] + `,"constraints":{` + members + `}}`
+}
+
+func TestResourcePairStringSets(t *testing.T) {
+	for _, scope := range []pairStringSet{{pairBilling, "pay", "vendors"}, {pairInfrastructure, "inspect", "regions"}} {
+		t.Run(scope.key, func(t *testing.T) {
+			h := pairSetTestHost(scope.resource, scope.action, scope.key)
+			bare := pairWire(scope.resource, `"`+scope.action+`"`)
+			set := func(ids string) string { return pairConstraints(bare, `"`+scope.key+`":`+ids) }
+			x, y := set(`["z"," A ","A","a","b"]`), set(`["b","a"," A ","other"]`)
+			for _, tc := range []struct{ name, p, c, want string }{
+				{"ordered", x, y, set(`[" A ","a","b"]`)},
+				{"reverse", y, x, set(`["b","a"," A "]`)},
+				{"proposal omitted", bare, y, y}, {"ceiling omitted", x, bare, x}, {"both omitted", bare, bare, bare},
+				{"case sensitive disjoint", set(`["A"]`), set(`["a"]`), ""},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					got, err := h.derive(t.Context(), scope.resource, submittedJSON(tc.p), policyJSON(tc.c))
+					if err != nil || got.originalJSON != tc.want {
+						t.Fatalf("got %s, %v; want %s", got.originalJSON, err, tc.want)
+					}
+				})
+			}
+			for _, wrong := range []string{bare, set(`["a","b"]`), set(`["A"]`)} {
+				bounded := set(`["a"]`)
+				r := h.rules.(resourcePairRules)
+				probe := pairHost{MissionResourceAccess, pairProbeRules{r, func(proposalEntry, ceilingEntry) (string, error) { return wrong, nil }}}
+				for _, tc := range []struct{ p, c, bound string }{{bounded, bare, "proposal"}, {bare, bounded, "ceiling"}} {
+					got, err := probe.derive(t.Context(), scope.resource, submittedJSON(tc.p), policyJSON(tc.c))
+					if got != (candidateEntry{}) || !errors.Is(err, errPairEvaluation) || !strings.HasSuffix(err.Error(), "outside "+tc.bound) {
+						t.Fatalf("%s must reject %s without an amount bound: %#v, %v", tc.bound, wrong, got, err)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestResourcePairStringSetRefusals(t *testing.T) {
+	h := pairSetTestHost(pairBilling, "pay", "vendors")
+	bare := pairWire(pairBilling, `"pay"`)
+	vendors := `"vendors":["Acme"]`
+	good := pairConstraints(bare, vendors)
+	p, c := proposalSet{submittedJSON(good)}, ceilingSet{policyJSON(good)}
+	r := h.rules.(resourcePairRules)
+	h.rules = pairProbeRules{r, func(proposalEntry, ceilingEntry) (string, error) {
+		t.Fatal("intersected before validating both sets")
+		return "", nil
+	}}
+	reject := func(p proposalSet, c ceilingSet, want error) {
+		t.Helper()
+		if got, err := h.deriveSet(t.Context(), pairBilling, p, c); got != nil || !errors.Is(err, want) {
+			t.Fatalf("got %#v, %v; want nil, %v (p=%s c=%s)", got, err, want, p, c)
+		}
+	}
+	for _, ids := range []string{`null`, `[]`, `{}`, `"Acme"`, `[1]`, `["Acme",null]`, `[""]`, `["Acme","Acme"]`, `["Acme","\u0041cme"]`} {
+		bad := pairConstraints(bare, `"vendors":`+ids)
+		reject(append(p, submittedJSON(bad)), c, errPairInvalid)
+		reject(p, append(c, policyJSON(bad)), errPairInvalid)
+	}
+	for _, bad := range []string{
+		pairConstraints(bare, `"required_checks":["lint"]`), pairConstraints(bare, vendors+`,"regions":["west"]`),
+		pairConstraints(pairWire(pairBilling, `"inspect"`), vendors), pairConstraints(pairWire(pairBilling, `"Pay"`), vendors),
+		pairConstraints(pairWire(pairBilling, `"inspect","pay"`), vendors),
+	} {
+		reject(append(p, submittedJSON(bad)), c, errPairUnsupported)
+		reject(p, append(c, policyJSON(bad)), errPairUnsupported)
+	}
+	other := pairWire(pairInfrastructure, `"pay"`)
+	misScoped := pairConstraints(other, vendors)
+	reject(p, append(c, policyJSON(misScoped)), errPairUnsupported)
+	if got, err := h.derive(t.Context(), pairInfrastructure, submittedJSON(misScoped), policyJSON(other)); got != (candidateEntry{}) || !errors.Is(err, errPairUnsupported) {
+		t.Fatalf("out-of-scope proposal: %#v, %v", got, err)
+	}
+
+	h.rules = pairProbeRules{r, func(proposalEntry, ceilingEntry) (string, error) {
+		return pairConstraints(bare, `"vendors":[]`), nil
+	}}
+	if got, err := h.derive(t.Context(), pairBilling, submittedJSON(bare), policyJSON(bare)); got != (candidateEntry{}) || !errors.Is(err, errPairEvaluation) || !strings.HasSuffix(err.Error(), "invalid candidate") {
+		t.Fatalf("malformed candidate: %#v, %v", got, err)
+	}
+
+	h = resourceTestHost()
+	reject(p, c, errPairUnsupported)
+	for _, key := range []string{
+		"max_amount", "terminal_when", "requires_action_approval", "required_checks", "resource_issued_after",
+		"resource_issued_before", "tenant", "time_window", "recipient_domain", "data_classification", "allowed_tools",
+	} {
+		h = pairSetTestHost(pairBilling, "pay", key)
+		reject(proposalSet{submittedJSON(bare)}, ceilingSet{policyJSON(bare)}, errPairEvaluation)
+	}
+	for _, scope := range []pairStringSet{{pairRepo, "pay", "vendors"}, {pairBilling, "pay.*", "vendors"}, {pairBilling, "pay", ""}} {
+		h = pairSetTestHost(scope.resource, scope.action, scope.key)
+		reject(proposalSet{submittedJSON(bare)}, ceilingSet{policyJSON(bare)}, errPairEvaluation)
+	}
+}
+
+func TestResourcePairStringSetAmounts(t *testing.T) {
+	h := pairSetTestHost(pairBilling, "pay", "vendors")
+	wire := func(ids, amount string) string {
+		return pairConstraints(pairWire(pairBilling, `"pay"`),
+			`"max_amount":{"amount":"`+amount+`","currency":"EUR"},"vendors":`+ids)
+	}
+	request := wire(`["Acme","Globex"]`, "500")
+	acme, globex := wire(`["Acme"]`, "100"), wire(`["Globex"]`, "300")
+	p := proposalSet{submittedJSON(request)}
+	c := ceilingSet{policyJSON(acme), policyJSON(wire(`["Other"]`, "1")), policyJSON(globex)}
+	got, err := h.deriveSet(t.Context(), pairBilling, p, c)
+	if err != nil || !slices.EqualFunc(got, []string{acme, globex}, func(g candidateEntry, want string) bool { return g.originalJSON == want }) {
+		t.Fatalf("want separate Acme EUR100 and Globex EUR300 fragments; got %#v, %v", got, err)
+	}
+	low := wire(`["Acme","Globex"]`, "50")
+	if got, err := h.derive(t.Context(), pairBilling, submittedJSON(low), policyJSON(globex)); err != nil || got.originalJSON != wire(`["Globex"]`, "50") {
+		t.Fatalf("proposal's lower cap not retained: %#v, %v", got, err)
+	}
+
+	r := h.rules.(resourcePairRules)
+	for _, wrong := range []string{wire(`["Acme"]`, "300"), wire(`["Globex"]`, "100")} {
+		h.rules = pairProbeRules{r, func(p proposalEntry, c ceilingEntry) (string, error) {
+			if c.originalJSON == acme {
+				return wrong, nil
+			}
+			return r.intersect(p, c)
+		}}
+		got, err := h.deriveSet(t.Context(), pairBilling, p, ceilingSet{policyJSON(globex), policyJSON(acme)})
+		if got != nil || !errors.Is(err, errPairEvaluation) || !strings.HasSuffix(err.Error(), "outside ceiling") {
+			t.Fatalf("borrowed bound %s must discard the set: %#v, %v", wrong, got, err)
+		}
 	}
 }

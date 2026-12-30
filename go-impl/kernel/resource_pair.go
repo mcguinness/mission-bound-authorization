@@ -11,9 +11,46 @@ import (
 	"strings"
 )
 
-// The two resources are host configuration, not inferred from authority JSON.
+// Resources and the optional string-set scope are trusted host configuration,
+// not inferred from authority JSON.
 type resourcePairRules struct {
 	targets [2]string
+	set     pairStringSet
+}
+
+type pairStringSet struct {
+	resource, action, key string
+}
+
+func (s pairStringSet) valid(targets [2]string) bool {
+	// Host registration must not override existing constraint semantics.
+	switch s.key {
+	case "max_amount", "terminal_when", "requires_action_approval", "required_checks",
+		"resource_issued_after", "resource_issued_before", "tenant", "time_window",
+		"recipient_domain", "data_classification", "allowed_tools":
+		return false
+	}
+	return s == (pairStringSet{}) || s.resource != "" && slices.Contains(targets[:], s.resource) &&
+		pairLiteral.MatchString(s.action) && pairLiteral.MatchString(s.key)
+}
+
+// A missing value is unrestricted. A present value must be a nonempty set.
+func pairStringIDs(raw jsontext.Value) ([]string, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	var ids []string
+	if json.Unmarshal(raw, &ids) != nil || len(ids) == 0 {
+		return nil, errPairInvalid
+	}
+	seen := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		if _, duplicate := seen[id]; id == "" || duplicate {
+			return nil, errPairInvalid
+		}
+		seen[id] = struct{}{}
+	}
+	return ids, nil
 }
 
 type resourcePairEntry struct {
@@ -61,6 +98,9 @@ func (r resourcePairRules) validateProposal(p proposalEntry, target string) erro
 	if r.targets[0] == r.targets[1] || !validPairResource(r.targets[0]) || !validPairResource(r.targets[1]) {
 		return fmt.Errorf("%w: missing or invalid resource configuration", errPairEvaluation)
 	}
+	if !r.set.valid(r.targets) {
+		return fmt.Errorf("%w: invalid string-set configuration", errPairEvaluation)
+	}
 	return r.validate(p.authorityJSON, target)
 }
 
@@ -83,8 +123,15 @@ func (r resourcePairRules) validate(entry authorityJSON, target string) error {
 		return err
 	}
 	unsupported := len(e.Extra) != 0
-	for key := range e.Constraints {
-		if key != "max_amount" {
+	for key, raw := range e.Constraints {
+		switch {
+		case key == "max_amount":
+		case key == r.set.key && r.set.key != "" && e.Resource == r.set.resource &&
+			len(e.Actions) == 1 && e.Actions[0] == r.set.action:
+			if _, err := pairStringIDs(raw); err != nil {
+				return err
+			}
+		default:
 			unsupported = true
 		}
 	}
@@ -113,7 +160,7 @@ func (r resourcePairRules) validate(entry authorityJSON, target string) error {
 	return nil
 }
 
-func (resourcePairRules) intersect(p proposalEntry, c ceilingEntry) (string, error) {
+func (r resourcePairRules) intersect(p proposalEntry, c ceilingEntry) (string, error) {
 	a, b, err := decodeResourcePair(p.authorityJSON, c.authorityJSON)
 	if err != nil || a.Resource != b.Resource {
 		return "", err
@@ -145,11 +192,40 @@ func (resourcePairRules) intersect(p proposalEntry, c ceilingEntry) (string, err
 	if cap != nil {
 		out.Constraints = map[string]jsontext.Value{"max_amount": cap}
 	}
+	ids, err := intersectPairIDs(a.Constraints[r.set.key], b.Constraints[r.set.key])
+	if err != nil || ids != nil && len(ids) == 0 {
+		return "", err
+	}
+	if ids != nil {
+		raw, err := json.Marshal(ids)
+		if err != nil {
+			return "", err
+		}
+		if out.Constraints == nil {
+			out.Constraints = make(map[string]jsontext.Value, 1)
+		}
+		out.Constraints[r.set.key] = raw
+	}
 	raw, err := json.Marshal(out, json.Deterministic(true))
 	return string(raw), err
 }
 
-func (resourcePairRules) contains(ref authorityJSON, candidate candidateEntry) (bool, error) {
+func intersectPairIDs(a, b jsontext.Value) ([]string, error) {
+	x, err := pairStringIDs(a)
+	if err != nil {
+		return nil, err
+	}
+	y, err := pairStringIDs(b)
+	if err != nil || x == nil {
+		return y, err
+	}
+	if y == nil {
+		return x, nil
+	}
+	return slices.DeleteFunc(x, func(id string) bool { return !slices.Contains(y, id) }), nil
+}
+
+func (r resourcePairRules) contains(ref authorityJSON, candidate candidateEntry) (bool, error) {
 	a, b, err := decodeResourcePair(ref, candidate.authorityJSON)
 	if err != nil || a.Type != b.Type || a.Resource != b.Resource {
 		return false, err
@@ -157,6 +233,21 @@ func (resourcePairRules) contains(ref authorityJSON, candidate candidateEntry) (
 	for _, action := range b.Actions {
 		if !slices.Contains(a.Actions, action) {
 			return false, nil
+		}
+	}
+	ids, err := pairStringIDs(a.Constraints[r.set.key])
+	if err != nil {
+		return false, err
+	}
+	if ids != nil {
+		candidateIDs, err := pairStringIDs(b.Constraints[r.set.key])
+		if err != nil || candidateIDs == nil {
+			return false, err
+		}
+		for _, id := range candidateIDs {
+			if !slices.Contains(ids, id) {
+				return false, nil
+			}
 		}
 	}
 	bound, unit, err := a.amount()
