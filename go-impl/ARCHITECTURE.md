@@ -14,11 +14,11 @@ to implement it or change reference behavior.
   commitment construction and verification. Preserve original authority JSON,
   including presence, decimal strings, order and extensions. A matching hash
   establishes consistency, not approval, provenance or permission.
-- The deployment selects trusted, pinned JSON Schema and CEL artifacts by
-  vocabulary and operation. Adding a domain such as `code_review` should need
-  artifacts and declarative registration, not a new domain Go type, callback, conditional
-  or exported parser. Existing payment DTOs and embedded defaults are scoped
-  compatibility work, not the extension pattern. A request cannot install policy.
+- Configure actions and reusable constraints as data. The deployment selects
+  trusted, pinned JSON Schema and CEL artifacts for admission and decisions.
+  A distinct authority type may implement its own private Go rules behind
+  unchanged Mission orchestration. This does not expose a plugin API.
+  Payment DTOs are compatibility work. A request cannot install policy.
 - Keep boolean decisions separate from transformations that return authority.
   A denial, unsupported operation, engine failure or malformed output never
   supplies a grant. Do not fall back to another model. Keep error causes
@@ -57,7 +57,7 @@ These are proposals, not a new public API or an implementation mandate.
 The [remediation register](PROGRESS.md#architecture-remediation-register) tracks
 acceptance. Steps 1–3 are one private proof sequence, not approval integration.
 
-1. **Derive one candidate privately.** Use a real value-producing CEL path, one
+1. **Derive one candidate privately.** Use native Resource Access rules, one
    target, one validated proposal and one trusted policy entry. A 100 USD Acme
    request under a 500 USD ceiling and the reverse must both yield exactly the
    expected 100 USD Acme grant, including action and currency. Check the exact
@@ -74,7 +74,8 @@ acceptance. Steps 1–3 are one private proof sequence, not approval integration
    Retain C23a's malformed-sibling test idea, not its exported parser or
    artificial target. Keep C23b parked.
 3. **Repeat with different semantics (AR-07).** From a working first-model
-   baseline, change only artifacts, declarative registration and tests. Prove
+   baseline, add type-specific private rules without changing the shared host,
+   the first implementation or its tests. Prove
    this in the same patch or the immediately following separately scoped patch,
    with no intervening production expansion. Require proof before integration
    or generic claims.

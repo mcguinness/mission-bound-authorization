@@ -2,8 +2,14 @@ package kernel
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json/jsontext"
 	"errors"
+	"slices"
 	"testing"
+
+	"mission-bound-authorization/core"
 )
 
 func TestResourceAmounts(t *testing.T) {
@@ -121,6 +127,42 @@ func TestResourceSet(t *testing.T) {
 	h.rules = pairProbeRules{r, func(proposalEntry, ceilingEntry) (string, error) { return b, nil }}
 	if got, err := h.deriveSet(t.Context(), pairBilling, p[:1], c[1:]); got != nil || !errors.Is(err, errPairEvaluation) {
 		t.Fatalf("late widening must discard earlier match: %#v, %v", got, err)
+	}
+}
+
+func TestResourceSetCommitments(t *testing.T) {
+	h := pairSetTestHost(pairBilling, "pay", "vendors")
+	const issuer = "https://as.example.com"
+	const low = `{"type":"mission_resource_access","resource":"https://api.acme.example/billing","actions":["pay"],"constraints":{"max_amount":{"amount":"100","currency":"USD"},"vendors":["Acme"]}}`
+	const high = `{"type":"mission_resource_access","resource":"https://api.acme.example/billing","actions":["pay"],"constraints":{"max_amount":{"amount":"500","currency":"USD"},"vendors":["Acme"]}}`
+	const canonicalLow = `{"actions":["pay"],"constraints":{"max_amount":{"amount":"100","currency":"USD"},"vendors":["Acme"]},"resource":"https://api.acme.example/billing","type":"mission_resource_access"}`
+	const canonicalHigh = `{"actions":["pay"],"constraints":{"max_amount":{"amount":"500","currency":"USD"},"vendors":["Acme"]},"resource":"https://api.acme.example/billing","type":"mission_resource_access"}`
+	check := func(t *testing.T, typ, goldenType, raw, canonical string) {
+		t.Helper()
+		got, err := core.ComputeAnchor(typ, issuer, []jsontext.Value{jsontext.Value(raw)})
+		digest := sha256.Sum256([]byte(`{"iss":"` + issuer + `","typ":"` + goldenType + `","value":[` + canonical + `]}`))
+		want := "sha-256:" + base64.RawURLEncoding.EncodeToString(digest[:])
+		if err != nil || string(got) != want {
+			t.Fatalf("%s commitment = %q, %v; want %q", typ, got, err, want)
+		}
+	}
+	for _, tc := range []struct{ name, proposal, ceiling, canonicalProposal string }{
+		{"100-under-500", low, high, canonicalLow},
+		{"500-under-100", high, low, canonicalHigh},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, c := proposalSet{submittedJSON(tc.proposal)}, ceilingSet{policyJSON(tc.ceiling)}
+			beforeP, beforeC := slices.Clone(p), slices.Clone(c)
+			check(t, core.TypeProposedAuthority, "mission-proposed-authority", string(p[0]), tc.canonicalProposal)
+			got, err := h.deriveSet(t.Context(), pairBilling, p, c)
+			if !slices.Equal(p, beforeP) || !slices.Equal(c, beforeC) {
+				t.Fatalf("deriveSet changed its inputs: proposal %q, ceiling %q", p, c)
+			}
+			if err != nil || len(got) != 1 || got[0].originalJSON != low || got[0].canonical != canonicalLow {
+				t.Fatalf("want one exact Acme USD 100 pay entry; got %#v, %v", got, err)
+			}
+			check(t, core.TypeAuthoritySet, "mission-authority-set", got[0].originalJSON, canonicalLow)
+		})
 	}
 }
 
