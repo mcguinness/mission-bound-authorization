@@ -417,6 +417,45 @@ describe("the eligibility gate over the whole successor (@spec approval-governan
     }
   });
 
+  it("sends a drawdown under a ceiling the Subject consented for itself to a fresh approval when the ceiling holds a write, though the consenting approval's own Authority Set is read-only (D37 over the consented ceiling, D1494)", () => {
+    const schedule: AuthorityEntry = { ...execute(), actions: ["payments:payment.schedule"] };
+    /** Bob's read-only Mission, approved by Bob for himself under `ceiling`: he holds write, so only his being the Subject can refuse. */
+    const selfConsented = (kernel: MissionKernel, ceiling: AuthorityEntry[]) =>
+      kernel.approve({
+        intent: intentFor("Read Acme invoices"),
+        proposedAuthority: reads(["payments:invoice.read"]),
+        subject: BOB,
+        approver: BOB,
+        clientId: "parent-agent",
+        approvalEventId: `pred-${seq++}`,
+        ceiling: assembledCeilingOffer({ authority_ceiling: ceiling, drawdown_policy: { id: "drawdown-std", version: "1" } }, kernel.resourceContracts()) as never,
+      });
+    const kernel = makeKernel();
+    const pred = selfConsented(kernel, CEILING);
+    clockMs = T0 + HOUR;
+    expect(outcome(() => drawdownOn(kernel, pred, [...reads(["payments:invoice.read"]), schedule]))).toBe("governance_refused:governance_consent_ineligible");
+    expect(kernel.allMissions()).toHaveLength(1);
+    expect(kernel.governanceRecords.count()).toBe(0);
+    // The gate alone, over the same consent: the read-only Authority Set passes, the ceiling's write does not.
+    const consent = consentProvenanceOf(kernel, pred);
+    if (!consent) throw new Error("no consent provenance");
+    const rule = parseDrawdownRecordingRule(RULE.content);
+    const facts = { deciding: pred.drawdown_policy, consent, authority: [...reads(["payments:invoice.read"]), schedule], decided_at: iso(T0 + HOUR) };
+    expect(drawdownGovernanceGate(ISS, rule, facts)).toEqual({ ok: false, reason: "governance_consent_ineligible" });
+    // Control: the same self-consent of a read-only ceiling draws a read down.
+    clockMs = T0;
+    const readOnly = makeKernel();
+    const readPred = selfConsented(readOnly, CEILING.slice(0, 1));
+    clockMs = T0 + HOUR;
+    expect(outcome(() => drawdownOn(readOnly, readPred))).toBe("activated");
+    // Control: Bob consenting the write-bearing ceiling for Alice, a distinct Approver holding write: the write is drawn.
+    clockMs = T0;
+    const distinct = makeKernel();
+    const forAlice = predecessorOn(distinct);
+    clockMs = T0 + HOUR;
+    expect(outcome(() => drawdownOn(distinct, forAlice, [...reads(["payments:invoice.read"]), schedule]))).toBe("activated");
+  });
+
   it("verifies the consent's commitment to the exact drawdown policy version, and its principal's eligibility as the consenting approval enforced it", () => {
     const kernel = makeKernel();
     const pred = predecessorOn(kernel);
