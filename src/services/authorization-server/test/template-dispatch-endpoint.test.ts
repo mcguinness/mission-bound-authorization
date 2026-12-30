@@ -667,18 +667,21 @@ describe("mission-dispatch grant at /token (@spec mission-template#dispatch)", (
   it("recipient_not_allowed: a template listing several Subjects establishes no Subject, so its Dispatch is refused (@spec mission-template#the-mission-template, D1498)", async () => {
     // A sole listed Subject is the instance's Subject (D1497); with several,
     // the Mission Issuer establishes none and never falls back to the
-    // Approver (D1498).
+    // Approver (D1498). Bob, the Approver, is listed first, beside alice he
+    // approves for: a fallback to the Approver, or to the first listed, would
+    // dispatch the read-only instance for Bob.
     const created = await createTemplateAdmin({
       ...readOnlyTemplateBody(),
       recipients: {
         subjects: [
-          { iss: ISSUER, sub: "dana" },
+          { iss: ISSUER, sub: "bob" },
           { iss: ISSUER, sub: "alice" },
         ],
         agents: ["subagent-invoice-extractor"],
       },
     });
     const { template_id } = (await created.json()) as { template_id: string };
+    expect(created.status, template_id).toBe(201);
     const missionsBefore = as.kernel.allMissions().length;
     const res = await dispatch({ templateId: template_id, intent: readOnlyIntent(), dispatchEventId: "evt-subject" });
     const body = (await res.json()) as { mission_denial_reason?: string };
