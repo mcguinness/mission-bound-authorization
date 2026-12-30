@@ -18,11 +18,15 @@
  * resource and require a reference there, so assembly records the current
  * contract in an entry that carries none.
  */
-import { CANONICAL_RESOURCE, currentContractRef, RESOURCE_CONTRACTS } from "@mission/demo-data";
+import { CANONICAL_RESOURCE, currentContractRef, DERIVATION_POLICY, RESOURCE_CONTRACTS } from "@mission/demo-data";
+import { generateKeyPair } from "jose";
 import { describe, expect, it } from "vitest";
+import { MissionKernel, unclassifiedActions, validateMissionIntent } from "../src/index.js";
 import { IntentError } from "../src/kernel/intent.js";
+import { adjudicateDrawdown, assembledCeilingOffer, type ProgressiveDrawdownOptions } from "../src/kernel/progressive.js";
 import { assembleResourceContracts, assertCarriedContractsResolvable, assertProposedContractsCurrent } from "../src/kernel/resource-contract.js";
 import type { AuthorityEntry } from "../src/kernel/types.js";
+import { testAuthoritySourceCatalog } from "./authority-source.helper.js";
 
 const RESOURCE = CANONICAL_RESOURCE;
 /** A resource no declaration covers. */
@@ -98,6 +102,54 @@ describe("an entry of another type naming no action is left as it stands by the 
     expect({ absent: read(absent), empty: read(empty) }).toEqual({
       absent: { assembled: { returned: [absent] }, carried: { returned: undefined }, proposed: { returned: undefined } },
       empty: { assembled: { returned: [empty] }, carried: { returned: undefined }, proposed: { returned: undefined } },
+    });
+  });
+});
+
+describe("the other readers of actions an entry of another type naming no action reaches before any approval fail closed (@spec mission#other-types, D1494)", () => {
+  const absent = { type: OTHER_TYPE, resource: RESOURCE } as unknown as AuthorityEntry;
+  const empty = { type: OTHER_TYPE, resource: RESOURCE, actions: [] } as unknown as AuthorityEntry;
+  const read = { type: "mission_resource_access", resource: RESOURCE, actions: ["payments:invoice.read"], constraints: { vendors: ["acme"] } } as unknown as AuthorityEntry;
+
+  it("@spec approval-governance#governed-policy-activation (step 7): a governed activation's classification reads an entry naming no action as unclassified, never as one with no unknown action", () => {
+    const classification = { standard: ["payments:invoice.read"] };
+    expect({
+      absent: outcomeOf(() => unclassifiedActions([[read, absent]], classification).length > 0),
+      empty: outcomeOf(() => unclassifiedActions([[read, empty]], classification).length > 0),
+      control: outcomeOf(() => unclassifiedActions([[read]], classification)),
+    }).toEqual({ absent: { returned: true }, empty: { returned: true }, control: { returned: [] } });
+  });
+
+  it("@spec progressive#ceiling-test: a drawdown adjudication answers out_of_ceiling for an Expansion request carrying an entry naming no action, which no consented ceiling holds, never a crash", async () => {
+    const ISS = "https://as.test";
+    const at = new Date("2026-07-01T00:00:00Z"); // date-literal: controlled-clock
+    const ceiling = DERIVATION_POLICY.ceiling.filter((e) => e.resource === RESOURCE) as unknown as AuthorityEntry[];
+    const kernel = new MissionKernel({
+      issuer: ISS,
+      policy: DERIVATION_POLICY as never,
+      authoritySourceCatalog: testAuthoritySourceCatalog(DERIVATION_POLICY.ceiling, ["parent-agent"], ["bob"]),
+      statusKey: (await generateKeyPair("ES256")).privateKey,
+      statusKid: "as-status",
+      now: () => at,
+      activationPolicies: {
+        "drawdown-std": { version: "1", content_type: "application/json", content: JSON.stringify({ max_added_actions: 1, ceiling_review_cadence_s: 30 * 86400 }) },
+      },
+    });
+    const predecessor = kernel.approve({
+      intent: validateMissionIntent(JSON.stringify({ goal: "Read Acme invoices", target_resources: [RESOURCE], expires_at: "2027-01-01T00:00:00Z" }), { now: at }), // date-literal: controlled-clock
+      proposedAuthority: [read],
+      subject: { iss: ISS, sub: "alice" },
+      approver: { iss: ISS, sub: "bob" },
+      clientId: "parent-agent",
+      approvalEventId: "pred-d1494",
+      ceiling: assembledCeilingOffer({ authority_ceiling: ceiling, drawdown_policy: { id: "drawdown-std", version: "1" } }, kernel.resourceContracts()) as never,
+    });
+    const options: ProgressiveDrawdownOptions = { chainRateBound: { maxDrawdowns: 5, windowSeconds: 3600 }, actionClasses: { "payments:invoice.read": "consequential_read" } };
+    const adjudicate = (requested: AuthorityEntry[]) =>
+      outcomeOf(() => adjudicateDrawdown(kernel, options, { predecessor, requested, isCrossDomain: () => false }).outcome);
+    expect({ absent: adjudicate([read, absent]), empty: adjudicate([read, empty]) }).toEqual({
+      absent: { returned: "out_of_ceiling" },
+      empty: { returned: "out_of_ceiling" },
     });
   });
 });
