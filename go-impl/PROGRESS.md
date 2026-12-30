@@ -66,6 +66,15 @@ A trace, fake, green experiment or planned test is not closure.
   targets; reject unknown types, wrong targets, invalid siblings and payment
   amount/action conflicts without insertion. Keep omission distinct from `[]`,
   mutation and duplicate-ID tests. Account for the public helper under AR-04.
+  - **AR-02A | Private proof.** `kernel/submission.go` pins the host-selected
+    target member and checks exact Intent membership before CEL. Resource Access
+    must use `resource`. The local payment fixture limits cap text, supported
+    actions, duplicates and vendor lists; it is not a frozen parity contract.
+    `payment-intake.cel` is unchanged. `TestSubmissionPayment`,
+    `TestSubmissionInfrastructure` and `TestSubmissionConfigurationAndPin`
+    pass in the focused kernel/issuer run. Skipping siblings or bypassing native
+    membership failed the respective controls in a disposable copy. No issuer
+    wiring or review-model integration.
 - **AR-03 | Open, before any new trusted consumer of creation, recovery or CAS.**
   C11 `kernel/record_snapshot.go`
   parses and unmarshals with payment defaults. C15 `issuer/issuer.go` accepts

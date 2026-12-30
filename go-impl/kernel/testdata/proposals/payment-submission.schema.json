@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object", "required": ["proposal", "target_resources"], "additionalProperties": false,
+  "properties": {
+    "target_resources": {"type": "array", "items": {"type": "string"}},
+    "proposal": {
+      "type": "object", "required": ["type", "resource", "actions"],
+      "properties": {
+        "type": {"const": "mission_resource_access"},
+        "resource": {"type": "string", "minLength": 1},
+        "actions": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": [
+          "payments:payment.execute", "payments:remittance.send", "payments:invoice.read", "payments:invoice.list", "payments:vendor.read"
+        ]}},
+        "constraints": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "max_amount": {
+              "type": "object", "required": ["amount", "currency"], "additionalProperties": false,
+              "properties": {
+                "amount": {"type": "string", "pattern": "^[0-9]+(\\.[0-9]{1,18})?$"},
+                "currency": {"type": "string", "pattern": "^[A-Z]{3}$"}
+              }
+            },
+            "vendors": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+            "requires_action_approval": {"type": "boolean"},
+            "terminal_when": {
+              "type": "array", "minItems": 1,
+              "items": {
+                "type": "object", "required": ["event_type"], "additionalProperties": false,
+                "properties": {"event_type": {"type": "string"}, "discharge_policy": {"type": "string"}}
+              }
+            }
+          }
+        },
+        "delegation": {
+          "type": "object", "required": ["max_depth"],
+          "properties": {
+            "max_depth": {"type": "integer", "minimum": 0},
+            "allowed_delegates": {"$ref": "#/$defs/matchers"},
+            "children": {
+              "type": "object",
+              "properties": {
+                "max_children": {"type": "integer", "minimum": 0},
+                "max_child_depth": {"type": "integer", "minimum": 1},
+                "allowed_child_actors": {"$ref": "#/$defs/matchers"},
+                "child_creation_policy": {"type": "string"}
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "matchers": {
+      "type": "array",
+      "items": {"type": "object", "properties": {"sub": {"type": "string"}, "sub_profile": {"type": "string"}}}
+    }
+  }
+}
