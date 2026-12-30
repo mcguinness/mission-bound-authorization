@@ -456,6 +456,23 @@ describe("the eligibility gate over the whole successor (@spec approval-governan
     expect(outcome(() => drawdownOn(distinct, forAlice, [...reads(["payments:invoice.read"]), schedule]))).toBe("activated");
   });
 
+  it("sends a drawdown under a write-bearing ceiling a distinct Approver without the approver role consented to a fresh approval (D37 over the consented ceiling, D1494)", () => {
+    // Bob consents the write-bearing ceiling for Alice, but the rule records him without the approver role: only the role can refuse.
+    const noRole = ruleFrom({ approverRoleSubs: new Set<string>() });
+    const kernel = makeKernel(noRole);
+    const pred = predecessorOn(kernel);
+    clockMs = T0 + HOUR;
+    expect(outcome(() => drawdownOn(kernel, pred))).toBe("governance_refused:governance_consent_ineligible");
+    expect(kernel.allMissions()).toHaveLength(1);
+    expect(kernel.governanceRecords.count()).toBe(0);
+    // The gate alone, over the same consent: the rule's record of Bob without write refuses it.
+    const consent = consentProvenanceOf(kernel, pred);
+    if (!consent) throw new Error("no consent provenance");
+    const facts = { deciding: pred.drawdown_policy, consent, authority: reads(["payments:invoice.read", "payments:invoice.list"]), decided_at: iso(T0 + HOUR) };
+    expect(drawdownGovernanceGate(ISS, parseDrawdownRecordingRule(noRole.content), facts)).toEqual({ ok: false, reason: "governance_consent_ineligible" });
+    expect(drawdownGovernanceGate(ISS, parseDrawdownRecordingRule(RULE.content), facts)).toEqual({ ok: true });
+  });
+
   it("verifies the consent's commitment to the exact drawdown policy version, and its principal's eligibility as the consenting approval enforced it", () => {
     const kernel = makeKernel();
     const pred = predecessorOn(kernel);

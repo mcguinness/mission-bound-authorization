@@ -100,6 +100,19 @@ describe("an operation-based entry naming no action where a resource contract ap
     }).toEqual({ absent: { refused: "invalid_authorization_details" }, empty: { refused: "invalid_authorization_details" } });
   });
 
+  it("an entry whose actions is a string, not an array, names no action: refused at assembly, for carried authority and at a proposal's intake", () => {
+    const named = "payments:invoice.read";
+    expect({
+      assembly: outcomeOf(() => assembleResourceContracts([entry({ actions: named })], RESOURCE_CONTRACTS)),
+      carried: outcomeOf(() => assertCarriedContractsResolvable([entry({ actions: named, resource_contract: CURRENT })], RESOURCE_CONTRACTS, NOW)),
+      intake: outcomeOf(() => assertProposedContractsCurrent([entry({ actions: named, resource_contract: CURRENT })], RESOURCE_CONTRACTS)),
+    }).toEqual({
+      assembly: { refused: "invalid_authorization_details" },
+      carried: { refused: "invalid_authorization_details" },
+      intake: { refused: "invalid_authorization_details" },
+    });
+  });
+
   it("control: an entry naming an action is assembled the current reference and resolves when carried", () => {
     const read = entry({ actions: ["payments:invoice.read"] });
     expect(assembleResourceContracts([read], RESOURCE_CONTRACTS)).toEqual([{ ...read, resource_contract: CURRENT }]);

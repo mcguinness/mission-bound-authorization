@@ -9,7 +9,8 @@
  * deferral's re-consent.
  *
  * Every self-approval here is Bob's, a Subject who also holds the approver
- * role, so only his being the Subject can refuse. The write is
+ * role, so only his being the Subject can refuse. Alice, approving for Bob,
+ * is a distinct Approver without the role, so only the role can refuse her. The write is
  * `payments:payment.schedule`: a write action the published Progressive
  * classification calls `consequential_write`, so a drawdown grants it by
  * policy alone, with no fresh approval, once a ceiling admits it.
@@ -55,6 +56,8 @@ const BOB_SELF = { sub: "bob", subject: null } as const;
 const BOB_FOR_ALICE = { sub: "bob", subject: "alice" } as const;
 /** Dana approving for Bob: a distinct Approver holding the role (configured below). */
 const DANA_FOR_BOB = { sub: "dana", subject: "bob" } as const;
+/** Alice approving for Bob: a distinct Approver without the approver role (configured below). */
+const ALICE_FOR_BOB = { sub: "alice", subject: "bob" } as const;
 type Principal = { sub: string; subject: string | null };
 
 const READS = new Set(["payments:invoice.list", "payments:invoice.read", VENDOR]);
@@ -103,14 +106,16 @@ beforeAll(async () => {
     activationPolicies: PUBLISHED.policies,
     progressive: { ...PUBLISHED.options, ceilingOffer: () => currentOffer },
     serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
-    // Dana, who holds the approver role, may approve for Bob and activate his delegated source.
+    // Dana, who holds the approver role, may approve for Bob and activate his
+    // delegated source; so may Alice, who does not hold the role.
     approverApprovesFor: new Map([
       ["bob", new Set(["alice", "acme-accounts-payable"])],
       ["dana", new Set(["agt_ledger_reconciler", "bob"])],
+      ["alice", new Set(["bob"])],
     ]),
     authoritySources: {
       ...AUTHORITY_SOURCES,
-      entries: AUTHORITY_SOURCES.entries.map((e) => (e.id === "acme-people" ? { ...e, activators: [...e.activators, "dana"] } : e)),
+      entries: AUTHORITY_SOURCES.entries.map((e) => (e.id === "acme-people" ? { ...e, activators: [...e.activators, "dana", "alice"] } : e)),
     },
   } as never);
   server.on("request", as.provider.callback());
@@ -378,6 +383,43 @@ describe("D37 over the consented ceiling at the Mission approval (@spec mission#
       drawdown: null,
     });
   });
+
+  it("the page withholds a write-bearing ceiling from a distinct Approver without the approver role, who still approves the read-only authority without it", async () => {
+    currentOffer = { authority_ceiling: WRITE_CEILING, drawdown_policy: STD };
+    const o = await open(READ);
+    const page = await render(o, ALICE_FOR_BOB);
+    expect(page.status, page.html.slice(0, 300)).toBe(200);
+    const offered = offersCeiling(page.html);
+    const decided = await decide(o, page);
+    expect([decided.error, decided.created], String(decided.error_description)).toEqual([null, 1]);
+    const issued = await redeem(o, decided.code as string);
+    expect({
+      offered,
+      subject: issued.mission.subject.sub,
+      consent_principal: issued.mission.approval_basis.consent_principal.sub,
+      ceiling: issued.mission.authority_ceiling,
+    }).toEqual({ offered: false, subject: "bob", consent_principal: "alice", ceiling: undefined });
+  });
+
+  it("the decision refuses a distinct Approver without the approver role consenting a write-bearing ceiling another Approver's rendering offered, creating nothing", async () => {
+    currentOffer = { authority_ceiling: WRITE_CEILING, drawdown_policy: STD };
+    const o = await open(READ);
+    // Dana holds the role, so her rendering offers the ceiling, retained for the interaction.
+    const danas = await render(o, DANA_FOR_BOB);
+    expect(offersCeiling(danas.html)).toBe(true);
+    // Alice, who may approve for Bob but holds no role, decides on her own rendering, consenting that ceiling.
+    const alices = await render(o, ALICE_FOR_BOB);
+    expect(alices.status, alices.html.slice(0, 300)).toBe(200);
+    const decided = await decide(o, alices, rendered(currentOffer));
+    let drawdown: Awaited<ReturnType<typeof writeDrawdown>> | null = null;
+    if (decided.code) drawdown = await writeDrawdown((await redeem(o, decided.code)).accessToken);
+    expect({ error: decided.error, error_description: decided.error_description, created: decided.created, drawdown }).toEqual({
+      error: "access_denied",
+      error_description: "write-bearing missions require a distinct approver",
+      created: 0,
+      drawdown: null,
+    });
+  });
 });
 
 /** An operation-based entry at the payments resource, which has a resource contract, naming no action: `actions` absent, then empty. */
@@ -477,6 +519,24 @@ describe("D37 over a re-consented ceiling at an Expansion deferral's decision (@
     expect(successor.authority_set.flatMap((e) => e.actions).sort()).toEqual([...READ, VENDOR].sort());
     expect(successor.authority_ceiling).toEqual(pred.mission.authority_ceiling);
     expect(successor.ceiling_consent_principal?.sub).toBe("bob");
+  });
+
+  it("refuses a distinct Approver without the approver role re-consenting a write-bearing ceiling for the Subject's read-only successor approval_forbidden, recording nothing, so no drawdown grants the write", async () => {
+    const pred = await selfApprovedReadOnly();
+    const code = await deferredReadOnly(pred.accessToken);
+    const page = await renderDeferral(code, ALICE_FOR_BOB);
+    expect(page.html).toContain("payments:payment.schedule");
+    const before = as.kernel.allMissions().length;
+    const decided = await decideDeferral(code, page, true);
+    let drawdown: Awaited<ReturnType<typeof writeDrawdown>> | null = null;
+    if (decided.status === 200) drawdown = await writeDrawdown((await poll(code)).accessToken, [...READ, VENDOR]);
+    expect({ status: decided.status, body: decided.body, drawdown }).toEqual({
+      status: 403,
+      body: { error: "approval_forbidden", error_description: "write-bearing authority requires a distinct approver" },
+      drawdown: null,
+    });
+    expect(stateOf(code)).toBe("authorization_pending");
+    expect(as.kernel.allMissions().length).toBe(before);
   });
 
   it("an Expansion deferral's page offers no re-consent of a deployment offer whose operation-based entry names no action at a resource with a resource contract, never a 500 (@spec resource-access#resource-contract, progressive#ceiling-reconsent, D1494)", async () => {
