@@ -1381,7 +1381,11 @@ function chainRestrictions(chain: readonly MissionRecord[]): ContainmentSelector
     out.push(...contained, ...containmentAtEntries(m.authority_set, contained));
     for (const d of m.discharged ?? []) {
       const entry = m.authority_set.find((e) => entryDigest(m.issuer, e) === d.entry_digest);
-      if (entry) out.push({ resource: entry.resource, actions: entry.actions });
+      // @spec mission#other-types (D1497 F4): a discharged entry naming no
+      // action, its actions absent or empty, restricts every action at its
+      // resource; a restriction with an empty list would restrict none.
+      const named = entry ? actionsOf(entry) : undefined;
+      if (entry) out.push({ resource: entry.resource, ...(named ? { actions: named } : {}) });
     }
   }
   return out;
