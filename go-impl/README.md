@@ -10,9 +10,29 @@
 | --- | --- |
 | Accepted foundation through C22 (`1a3e1845c`) | Intent parsing, commitments, [snapshot persistence](issuer/README.md) and parts of approver authentication. Storing a record does not approve it. |
 | Committed private proofs through `d3753a2a4` | Narrow Resource Access entries and check the result against both inputs. A test-only `code_review` model exercises the same host. |
-| Tested locally, not committed (AR-02A/B) | Validate payment or infrastructure proposals and mixed payment/review arrays. Tests cover exact Intent targets and refusal of a bad second entry. No issuer switch. |
+| Private submission proofs (adfdd180c, db6941a22) | Validate payment or infrastructure proposals and mixed payment/review arrays. Tests cover exact Intent targets and refusal of a bad second entry. No issuer switch. |
 
-**Next:** Compare submission decisions with the frozen TypeScript reference (AR-04). Record mismatches separately from the earlier stored-record comparison. Then prove the issuer retains the exact validated request for both models (AR-02C/D).
+**Next:** Resolve the payment intake differences below before switching validators (AR-04). Prove the issuer retains the exact validated request for both models (AR-02C/D).
+
+## Keep schema extensions compatible
+
+Run `./interop/check.sh` from this directory with Go 1.27, Node 22+ and pnpm.
+It fetches origin/main and runs the same [submission cases](interop/submissions.json)
+against isolated TS exports and Go. Pass a local commit instead to replay a candidate.
+Go tests also run offline with cached Go dependencies.
+
+- `frozen` checks the existing payment helper against the original TS source tree.
+- `current` checks the private Go host and current TS parser with a
+  [deployment-defined type](interop/vendor-records.json) beside payments.
+  Go loads the schema and CEL rule. TS uses its own validation callback.
+  Both must accept legitimate mixed requests in either order and refuse bad siblings.
+- `ts-only` marks three open differences. Current TS accepts empty vendor lists,
+  duplicate vendors and an undeclared action that the private payment fixture rejects.
+
+CI checks the pinned TS baseline and the candidate on Go or TS changes.
+When behavior changes, preserve the failing example and resolve the difference
+before updating expectations. A pass covers proposal admission only. Extend the
+same cases through issuer retention and later operations as they become available.
 
 **Owner decision:** None needed for the comparison. Before switching, agree how applications configure the issuer, what happens to `issuer.New(store)` and `ValidatePaymentProposal`, and which behavior differences are acceptable.
 
@@ -32,4 +52,4 @@ From `go-impl/`, run the private examples with Go 1.27.0:
 GOWORK=off GOEXPERIMENT=jsonv2 GOFLAGS=-mod=readonly go test -count=1 -v ./kernel -run 'Test(ResourceSetCommitments|ReviewPairDeriveSet|Submission)'
 ```
 
-The `TestSubmission*` cases require the local AR-02A/B changes. Check the named tests in the output, not just the exit code.
+Check the named tests in the output as well as the exit code.
