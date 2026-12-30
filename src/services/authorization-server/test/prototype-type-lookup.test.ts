@@ -23,9 +23,12 @@ const UNSUPPORTED = "unsupported authorization details type value (authorization
 const EXPIRES_AT = "2027-01-01T00:00:00Z"; // date-literal: controlled-clock
 
 let h: PayHarness;
+/** The same deployment reading the Intent layer, whose PAR intake lifts a Mission submission's proposal for this server's own checks. */
+let withIntent: PayHarness;
 
 beforeAll(async () => {
   h = await payAssembly();
+  withIntent = await payAssembly({ layers: "intent-optional" });
 });
 
 afterAll(async () => {
@@ -38,8 +41,8 @@ describe("a type name the JavaScript object prototype carries is an unsupported 
     // Pairs, not an object keyed by type: `__proto__` as a key would set the prototype.
     const outcomes: Array<[string, unknown]> = [];
     for (const type of PROTOTYPE_NAMES) {
-      const auth = await clientAuth(h, PAY_AGENT);
-      const res = await fetch(`${h.issuer}/request`, {
+      const auth = await clientAuth(withIntent, PAY_AGENT);
+      const res = await fetch(`${withIntent.issuer}/request`, {
         method: "POST",
         headers: { "content-type": "application/x-www-form-urlencoded", ...auth.headers },
         body: new URLSearchParams({
@@ -49,6 +52,7 @@ describe("a type name the JavaScript object prototype carries is an unsupported 
           resource: RS_A,
           code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
           code_challenge_method: "S256",
+          mission_expires_in: "3600",
           mission_intent: JSON.stringify({ intent: { goal: "Pay an Acme invoice", target_resources: [RS_A], expires_at: EXPIRES_AT } }),
           authorization_details: JSON.stringify([{ ...payEntry(RS_A, 100), type }]),
           ...auth.params,
