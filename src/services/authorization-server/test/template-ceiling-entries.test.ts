@@ -19,11 +19,18 @@ const controlledClock = await vi.hoisted(async () => {
 
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { AUTHORITY_SOURCES, CANONICAL_RESOURCE, DERIVATION_POLICY, demoReconciliationTemplate, DEV_SERVICE_TOKEN } from "@mission/demo-data";
+import {
+  AUTHORITY_SOURCES,
+  CANONICAL_RESOURCE,
+  DEMO_DISPATCH_POLICIES,
+  DERIVATION_POLICY,
+  demoReconciliationTemplate,
+  DEV_SERVICE_TOKEN,
+} from "@mission/demo-data";
 import { decodeJwt, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { MISSION_DISPATCH_GRANT_TYPE } from "../src/adapters/provider.js";
-import { buildAuthorizationServer, type BuiltAs } from "../src/index.js";
+import { buildAuthorizationServer, type BuiltAs, DispatchError, dispatchFromTemplate } from "../src/index.js";
 import { TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
 
 const RESOURCE = CANONICAL_RESOURCE;
@@ -255,6 +262,36 @@ describe("a deployment-defined entry naming no action that both the policy ceili
       instances: [],
     };
     expect(outcomes, said.join("\n")).toEqual({ "empty actions": refused, "absent actions": refused });
+  });
+
+  it("refuses it whatever the deployment's dispatch-prohibited list, an empty one included, committing no instance", async () => {
+    const outcomes: Record<string, unknown> = {};
+    for (const [label, entry] of [
+      ["empty actions", HR_EMPTY],
+      ["absent actions", HR_ABSENT],
+    ] as const) {
+      const created = await createTemplate({ ...readOnlyTemplateBody(), ceiling: [entry, HR_ENTRY] });
+      expect(created.status, created.text.slice(0, 200)).toBe(201);
+      const template = created.template_id as string;
+      let answer: unknown;
+      try {
+        const { mission } = dispatchFromTemplate(as.kernel, as.templateStore, {
+          templateId: template,
+          dispatchEventId: `template-entries-kernel-${seq++}`,
+          dispatcher: CLIENT,
+          intent: { goal: "Reconcile Acme records", target_resources: [entry.resource], expires_at: EXPIRES_AT },
+          subject: { iss: issuer, sub: "bob" },
+          policyVersion: DERIVATION_POLICY.policy_version,
+          dispatchPolicies: DEMO_DISPATCH_POLICIES,
+          dispatchProhibitedActions: [],
+        });
+        answer = { committed: mission.authority_set };
+      } catch (e) {
+        answer = e instanceof DispatchError ? { refused: e.reason } : { threw: `${(e as Error).name}: ${(e as Error).message}` };
+      }
+      outcomes[label] = answer;
+    }
+    expect(outcomes).toEqual({ "empty actions": { refused: "dispatch_prohibited_class" }, "absent actions": { refused: "dispatch_prohibited_class" } });
   });
 });
 
