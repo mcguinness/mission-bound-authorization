@@ -25,7 +25,7 @@ const controlledClock = await vi.hoisted(async () => {
 
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { APPROVAL_FLOOR, AUTHORITY_SOURCES, CANONICAL_RESOURCE, DERIVATION_POLICY, WRITE_ACTIONS } from "@mission/demo-data";
+import { APPROVAL_FLOOR, AUTHORITY_SOURCES, CANONICAL_RESOURCE, DERIVATION_POLICY } from "@mission/demo-data";
 import { decodeJwt, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
@@ -69,20 +69,21 @@ afterAll(async () => {
 describe("an entry with absent or empty actions is write-bearing at the Mission approval page and decision route (@spec mission#approval-authentication, Stage 3 W1a, D1435)", () => {
   const EMPTY: Json = { type: VOUCHER, locations: [RS_B], actions: [] };
   const ABSENT: Json = { type: VOUCHER, locations: [RS_B] };
-  /** Classified (`consequential_write` by the floor), and `pay` is no write action: self-approvable. */
+  /** Classified `consequential_write` by the floor: write-bearing, so not self-approvable (D1498). */
   const CLASSIFIED: Json = { type: VOUCHER, locations: [RS_B], actions: ["pay"] };
+  /** Classified `consequential_read` by the floor: read-only, so self-approvable. */
+  const CLASSIFIED_READ: Json = { type: VOUCHER, locations: [RS_B], actions: ["view"] };
   let h: PayHarness;
 
   beforeAll(async () => {
     h = await payAssembly({
       types: { [PAY]: paymentType(), [VOUCHER]: voucher } as never,
-      ceiling: [EMPTY, ABSENT, CLASSIFIED],
-      classification: [{ type: VOUCHER, resource: RS_B, cross_domain: false, actions: { pay: "consequential_write" } }],
+      ceiling: [EMPTY, ABSENT, CLASSIFIED, CLASSIFIED_READ],
+      classification: [{ type: VOUCHER, resource: RS_B, cross_domain: false, actions: { pay: "consequential_write", view: "consequential_read" } }],
     });
   });
 
   it("withholds the cause on the approval page from an Approver who is the Subject, as from one who may not approve write-bearing authority, and creates no Mission", async () => {
-    expect(WRITE_ACTIONS.has("pay")).toBe(false);
     for (const [label, entry] of [
       ["absent actions", ABSENT],
       ["empty actions", EMPTY],
@@ -113,13 +114,17 @@ describe("an entry with absent or empty actions is write-bearing at the Mission 
     }
   });
 
-  it("control: a distinct Approver is refused only by the floor, and the Subject approving classified authority naming no write action for itself creates the Mission", async () => {
+  it("control: a distinct Approver is refused only by the floor, and the Subject approving authority the floor classifies a read for itself creates the Mission, while authority it classifies a write it may not (D1498)", async () => {
     const distinct = await decide(h, [EMPTY], RS_B);
     expect(JSON.parse(distinct.body)).toEqual({ error: "access_denied", error_description: UNCLASSIFIED_AT_RS_B });
-    const approved = await decide(h, [CLASSIFIED], RS_B, undefined, { approver: SELF });
+    const approved = await decide(h, [CLASSIFIED_READ], RS_B, undefined, { approver: SELF });
     expect(approved.status, approved.body).toBe(303);
     expect(new URL(approved.location).searchParams.get("code")).toBeTruthy();
     expect(approved.created).toBe(1);
+    // Classified a write, though no write list ever named `pay`: the page refuses its Subject (D37, D1498).
+    const written = await decide(h, [CLASSIFIED], RS_B, undefined, { approver: SELF });
+    expect([written.status, written.created], written.body).toEqual([403, 0]);
+    expect(written.body).toContain('data-error="approval_forbidden"');
   });
 });
 
@@ -399,7 +404,6 @@ describe("an entry with absent or empty actions is write-bearing in the direct a
       knownSubjects: new Set(["alice", "bob"]),
       approverApprovesFor: new Map([["bob", new Set(["alice"])]]),
       approverRoleSubs: new Set(["bob"]),
-      writeActions: WRITE_ACTIONS,
       catalog: testAuthoritySourceCatalog(DERIVATION_POLICY.ceiling, ["ap-agent"], ["bob"]),
     }).content,
   );

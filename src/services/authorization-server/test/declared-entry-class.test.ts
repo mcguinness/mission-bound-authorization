@@ -38,7 +38,6 @@ import {
   DEV_SERVICE_TOKEN,
   DISPATCH_PROHIBITED_ACTIONS,
   loadApprovalFloor,
-  WRITE_ACTIONS,
 } from "@mission/demo-data";
 import { decodeJwt, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -161,16 +160,16 @@ describe("the approval-authentication floor reads a declared entry's class (@spe
 });
 
 describe("D37's write-bearing test reads a declared entry's class (@spec mission#approval-authentication, D37, D1497)", () => {
-  it("is a write for every declared class but a read, and for an unclassifiable entry; an action-naming entry still reads the write list", () => {
+  it("is a write for every declared class but a read, and for an unclassifiable entry; an action-naming entry is classified by its actions, so one naming an action the classification does not name is a write (D1498)", () => {
     expect({
-      read: isWriteBearing([at(R_READ)], WRITE_ACTIONS, POLICY),
-      readEmpty: isWriteBearing([at(R_READ, VOUCHER, [])], WRITE_ACTIONS, POLICY),
-      write: isWriteBearing([at(R_WRITE)], WRITE_ACTIONS, POLICY),
-      irreversible: isWriteBearing([at(R_IRREVERSIBLE)], WRITE_ACTIONS, POLICY),
-      undeclared: isWriteBearing([at(R_READ, UNDECLARED)], WRITE_ACTIONS, POLICY),
-      readWithNoClassification: isWriteBearing([at(R_READ)], WRITE_ACTIONS),
-      actionRead: isWriteBearing([at(R_READ, VOUCHER, ["redeem"])], WRITE_ACTIONS, POLICY),
-    }).toEqual({ read: false, readEmpty: false, write: true, irreversible: true, undeclared: true, readWithNoClassification: true, actionRead: false });
+      read: isWriteBearing([at(R_READ)], POLICY),
+      readEmpty: isWriteBearing([at(R_READ, VOUCHER, [])], POLICY),
+      write: isWriteBearing([at(R_WRITE)], POLICY),
+      irreversible: isWriteBearing([at(R_IRREVERSIBLE)], POLICY),
+      undeclared: isWriteBearing([at(R_READ, UNDECLARED)], POLICY),
+      readWithNoClassification: isWriteBearing([at(R_READ)], undefined),
+      actionRead: isWriteBearing([at(R_READ, VOUCHER, ["redeem"])], POLICY),
+    }).toEqual({ read: false, readEmpty: false, write: true, irreversible: true, undeclared: true, readWithNoClassification: true, actionRead: true });
   });
 });
 

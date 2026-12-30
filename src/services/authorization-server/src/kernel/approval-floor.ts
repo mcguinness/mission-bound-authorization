@@ -61,7 +61,7 @@ import type { AuthorityEntry } from "./types.js";
  * classified at it as well.
  */
 function classificationsFor(
-  policy: ApprovalFloorPolicy,
+  policy: WriteClassification,
   entry: AuthorityEntry,
 ): ApprovalFloorClassification[] | undefined {
   const sameType = policy.classification.filter((c) => c.type === entry.type);
@@ -154,7 +154,7 @@ export type EntryClassification =
   | { by: "declared"; classes: string[] }
   | { by: "none"; reason: string };
 
-export function classifyEntry(policy: ApprovalFloorPolicy, entry: AuthorityEntry): EntryClassification {
+export function classifyEntry(policy: WriteClassification, entry: AuthorityEntry): EntryClassification {
   const applicable = classificationsFor(policy, entry) ?? [];
   if (namesActions(entry)) {
     const classes = new Set<string>();
@@ -185,46 +185,68 @@ export function classifyEntry(policy: ApprovalFloorPolicy, entry: AuthorityEntry
 const READ_CLASSES: ReadonlySet<string> = new Set(["non_consequential", "consequential_read"]);
 
 /**
- * @spec mission#approval-authentication (Governance D37; Stage 3 W1a, D1435,
- * D1497): whether authority is write-bearing, so its approval needs an
- * Approver distinct from the Subject who may approve writes. An entry naming
- * actions is when it names one of `writes`, the write actions of the surface
- * deciding. An entry naming no action is when `policy` declares it a class
- * other than a read ({@link classifyEntry}), or when it is unclassifiable
- * there or no policy is given: it states authority no classification has
- * classified, so it may write, and qualifies for no less restrictive path.
+ * The classification the write test reads: the approval-authentication
+ * floor's `classification` list, its only member the test reads.
  */
-export function isWriteBearing(
+export type WriteClassification = Pick<ApprovalFloorPolicy, "classification">;
+
+/**
+ * @spec mission#approval-authentication (Governance D37, D1498): whether
+ * authority is write-bearing, so its approval needs an Approver distinct from
+ * the Subject who may approve writes. An entry is read-only only when
+ * `classification` classifies it ({@link classifyEntry}: by its actions, or
+ * by the class declared for its type) and every class is a read. Anything
+ * else is write-bearing: an unclassifiable entry, an entry of any other
+ * class, and every entry when no classification is given. Unclassified
+ * authority never obtains a less restrictive approval path.
+ */
+export function isWriteBearing(entries: readonly { actions?: unknown }[], classification: WriteClassification | undefined): boolean {
+  return entries.some((e) => {
+    if (!classification) return true;
+    const c = classifyEntry(classification, e as AuthorityEntry);
+    return c.by === "none" || c.classes.some((k) => !READ_CLASSES.has(k));
+  });
+}
+
+/**
+ * @spec approval-governance#re-check (Governance D37, D1498): the write test a
+ * rule version recorded under the write list enforced, kept only to evaluate
+ * such a version by its own bytes (no stored rule is rewritten). An entry
+ * naming actions is write-bearing when it names one of `writes`; an entry
+ * naming no action is unless `floor` declares it a read. Never a live site's
+ * test: those read {@link isWriteBearing}.
+ */
+export function isWriteBearingUnderRecordedWriteList(
   entries: readonly { actions?: unknown }[],
   writes: ReadonlySet<string>,
-  policy?: ApprovalFloorPolicy,
+  floor?: WriteClassification,
 ): boolean {
   return entries.some((e) => {
     const actions = actionsOf(e);
     if (actions) return actions.some((a) => writes.has(a));
-    const c = policy ? classifyEntry(policy, e as AuthorityEntry) : undefined;
+    const c = floor ? classifyEntry(floor, e as AuthorityEntry) : undefined;
     return c?.by !== "declared" || c.classes.some((k) => !READ_CLASSES.has(k));
   });
 }
 
 /**
- * @spec mission#approval-authentication (Governance D37, D1497): the one
- * write-separation rule every approval site reads (a Mission approval, a
+ * @spec mission#approval-authentication (Governance D37, D1497, D1498): the
+ * one write-separation rule every approval site reads (a Mission approval, a
  * ceiling consent, a deferral, a template consent, a Dispatch, a drawdown,
- * and the governance gates). An approval of `entries` by `approver` for
- * `subjects` breaks it when the entries are write-bearing
- * ({@link isWriteBearing}) and the Approver is one of the Subjects or does not
- * hold the approver role. Read-only authority may be self-approved.
+ * and the governance gates). An approval by `approver` for `subjects` breaks
+ * it when the authority is write-bearing (`writeBearing`: {@link
+ * isWriteBearing} over the floor classification, or the test a recorded rule
+ * version enforced) and the Approver is one of the Subjects or does not hold
+ * the approver role. Read-only authority may be self-approved.
  */
 export function violatesWriteSeparation(args: {
   approver: string;
   subjects: readonly string[];
-  entries: readonly { actions?: unknown }[];
+  /** Whether the authority approved is write-bearing: {@link isWriteBearing}, or a recorded rule's own test. */
+  writeBearing: boolean;
   approverHoldsRole: boolean;
-  writes: ReadonlySet<string>;
-  policy?: ApprovalFloorPolicy;
 }): boolean {
-  return isWriteBearing(args.entries, args.writes, args.policy) && (args.subjects.includes(args.approver) || !args.approverHoldsRole);
+  return args.writeBearing && (args.subjects.includes(args.approver) || !args.approverHoldsRole);
 }
 
 /**

@@ -54,7 +54,7 @@ import {
   type RegisteredActivationPolicy,
   verifiedActivationPolicy,
 } from "./activation-policy.js";
-import { violatesWriteSeparation } from "./approval-floor.js";
+import { isWriteBearing, isWriteBearingUnderRecordedWriteList, violatesWriteSeparation, type WriteClassification } from "./approval-floor.js";
 import { inheritCapabilitySources } from "./capability-binding.js";
 import { entryDigest } from "./discharge.js";
 import { restrictedSinceAdjudication } from "./expansion.js";
@@ -1461,31 +1461,46 @@ export interface DrawdownAdjudicationInputs {
 }
 
 /**
- * @spec mission#approval-authentication (D37, D1497): who consented the
- * ceiling, for whom, whether they hold the approver role, and the
- * deployment's write actions, as one adjudication read them.
+ * @spec mission#approval-authentication (D37, D1497, D1498): who consented
+ * the ceiling, for whom, whether they hold the approver role, and the write
+ * test, as one adjudication read them: the approval-floor classification
+ * (`floor_classification`), or, for a recording rule version recorded under
+ * the write list, that list (`write_actions`), evaluated by its own bytes.
  */
-export interface DrawdownWriteSeparation {
+export type DrawdownWriteSeparation = {
   consent_principal: string;
   subject: string;
   approver_holds_role: boolean;
-  write_actions: string[];
-}
+} & ({ floor_classification: WriteClassification["classification"] } | { write_actions: string[] });
 
-/** The deployment's approver role and write actions, read by an adjudication. */
-export interface WriteSeparationSource {
-  holdsRole: (sub: string) => boolean;
-  writeActions: Iterable<string>;
-}
+/** The deployment's approver role and write test, read by an adjudication. */
+export type WriteSeparationSource = { holdsRole: (sub: string) => boolean } & (
+  | { classification: WriteClassification["classification"] }
+  | { writeActions: Iterable<string> }
+);
 
 /** The write-separation facts of a ceiling consent, read from `source`. */
 export function drawdownWriteSeparation(consentPrincipal: string, subject: string, source: WriteSeparationSource): DrawdownWriteSeparation {
-  return {
-    consent_principal: consentPrincipal,
-    subject,
-    approver_holds_role: source.holdsRole(consentPrincipal) === true,
-    write_actions: [...new Set(source.writeActions)].sort(),
-  };
+  const facts = { consent_principal: consentPrincipal, subject, approver_holds_role: source.holdsRole(consentPrincipal) === true };
+  return "classification" in source
+    ? { ...facts, floor_classification: source.classification }
+    : { ...facts, write_actions: [...new Set(source.writeActions)].sort() };
+}
+
+/**
+ * @spec mission#approval-authentication, progressive#in-ceiling-expansion
+ * (D37, D1497, D1498): whether a drawdown under a ceiling consented as `ws`
+ * records breaks write separation: the ceiling is write-bearing under the
+ * write test `ws` carries and its consenting Approver is its Subject or does
+ * not hold the approver role. Absent facts break it.
+ */
+export function drawdownWriteSeparationBroken(ws: DrawdownWriteSeparation | undefined, ceiling: readonly AuthorityEntry[]): boolean {
+  if (!ws) return true;
+  const writeBearing =
+    "floor_classification" in ws
+      ? isWriteBearing(ceiling, { classification: ws.floor_classification })
+      : isWriteBearingUnderRecordedWriteList(ceiling, new Set(ws.write_actions));
+  return violatesWriteSeparation({ approver: ws.consent_principal, subjects: [ws.subject], writeBearing, approverHoldsRole: ws.approver_holds_role });
 }
 
 /**
@@ -1614,19 +1629,7 @@ export function decideDrawdown(i: DrawdownAdjudicationInputs): DrawdownDecision 
   // Approver without the approver role, adjudicates nothing by policy,
   // whether drawdowns are recorded or not, and for a Mission stored before
   // the rule. The ceiling is read whole, as the recorded gate reads it.
-  const ws = i.write_separation;
-  if (
-    !ws ||
-    violatesWriteSeparation({
-      approver: ws.consent_principal,
-      subjects: [ws.subject],
-      entries: ceiling,
-      approverHoldsRole: ws.approver_holds_role,
-      writes: new Set(ws.write_actions),
-    })
-  ) {
-    return fallback("governance_consent_ineligible");
-  }
+  if (drawdownWriteSeparationBroken(i.write_separation, ceiling)) return fallback("governance_consent_ineligible");
   return { outcome: "policy" };
 }
 
@@ -1643,7 +1646,7 @@ export function adjudicateDrawdown(
     predecessor: MissionRecord;
     requested: readonly AuthorityEntry[];
     isCrossDomain: (resource: string) => boolean;
-    /** @spec mission#approval-authentication (D37, D1497): the deployment's approver role and write actions. */
+    /** @spec mission#approval-authentication (D37, D1497, D1498): the deployment's approver role and floor classification. */
     writeSeparation: WriteSeparationSource;
   },
 ): DrawdownAdjudication {

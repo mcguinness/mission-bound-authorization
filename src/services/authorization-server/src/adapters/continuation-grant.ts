@@ -66,7 +66,6 @@ import {
   registeredDefinitionViolation,
   registeredTypeOf,
 } from "@mission/core";
-import { WRITE_ACTIONS } from "@mission/demo-data";
 import { UniqueViolationError } from "@mission/store";
 import { dpopProofIatAcceptableAt, refuseTokenEndpointProof, type TokenEndpointProofFailure } from "./dpop-replay.js";
 import {
@@ -3099,9 +3098,10 @@ async function completeCeilingDrawdown(
     predecessor,
     requested: d.requested,
     isCrossDomain,
-    // @spec mission#approval-authentication (D37, D1497): the deployment's
-    // approver role and write actions, read whether drawdowns are recorded or not.
-    writeSeparation: { holdsRole: (sub) => opts.approverRoleSubs.has(sub), writeActions: WRITE_ACTIONS },
+    // @spec mission#approval-authentication (D37, D1497, D1498): the
+    // deployment's approver role and approval-floor classification, read
+    // whether drawdowns are recorded or not.
+    writeSeparation: { holdsRole: (sub) => opts.approverRoleSubs.has(sub), classification: opts.approvalFloor.classification },
   });
   if (adjudication.outcome === "out_of_ceiling") {
     // @spec progressive#ceiling-test (#1413): never adjudicated by policy; by

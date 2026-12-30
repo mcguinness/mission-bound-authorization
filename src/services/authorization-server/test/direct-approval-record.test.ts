@@ -1,6 +1,6 @@
 import { assembledCeilingOffer } from "../src/kernel/progressive.js";
 import { approvalPolicyDigest } from "@mission/core";
-import { APPROVAL_FLOOR, DERIVATION_POLICY, WRITE_ACTIONS } from "@mission/demo-data";
+import { APPROVAL_FLOOR, DERIVATION_POLICY } from "@mission/demo-data";
 import { type CryptoKey, generateKeyPair } from "jose";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -58,7 +58,6 @@ const ruleFrom = (catalog = CATALOG) =>
       ["carol", new Set(["alice"])],
     ]),
     approverRoleSubs: new Set(["bob"]),
-    writeActions: WRITE_ACTIONS,
     catalog,
   });
 const RULE = ruleFrom();
@@ -210,7 +209,8 @@ describe("a voluntary direct approval record (@spec approval-governance#triggers
     const rule = parseDirectApprovalRule((snapshot as { content: Uint8Array }).content);
     expect(rule.floor).toEqual(APPROVAL_FLOOR);
     expect(rule.approvers).toEqual({ bob: { approves_for: ["alice"], write: true }, carol: { approves_for: ["alice"], write: false } });
-    expect(rule.write_actions).toEqual([...WRITE_ACTIONS].sort());
+    // A current rule version records no write list: its write test is its floor's classification (D1498).
+    expect(Object.hasOwn(rule, "write_actions")).toBe(false);
     expect(rule.activators).toEqual({ [SOURCE_ROOT]: ["bob", "carol"] });
     expect(kernel.directApprovalRecords.inputs(mission.id)).toEqual({
       approval_event_id: mission.approval_event_id,

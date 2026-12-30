@@ -24,12 +24,13 @@ const controlledClock = await vi.hoisted(async () => {
 
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { AUTHORITY_SOURCES, CANONICAL_RESOURCE, DERIVATION_POLICY, PROGRESSIVE_PROFILE, WRITE_ACTIONS } from "@mission/demo-data";
+import { APPROVAL_FLOOR, AUTHORITY_SOURCES, CANONICAL_RESOURCE, DERIVATION_POLICY, PROGRESSIVE_PROFILE } from "@mission/demo-data";
 import { type CryptoKey, decodeJwt, exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { RENDER_REVISION_HEADER } from "../src/adapters/approval-render-revision.js";
 import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
 import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs } from "../src/index.js";
+import { classifyEntry } from "../src/kernel/approval-floor.js";
 import { DEFERRED_GRANT_TYPE } from "../src/kernel/deferred.js";
 import { assembledCeilingOffer, type CeilingConsent, progressiveFromProfile } from "../src/kernel/progressive.js";
 import type { AuthorityEntry, MissionRecord } from "../src/kernel/types.js";
@@ -286,7 +287,8 @@ async function writeDrawdown(accessToken: string, held: string[] = READ) {
 
 describe("D37 over the consented ceiling at the Mission approval (@spec mission#approval-authentication, progressive#progressive-authorization, D1494)", () => {
   it("decisive: the Subject approving read-only authority for itself under a ceiling that holds a write is refused access_denied, creating nothing, so no drawdown ever grants the write without a fresh approval", async () => {
-    expect(WRITE_ACTIONS.has(SCHEDULE)).toBe(true);
+    // The floor classifies the scheduled payment a write, so the ceiling holding it is write-bearing (D1498).
+    expect(classifyEntry(APPROVAL_FLOOR, { type: "mission_resource_access", resource: RESOURCE, actions: [SCHEDULE] })).toEqual({ by: "actions", classes: ["consequential_write"] });
     expect(PUBLISHED.options.actionClasses[SCHEDULE]).toBe("consequential_write");
     currentOffer = { authority_ceiling: WRITE_CEILING, drawdown_policy: STD };
     const o = await open(READ);

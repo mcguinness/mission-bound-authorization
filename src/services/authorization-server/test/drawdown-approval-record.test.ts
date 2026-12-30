@@ -1,5 +1,5 @@
 import { approvalPolicyDigest } from "@mission/core";
-import { DERIVATION_POLICY, WRITE_ACTIONS } from "@mission/demo-data";
+import { APPROVAL_FLOOR, DERIVATION_POLICY } from "@mission/demo-data";
 import { withTransaction } from "@mission/store";
 import { type CryptoKey, generateKeyPair } from "jose";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -104,7 +104,7 @@ const ruleFrom = (over: Partial<Parameters<typeof drawdownRecordingRuleFrom>[1]>
     knownSubjects: new Set(["alice", "bob"]),
     approverApprovesFor: new Map([["bob", new Set(["alice"])]]),
     approverRoleSubs: new Set(["bob"]),
-    writeActions: WRITE_ACTIONS,
+    floorClassification: APPROVAL_FLOOR.classification,
     catalog: CATALOG,
     ...over,
   });
@@ -899,9 +899,9 @@ describe("a drawdown successor keeps its predecessor's renewal constraints (@spe
 describe("D37 rechecked at drawdown adjudication, drawdowns recorded or not (@spec mission#approval-authentication, progressive#in-ceiling-expansion, D37, D1497)", () => {
   const schedule: AuthorityEntry = { ...execute(), actions: ["payments:payment.schedule"] };
   const WRITE_DRAWDOWN = [...reads(["payments:invoice.read"]), schedule];
-  /** The deployment's approver role (Bob and Dana) and its write list. */
-  const SOURCE = { holdsRole: (sub: string) => sub === "bob" || sub === "dana", writeActions: [...WRITE_ACTIONS] };
-  const NOBODY = { holdsRole: () => false, writeActions: [...WRITE_ACTIONS] };
+  /** The deployment's approver role (Bob and Dana) and its approval-floor classification (D1498). */
+  const SOURCE = { holdsRole: (sub: string) => sub === "bob" || sub === "dana", classification: APPROVAL_FLOOR.classification };
+  const NOBODY = { holdsRole: () => false, classification: APPROVAL_FLOOR.classification };
   /**
    * A Mission stored before the rule: Bob's read-only Mission, its ceiling
    * consented by Bob for himself. Bob holds the role, so only his being the

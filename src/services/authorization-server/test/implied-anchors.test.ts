@@ -33,7 +33,7 @@ import {
   proposalHash,
   verifyLocalApprovedSet,
 } from "@mission/core";
-import { APPROVAL_FLOOR, DERIVATION_POLICY, TOPOLOGY, WRITE_ACTIONS } from "@mission/demo-data";
+import { APPROVAL_FLOOR, DERIVATION_POLICY, TOPOLOGY } from "@mission/demo-data";
 import { openStore } from "@mission/store";
 import { type CryptoKey, generateKeyPair } from "jose";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -107,7 +107,6 @@ const makeKernel = (opts: { recordAnchors?: boolean; file?: string; recording?: 
               knownSubjects: new Set(["alice", "bob"]),
               approverApprovesFor: new Map([["bob", new Set(["alice"])]]),
               approverRoleSubs: new Set(["bob"]),
-              writeActions: WRITE_ACTIONS,
               catalog: CATALOG,
             }),
           },

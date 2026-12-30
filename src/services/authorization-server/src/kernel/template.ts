@@ -22,7 +22,7 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { CONSUMPTION_BOUND_CLASS, type ApprovalFloorPolicy, WRITE_ACTIONS } from "@mission/demo-data";
+import { CONSUMPTION_BOUND_CLASS, type ApprovalFloorPolicy } from "@mission/demo-data";
 import {
   actionOutsideGrammar,
   authorityHash,
@@ -60,7 +60,7 @@ import {
   type RegisteredActivationPolicy,
   verifiedActivationPolicy,
 } from "./activation-policy.js";
-import { floorRefusal, violatesWriteSeparation } from "./approval-floor.js";
+import { floorRefusal, isWriteBearing, violatesWriteSeparation } from "./approval-floor.js";
 import { signApprovalGovernanceRecord } from "./approval-governance.js";
 import { resolvedAnchors } from "./anchors.js";
 import { intentAnchorOf, intentOf } from "./intent-extension.js";
@@ -482,10 +482,12 @@ export function pinDispatchPolicy(
 /**
  * @spec mission#approval-authentication (Governance D37, D1497): the one
  * write-separation rule ({@link violatesWriteSeparation}) for a template's
- * Approver and its instances' Subjects. A Subject of another issuer is not
- * the Approver.
+ * Approver and its instances' Subjects, read at consent, re-consent, the
+ * administrative stand-in and Dispatch. A Subject of another issuer is not
+ * the Approver. The floor classification is required (D1498): with none
+ * given, every entry is write-bearing.
  */
-function writeSeparationBroken(
+export function writeSeparationBroken(
   approver: { iss: string; sub: string },
   subjects: readonly { iss: string; sub: string }[],
   entries: readonly AuthorityEntry[],
@@ -495,10 +497,8 @@ function writeSeparationBroken(
   return violatesWriteSeparation({
     approver: approver.sub,
     subjects: subjects.filter((s) => s.iss === approver.iss).map((s) => s.sub),
-    entries,
+    writeBearing: isWriteBearing(entries, policy),
     approverHoldsRole: roles?.has(approver.sub) === true,
-    writes: WRITE_ACTIONS,
-    ...(policy ? { policy } : {}),
   });
 }
 
@@ -579,7 +579,11 @@ export function createTemplate(
      * write-bearing ceiling is consented.
      */
     approverRoleSubs?: ReadonlySet<string>;
-    /** The approval-authentication floor policy, whose declared classes D37 reads (D1497). */
+    /**
+     * @spec mission#approval-authentication (Governance D37, D1498): the
+     * approval-authentication floor policy, whose classification D37 reads.
+     * Absent, every ceiling entry is write-bearing.
+     */
     approvalFloor?: ApprovalFloorPolicy;
     /**
      * @spec mission#approval-event (step 2) (D1497): each Approver's
@@ -944,7 +948,12 @@ export interface DispatchInput {
    * write-bearing instance is dispatched.
    */
   approverRoleSubs?: ReadonlySet<string>;
-  /** The approval-authentication floor policy, whose declared classes D37 reads (D1497). */
+  /**
+   * @spec mission#approval-authentication (Governance D37, D1498): the
+   * approval-authentication floor policy, whose classification D37 reads.
+   * Absent (and absent from `standingPayment`), every instance entry is
+   * write-bearing.
+   */
   approvalFloor?: ApprovalFloorPolicy;
   /**
    * @spec mission#approval-event (step 2) (D1497): each Approver's

@@ -29,7 +29,6 @@ import {
   type TransformationCapabilities,
   USERS,
   APPROVAL_FLOOR,
-  WRITE_ACTIONS,
   ACTION_APPROVAL_POLICY,
   type ActionApprovalPolicy,
   type ApprovalFloorPolicy,
@@ -2016,6 +2015,10 @@ export async function buildAuthorizationServer(opts: {
   // template's authority source from the SAME trusted catalog the kernel uses,
   // so a dispatched instance inherits a source this deployment actually
   // declares.
+  // The approval-authentication floor policy: the boot seed's write test, the
+  // approval surface and, where approvals are recorded, the rule each record
+  // names read its classification (D37, D1498).
+  const approvalFloor = opts.approvalFloor ?? APPROVAL_FLOOR;
   createTemplate(templateStore, demoReconciliationTemplate(opts.issuer) as never, {
     // @spec mission#authority-sources (#829, #827): bound to the same issuer
     // and deployment the kernel below binds its catalog to, so consent holds
@@ -2037,6 +2040,10 @@ export async function buildAuthorizationServer(opts: {
     // human consent at the approval floor, so under the capability a seed
     // whose Dispatch Policy designates the standing payment refuses startup.
     ...(capabilityEnabled(opts, "standing-payment-dispatch") ? { standingPayment: {} } : {}),
+    // @spec mission#approval-authentication (D37, D1498): Bob self-consents
+    // this read-only ceiling, so its write test reads the floor classification;
+    // with none every entry would be write-bearing.
+    approvalFloor,
   });
   // Forward reference to the provider (assigned after buildProvider, like
   // statusListPublisher). Captured by the scheduled-termination subscriber in
@@ -2063,7 +2070,6 @@ export async function buildAuthorizationServer(opts: {
   const approverApprovesFor = opts.approverApprovesFor ?? new Map(USERS.map((u) => [u.sub, new Set(u.approves_for)]));
   const knownSubjects = new Set([...USERS.map((u) => u.sub), ...AUTHORITY_SOURCES.entries.flatMap((e) => e.principals ?? [])]);
   const approverRoleSubs = new Set(USERS.filter((u) => u.roles.includes("approver")).map((u) => u.sub));
-  const approvalFloor = opts.approvalFloor ?? APPROVAL_FLOOR;
   // @spec runtime#input-authority-dependency (#830, D798): the issuance
   // gates' dependency check, over the resolver's cached observation.
   const dependency = opts.authorityDependency;
@@ -2229,7 +2235,6 @@ export async function buildAuthorizationServer(opts: {
               knownSubjects,
               approverApprovesFor,
               approverRoleSubs,
-              writeActions: WRITE_ACTIONS,
               catalog: opts.authoritySources ?? AUTHORITY_SOURCES,
             }),
           },
@@ -2245,7 +2250,7 @@ export async function buildAuthorizationServer(opts: {
               knownSubjects,
               approverApprovesFor,
               approverRoleSubs,
-              writeActions: WRITE_ACTIONS,
+              floorClassification: approvalFloor.classification,
               catalog: opts.authoritySources ?? AUTHORITY_SOURCES,
             }),
           },

@@ -1425,7 +1425,6 @@ export interface DerivationPolicy {
 interface LoadedPolicy {
   policy_version: string;
   ceiling: CeilingEntry[];
-  write_actions: string[];
   dispatch_prohibited_actions: string[];
   /**
    * @spec mission#derivation-issuance-policy — the deployment's own ceiling on
@@ -1700,7 +1699,6 @@ function loadPolicy(): LoadedPolicy {
   return {
     policy_version: reqString(file, root, "policy_version", "policy"),
     ceiling,
-    write_actions: reqStringArray(file, root, "write_actions", "policy"),
     dispatch_prohibited_actions: reqStringArray(
       file,
       root,
@@ -1737,9 +1735,6 @@ export const RAS_LOCAL_POLICY = (() => {
   if (!ceiling.length) throw new ConfigError(file, "ras-policy.ceiling must be non-empty");
   return { policy_version: reqString(file, root, "policy_version", "ras-policy"), ceiling };
 })();
-
-/** Actions whose presence makes a mission write-bearing (D37 governance). */
-export const WRITE_ACTIONS = new Set(POLICY.write_actions);
 
 /**
  * @spec draft-mcguinness-oauth-mission-child-delegation#carryover — the
@@ -2502,7 +2497,10 @@ export function aamReconciliationTemplate(
     ceiling: aamReconciliationCeiling(),
     dispatch_policy: { id: "aam-nightly-reconciliation", version: "1" },
     dispatchers: ["ap-agent"],
-    recipients: { subjects: [{ iss: issuer, sub: "alice" }], agents: ["subagent-invoice-extractor"] },
+    recipients: {
+      subjects: [{ iss: issuer, sub: "alice" }],
+      agents: ["subagent-invoice-extractor"],
+    },
     per_instance_lifetime_s: AAM_RECONCILIATION_LIFETIME_S,
     max_active: 5,
     rate_per_min: 30,
@@ -3298,9 +3296,33 @@ export function loadApprovalFloor(
     };
   });
   if (floors.length === 0) throw new ConfigError(file, "floors must be non-empty");
+  return {
+    policy_id: reqString(file, root, "policy_id", "approval-floor"),
+    deployment_scope: reqString(file, root, "deployment_scope", "approval-floor"),
+    floors,
+    classification: parseApprovalFloorClassification(root.classification, file),
+  };
+}
+
+/**
+ * @spec mission#approval-authentication (D1498): validate an approval floor's
+ * `classification` list strictly, as {@link loadApprovalFloor} does, so a rule
+ * recording only the classification its write test reads is validated alike.
+ */
+export function parseApprovalFloorClassification(
+  raw: unknown,
+  file = "approval-floor.json",
+): ApprovalFloorClassification[] {
+  const only = (obj: Record<string, unknown>, keys: readonly string[], ctx: string) => {
+    for (const k of Object.keys(obj)) {
+      if (!keys.includes(k)) throw new ConfigError(file, `${ctx} has unknown member ${k}`);
+    }
+  };
+  const isClass = (v: unknown): v is ApprovalFloorActionClass =>
+    typeof v === "string" && (APPROVAL_FLOOR_ACTION_CLASSES as readonly string[]).includes(v);
   const remap = (uri: string) => (uri === DEFAULT_PAYMENTS_RESOURCE ? CANONICAL_RESOURCE : uri);
   const seen = new Set<string>();
-  const classification = asArray(file, root.classification, "classification").map((rawEntry, i) => {
+  return asArray(file, raw, "classification").map((rawEntry, i) => {
     const ctx = `classification[${i}]`;
     const e = asObject(file, rawEntry, ctx);
     only(e, ["type", "resource", "cross_domain", "actions", "entry_class"], ctx);
@@ -3337,12 +3359,6 @@ export function loadApprovalFloor(
       ...(declared ? { entry_class: e.entry_class as ApprovalFloorActionClass } : {}),
     };
   });
-  return {
-    policy_id: reqString(file, root, "policy_id", "approval-floor"),
-    deployment_scope: reqString(file, root, "deployment_scope", "approval-floor"),
-    floors,
-    classification,
-  };
 }
 
 /** The validated shipped approval-authentication floor (@see loadApprovalFloor). */

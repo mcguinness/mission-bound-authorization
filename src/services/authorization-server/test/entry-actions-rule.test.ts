@@ -20,7 +20,7 @@ const controlledClock = await vi.hoisted(async () => {
   return installControlledClock(CONTROLLED_CLOCK_MS);
 });
 
-import { CANONICAL_RESOURCE, currentContractRef, DEMO_DISPATCH_POLICIES, DERIVATION_POLICY, RESOURCE_CONTRACTS, WRITE_ACTIONS } from "@mission/demo-data";
+import { APPROVAL_FLOOR, CANONICAL_RESOURCE, currentContractRef, DEMO_DISPATCH_POLICIES, DERIVATION_POLICY, RESOURCE_CONTRACTS } from "@mission/demo-data";
 import { isSubsetEntry } from "@mission/core";
 import { generateKeyPair } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -120,10 +120,11 @@ describe("the contract readers check an entry's type before its actions (@spec r
 
 describe("an entry whose actions hold a non-string element names no action, at every reader of actions (@spec resource-access#entry-validation, mission#other-types, D1497 item 6)", () => {
   it("is write-bearing for the distinct-Approver rule (D37): it names no classified read action, so it may write", () => {
+    const at = (actions: unknown[]) => ({ type: "mission_resource_access", resource: RESOURCE, actions }) as unknown as AuthorityEntry;
     expect({
-      "[42]": isWriteBearing([{ actions: [42] }], WRITE_ACTIONS),
-      "a read and a number": isWriteBearing([{ actions: ["payments:invoice.read", 1] }], WRITE_ACTIONS),
-      "control: a read": isWriteBearing([{ actions: ["payments:invoice.read"] }], WRITE_ACTIONS),
+      "[42]": isWriteBearing([at([42])], APPROVAL_FLOOR),
+      "a read and a number": isWriteBearing([at(["payments:invoice.read", 1])], APPROVAL_FLOOR),
+      "control: a read": isWriteBearing([at(["payments:invoice.read"])], APPROVAL_FLOOR),
     }).toEqual({ "[42]": true, "a read and a number": true, "control: a read": false });
   });
 

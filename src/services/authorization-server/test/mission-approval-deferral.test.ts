@@ -1,4 +1,4 @@
-import { APPROVAL_FLOOR, DERIVATION_POLICY, WRITE_ACTIONS } from "@mission/demo-data";
+import { APPROVAL_FLOOR, DERIVATION_POLICY } from "@mission/demo-data";
 import { type CryptoKey, generateKeyPair } from "jose";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -267,7 +267,6 @@ describe("deferred approval policy completion (@spec deferred-approval#policy-co
       knownSubjects: new Set(["svc-reconciler"]),
       approverApprovesFor: new Map([["dana", new Set(["svc-reconciler"])]]),
       approverRoleSubs: new Set(["dana"]),
-      writeActions: WRITE_ACTIONS,
       catalog: catalog(),
     });
     const { kernel, store } = setup(undefined, {}, { directApprovalRecording: { rule } });

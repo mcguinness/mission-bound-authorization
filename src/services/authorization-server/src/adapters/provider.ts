@@ -57,7 +57,6 @@ import {
   DISPATCH_PROHIBITED_ACTIONS,
   PROGRESSIVE_PROFILE,
   USERS,
-  WRITE_ACTIONS,
   type ActionApprovalPolicy,
   type ApprovalFloorPolicy,
 } from "@mission/demo-data";
@@ -949,7 +948,7 @@ import {
 } from "../kernel/derive.js";
 import type { IssuerEvidenceStore } from "../kernel/issuer-evidence.js";
 import { ExpiryPassedError, IntentError, roundedIntegersByEntry, roundedLimitRefusal } from "../kernel/intent.js";
-import { actionClassesAt, classifyEntry, evaluateApprovalFloor, violatesWriteSeparation } from "../kernel/approval-floor.js";
+import { actionClassesAt, classifyEntry, evaluateApprovalFloor, isWriteBearing, violatesWriteSeparation } from "../kernel/approval-floor.js";
 import { ActivationRefusedError, DefinitiveSourceRefusalError } from "../kernel/authority-source.js";
 import { audienceProjection, audienceReferences, intentAudienceRefusal, unapprovedCarriage } from "../kernel/approved-audience.js";
 import {
@@ -8884,20 +8883,19 @@ async function serializeDispatch(kernel: MissionKernel, ctx: KoaContextWithOIDC,
  * cross-domain (no map: none is known local).
  */
 /**
- * @spec mission#approval-authentication (Governance D37, D1497): the one
- * write-separation rule ({@link violatesWriteSeparation}) over this
- * deployment's write actions, approver role and floor classification: whether
- * `approver` approving `entries` for `subjects` breaks it.
+ * @spec mission#approval-authentication (Governance D37, D1497, D1498): the
+ * one write-separation rule ({@link violatesWriteSeparation}) over this
+ * deployment's approver role and its approval-floor classification
+ * ({@link isWriteBearing}): whether `approver` approving `entries` for
+ * `subjects` breaks it.
  */
 export function writeSeparationOf(opts: Pick<AdapterOptions, "approverRoleSubs" | "approvalFloor">) {
   return (approver: string, subjects: readonly string[], entries: readonly AuthorityEntry[]): boolean =>
     violatesWriteSeparation({
       approver,
       subjects,
-      entries,
+      writeBearing: isWriteBearing(entries, opts.approvalFloor),
       approverHoldsRole: opts.approverRoleSubs.has(approver),
-      writes: WRITE_ACTIONS,
-      policy: opts.approvalFloor,
     });
 }
 
