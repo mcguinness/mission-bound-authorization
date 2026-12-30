@@ -143,11 +143,14 @@ describe("a Mission view holding an entry naming no action is read fail closed b
     const m = missionOf("msn_list", [DECLARED, entry(["payments:invoice.list"])]);
     const { pep, decided } = harness(m);
     const res = await outcomeOf(() => pep.enforce("list_invoices", { idempotency_key: idem() }, tokenFor(m)));
-    expect("returned" in res ? { permitted: res.returned.permitted, denial_reason: res.returned.denial_reason } : res).toEqual({
+    expect(
+      "returned" in res ? { permitted: res.returned.permitted, denial_reason: res.returned.denial_reason, vendor_scope: res.returned.list_vendor_scope } : res,
+    ).toEqual({
       permitted: true,
       denial_reason: undefined,
+      vendor_scope: ["acme"],
     });
-    expect(decided.at(-1)?.resource.properties?.vendor_scope).toEqual(["acme"]);
+    expect(decided).toHaveLength(1);
   });
 
   it("the action-approval challenge carries only the entry naming the gated action, never an entry naming no action at the target", async () => {
@@ -161,7 +164,7 @@ describe("a Mission view holding an entry naming no action is read fail closed b
       return;
     }
     expect([res.returned.permitted, res.returned.denial_reason]).toEqual([false, "approval_required"]);
-    const challenge = (res.returned as { transaction_challenge?: string }).transaction_challenge;
+    const challenge = res.returned.challenge?.transaction_challenge;
     const details = challenge ? (decodeJwt(challenge).authorization_details as Array<{ type: string; resource: string; actions?: string[] }>) : undefined;
     expect(details?.map((d) => [d.type, d.actions])).toEqual([["mission_resource_access", ["payments:payment.schedule"]]]);
   });
