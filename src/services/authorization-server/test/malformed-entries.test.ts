@@ -185,7 +185,7 @@ describe("a template ceiling entry that is not a JSON object, or holds a nested 
   });
 });
 
-describe("a type name the JavaScript object prototype carries, from a client registering no types list, is an unsupported type (@spec mission#other-types, mission#authority-proposal, D1497)", () => {
+describe("a type name the JavaScript object prototype carries, from a client registering no types list, is refused as a type that client may not use (@spec mission#other-types, mission#authority-proposal, D1497)", () => {
   const entryOf = (type: string) => ({ type, resource: RESOURCE, actions: ["payments:invoice.read"] });
   const intent = () => JSON.stringify({ intent: { goal: "Read Acme invoices", target_resources: [RESOURCE], expires_at: EXPIRES_AT } });
 
