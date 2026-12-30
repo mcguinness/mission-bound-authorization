@@ -42,6 +42,8 @@ const CLOSE_POLICY = "close-management-2026-q3";
 /** The voucher entries naming no action, at each resource. */
 const AT_HR: Json = { type: KEYED, resource: HR };
 const AT_RESOURCE: Json = { type: KEYED, resource: RESOURCE };
+/** A voucher entry naming an action, at the resource where another names none. */
+const ISSUE_AT_HR: Json = { type: KEYED, resource: HR, actions: ["vouchers:issue"] };
 const read = (actions: string[], constraints: Json = {}): Json => ({
   type: "mission_resource_access",
   resource: RESOURCE,
@@ -69,7 +71,7 @@ beforeAll(async () => {
   const keys = await generateKeyPair("ES256", { extractable: true });
   clientKey = keys.privateKey;
   dpop = await generateKeyPair("ES256", { extractable: true });
-  const ceiling = [...DERIVATION_POLICY.ceiling, AT_HR, AT_RESOURCE];
+  const ceiling = [...DERIVATION_POLICY.ceiling, AT_HR, AT_RESOURCE, ISSUE_AT_HR];
   as = await buildAuthorizationServer({
     issuer,
     serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
@@ -81,12 +83,13 @@ beforeAll(async () => {
       entries: AUTHORITY_SOURCES.entries.map((e) => (e.id === "acme-people" ? { ...e, clients: [...(e.clients ?? []), CLIENT], ceiling } : e)),
     },
     // The shipped floor, with the voucher type's entries declared reads at
-    // both resources (D1497), so Bob, approving for Alice, may approve them.
+    // both resources (D1497), so Bob, approving for Alice, may approve them;
+    // at HR the type also classifies an entry naming `vouchers:issue`.
     approvalFloor: {
       ...APPROVAL_FLOOR,
       classification: [
         ...APPROVAL_FLOOR.classification,
-        { type: KEYED, resource: HR, cross_domain: false, actions: {}, entry_class: "consequential_read" },
+        { type: KEYED, resource: HR, cross_domain: false, actions: { "vouchers:issue": "consequential_read" }, entry_class: "consequential_read" },
         { type: KEYED, resource: RESOURCE, cross_domain: false, actions: {}, entry_class: "consequential_read" },
       ],
     },
@@ -152,8 +155,9 @@ async function token(params: Record<string, string>): Promise<{ status: number; 
   return { status: res.status, body: (await res.json()) as Json };
 }
 
-/** PAR, Bob's approval for Alice and the code grant: an active Mission holding `entry`, and its access token. */
-async function predecessor(entry: Json = read(["payments:invoice.read"])): Promise<{ id: string; accessToken: string }> {
+/** PAR, Bob's approval for Alice and the code grant: an active Mission holding `entry` (or each of `entry`), and its access token. */
+async function predecessor(entry: Json | Json[] = read(["payments:invoice.read"])): Promise<{ id: string; accessToken: string }> {
+  const entries = Array.isArray(entry) ? entry : [entry];
   const jar = new Map<string, string>();
   const cookie = () => [...jar].map(([k, v]) => `${k}=${v}`).join("; ");
   const keep = (res: Response) => {
@@ -174,8 +178,8 @@ async function predecessor(entry: Json = read(["payments:invoice.read"])): Promi
       resource: RESOURCE,
       code_challenge: challenge,
       code_challenge_method: "S256",
-      mission_intent: JSON.stringify({ intent: { goal: "Read Acme invoices", target_resources: [RESOURCE], expires_at: EXPIRES_AT } }),
-      authorization_details: JSON.stringify([entry]),
+      mission_intent: JSON.stringify({ intent: { goal: "Read Acme invoices", target_resources: [...new Set([RESOURCE, ...entries.map((e) => e.resource)])], expires_at: EXPIRES_AT } }),
+      authorization_details: JSON.stringify(entries),
       client_assertion: await clientAssertion(),
       client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
     }).toString(),
@@ -321,6 +325,37 @@ describe("an Expansion successor holding a declared entry naming no action compl
     expect(outcomes).toEqual({
       "at the discharged entry's resource": REFUSED,
       "at another resource": { status: 200, error: undefined, expansion_status: undefined },
+    });
+  });
+});
+
+describe("a containment after adjudication that lands on the predecessor's approved entry naming no action removes it whole, so an Expansion successor regaining an action at its resource is refused (@spec expansion#reconciliation, containment#selector-matching, mission#other-types, D1497 F2)", () => {
+  it("refuses the completion authority_restricted_since_approval where the predecessor's voucher entry naming no action is contained after adjudication for an action the successor's voucher entry does not name, creating no successor, and completes with no containment", async () => {
+    const outcomes: Record<string, unknown> = {};
+    for (const [label, remove] of [
+      ["no containment", undefined],
+      ["contained for another action", [{ resource: HR, actions: ["vouchers:redeem"] }]],
+    ] as const) {
+      const pred = await predecessor([read(["payments:invoice.read"]), AT_HR]);
+      const code = await approvedExpansion(pred, [read(["payments:invoice.read"]), ISSUE_AT_HR]);
+      if (remove) {
+        containAt(pred.id, remove);
+        // The effective set drops the approved entry naming no action whole.
+        expect(as.kernel.effectiveAuthoritySet(as.kernel.get(pred.id) as MissionRecord).some((e) => e.resource === HR)).toBe(false);
+      }
+      const before = as.kernel.allMissions().length;
+      const done = await poll(code);
+      outcomes[label] = {
+        status: done.status,
+        error: done.error,
+        expansion_status: done.expansion_status,
+        created: as.kernel.allMissions().length - before,
+        holdsIssue: done.successor?.authority_set.some((e) => e.resource === HR && (e.actions ?? []).includes("vouchers:issue")) ?? false,
+      };
+    }
+    expect(outcomes).toEqual({
+      "no containment": { status: 200, error: undefined, expansion_status: undefined, created: 1, holdsIssue: true },
+      "contained for another action": { ...REFUSED, created: 0, holdsIssue: false },
     });
   });
 });

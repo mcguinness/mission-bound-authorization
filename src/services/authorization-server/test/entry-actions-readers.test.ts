@@ -328,3 +328,100 @@ describe("a drawdown's chain restrictions read a discharged entry naming no acti
     });
   });
 });
+
+describe("a containment landing on an approved entry naming no action removes it whole, as the effective set does, for the Expansion completion and a drawdown's chain restrictions (@spec containment#selector-matching, expansion#reconciliation, progressive#in-ceiling-expansion, D1497 F2)", () => {
+  // The approved entry names no action; the removal names one. The effective
+  // set drops such an entry whole, so every action at its resource is lost.
+  const VOUCHER_ISSUE = read(["vouchers:issue"], VOUCHERS, { type: DECLARED });
+  const REDEEM = [{ resource: VOUCHERS, actions: ["vouchers:redeem"] }];
+
+  it("restricts a successor entry naming another action at the resource when the removal lands after adjudication, not when it landed before, and still reads an approved entry naming actions per action", () => {
+    const after = { containment: 0, discharge: 0 };
+    const before = { containment: 1, discharge: 0 };
+    const check = (approved: AuthorityEntry, successor: AuthorityEntry, at: typeof after) =>
+      outcomeOf(() => restrictedSinceAdjudication(predecessorOf({ authority_set: [approved], removed: [REDEEM] }), [successor], at));
+    expect({
+      absentAfter: check(noAction(VOUCHERS), VOUCHER_ISSUE, after),
+      emptyAfter: check(emptyActions(VOUCHERS), VOUCHER_ISSUE, after),
+      absentBefore: check(noAction(VOUCHERS), VOUCHER_ISSUE, before),
+      absentOtherResource: check(noAction(VOUCHERS), read(["payments:invoice.read"]), after),
+      namedApprovedAfter: check(read(["vouchers:redeem", "vouchers:issue"], VOUCHERS, { type: DECLARED }), VOUCHER_ISSUE, after),
+    }).toEqual({
+      absentAfter: { returned: true },
+      emptyAfter: { returned: true },
+      absentBefore: { returned: false },
+      absentOtherResource: { returned: false },
+      namedApprovedAfter: { returned: false },
+    });
+  });
+
+  it("restricts the whole resource of an approved entry naming no action that a containment selector overlaps, so a drawdown at that resource falls back restricted_overlap where it was adjudicated by policy", () => {
+    const restrictionsOf = (approved: AuthorityEntry) => {
+      const pred = {
+        id: "msn_chain",
+        issuer: ISS,
+        subject: { iss: ISS, sub: "alice" },
+        approval_basis: { type: "human" },
+        authority_set: [approved],
+        containment: { contained: REDEEM },
+        discharged: [],
+      };
+      // Only what gathering the inputs reads: a one-member chain with no children.
+      const kernel = {
+        effectiveAuthoritySet: () => [],
+        activationPolicies: () => ({}),
+        nowDate: () => new Date("2026-11-02T12:00:00Z"), // date-literal: controlled-clock
+        findChildren: () => [],
+        observe: (m: unknown) => m,
+        get: (id: string) => (id === pred.id ? pred : undefined),
+      };
+      return gatherDrawdownInputs(kernel as never, { actionClasses: {}, chainRateBound: { maxDrawdowns: 1, windowSeconds: 60 } } as never, {
+        predecessor: pred as never,
+        requested: [],
+        isCrossDomain: () => false,
+      }).inputs.restrictions;
+    };
+    const decide = (restrictions: DrawdownAdjudicationInputs["restrictions"]) =>
+      outcomeOf(() =>
+        decideDrawdown({
+          predecessor_id: "msn_chain",
+          ceiling: [read(["payments:invoice.read", "payments:vendor.read"]), noAction(VOUCHERS), VOUCHER_ISSUE],
+          // The containment dropped the approved entry naming no action.
+          effective: [read(["payments:invoice.read"])],
+          requested: [read(["payments:invoice.read"]), VOUCHER_ISSUE],
+          drawdown_policy: { id: "drawdown-std", version: "1", digest: "sha-256:47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU" },
+          policy_verified: true,
+          rules: { max_added_actions: 5, ceiling_review_cadence_s: 86400 },
+          ceiling_consented_at: "2026-11-02T11:00:00Z", // date-literal: controlled-clock
+          now: "2026-11-02T12:00:00Z", // date-literal: controlled-clock
+          action_classes: { "payments:invoice.read": "consequential_read", "payments:vendor.read": "consequential_read", "vouchers:issue": "consequential_read" },
+          external_communication_actions: [],
+          cross_domain: { [PAY]: false, [VOUCHERS]: false },
+          live_children: [],
+          restrictions,
+          chain_drawdowns: [],
+          chain_rate_bound: { maxDrawdowns: 5, windowSeconds: 3600 },
+          write_separation: { consent_principal: "bob", subject: "alice", approver_holds_role: true, write_actions: [] },
+        }),
+      );
+    const absent = outcomeOf(() => restrictionsOf(noAction(VOUCHERS)));
+    const prefix = outcomeOf(() => restrictionsOf(noAction("https://vouchers.example/", { resource_match: "prefix" })));
+    const named = outcomeOf(() => restrictionsOf(read(["vouchers:redeem", "vouchers:issue"], VOUCHERS, { type: DECLARED })));
+    expect({
+      absentWhole: (absent as { returned: Array<Record<string, unknown>> }).returned?.some((r) => r.resource === VOUCHERS && !("actions" in r)),
+      prefixWhole: (prefix as { returned: Array<Record<string, unknown>> }).returned?.some(
+        (r) => r.resource === "https://vouchers.example/" && r.resource_match === "prefix" && !("actions" in r),
+      ),
+      namedWhole: (named as { returned: Array<Record<string, unknown>> }).returned?.some((r) => !("actions" in r)),
+      absentDecision: "returned" in absent ? decide(absent.returned as never) : absent,
+      // The control: the restriction as named alone leaves the drawdown to policy.
+      namedOnlyDecision: decide(REDEEM),
+    }).toEqual({
+      absentWhole: true,
+      prefixWhole: true,
+      namedWhole: false,
+      absentDecision: { returned: { outcome: "fresh_approval", reason: "restricted_overlap" } },
+      namedOnlyDecision: { returned: { outcome: "policy" } },
+    });
+  });
+});
