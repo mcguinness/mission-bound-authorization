@@ -15,6 +15,7 @@ import {
   containmentRemovalFor,
   type ContainmentSelector,
   intentHash,
+  namesActions,
   proposalHash,
   resourceWithin,
   selectorOverlapsEntry,
@@ -660,8 +661,15 @@ export function restrictedSinceAdjudication(
   // the named resource included.
   const removedNow = events.flatMap((e) => e.removed);
   const lostSince = predecessor.authority_set.flatMap((approved) => {
-    const now = containmentRemovalFor(approved, removedNow);
-    const then = containmentRemovalFor(approved, before);
+    // @spec mission#other-types (D1497 F2): an approved entry naming no action
+    // cannot show which of its authority a removal leaves, so the effective
+    // set drops it whole; any removal landing on it, at the snapshot or now,
+    // is read as whole too.
+    const whole = !namesActions(approved);
+    const removalNow = containmentRemovalFor(approved, removedNow);
+    const removalThen = containmentRemovalFor(approved, before);
+    const now = whole && removalNow ? { whole: true as const } : removalNow;
+    const then = whole && removalThen ? { whole: true as const } : removalThen;
     if (now === undefined || then?.whole) return [];
     const thenActions = then?.whole === false ? then.actions : undefined;
     const lost = (a: string) => (now.whole || now.actions.has(a)) && !thenActions?.has(a);

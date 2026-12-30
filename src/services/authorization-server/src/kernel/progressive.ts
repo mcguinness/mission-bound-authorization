@@ -35,6 +35,7 @@ import {
   compareAmounts,
   computeAnchor,
   containmentAtEntries,
+  containmentRemovalFor,
   type ContainmentSelector,
   intentHash,
   isSubsetSetIgnoringCapabilitySources,
@@ -1379,6 +1380,14 @@ function chainRestrictions(chain: readonly MissionRecord[]): ContainmentSelector
     // sibling resource overlaps a restriction too.
     const contained = m.containment?.contained ?? [];
     out.push(...contained, ...containmentAtEntries(m.authority_set, contained));
+    // @spec mission#other-types (D1497 F2): an approved entry naming no action
+    // that a selector lands on is dropped whole by the effective set, so it
+    // restricts every action at its resource, whatever actions the selector
+    // names.
+    for (const entry of m.authority_set) {
+      if (namesActions(entry) || containmentRemovalFor(entry, contained) === undefined) continue;
+      out.push({ resource: entry.resource, ...(entry.resource_match === "prefix" ? { resource_match: "prefix" as const } : {}) });
+    }
     for (const d of m.discharged ?? []) {
       const entry = m.authority_set.find((e) => entryDigest(m.issuer, e) === d.entry_digest);
       // @spec mission#other-types (D1497 F4): a discharged entry naming no
