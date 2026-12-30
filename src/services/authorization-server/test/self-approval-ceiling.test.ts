@@ -618,3 +618,54 @@ describe("D37 rechecked at drawdown adjudication for a Mission stored before the
     }).toEqual({ status: 400, error: "authorization_pending", fallback: "governance_consent_ineligible", granted: null, created: 0, predecessor: "active" });
   });
 });
+
+describe("D37 at an unrecorded drawdown reads the approval-floor classification, not the retired write list (@spec mission#approval-authentication, progressive#in-ceiling-expansion, D37, D1498)", () => {
+  /** A ceiling holding payment.reverse: the floor classifies it irreversible_action, and the retired write list never named it. */
+  const REVERSE_CEILING = [...READ_CEILING, { ...(PAYMENTS[1] as AuthorityEntry), actions: ["payments:payment.reverse"] }];
+
+  /**
+   * Dana consents REVERSE_CEILING for Bob; with `asBob`, the stored record is
+   * then rewritten to the shape a Mission approved before D1494 has, Bob
+   * consenting it for himself. Bob holds the role, so only his being the
+   * Subject can refuse.
+   */
+  async function consented(asBob: boolean): Promise<{ accessToken: string; mission: MissionRecord }> {
+    currentOffer = { authority_ceiling: REVERSE_CEILING, drawdown_policy: STD };
+    const o = await open(READ);
+    const page = await render(o, DANA_FOR_BOB);
+    const decided = await decide(o, page, rendered(currentOffer));
+    expect([decided.error, decided.created], String(decided.error_description)).toEqual([null, 1]);
+    const issued = await redeem(o, decided.code as string);
+    if (!asBob) return issued;
+    const bob = { iss: issuer, sub: "bob" };
+    as.kernel.db
+      .prepare(
+        "UPDATE missions SET approver_sub = 'bob', approval_basis_json = json_set(approval_basis_json, '$.consent_principal', json(?)), ceiling_json = json_set(ceiling_json, '$.ceiling_consent_principal', json(?)) WHERE id = ?",
+      )
+      .run(JSON.stringify(bob), JSON.stringify(bob), issued.mission.id);
+    return { accessToken: issued.accessToken, mission: as.kernel.get(issued.mission.id) as MissionRecord };
+  }
+
+  /** A read drawdown (invoice.list beside the held invoice.read): its status, fallback reason, and how many Missions it created. */
+  async function readDrawdown(pred: { accessToken: string }) {
+    const before = as.kernel.allMissions().length;
+    const res = await expand(pred.accessToken, [...READ, "payments:invoice.list"]);
+    const fallback =
+      typeof res.body.deferral_code === "string"
+        ? (as.kernel.db.prepare("SELECT drawdown_fallback_reason FROM expansion_deferrals WHERE deferral_code = ?").get(res.body.deferral_code) as {
+            drawdown_fallback_reason: string | null;
+          }).drawdown_fallback_reason
+        : null;
+    return { status: res.status, fallback, created: as.kernel.allMissions().length - before };
+  }
+
+  it("decisive: under Bob's self-consent of a ceiling holding payment.reverse, even a read drawdown goes to a fresh approval, governance_consent_ineligible, no successor created; control: Dana's consent of the same ceiling for Bob draws the read down by policy", async () => {
+    expect(as.kernel.recordsCeilingDrawdowns).toBe(false);
+    const self = await readDrawdown(await consented(true));
+    const distinct = await readDrawdown(await consented(false));
+    expect({ self, distinct }).toEqual({
+      self: { status: 400, fallback: "governance_consent_ineligible", created: 0 },
+      distinct: { status: 200, fallback: null, created: 1 },
+    });
+  });
+});
