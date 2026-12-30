@@ -25,7 +25,16 @@ import type { EvaluationRequest, Fga, MissionView } from "@mission/pdp";
 import { RESOURCE_POLICY_PERMITS_ALL_FIXTURE } from "@mission/pdp/test-support";
 import { decodeJwt, generateKeyPair } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { CANONICAL_RESOURCE, createEphemeralEvidenceKeys, EvidenceStore, PaymentsStore, Pep, type TokenFacts } from "../src/index.js";
+import {
+  CANONICAL_RESOURCE,
+  createEphemeralEvidenceKeys,
+  EvidenceStore,
+  McpPaymentsServer,
+  openEphemeralWriteReservationStore,
+  PaymentsStore,
+  Pep,
+  type TokenFacts,
+} from "../src/index.js";
 import { ALL_ACTIONS_CREDENTIAL } from "./credential-fixtures.js";
 
 const ISSUER = "https://as.test";
@@ -221,5 +230,35 @@ describe("a Mission view holding an entry naming no action is read fail closed b
       permitted: true,
       denial_reason: undefined,
     });
+  });
+});
+
+describe("the Mission-scoped tool listing reads an entry naming no action fail closed (@spec runtime#input-authority, mission#other-types, D1497 round 2, D1498 item 4)", () => {
+  /** The server over `view`, its tool listing the reader under test; FGA is never reached by toolsList. */
+  const serverOver = (view: MissionView) => {
+    const { pep } = harness(view);
+    const loadView = (ref: { id: string; issuer: string }) =>
+      ref.id === view.id && ref.issuer === view.issuer
+        ? { view, observation: { state: view.state, version: view.version, mode: "fresh" as const, freshness_at: new Date().toISOString() } }
+        : undefined;
+    return new McpPaymentsServer({
+      writeReservations: openEphemeralWriteReservationStore({ owner: "mcp-payments-pep" }),
+      pep,
+      payments: new PaymentsStore(),
+      loadView,
+      jwks: { keys: [] },
+      keyRoles: { accessToken: [], attenuationRoot: [], transactionToken: [] },
+      issuer: ISSUER,
+    });
+  };
+
+  it("lists exactly the tools of the actions an entry names: another type's entry naming no action, and entries whose actions are a string or hold a non-string element, list none, not the execute tools their elements spell", () => {
+    const m = missionOf("msn_tools", [
+      entry(["payments:invoice.read"]),
+      DECLARED,
+      { ...DECLARED, actions: "payments:payment.execute" },
+      { type: "mission_resource_access", resource: CANONICAL_RESOURCE, actions: [42, "payments:payment.execute"] },
+    ]);
+    expect(serverOver(m).toolsList(tokenFor(m)).map((t) => t.name)).toEqual(["get_invoice"]);
   });
 });

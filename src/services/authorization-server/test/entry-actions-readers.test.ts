@@ -21,7 +21,7 @@ import { actionApprovalLine } from "../src/adapters/template-consent.js";
 import * as transactionAuthorization from "../src/adapters/transaction-authorization.js";
 import { mapAuthorityToCeiling } from "../src/kernel/attenuation.js";
 import { inheritChildActorOrigins } from "../src/kernel/child-actor-eligibility.js";
-import { entriesMayOverlap, projectThroughEffective } from "../src/kernel/derive.js";
+import { deriveAuthoritySet, entriesMayOverlap, projectThroughEffective } from "../src/kernel/derive.js";
 import { inheritOrigins } from "../src/kernel/eligibility-provenance.js";
 import { restrictedSinceAdjudication, successorWidensOnly } from "../src/kernel/expansion.js";
 import { classifyHighRisk, evaluateGovernedPolicyRules, HIGH_RISK_CLASSES } from "../src/kernel/governed-policy-approval.js";
@@ -166,6 +166,16 @@ describe("a check of whether an entry grants a named action reads an entry namin
     const control = outcomeOf(() => mapAuthorityToCeiling([read(["payments:invoice.read"])], operations));
     expect(outcome).toEqual(control);
   });
+
+  it("the attenuation mapping maps no tool for an entry whose actions hold a non-string element, though another element names a mapped action (D1498 item 4)", () => {
+    const operations = (resource: string, action: string) =>
+      resource === PAY && action === "payments:invoice.read" ? [{ name: "invoice.read", arguments: { vendor: { required: true } }, establishes: [] }] : undefined;
+    const malformed = read([42, "payments:invoice.read"] as unknown as string[]);
+    expect({
+      malformed: outcomeOf(() => mapAuthorityToCeiling([malformed], operations)),
+      beside: outcomeOf(() => mapAuthorityToCeiling([noAction(PAY), malformed], operations)),
+    }).toEqual({ malformed: outcomeOf(() => mapAuthorityToCeiling([], operations)), beside: outcomeOf(() => mapAuthorityToCeiling([], operations)) });
+  });
 });
 
 describe("a narrowing or projection that cannot split an entry naming no action removes it whole (@spec mission#other-types, D1497 F4)", () => {
@@ -176,6 +186,20 @@ describe("a narrowing or projection that cannot split an entry naming no action 
       effective: outcomeOf(() => projectThroughEffective([read(["payments:invoice.read"])], [absent])),
       control: outcomeOf(() => projectThroughEffective([read(["payments:invoice.read"])], [read(["payments:invoice.read", "payments:vendor.read"])])),
     }).toEqual({ candidate: { returned: [] }, effective: { returned: [] }, control: { returned: [read(["payments:invoice.read"])] } });
+  });
+
+  it("the derivation derives nothing from a stored ceiling entry naming no action, so a proposal naming an action at its resource is not granted through it (D1497, D1498 item 4)", () => {
+    const intent = { goal: "Read invoices", target_resources: [PAY] } as never;
+    const policy = (ceiling: AuthorityEntry[]) => ({ policy_version: "test", ceiling }) as never;
+    const absent = { type: "mission_resource_access", resource: PAY } as unknown as AuthorityEntry;
+    const proposal = [read(["payments:invoice.read"])];
+    const derived = {
+      absent: outcomeOf(() => deriveAuthoritySet(intent, policy([absent]), proposal)),
+      empty: outcomeOf(() => deriveAuthoritySet(intent, policy([read([])]), proposal)),
+      beside: outcomeOf(() => deriveAuthoritySet(intent, policy([absent, read(["payments:vendor.read", "payments:invoice.read"])]), proposal)),
+    };
+    const nothing = { threw: "Error: Intent yields no valid Authority Set from the submitted proposal" };
+    expect(derived).toEqual({ absent: nothing, empty: nothing, beside: { returned: [read(["payments:invoice.read"])] } });
   });
 
   it("the policy-adjudicated ceiling retires an undrawn entry naming no action whole when actions are retired, keeps one the successor holds, and a held entry naming no action holds no retired action", () => {
