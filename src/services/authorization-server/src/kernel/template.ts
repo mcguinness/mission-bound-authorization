@@ -401,9 +401,18 @@ const withoutResourceContracts = (entries: readonly AuthorityEntry[]): Authority
   entries.map(({ resource_contract: _ref, ...entry }) => entry as AuthorityEntry);
 
 export function templateCeiling(ceiling: AuthorityEntry[], resolver?: CapabilitySourceResolver): AuthorityEntry[] {
-  return resolver
-    ? resolveFreshCapabilitySources(ceiling.map(({ capability_sources: _drop, ...entry }) => entry), resolver)
-    : ceiling;
+  if (!resolver) return ceiling;
+  // @spec mission#other-types, capability-binding#conformance (D1497, #2096):
+  // only an operation-based entry takes the binding, as at an approval
+  // (MissionKernel builtInOnly). An entry of another type is kept as it
+  // stands: its members are its own type's, and a deployment-registered
+  // type's actions do not require this binding, so a dispatch derives it as
+  // the ceiling holds it.
+  return ceiling.map((entry) =>
+    entry.type === MISSION_RESOURCE_ACCESS_TYPE
+      ? (resolveFreshCapabilitySources([(({ capability_sources: _drop, ...rest }) => rest)(entry) as AuthorityEntry], resolver)[0] as AuthorityEntry)
+      : entry,
+  );
 }
 
 /**
