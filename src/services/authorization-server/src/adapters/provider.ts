@@ -5607,11 +5607,12 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
   /**
    * Who may approve, beyond {@link deferralSubjectRefusal}: write-bearing
    * authority needs a distinct Approver with the approver role (D37), as at the
-   * Mission approval, read from the successor's derived authority. An entry
-   * naming no action is write-bearing ({@link isWriteBearing}, D1435).
+   * Mission approval, read from the successor's derived authority and any
+   * ceiling the decision re-consents (D1494). An entry naming no action is
+   * write-bearing ({@link isWriteBearing}, D1435).
    */
-  const deferralWriteRefusal = (review: DeferralReview, approver: string): string | undefined => {
-    if (isWriteBearing(review.successor, WRITE_ACTIONS) && (approver === review.predecessor.subject.sub || !opts.approverRoleSubs.has(approver))) {
+  const deferralWriteRefusal = (review: DeferralReview, approver: string, ceiling: readonly AuthorityEntry[] = []): string | undefined => {
+    if (isWriteBearing([...review.successor, ...ceiling], WRITE_ACTIONS) && (approver === review.predecessor.subject.sub || !opts.approverRoleSubs.has(approver))) {
       return "write-bearing authority requires a distinct approver";
     }
     return undefined;
@@ -6248,7 +6249,11 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           }
           throw e;
         }
-        if (floorFor(current, [...authority, ...offered]).outcome !== "refused") ceilingOffer = deploymentOffer;
+        // Governance (D37, D1494): nor offered to a login the distinct-Approver
+        // rule refuses over both, which still approves the derived set it may.
+        if (floorFor(current, [...authority, ...offered]).outcome !== "refused" && distinct(current, [...authority, ...offered])) {
+          ceilingOffer = deploymentOffer;
+        }
       }
       // @spec derivation-limits#approval-rendering, child-delegation#subtree-rendering,
       // progressive#derivation-limits (#1119, D327): the established limit,
@@ -8360,6 +8365,16 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         refuse(400, "invalid_request", "the rendering offered no ceiling to re-consent");
         return;
       }
+      // Governance (D37, D1494): a re-consented ceiling is authority a drawdown
+      // later grants with no Approver, so the rule reads it with the successor.
+      const reconsentRefusal =
+        reconsent && rendered.context.reconsent_offer
+          ? deferralWriteRefusal(review, principal.sub, rendered.context.reconsent_offer.authority_ceiling)
+          : undefined;
+      if (reconsentRefusal) {
+        refuse(403, "approval_forbidden", reconsentRefusal);
+        return;
+      }
       // @spec derivation-limits#approval-rendering, child-delegation#subtree-rendering
       // (#1119, #2040): as at the Mission approval, an approval consents to a
       // delegable entry's policy-created children only with its per-child
@@ -9803,6 +9818,14 @@ async function decide(
       }
       throw e;
     }
+  }
+  // Governance (D37, D1494): a drawdown later grants the consented ceiling's
+  // authority with no Approver, so the rule reads the ceiling with the derived
+  // set, as the direct approval rule does. Checked before the offer is
+  // matched, so this refusal is the same whichever rendering offered it.
+  if (ceiling && isWriteBearing([...authority, ...ceilingEntries], WRITE_ACTIONS) && (approver === subject || !opts.approverRoleSubs.has(approver))) {
+    await finish({ error: "access_denied", error_description: "write-bearing missions require a distinct approver" });
+    return;
   }
   // @spec progressive#progressive-authorization (#1017): the consent disclosure
   // renders the ceiling, so the decision consents only exactly the ceiling and

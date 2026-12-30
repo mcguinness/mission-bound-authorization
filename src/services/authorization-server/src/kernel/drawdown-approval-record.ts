@@ -109,7 +109,7 @@ export interface DrawdownConsentProvenance {
   drawdown_policy?: ActivationPolicyRef;
   subject: { iss: string; sub: string };
   source_root: string;
-  /** The consenting Mission's Authority Set, over which its write separation ran. */
+  /** The consenting Mission's Authority Set, which write separation reads with the ceiling (D1494). */
   authority: AuthorityEntry[];
 }
 
@@ -304,8 +304,10 @@ export function drawdownGovernanceGate(
     !rule.consent.subjects.includes(subject) ||
     !activators?.includes(principal) ||
     (subject !== principal && !grants?.approves_for.includes(subject)) ||
-    // An entry naming no action, its `actions` absent or empty, may write (D1435).
-    (isWriteBearing(consent.authority, writes) && (subject === principal || !grants?.write))
+    // An entry naming no action, its `actions` absent or empty, may write
+    // (D1435). The consented ceiling is read with the consenting approval's
+    // Authority Set, as the direct approval rule reads it (D37, D1494).
+    (isWriteBearing([...consent.authority, ...consent.ceiling], writes) && (subject === principal || !grants?.write))
   ) {
     return no("governance_consent_ineligible");
   }
