@@ -664,9 +664,10 @@ describe("mission-dispatch grant at /token (@spec mission-template#dispatch)", (
     expect(as.templateStore.dispatchesSince(template_id, "1970-01-01T00:00:00.000Z")).toBe(0);
   });
 
-  it("recipient_not_allowed: with several listed Subjects, the established Subject (the template's approver) is not in recipients.subjects (@spec mission-template#the-mission-template)", async () => {
-    // A sole listed Subject is the instance's Subject (D1497), so the
-    // template lists two, neither of them its approver.
+  it("recipient_not_allowed: a template listing several Subjects establishes no Subject, so its Dispatch is refused (@spec mission-template#the-mission-template, D1498)", async () => {
+    // A sole listed Subject is the instance's Subject (D1497); with several,
+    // the Mission Issuer establishes none and never falls back to the
+    // Approver (D1498).
     const created = await createTemplateAdmin({
       ...readOnlyTemplateBody(),
       recipients: {

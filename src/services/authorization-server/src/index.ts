@@ -838,6 +838,7 @@ export {
   findDispatch,
   recordDispatchDelivery,
   selectDispatchAgent,
+  templateSubject,
   TemplateStore,
   TemplateError,
   DispatchError,

@@ -902,8 +902,15 @@ export interface DispatchInput {
    * `proposal_hash` iff present; absent means template-mode derivation.
    */
   proposedAuthority?: AuthorityEntry[];
-  /** The subject the instance acts for. */
-  subject: { iss: string; sub: string };
+  /**
+   * @spec mission-template#the-mission-template (D1498): the Subject the
+   * instance acts for, as the Mission Issuer established it from the template
+   * ({@link templateSubject}), never from Dispatcher input. Absent when the
+   * template establishes none (it lists several Subjects and the deployment
+   * has no Subject-selection policy): a new Dispatch is then refused
+   * `recipient_not_allowed`, and a retry still recovers its committed instance.
+   */
+  subject?: { iss: string; sub: string };
   /**
    * @spec mission#intent-submission-evidence — the VERIFIED Intent Submission
    * Evidence facts of the dispatch submission (stage-2 output). Landed on the
@@ -999,6 +1006,19 @@ export type DispatchPolicies = Readonly<Record<string, DispatchPolicy>>;
  * selects nothing. The rule sees only that snapshot, never Dispatcher input.
  * Undefined when no Agent can be selected.
  */
+/**
+ * @spec mission-template#the-mission-template, mission-template#dispatch
+ * (D1498): the Subject of a dispatched instance, established by the Mission
+ * Issuer from the template alone: its one listed Subject, or none when it
+ * lists several. A reference limitation: no Subject-selection policy chooses
+ * among several, and neither the Dispatcher nor the template's Approver
+ * stands in for one, so a Dispatch of such a template is refused.
+ */
+export function templateSubject(template: Pick<MissionTemplate, "recipients">): { iss: string; sub: string } | undefined {
+  const { subjects } = template.recipients;
+  return subjects.length === 1 ? { iss: (subjects[0] as { iss: string }).iss, sub: (subjects[0] as { sub: string }).sub } : undefined;
+}
+
 export function selectDispatchAgent(template: MissionTemplate, policies?: DispatchPolicies): string | undefined {
   const { agents } = template.recipients;
   if (agents.length === 1) return agents[0];
@@ -1080,8 +1100,9 @@ function dispatchIdempotency(kernel: MissionKernel, store: TemplateStore, input:
     // idempotency return: a retry carrying a foreign or malformed Subject under
     // a known dispatch id is refused, never handed the instance that id
     // created. Only the namespace is checked here; gate 4 (subject discipline)
-    // still runs only for a new instance.
-    kernel.assertDeploymentPrincipal(input.subject, "subject");
+    // still runs only for a new instance. A template that establishes no
+    // Subject (D1498) has none to check: its retry recovers by key alone.
+    if (input.subject) kernel.assertDeploymentPrincipal(input.subject, "subject");
     // Look up (Dispatcher, dispatch_event_id): another Dispatcher's identical
     // dispatch_event_id is a different key. A reused key with a different
     // fingerprint (another template, intent, proposal, evidence or presenter
@@ -1243,10 +1264,20 @@ export function dispatchFromTemplate(
   if (!template.recipients.agents.includes(recipient)) {
     throw new DispatchError("recipient_not_allowed", `recipient ${recipient} is not permitted`);
   }
-  if (!template.recipients.subjects.some((s) => s.iss === input.subject.iss && s.sub === input.subject.sub)) {
+  // @spec mission-template#dispatch (D1498): a template listing several
+  // Subjects establishes none, so a new Dispatch of it is refused here, on
+  // the new-commit path, before anything is counted or reserved.
+  const subject = input.subject;
+  if (!subject) {
     throw new DispatchError(
       "recipient_not_allowed",
-      `subject ${input.subject.iss} ${input.subject.sub} is not a permitted recipient`,
+      `template ${template.id} lists several Subjects and the Mission Issuer selects none`,
+    );
+  }
+  if (!template.recipients.subjects.some((s) => s.iss === subject.iss && s.sub === subject.sub)) {
+    throw new DispatchError(
+      "recipient_not_allowed",
+      `subject ${subject.iss} ${subject.sub} is not a permitted recipient`,
     );
   }
   // max-active: count non-terminal instances (store rows filtered by the
@@ -1414,7 +1445,7 @@ export function dispatchFromTemplate(
   // selected Subject, so that Approver must be authorized to approve for it
   // now. A template stored before the consent check is not rewritten. On the
   // new-commit path only, as below.
-  if (!approverApprovesForSubjects(template.approver, [input.subject], input.approverApprovesFor, input.knownSubjects)) {
+  if (!approverApprovesForSubjects(template.approver, [subject], input.approverApprovesFor, input.knownSubjects)) {
     throw new IntentError("access_denied", "the Approver is not authorized to approve for the selected Subject");
   }
 
@@ -1425,7 +1456,7 @@ export function dispatchFromTemplate(
   // approver role now. A template consented before the rule is not rewritten;
   // its read-only instances still dispatch. This runs only on the path that
   // commits a new instance: a retry recovers its committed instance above.
-  if (writeSeparationBroken(template.approver, [input.subject], final, input.approverRoleSubs, input.approvalFloor ?? input.standingPayment?.approvalFloor)) {
+  if (writeSeparationBroken(template.approver, [subject], final, input.approverRoleSubs, input.approvalFloor ?? input.standingPayment?.approvalFloor)) {
     throw new IntentError("access_denied", "write-bearing missions require a distinct approver");
   }
 
@@ -1443,7 +1474,7 @@ export function dispatchFromTemplate(
   // its own recipient pair committed at consent: this Subject through the
   // selected Agent, never another recipient's root through a shared
   // registration.
-  const recipientRoot = store.sourceBinding(template.id, input.subject, recipient);
+  const recipientRoot = store.sourceBinding(template.id, subject, recipient);
   if (!recipientRoot) {
     throw new IntentError(
       "access_denied",
@@ -1451,7 +1482,7 @@ export function dispatchFromTemplate(
     );
   }
   const resolvedRoot = kernel.assertInheritedAuthoritySource(recipientRoot, final);
-  kernel.assertInheritedSubjectDiscipline(resolvedRoot, input.subject);
+  kernel.assertInheritedSubjectDiscipline(resolvedRoot, subject);
 
   // e. Build a NORMAL MissionRecord (as expansion.ts does). Anchors are over
   // the INSTANCE's own intent and `final` set (never the template body). The
@@ -1525,7 +1556,7 @@ export function dispatchFromTemplate(
     ...(proposal ? { proposal_hash: proposalHash(template.issuer, proposal as never) } : {}),
     ...(input.submissionEvidence?.length ? { submission_evidence: input.submissionEvidence } : {}),
     authority_hash: authorityHash(template.issuer, final as never),
-    subject: input.subject,
+    subject,
     approval_basis: approvalBasis,
     authority_source: authoritySource,
     client_id: recipient,

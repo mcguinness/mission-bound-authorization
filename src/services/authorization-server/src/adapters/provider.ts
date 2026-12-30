@@ -1036,6 +1036,7 @@ import {
   type TemplateProposalBody,
   templateCeiling,
   templateContracts,
+  templateSubject,
 } from "../kernel/template.js";
 import {
   renderTemplateConsentPage,
@@ -9026,10 +9027,12 @@ async function handleMissionDispatchGrant(
 
   // Core-consistency: the Dispatcher does NOT name the Subject; the Issuer
   // establishes it from the template. @spec mission-template#the-mission-template
-  // (D1497): with one listed Subject, that Subject, as one listed Agent is
-  // selected; with several, the consenting human (approver), whose template
-  // may name it among them. D37 is checked against that Subject at dispatch.
+  // (D1497, D1498): with one listed Subject, that Subject, as one listed Agent
+  // is selected; with several, none (no Subject-selection policy), and a new
+  // Dispatch is refused recipient_not_allowed. Approve-for and D37 are checked
+  // against the established Subject at dispatch.
   // Scope-token grammar from RFC 6749 Section 3.3. Empty means omitted.
+  const establishedSubject = templateSubject(template);
   const requestedScope = params.scope;
   if (requestedScope && (typeof requestedScope !== "string" || !/^[\x21\x23-\x5b\x5d-\x7e]+(?: [\x21\x23-\x5b\x5d-\x7e]+)*$/.test(requestedScope))) {
     throw new errors.InvalidScope("invalid Dispatch scope", String(requestedScope));
@@ -9045,10 +9048,7 @@ async function handleMissionDispatchGrant(
     ...(opts.dispatchPolicies ? { dispatchPolicies: opts.dispatchPolicies } : {}),
     intent,
     ...(proposedAuthority ? { proposedAuthority } : {}),
-    subject:
-      template.recipients.subjects.length === 1
-        ? { ...(template.recipients.subjects[0] as { iss: string; sub: string }) }
-        : { iss: template.issuer, sub: template.approver.sub },
+    ...(establishedSubject ? { subject: establishedSubject } : {}),
     policyVersion: DERIVATION_POLICY.policy_version,
     dispatchProhibitedActions: DISPATCH_PROHIBITED_ACTIONS,
     prohibitedMapping: prohibitedPredicateMappingOf(opts),
