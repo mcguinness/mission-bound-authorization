@@ -236,7 +236,7 @@ async function approvedExpansion(pred: { accessToken: string }, successor: Json[
 }
 
 /** The client's poll of the approved deferral: the completion's status, error and Expansion status, and the successor's id. */
-async function poll(code: string): Promise<{ status: number; error?: unknown; expansion_status?: unknown; successor?: MissionRecord }> {
+async function poll(code: string): Promise<{ status: number; error?: unknown; expansion_status?: unknown; successor?: MissionRecord | undefined }> {
   const res = await token({ grant_type: DEFERRED_GRANT_TYPE, deferral_code: code });
   const id = res.status === 200 ? (decodeJwt(res.body.access_token as string) as { mission: { id: string } }).mission.id : undefined;
   return {
@@ -247,10 +247,10 @@ async function poll(code: string): Promise<{ status: number; error?: unknown; ex
   };
 }
 
-const containAt = (missionId: string, remove: Array<{ resource: string; actions?: string[] }>) =>
+const containAt = (missionId: string, remove: ReadonlyArray<{ readonly resource: string; readonly actions?: readonly string[] }>) =>
   as.kernel.contain(missionId, {
     event: { type: "tainted_read", source: "https://siem.example/detections", observed_at: "2026-07-02T00:00:00Z", event_id: `taint-${crypto.randomUUID()}` },
-    remove,
+    remove: remove.map((r) => ({ resource: r.resource, ...(r.actions ? { actions: [...r.actions] } : {}) })),
   });
 
 const REFUSED = { status: 400, error: "access_denied", expansion_status: "authority_restricted_since_approval" };
@@ -264,9 +264,9 @@ describe("an Expansion successor holding a declared entry naming no action compl
     ] as const) {
       const pred = await predecessor();
       const code = await approvedExpansion(pred, [read(["payments:invoice.read"]), AT_HR]);
-      if (after) containAt(pred.id, [...after]);
+      if (after) containAt(pred.id, after);
       const done = await poll(code);
-      outcomes[label] = { status: done.status, holds: done.successor?.authority_set.some((e) => e.type === KEYED && e.resource === HR) };
+      outcomes[label] = { status: done.status, holds: done.successor?.authority_set.some((e) => (e as { type: string }).type === KEYED && e.resource === HR) };
     }
     expect(outcomes).toEqual({
       "no restriction": { status: 200, holds: true },
@@ -282,7 +282,7 @@ describe("an Expansion successor holding a declared entry naming no action compl
     ] as const) {
       const pred = await predecessor();
       const code = await approvedExpansion(pred, [read(["payments:invoice.read"]), AT_HR]);
-      containAt(pred.id, [...remove]);
+      containAt(pred.id, remove);
       const before = as.kernel.allMissions().length;
       outcomes[label] = { ...(await poll(code)), created: as.kernel.allMissions().length - before, predecessor: as.kernel.get(pred.id)?.state };
     }
