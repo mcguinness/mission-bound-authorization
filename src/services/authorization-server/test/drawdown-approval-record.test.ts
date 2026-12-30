@@ -1013,4 +1013,11 @@ describe("D37 rechecked at drawdown adjudication, drawdowns recorded or not (@sp
     tamperInputs(kernel, "$.adjudication.write_separation", JSON.stringify({ consent_principal: "alice", subject: "alice", approver_holds_role: false, write_actions: ["payments:invoice.read"] }), successor.id);
     expect(recheck(kernel, successor.id)).toEqual({ rechecked: true });
   });
+
+  it("a recorded drawdown retains no write-separation facts in its inputs: replay derives them from the retained rule and the bound consent, so the record's shape is unchanged (D1497 F5)", () => {
+    const { kernel, successor } = recorded();
+    const row = kernel.db.prepare("SELECT inputs_json FROM drawdown_record_inputs WHERE mission_id = ?").get(successor.id) as { inputs_json: string };
+    const adjudication = (JSON.parse(row.inputs_json) as { adjudication: Record<string, unknown> }).adjudication;
+    expect({ retained: Object.hasOwn(adjudication, "write_separation"), rechecked: recheck(kernel, successor.id) }).toEqual({ retained: false, rechecked: { rechecked: true } });
+  });
 });
