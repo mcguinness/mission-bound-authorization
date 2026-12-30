@@ -516,6 +516,21 @@ export function delegationLimitViolation(
 }
 
 /**
+ * @spec resource-access#entry-validation (#1376, D1494): the
+ * `mission_resource_access` entry names the operations it grants in
+ * `actions`, a non-empty array of strings; absent or empty, it names none.
+ * One rule, read at proposal intake ({@link validateMissionResourceAccessSchema})
+ * and by a template ceiling's checks. Returns the violation, or undefined.
+ */
+export function actionsViolation(entry: object): string | undefined {
+  const actions = (entry as { actions?: unknown }).actions;
+  if (!Array.isArray(actions) || actions.length === 0 || !actions.every((a) => typeof a === "string")) {
+    return "actions must be a non-empty array of strings";
+  }
+  return undefined;
+}
+
+/**
  * Schema-conformance check for one `mission_resource_access` object
  * (draft-zehavi §5: the published schema "MUST validate exactly one
  * authorization details object"). Hand-rolled (no JSON Schema engine is a
@@ -560,9 +575,8 @@ export function validateMissionResourceAccessSchema(
   // admitted and then rebuilt as an exact entry.
   const matchViolation = resourceMatchViolation(e);
   if (matchViolation !== undefined) return matchViolation;
-  if (!Array.isArray(e.actions) || e.actions.length === 0 || !e.actions.every((a) => typeof a === "string")) {
-    return "actions must be a non-empty array of strings";
-  }
+  const actionsRefusal = actionsViolation(e);
+  if (actionsRefusal !== undefined) return actionsRefusal;
   if (
     e.capability_sources !== undefined &&
     (!Array.isArray(e.capability_sources) ||

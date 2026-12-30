@@ -69,6 +69,7 @@ import { CreationIdempotencyStore, type CreationReservation, creationFingerprint
 import { deriveAuthoritySetWithProvenance, isSubsetSet } from "./derive.js";
 import type { RetainedOrigin } from "./eligibility-provenance.js";
 import { IntentError } from "./intent.js";
+import { actionsViolation } from "./authorization-details-metadata.js";
 import { assembleResourceContracts, assertCarriedContractsResolvable } from "./resource-contract.js";
 import type { MissionKernel } from "./kernel.js";
 import { newMissionId } from "./mission-id.js";
@@ -291,6 +292,13 @@ export function assertTemplateBody(input: TemplateProposalBody): void {
     }
     if (carriesHttpUserinfo(entry.resource)) {
       throw new TemplateError(`ceiling[${i}] has resource ${JSON.stringify(entry.resource)}, which carries a userinfo subcomponent`);
+    }
+    // @spec resource-access#entry-validation, resource-access#resource-contract
+    // (D1494): the `actions` rule proposal intake applies, refused as there, so
+    // no ceiling entry naming no action is stored, whatever its resource.
+    const actionsRefusal = actionsViolation(entry);
+    if (actionsRefusal !== undefined) {
+      throw new IntentError("invalid_authorization_details", `ceiling[${i}] ${actionsRefusal}`);
     }
     const malformedAction = actionOutsideGrammar(entry);
     if (malformedAction !== undefined) {
