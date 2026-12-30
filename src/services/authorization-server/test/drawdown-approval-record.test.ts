@@ -908,10 +908,10 @@ describe("D37 rechecked at drawdown adjudication, drawdowns recorded or not (@sp
    * consented by Bob for himself. Bob holds the role, so only his being the
    * Subject can refuse.
    */
-  const selfConsented = (kernel: MissionKernel, ceiling: AuthorityEntry[] = CEILING) =>
+  const selfConsented = (kernel: MissionKernel, ceiling: AuthorityEntry[] = CEILING, authority: AuthorityEntry[] = reads(["payments:invoice.read"])) =>
     kernel.approve({
       intent: intentFor("Read Acme invoices"),
-      proposedAuthority: reads(["payments:invoice.read"]),
+      proposedAuthority: authority,
       subject: BOB,
       approver: BOB,
       clientId: "parent-agent",
@@ -1020,6 +1020,74 @@ describe("D37 rechecked at drawdown adjudication, drawdowns recorded or not (@sp
     const row = kernel.db.prepare("SELECT inputs_json FROM drawdown_record_inputs WHERE mission_id = ?").get(successor.id) as { inputs_json: string };
     const adjudication = (JSON.parse(row.inputs_json) as { adjudication: Record<string, unknown> }).adjudication;
     expect({ retained: Object.hasOwn(adjudication, "write_separation"), rechecked: recheck(kernel, successor.id) }).toEqual({ retained: false, rechecked: { rechecked: true } });
+  });
+
+  /** A read-only ceiling: the floor classifies each of its actions a read. */
+  const READ_ONLY_CEILING = CEILING.slice(0, 1);
+  /** An Authority Set holding a consequential write beside the read, which a Subject approving for itself may not approve (D37). */
+  const WRITE_AUTHORITY = [...reads(["payments:invoice.read"]), schedule];
+  const READ_LIST = reads(["payments:invoice.read", "payments:invoice.list"]);
+  /** A recorded drawdown an hour after the consent: its outcome, and the Missions and governance records that exist after it. */
+  const recordedDrawdown = (kernel: MissionKernel, pred: MissionRecord, requested: AuthorityEntry[]) => {
+    clockMs = T0 + HOUR;
+    return { outcome: outcome(() => drawdownOn(kernel, pred, requested)), missions: kernel.allMissions().length, records: kernel.governanceRecords.count() };
+  };
+  const recordingKernel = () => {
+    clockMs = T0;
+    const kernel = makeKernel();
+    expect(kernel.recordsCeilingDrawdowns).toBe(true);
+    return kernel;
+  };
+
+  it("decisive: a Mission stored before the rule whose Subject approved a write for itself under a read-only ceiling draws a read down only through a fresh approval, recorded or not: the unrecorded adjudication reads the consenting Authority Set with the ceiling, as the recorded gate does (D1494, D1497)", () => {
+    const plain = unrecorded();
+    const unrecordedOutcome = adjudicated(plain, selfConsented(plain, READ_ONLY_CEILING, WRITE_AUTHORITY), READ_LIST);
+    const kernel = recordingKernel();
+    const recordedOutcome = recordedDrawdown(kernel, selfConsented(kernel, READ_ONLY_CEILING, WRITE_AUTHORITY), READ_LIST);
+    expect({ unrecorded: unrecordedOutcome, recorded: recordedOutcome }).toEqual({
+      unrecorded: { outcome: "fresh_approval", reason: "governance_consent_ineligible", granted: null, missions: 1 },
+      recorded: { outcome: "governance_refused:governance_consent_ineligible", missions: 1, records: 0 },
+    });
+  });
+
+  it("control: the same self-consent of the read-only ceiling, its consenting Authority Set read-only, draws the read by policy, recorded or not", () => {
+    const plain = unrecorded();
+    const unrecordedOutcome = adjudicated(plain, selfConsented(plain, READ_ONLY_CEILING), READ_LIST);
+    const kernel = recordingKernel();
+    const recordedOutcome = recordedDrawdown(kernel, selfConsented(kernel, READ_ONLY_CEILING), READ_LIST);
+    expect({ unrecorded: unrecordedOutcome, recorded: recordedOutcome }).toEqual({
+      unrecorded: { outcome: "policy", reason: null, granted: ["payments:invoice.list", "payments:invoice.read"], missions: 2 },
+      recorded: { outcome: "activated", missions: 2, records: 1 },
+    });
+  });
+
+  it("with drawdowns unrecorded, the adjudication reads the consenting Mission's Authority Set, not the predecessor's: a read drawdown from a read-only successor of that write-holding self-consent also goes to a fresh approval, nothing committed", () => {
+    const kernel = unrecorded();
+    const consenting = selfConsented(kernel, READ_ONLY_CEILING, WRITE_AUTHORITY);
+    // The successor the chain committed before the rule: it keeps the read and drops the write.
+    const successor = drawdownOn(kernel, consenting, reads(["payments:invoice.read"]));
+    expect({ predecessor: successor.predecessor, actions: successor.authority_set.flatMap((e) => e.actions) }).toEqual({
+      predecessor: consenting.id,
+      actions: ["payments:invoice.read"],
+    });
+    expect(adjudicated(kernel, successor, READ_LIST)).toEqual({ outcome: "fresh_approval", reason: "governance_consent_ineligible", granted: null, missions: 2 });
+  });
+
+  it("an adjudication whose ceiling consent's Mission cannot be found is never adjudicated by policy: it falls back governance_consent_ineligible (fail closed)", () => {
+    const kernel = unrecorded();
+    const pred = selfConsented(kernel, READ_ONLY_CEILING);
+    clockMs = T0 + HOUR;
+    const derived = drawdownRequested(kernel, intentFor("Widen"), READ_LIST, pred.authority_ceiling ?? []);
+    const decide = (predecessor: MissionRecord) =>
+      decideDrawdown(gatherDrawdownInputs(kernel, OPTIONS, { predecessor, requested: derived, isCrossDomain: () => false, writeSeparation: SOURCE } as never).inputs);
+    // The walk to the consenting Mission matches on the consent's commitment.
+    // A stored ceiling always carries one, so a record carrying none, which
+    // leaves it unfound, is built here, at the decision.
+    const { ceiling_hash: _hash, ceiling_consent_hash: _consent, ...uncommitted } = pred;
+    expect({ found: decide(pred), unfound: decide(uncommitted as MissionRecord) }).toEqual({
+      found: { outcome: "policy" },
+      unfound: { outcome: "fresh_approval", reason: "governance_consent_ineligible" },
+    });
   });
 });
 
