@@ -17,15 +17,40 @@
  * Every case reads the shipped declarations, which cover the payments
  * resource and require a reference there, so assembly records the current
  * contract in an entry that carries none.
+ *
+ * The file runs on a controlled clock (D1091).
  */
-import { CANONICAL_RESOURCE, currentContractRef, DERIVATION_POLICY, RESOURCE_CONTRACTS } from "@mission/demo-data";
-import { generateKeyPair } from "jose";
-import { describe, expect, it } from "vitest";
-import { MissionKernel, unclassifiedActions, validateMissionIntent } from "../src/index.js";
+const controlledClock = await vi.hoisted(async () => {
+  const { CONTROLLED_CLOCK_MS, installControlledClock } = await import("./controlled-clock.helper.js");
+  return installControlledClock(CONTROLLED_CLOCK_MS);
+});
+
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import {
+  AUTHORITY_SOURCES,
+  CANONICAL_RESOURCE,
+  currentContractRef,
+  DERIVATION_POLICY,
+  PROGRESSIVE_PROFILE,
+  RESOURCE_CONTRACTS,
+} from "@mission/demo-data";
+import { decodeJwt, exportJWK, generateKeyPair, SignJWT } from "jose";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
+import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs, MissionKernel, unclassifiedActions, validateMissionIntent } from "../src/index.js";
+import { DEFERRED_GRANT_TYPE } from "../src/kernel/deferred.js";
 import { IntentError } from "../src/kernel/intent.js";
-import { adjudicateDrawdown, assembledCeilingOffer, type ProgressiveDrawdownOptions } from "../src/kernel/progressive.js";
+import {
+  adjudicateDrawdown,
+  assembledCeilingOffer,
+  type CeilingConsent,
+  type ProgressiveDrawdownOptions,
+  progressiveFromProfile,
+} from "../src/kernel/progressive.js";
 import { assembleResourceContracts, assertCarriedContractsResolvable, assertProposedContractsCurrent } from "../src/kernel/resource-contract.js";
 import type { AuthorityEntry } from "../src/kernel/types.js";
+import { floorApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
 import { testAuthoritySourceCatalog } from "./authority-source.helper.js";
 
 const RESOURCE = CANONICAL_RESOURCE;
@@ -151,5 +176,199 @@ describe("the other readers of actions an entry of another type naming no action
       absent: { returned: "out_of_ceiling" },
       empty: { returned: "out_of_ceiling" },
     });
+  });
+});
+
+describe("a Progressive Expansion carrying an entry of another type naming no action, at the token endpoint (@spec progressive#ceiling-test, mission#other-types, D1494)", () => {
+  const CLIENT = "other-type-drawdown-agent";
+  const REDIRECT_URI = "http://localhost:9999/cb";
+  const EXPIRES_AT = "2027-01-01T00:00:00Z"; // date-literal: controlled-clock
+  /** A deployment-defined type keyed by `resource`, whose definition admits an entry naming no action (RFC 9396 Section 2.2). */
+  const keyed = { metadata: { schema: { type: "object" } }, validate: () => undefined, resourceKeyed: true };
+  const ABSENT_AT = { type: OTHER_TYPE, resource: UNCONTRACTED };
+  const EMPTY_AT = { type: OTHER_TYPE, resource: UNCONTRACTED, actions: [] };
+  const READ = { type: "mission_resource_access", resource: RESOURCE, actions: ["payments:invoice.read"], constraints: { vendors: ["acme"] } };
+  /** The ceiling Bob consents for Alice: the payments read entry of the derivation policy. */
+  const OFFER: CeilingConsent = {
+    authority_ceiling: DERIVATION_POLICY.ceiling.filter((e) => e.resource === RESOURCE).slice(0, 1) as unknown as AuthorityEntry[],
+    drawdown_policy: { id: "drawdown-std", version: "1" },
+  };
+  const PUBLISHED = progressiveFromProfile(PROGRESSIVE_PROFILE);
+  const sessions = new ApprovalSessionStore();
+  let server: Server;
+  let issuer: string;
+  let as: BuiltAs;
+  let clientKey: CryptoKey;
+  let dpop: CryptoKeyPair;
+  let seq = 0;
+
+  beforeAll(async () => {
+    server = createServer();
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(0, "127.0.0.1", () => resolve());
+    });
+    issuer = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const keys = await generateKeyPair("ES256", { extractable: true });
+    clientKey = keys.privateKey;
+    dpop = await generateKeyPair("ES256", { extractable: true });
+    const ceiling = [...DERIVATION_POLICY.ceiling, ABSENT_AT, EMPTY_AT];
+    as = await buildAuthorizationServer({
+      issuer,
+      approvalSessions: sessions,
+      serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
+      activationPolicies: PUBLISHED.policies,
+      progressive: { ...PUBLISHED.options, ceilingOffer: () => OFFER },
+      additionalAuthorizationDetailsTypes: { [OTHER_TYPE]: keyed },
+      derivationPolicy: { ...DERIVATION_POLICY, ceiling },
+      authoritySources: {
+        ...AUTHORITY_SOURCES,
+        entries: AUTHORITY_SOURCES.entries.map((e) => (e.id === "acme-people" ? { ...e, clients: [...(e.clients ?? []), CLIENT], ceiling } : e)),
+      },
+      testClients: [
+        {
+          client_id: CLIENT,
+          grant_types: ["authorization_code", "refresh_token", DEFERRED_GRANT_TYPE, TOKEN_EXCHANGE_GRANT_TYPE],
+          response_types: ["code"],
+          redirect_uris: [REDIRECT_URI],
+          token_endpoint_auth_method: "private_key_jwt",
+          token_endpoint_auth_signing_alg: "ES256",
+          jwks: { keys: [{ ...(await exportJWK(keys.publicKey)), kid: `${CLIENT}-auth`, alg: "ES256" }] },
+          authorization_details_types: ["mission_resource_access", OTHER_TYPE],
+        },
+      ],
+    } as never);
+    server.on("request", as.provider.callback());
+  });
+
+  afterAll(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    controlledClock.restore();
+  });
+
+  const clientAuth = async () => ({
+    client_assertion: await new SignJWT({})
+      .setProtectedHeader({ alg: "ES256", kid: `${CLIENT}-auth` })
+      .setIssuer(CLIENT)
+      .setSubject(CLIENT)
+      .setAudience(issuer)
+      .setIssuedAt()
+      .setExpirationTime("2m")
+      .setJti(crypto.randomUUID())
+      .sign(clientKey),
+    client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+  });
+
+  /** POST /token as the client with a DPoP proof, retrying once with a server nonce: the status and the body, JSON where it parses. */
+  async function token(params: Record<string, string>): Promise<{ status: number; body: Record<string, unknown> }> {
+    const send = async (nonce?: string) =>
+      fetch(`${issuer}/token`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/x-www-form-urlencoded",
+          dpop: await new SignJWT({ htm: "POST", htu: `${issuer}/token`, ...(nonce ? { nonce } : {}) })
+            .setProtectedHeader({ alg: "ES256", typ: "dpop+jwt", jwk: await exportJWK(dpop.publicKey) })
+            .setIssuedAt()
+            .setJti(crypto.randomUUID())
+            .sign(dpop.privateKey),
+        },
+        body: new URLSearchParams({ ...params, ...(await clientAuth()) }).toString(),
+      });
+    let res = await send();
+    const nonce = res.headers.get("dpop-nonce");
+    if (res.status === 400 && nonce) res = await send(nonce);
+    const text = await res.text();
+    try {
+      return { status: res.status, body: JSON.parse(text) as Record<string, unknown> };
+    } catch {
+      return { status: res.status, body: { text: text.slice(0, 80) } };
+    }
+  }
+
+  /** Bob's approval for Alice of a read, consenting the read-only payments ceiling: the Mission's access token. */
+  async function predecessor(): Promise<string> {
+    const jar = new Map<string, string>();
+    const cookie = () => [...jar].map(([k, v]) => `${k}=${v}`).join("; ");
+    const keep = (res: Response) => {
+      for (const c of res.headers.getSetCookie()) {
+        const [pair] = c.split(";");
+        const eq = (pair as string).indexOf("=");
+        jar.set((pair as string).slice(0, eq), (pair as string).slice(eq + 1));
+      }
+    };
+    const verifier = `other-type-drawdown-verifier-0123456789-0123456789-${seq++}`;
+    const challenge = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))).toString("base64url");
+    const par = await fetch(`${issuer}/request`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: CLIENT,
+        response_type: "code",
+        redirect_uri: REDIRECT_URI,
+        resource: RESOURCE,
+        code_challenge: challenge,
+        code_challenge_method: "S256",
+        mission_intent: JSON.stringify({ intent: { goal: "Read Acme invoices", target_resources: [RESOURCE], expires_at: EXPIRES_AT } }),
+        authorization_details: JSON.stringify([READ]),
+        ...(await clientAuth()),
+      }).toString(),
+    });
+    const parBody = (await par.json()) as Record<string, unknown>;
+    expect(par.status, JSON.stringify(parBody)).toBe(201);
+    let res = await fetch(`${issuer}/auth?${new URLSearchParams({ client_id: CLIENT, request_uri: String(parBody.request_uri) })}`, { redirect: "manual" });
+    keep(res);
+    let location = res.headers.get("location") ?? "";
+    const uid = location.split("/interaction/")[1] as string;
+    const headers = { ...floorApprovalHeaders(sessions, uid, cookie(), { sub: "bob", subject: "alice" }), "content-type": "application/json" };
+    const render_revision = await renderedRevision(issuer, uid, headers);
+    res = await fetch(`${issuer}/interaction/${uid}/decide`, {
+      method: "POST",
+      redirect: "manual",
+      headers,
+      body: JSON.stringify({ decision: "approve", render_revision, ...(assembledCeilingOffer(OFFER, as.kernel.resourceContracts()) ?? OFFER) }),
+    });
+    keep(res);
+    location = res.headers.get("location") ?? "";
+    while (location.startsWith(issuer)) {
+      res = await fetch(location, { redirect: "manual", headers: { cookie: cookie() } });
+      keep(res);
+      location = res.headers.get("location") ?? "";
+    }
+    const code = new URL(location).searchParams.get("code");
+    expect(code, location).toBeTruthy();
+    const issued = await token({ grant_type: "authorization_code", code: code as string, redirect_uri: REDIRECT_URI, code_verifier: verifier, resource: RESOURCE });
+    expect(issued.status, JSON.stringify(issued.body)).toBe(200);
+    const mission = as.kernel.get((decodeJwt(issued.body.access_token as string) as { mission: { id: string } }).mission.id);
+    expect([mission?.subject.sub, mission?.authority_ceiling?.length]).toEqual(["alice", 1]);
+    return issued.body.access_token as string;
+  }
+
+  it("answers the request outside the consented ceiling, as the deployment's beyond_ceiling selects (a fresh human approval), never a 500 and never a policy drawdown", async () => {
+    const outcomes: Record<string, unknown> = {};
+    for (const [label, entry] of [
+      ["absent actions", ABSENT_AT],
+      ["empty actions", EMPTY_AT],
+    ] as const) {
+      const before = as.kernel.allMissions().length;
+      const opened = await token({
+        grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+        subject_token: await predecessor(),
+        subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+        requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+        creation_request_id: crypto.randomUUID(),
+        completion_mode: "deferred",
+        mission_intent: JSON.stringify({ intent: { goal: "Read Acme invoices and vouchers", target_resources: [RESOURCE, UNCONTRACTED], expires_at: EXPIRES_AT } }),
+        authorization_details: JSON.stringify([READ, entry]),
+      });
+      const code = opened.body.deferral_code as string | undefined;
+      outcomes[label] = {
+        answer: [opened.status, opened.body.error ?? opened.body.text],
+        fallback: code ? as.expansionDeferrals.disclosure(code)?.drawdown_fallback : undefined,
+        created: as.kernel.allMissions().length - before - 1,
+      };
+    }
+    const freshApproval = { answer: [400, "authorization_pending"], fallback: "beyond_ceiling", created: 0 };
+    expect(PUBLISHED.options.beyondCeiling).toBe("fresh_approval");
+    expect(outcomes).toEqual({ "absent actions": freshApproval, "empty actions": freshApproval });
   });
 });
