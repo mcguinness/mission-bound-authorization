@@ -1060,8 +1060,12 @@ export async function handleTokenExchangeGrant(
   // `resource` outside the Authority Set is at core issuance
   // (mission#error-mapping). Membership is the overlap pairing the kernel's
   // audience-scoped projections use, through the shared matcher, over the
-  // entries this delegate may carry (#1440).
-  if (effective.length > 0 && resources.some((r) => !delegable.some((e) => entryOverlapsResource(e, r)))) {
+  // entries this delegate may carry (#1440). @spec mission-base#subset
+  // condition 3 (Stage 4 W4-1, D1494): an entry of a deployment-defined type
+  // names a resource only where its registration places it, as the Status
+  // view reads it.
+  const types = opts.kernel.deploymentTypes();
+  if (effective.length > 0 && resources.some((r) => !delegable.some((e) => entryOverlapsResource(e, r, types)))) {
     txError(ctx, 400, "invalid_target", "requested resource is not authorized by the Mission");
     return;
   }
