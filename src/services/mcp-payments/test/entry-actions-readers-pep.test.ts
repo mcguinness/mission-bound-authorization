@@ -201,6 +201,18 @@ describe("a Mission view holding an entry naming no action is read fail closed b
     });
   });
 
+  it("an entry of the recognized type naming no action, pinned to the current contract and bounded to the invoice's vendor, matches no action: the action it would otherwise cover is denied out_of_authority, never permitted on it", async () => {
+    // The entry is otherwise one that would authorize the action, so only its missing actions keep it from matching.
+    const { actions: _dropped, ...pinnedNoAction } = entry(["payments:invoice.read"]);
+    const m = missionOf("msn_pinned", [entry(["payments:vendor.read"]), pinnedNoAction]);
+    const { pep } = harness(m);
+    const res = await outcomeOf(() => pep.enforce("get_invoice", { invoice_id: "inv-1", idempotency_key: idem() }, tokenFor(m)));
+    expect("returned" in res ? { permitted: res.returned.permitted, denial_reason: res.returned.denial_reason } : res).toEqual({
+      permitted: false,
+      denial_reason: "out_of_authority",
+    });
+  });
+
   it("an entry of the recognized type naming no action beside one naming the action: the action is decided on the latter and permitted", async () => {
     const m = missionOf("msn_beside", [entry(["payments:invoice.read"]), RECOGNIZED_NO_ACTION]);
     const { pep } = harness(m);
