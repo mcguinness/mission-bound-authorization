@@ -506,6 +506,22 @@ describe("the eligibility gate over the whole successor (@spec approval-governan
     // Parseable, but not an RFC 3339 instant (no offset).
     expect(drawdownGovernanceGate(ISS, rule, { ...base, decided_at: "2026-07-01T01:00:00" })).toEqual({ ok: false, reason: "governance_recency" });
   });
+
+  it("refuses governance_unclassified_action an Authority Set holding an entry naming no action, its actions empty or absent: the rule classifies actions alone (D1497)", () => {
+    const kernel = makeKernel();
+    const pred = predecessorOn(kernel);
+    const consent = consentProvenanceOf(kernel, pred);
+    if (!consent) throw new Error("no consent provenance");
+    const rule = parseDrawdownRecordingRule(RULE.content);
+    const base = { deciding: pred.drawdown_policy, consent, authority: reads(["payments:invoice.read"]), decided_at: iso(T0 + HOUR) };
+    const { actions: _none, ...absent } = { ...execute() };
+    const withEntry = (entry: unknown) => drawdownGovernanceGate(ISS, rule, { ...base, authority: [...base.authority, entry as AuthorityEntry] });
+    expect({ control: drawdownGovernanceGate(ISS, rule, base), empty: withEntry({ ...execute(), actions: [] }), absent: withEntry(absent) }).toEqual({
+      control: { ok: true },
+      empty: { ok: false, reason: "governance_unclassified_action" },
+      absent: { ok: false, reason: "governance_unclassified_action" },
+    });
+  });
 });
 
 describe("the ceiling-drawdown record commit gate (@spec approval-governance#accountable-assertion, approval-governance#assertion-authority)", () => {

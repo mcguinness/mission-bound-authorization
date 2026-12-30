@@ -57,6 +57,7 @@ import {
 import { evaluateApprovalFloor, isWriteBearing } from "../src/kernel/approval-floor.js";
 import { type DrawdownAdjudicationInputs, decideDrawdown } from "../src/kernel/progressive.js";
 import { publishedProhibitedPredicateMapping } from "../src/kernel/standing-payment.js";
+import { templateGovernanceGate } from "../src/kernel/template-approval-record.js";
 import { TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
 import { testAuthoritySourceCatalog } from "./authority-source.helper.js";
 import { PAY, paymentType } from "./payment-type.helper.js";
@@ -442,5 +443,32 @@ describe("a Progressive drawdown of an entry naming no action falls back to a fr
       chain_rate_bound: { maxDrawdowns: 5, windowSeconds: 3600 },
     };
     expect(outcomeOf(() => decideDrawdown(inputs))).toEqual({ returned: { outcome: "fresh_approval", reason: "unclassified_action" } });
+  });
+});
+
+describe("a recorded template dispatch's governance gate classifies actions alone (@spec approval-governance#assertion-authority, D1497)", () => {
+  it("refuses governance_unclassified_action an Authority Set holding an entry naming no action, its actions empty or absent", () => {
+    const ref = { id: "standing-payment", version: "1", digest: "sha-256:47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU" };
+    const rule = {
+      recency: { ceilings: { default: 3600 }, clock_skew_s: 60, exceptions: {} },
+      deciding_policy: ref,
+      classification: { "payments:invoice.read": ["consequential_read"] },
+    };
+    const read = { type: "mission_resource_access", resource: "https://payments.example/mcp", actions: ["payments:invoice.read"] } as AuthorityEntry;
+    const gate = (extra: AuthorityEntry[]) => {
+      const out = templateGovernanceGate(rule as never, {
+        deciding: ref as never,
+        approved_at: "2026-11-02T11:00:00Z", // date-literal: controlled-clock
+        authority: [read, ...extra],
+        consumptionBound: false,
+        decided_at: "2026-11-02T11:30:00Z", // date-literal: controlled-clock
+      });
+      return out.ok ? out : { ok: false, reason: out.reason };
+    };
+    expect({ control: gate([]), empty: gate([at(R_READ, VOUCHER, [])]), absent: gate([at(R_READ)]) }).toEqual({
+      control: { ok: true },
+      empty: { ok: false, reason: "governance_unclassified_action" },
+      absent: { ok: false, reason: "governance_unclassified_action" },
+    });
   });
 });
