@@ -7768,6 +7768,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           approvalFloor: opts.approvalFloor,
           // @spec mission#approval-event (step 2) (D1497): and to its approve-for authority.
           approverApprovesFor: opts.approverApprovesFor,
+          knownSubjects: opts.knownSubjects,
         });
         // @spec mission-template#template-consent, derivation-limits#approval-rendering
         // (#1119): the disclosure a human template-consent page would render,
@@ -8059,7 +8060,14 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // @spec mission#approval-event (step 2), mission-template#template-consent
       // (D1497): the Approver approves for every listed Subject, read or
       // write. Refused as D37 is; the proposal stays pending.
-      if (!approverApprovesForSubjects({ iss: opts.issuer, sub: principal.sub }, proposal.body.recipients.subjects, opts.approverApprovesFor)) {
+      // @spec mission#authority-sources (#829): a listed Subject of another
+      // issuer is refused as the consent's source resolution refuses it.
+      const foreign = proposal.body.recipients.subjects.find((s) => s.iss !== opts.issuer);
+      if (foreign) {
+        refuse(400, "invalid_request", "the subject is not a principal of this deployment's issuer namespace");
+        return;
+      }
+      if (!approverApprovesForSubjects({ iss: opts.issuer, sub: principal.sub }, proposal.body.recipients.subjects, opts.approverApprovesFor, opts.knownSubjects)) {
         refuse(403, "access_denied", "the Approver is not authorized to approve for a listed Subject");
         return;
       }
@@ -8148,6 +8156,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
             approverRoleSubs: opts.approverRoleSubs,
             approvalFloor: opts.approvalFloor,
             approverApprovesFor: opts.approverApprovesFor,
+            knownSubjects: opts.knownSubjects,
           },
         );
         retireRenderRevision(provider, id, renderKey as string, held.revision);
@@ -9019,6 +9028,7 @@ async function handleMissionDispatchGrant(
     approverRoleSubs: opts.approverRoleSubs,
     approvalFloor: opts.approvalFloor,
     approverApprovesFor: opts.approverApprovesFor,
+    knownSubjects: opts.knownSubjects,
     ...(standingPaymentOn
       ? { standingPayment: { mapping: prohibitedPredicateMappingOf(opts), approvalFloor: opts.approvalFloor } }
       : {}),
