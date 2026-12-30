@@ -208,6 +208,26 @@ export function isWriteBearing(
 }
 
 /**
+ * @spec mission#approval-authentication (Governance D37, D1497): the one
+ * write-separation rule every approval site reads (a Mission approval, a
+ * ceiling consent, a deferral, a template consent, a Dispatch, a drawdown,
+ * and the governance gates). An approval of `entries` by `approver` for
+ * `subjects` breaks it when the entries are write-bearing
+ * ({@link isWriteBearing}) and the Approver is one of the Subjects or does not
+ * hold the approver role. Read-only authority may be self-approved.
+ */
+export function violatesWriteSeparation(args: {
+  approver: string;
+  subjects: readonly string[];
+  entries: readonly { actions?: unknown }[];
+  approverHoldsRole: boolean;
+  writes: ReadonlySet<string>;
+  policy?: ApprovalFloorPolicy;
+}): boolean {
+  return isWriteBearing(args.entries, args.writes, args.policy) && (args.subjects.includes(args.approver) || !args.approverHoldsRole);
+}
+
+/**
  * @spec mission#approval-authentication, mission-metering (#2032): the
  * cumulative consumption bounds Mission Metering defines as Mission Intent
  * members. Any of them makes the Intent carry high-risk authority.

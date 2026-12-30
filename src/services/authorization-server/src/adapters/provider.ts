@@ -949,7 +949,7 @@ import {
 } from "../kernel/derive.js";
 import type { IssuerEvidenceStore } from "../kernel/issuer-evidence.js";
 import { ExpiryPassedError, IntentError, roundedIntegersByEntry, roundedLimitRefusal } from "../kernel/intent.js";
-import { actionClassesAt, classifyEntry, evaluateApprovalFloor, isWriteBearing } from "../kernel/approval-floor.js";
+import { actionClassesAt, classifyEntry, evaluateApprovalFloor, violatesWriteSeparation } from "../kernel/approval-floor.js";
 import { ActivationRefusedError, DefinitiveSourceRefusalError } from "../kernel/authority-source.js";
 import { audienceProjection, audienceReferences, intentAudienceRefusal, unapprovedCarriage } from "../kernel/approved-audience.js";
 import {
@@ -5611,10 +5611,10 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
    * authority needs a distinct Approver with the approver role (D37), as at the
    * Mission approval, read from the successor's derived authority and any
    * ceiling the decision re-consents (D1494). An entry naming no action is
-   * write-bearing ({@link isWriteBearing}, D1435).
+   * write-bearing ({@link violatesWriteSeparation}, D1435, D1497).
    */
   const deferralWriteRefusal = (review: DeferralReview, approver: string, ceiling: readonly AuthorityEntry[] = []): string | undefined => {
-    if (isWriteBearing([...review.successor, ...ceiling], WRITE_ACTIONS, opts.approvalFloor) && (approver === review.predecessor.subject.sub || !opts.approverRoleSubs.has(approver))) {
+    if (writeSeparationOf(opts)(approver, [review.predecessor.subject.sub], [...review.successor, ...ceiling])) {
       return "write-bearing authority requires a distinct approver";
     }
     return undefined;
@@ -5961,9 +5961,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // An entry naming no action, its `actions` absent (which RFC 9396
       // permits) or empty, may write: it needs the distinct Approver too
       // (Stage 3 W1a review, D1435).
-      const distinct = (p: Principal, entries: readonly AuthorityEntry[]) =>
-        !isWriteBearing(entries, WRITE_ACTIONS, opts.approvalFloor) ||
-        (p.sub !== p.subject && opts.approverRoleSubs.has(p.sub));
+      const distinct = (p: Principal, entries: readonly AuthorityEntry[]) => !writeSeparationOf(opts)(p.sub, [p.subject], entries);
       const parties = (p: Principal) => ({
         clientId: String(params.client_id),
         subject: { iss: opts.issuer, sub: p.subject },
@@ -7762,6 +7760,10 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           // approval floor, so under the capability it creates no template
           // designating the standing payment.
           ...standingPaymentConsent(),
+          // @spec mission#approval-authentication (D37, D1497): the asserted
+          // approver is held to write separation as a human consent is.
+          approverRoleSubs: opts.approverRoleSubs,
+          approvalFloor: opts.approvalFloor,
         });
         // @spec mission-template#template-consent, derivation-limits#approval-rendering
         // (#1119): the disclosure a human template-consent page would render,
@@ -8045,6 +8047,16 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         refuse(403, "access_denied", floor.reason);
         return;
       }
+      // @spec mission#approval-authentication, mission-template#template-consent
+      // (Governance D37, D1497): every instance acts for a listed Subject with
+      // no Approver deciding, so a write-bearing ceiling needs an Approver who
+      // is none of them and holds the approver role. Refused as the floor is;
+      // the proposal stays pending.
+      const listed = proposal.body.recipients.subjects.filter((s) => s.iss === opts.issuer).map((s) => s.sub);
+      if (writeSeparationOf(opts)(principal.sub, listed, proposal.body.ceiling)) {
+        refuse(403, "access_denied", "write-bearing missions require a distinct approver");
+        return;
+      }
       // @spec mission-template#template-consent, derivation-limits#approval-rendering
       // (#1119): no consent to a template whose disclosure cannot be
       // rendered, so a Dispatch Policy, or a trusted capability binding of
@@ -8122,6 +8134,8 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
             // disclosure just re-checked, retained with the template.
             ceilingChildMaxima: (entries) => renderedChildMaxima(entries, proposal.child_derivation_figure.finite),
             ...standingPaymentConsent(consent),
+            approverRoleSubs: opts.approverRoleSubs,
+            approvalFloor: opts.approvalFloor,
           },
         );
         retireRenderRevision(provider, id, renderKey as string, held.revision);
@@ -8820,6 +8834,24 @@ async function serializeDispatch(kernel: MissionKernel, ctx: KoaContextWithOIDC,
  * and the resource-to-AS map, where a resource another AS serves is also
  * cross-domain (no map: none is known local).
  */
+/**
+ * @spec mission#approval-authentication (Governance D37, D1497): the one
+ * write-separation rule ({@link violatesWriteSeparation}) over this
+ * deployment's write actions, approver role and floor classification: whether
+ * `approver` approving `entries` for `subjects` breaks it.
+ */
+export function writeSeparationOf(opts: Pick<AdapterOptions, "approverRoleSubs" | "approvalFloor">) {
+  return (approver: string, subjects: readonly string[], entries: readonly AuthorityEntry[]): boolean =>
+    violatesWriteSeparation({
+      approver,
+      subjects,
+      entries,
+      approverHoldsRole: opts.approverRoleSubs.has(approver),
+      writes: WRITE_ACTIONS,
+      policy: opts.approvalFloor,
+    });
+}
+
 export function prohibitedPredicateMappingOf(opts: AdapterOptions): ProhibitedPredicateMapping {
   return {
     ...publishedProhibitedPredicateMapping(
@@ -8945,9 +8977,10 @@ async function handleMissionDispatchGrant(
   const { jkt } = verified.proof;
 
   // Core-consistency: the Dispatcher does NOT name the Subject; the Issuer
-  // establishes it. The template carries the consenting human (approver); the
-  // subject is established from it (decide() defaults subject to approver, and
-  // read-only missions may self-approve, D37). Recipient comes from the template.
+  // establishes it from the template. @spec mission-template#the-mission-template
+  // (D1497): with one listed Subject, that Subject, as one listed Agent is
+  // selected; with several, the consenting human (approver), whose template
+  // may name it among them. D37 is checked against that Subject at dispatch.
   // Scope-token grammar from RFC 6749 Section 3.3. Empty means omitted.
   const requestedScope = params.scope;
   if (requestedScope && (typeof requestedScope !== "string" || !/^[\x21\x23-\x5b\x5d-\x7e]+(?: [\x21\x23-\x5b\x5d-\x7e]+)*$/.test(requestedScope))) {
@@ -8964,10 +8997,15 @@ async function handleMissionDispatchGrant(
     ...(opts.dispatchPolicies ? { dispatchPolicies: opts.dispatchPolicies } : {}),
     intent,
     ...(proposedAuthority ? { proposedAuthority } : {}),
-    subject: { iss: template.issuer, sub: template.approver.sub },
+    subject:
+      template.recipients.subjects.length === 1
+        ? { ...(template.recipients.subjects[0] as { iss: string; sub: string }) }
+        : { iss: template.issuer, sub: template.approver.sub },
     policyVersion: DERIVATION_POLICY.policy_version,
     dispatchProhibitedActions: DISPATCH_PROHIBITED_ACTIONS,
     prohibitedMapping: prohibitedPredicateMappingOf(opts),
+    approverRoleSubs: opts.approverRoleSubs,
+    approvalFloor: opts.approvalFloor,
     ...(standingPaymentOn
       ? { standingPayment: { mapping: prohibitedPredicateMappingOf(opts), approvalFloor: opts.approvalFloor } }
       : {}),
@@ -9817,7 +9855,7 @@ async function decide(
   // through the authorization response, and nothing is created.
   // An entry naming no action, its `actions` absent (which RFC 9396 permits)
   // or empty, may write (Stage 3 W1a review, D1435).
-  if (isWriteBearing(authority, WRITE_ACTIONS, opts.approvalFloor) && (approver === subject || !opts.approverRoleSubs.has(approver))) {
+  if (writeSeparationOf(opts)(approver, [subject], authority)) {
     await finish({ error: "access_denied", error_description: "write-bearing missions require a distinct approver" });
     return;
   }
@@ -9846,7 +9884,7 @@ async function decide(
   // authority with no Approver, so the rule reads the ceiling with the derived
   // set, as the direct approval rule does. Checked before the offer is
   // matched, so this refusal is the same whichever rendering offered it.
-  if (ceiling && isWriteBearing([...authority, ...ceilingEntries], WRITE_ACTIONS, opts.approvalFloor) && (approver === subject || !opts.approverRoleSubs.has(approver))) {
+  if (ceiling && writeSeparationOf(opts)(approver, [subject], [...authority, ...ceilingEntries])) {
     await finish({ error: "access_denied", error_description: "write-bearing missions require a distinct approver" });
     return;
   }

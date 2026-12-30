@@ -44,7 +44,7 @@ import {
   assertContributing,
   type UnsignedApprovalGovernanceRecord,
 } from "./approval-governance.js";
-import { isWriteBearing } from "./approval-floor.js";
+import { violatesWriteSeparation } from "./approval-floor.js";
 import type { MissionKernel } from "./kernel.js";
 import {
   ceilingConsentHash,
@@ -308,7 +308,7 @@ export function drawdownGovernanceGate(
     // An entry naming no action, its `actions` absent or empty, may write
     // (D1435). The consented ceiling is read with the consenting approval's
     // Authority Set, as the direct approval rule reads it (D37, D1494).
-    (isWriteBearing([...consent.authority, ...consent.ceiling], writes) && (subject === principal || !grants?.write))
+    violatesWriteSeparation({ approver: principal, subjects: [subject], entries: [...consent.authority, ...consent.ceiling], approverHoldsRole: grants?.write === true, writes })
   ) {
     return no("governance_consent_ineligible");
   }

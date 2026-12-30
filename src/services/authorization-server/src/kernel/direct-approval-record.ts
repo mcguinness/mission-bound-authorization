@@ -20,7 +20,7 @@ import { createHash } from "node:crypto";
 import { approvalPolicyDigest, authorityHash, canonicalize, isRfc3339Instant, type JsonValue } from "@mission/core";
 import { type ApprovalFloorPolicy, loadApprovalFloor } from "@mission/demo-data";
 import type { Database } from "@mission/store";
-import { evaluateApprovalFloor, isWriteBearing } from "./approval-floor.js";
+import { evaluateApprovalFloor, violatesWriteSeparation } from "./approval-floor.js";
 import {
   type AgrAssertion,
   type ApprovalGovernanceRecord,
@@ -201,7 +201,7 @@ export function evaluateDirectApprovalRule(
   const evaluated = [...inputs.authority, ...(inputs.ceiling ?? [])];
   // An entry naming no action, its `actions` absent or empty, may write unless
   // the rule's floor declares it a read (Stage 3 W1a review, D1435, D1497).
-  if (isWriteBearing(evaluated, writes, rule.floor) && (subject === approver || !grants?.write)) {
+  if (violatesWriteSeparation({ approver, subjects: [subject], entries: evaluated, approverHoldsRole: grants?.write === true, writes, policy: rule.floor })) {
     return { decision: "deny", reason: "write-bearing authority needs a distinct Approver holding write" };
   }
   const floor = evaluateApprovalFloor(

@@ -45,6 +45,7 @@ import {
   type DispatchInput,
   type DispatchPolicies,
   dispatchFromTemplate,
+  IntentError,
   MissionKernel,
   type MissionTemplate,
   TemplateStore,
@@ -109,12 +110,15 @@ const body = (approver: string, recipients: string[], ceiling: AuthorityEntry[])
   expires_at: EXPIRES_AT,
 });
 
+/** The error's class, as its constructor names it. */
+const nameOf = (e: unknown) => (e instanceof IntentError ? "IntentError" : (e as Error).name);
+
 /** What a consent did: the template it created, or the refusal (error name, code and message). */
-function consent(input: CreateTemplateInput, roles: ReadonlySet<string> | undefined = ROLE): { created: MissionTemplate } | { refused: string } {
+function consent(input: CreateTemplateInput, roles: ReadonlySet<string> | null = ROLE): { created: MissionTemplate } | { refused: string } {
   try {
     return { created: createTemplate(store, input, { ...kernel.authoritySourceOptions(), dispatchPolicies: REGISTRY, ...(roles ? { approverRoleSubs: roles } : {}) } as never) };
   } catch (e) {
-    return { refused: `${(e as Error).name} ${(e as { code?: string }).code ?? ""}: ${(e as Error).message}` };
+    return { refused: `${nameOf(e)} ${(e as { code?: string }).code ?? ""}: ${(e as Error).message}` };
   }
 }
 
@@ -168,7 +172,7 @@ function dispatch(
     return { committed: { id: mission.id, subject: mission.subject.sub, authority: mission.authority_set } };
   } catch (e) {
     const reason = (e as { reason?: string }).reason;
-    return { refused: `${(e as Error).name} ${(e as { code?: string }).code ?? reason ?? ""}` };
+    return { refused: `${nameOf(e)} ${(e as { code?: string }).code ?? reason ?? ""}` };
   }
 }
 const ACCESS_DENIED = "IntentError access_denied";
@@ -182,7 +186,7 @@ describe("D37 at template consent (@spec mission#approval-authentication, missio
     const outcomes = {
       selfWrite: consent(selfWrite),
       noRole: consent(noRole),
-      noRoleSet: consent(noRoleSet, undefined),
+      noRoleSet: consent(noRoleSet, null),
       selfRead: "created" in consent(body("bob", ["bob"], [READ])),
       distinct: "created" in consent(body("bob", ["alice"], [READ, WRITE])),
     };
@@ -379,10 +383,9 @@ describe("D37 at the template consent routes, and the token endpoint's Subject (
       body: { error: "access_denied", error_description: "write-bearing missions require a distinct approver" },
       created: undefined,
     });
-    // Still pending: a distinct Approver holding the role may consent it for Bob.
-    const dana = browserApprovalHeaders(SESSIONS, id, { sub: "dana" }, "");
-    const distinct = await post(`/templates/proposals/${id}/decide`, { decision: "approve", render_revision: await renderedTemplateRevision(issuer, id, dana) }, dana);
-    expect(distinct.status, JSON.stringify(await distinct.clone().json())).toBe(201);
+    // Still pending: only a pending proposal takes a decision.
+    const denied = await post(`/templates/proposals/${id}/decide`, { decision: "deny" }, headers);
+    expect([denied.status, await denied.json()]).toEqual([200, { proposal_id: id, state: "denied" }]);
   });
 
   it("dispatches through the token endpoint a write-bearing template a distinct Approver consented for its sole listed Subject, the instance acting for that Subject", async () => {

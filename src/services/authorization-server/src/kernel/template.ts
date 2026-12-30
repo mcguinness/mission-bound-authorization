@@ -22,7 +22,7 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { CONSUMPTION_BOUND_CLASS, type ApprovalFloorPolicy } from "@mission/demo-data";
+import { CONSUMPTION_BOUND_CLASS, type ApprovalFloorPolicy, WRITE_ACTIONS } from "@mission/demo-data";
 import {
   actionOutsideGrammar,
   authorityHash,
@@ -60,7 +60,7 @@ import {
   type RegisteredActivationPolicy,
   verifiedActivationPolicy,
 } from "./activation-policy.js";
-import { floorRefusal } from "./approval-floor.js";
+import { floorRefusal, violatesWriteSeparation } from "./approval-floor.js";
 import { signApprovalGovernanceRecord } from "./approval-governance.js";
 import { resolvedAnchors } from "./anchors.js";
 import { intentAnchorOf, intentOf } from "./intent-extension.js";
@@ -463,6 +463,29 @@ export function pinDispatchPolicy(
  * are provenance and stay OUTSIDE `template_hash`, exactly as
  * `authority_source` stays outside both Mission anchors.
  */
+/**
+ * @spec mission#approval-authentication (Governance D37, D1497): the one
+ * write-separation rule ({@link violatesWriteSeparation}) for a template's
+ * Approver and its instances' Subjects. A Subject of another issuer is not
+ * the Approver.
+ */
+function writeSeparationBroken(
+  approver: { iss: string; sub: string },
+  subjects: readonly { iss: string; sub: string }[],
+  entries: readonly AuthorityEntry[],
+  roles: ReadonlySet<string> | undefined,
+  policy: ApprovalFloorPolicy | undefined,
+): boolean {
+  return violatesWriteSeparation({
+    approver: approver.sub,
+    subjects: subjects.filter((s) => s.iss === approver.iss).map((s) => s.sub),
+    entries,
+    approverHoldsRole: roles?.has(approver.sub) === true,
+    writes: WRITE_ACTIONS,
+    ...(policy ? { policy } : {}),
+  });
+}
+
 export function createTemplate(
   store: TemplateStore,
   input: CreateTemplateInput,
@@ -512,6 +535,14 @@ export function createTemplate(
      * ({@link assertTemplateBody}). Absent, it registers none.
      */
     deploymentTypes?: DeploymentDefinedTypes | undefined;
+    /**
+     * @spec mission#approval-authentication (Governance D37, D1497): the
+     * principals holding the approver role. Absent, none holds it, so no
+     * write-bearing ceiling is consented.
+     */
+    approverRoleSubs?: ReadonlySet<string>;
+    /** The approval-authentication floor policy, whose declared classes D37 reads (D1497). */
+    approvalFloor?: ApprovalFloorPolicy;
   },
 ): MissionTemplate {
   assertTemplateBody(input, options.deploymentTypes);
@@ -533,6 +564,15 @@ export function createTemplate(
   // than recomputing the hash (a body change would need a NEW approval event).
   const existing = store.getByApprovalEvent(input.approval_event_id);
   if (existing) return existing;
+
+  // @spec mission#approval-authentication, mission-template#template-consent
+  // (Governance D37, D1497): every instance acts for a listed Subject under
+  // this consent with no Approver deciding, so a write-bearing ceiling needs
+  // an Approver who is none of them and holds the approver role. Refused
+  // before anything is established or written.
+  if (writeSeparationBroken(input.approver, input.recipients.subjects, input.ceiling, options.approverRoleSubs, options.approvalFloor)) {
+    throw new IntentError("access_denied", "write-bearing missions require a distinct approver");
+  }
 
   const { authority_source, source_bindings } = establishTemplateAuthoritySource(input, options);
   let ceiling: AuthorityEntry[];
@@ -814,6 +854,14 @@ export interface DispatchInput {
    * dispatches.
    */
   prohibitedMapping?: ProhibitedPredicateMapping;
+  /**
+   * @spec mission#approval-authentication (Governance D37, D1497): the
+   * principals holding the approver role now. Absent, none holds it, so no
+   * write-bearing instance is dispatched.
+   */
+  approverRoleSubs?: ReadonlySet<string>;
+  /** The approval-authentication floor policy, whose declared classes D37 reads (D1497). */
+  approvalFloor?: ApprovalFloorPolicy;
   /**
    * @spec mission-template#prohibited-classes (#813): present exactly where
    * the `standing-payment-dispatch` capability is on. A template whose
@@ -1274,6 +1322,17 @@ export function dispatchFromTemplate(
         `instance authority includes a dispatch-prohibited action`,
       );
     }
+  }
+
+  // @spec mission#approval-authentication, mission-template#dispatch
+  // (Governance D37, D1497): the instance is approved by the template's
+  // Approver of record for the selected Subject, so a write-bearing instance
+  // needs that Approver to be distinct from the Subject and to hold the
+  // approver role now. A template consented before the rule is not rewritten;
+  // its read-only instances still dispatch. This runs only on the path that
+  // commits a new instance: a retry recovers its committed instance above.
+  if (writeSeparationBroken(template.approver, [input.subject], final, input.approverRoleSubs, input.approvalFloor ?? input.standingPayment?.approvalFloor)) {
+    throw new IntentError("access_denied", "write-bearing missions require a distinct approver");
   }
 
   // @spec mission#authority-sources, mission#approval-event (step 3) — a
