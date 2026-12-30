@@ -6,6 +6,7 @@
  */
 
 import {
+  actionsOf,
   AAT_ALGORITHMS,
   AAT_TYP,
   aatToolId,
@@ -1570,7 +1571,8 @@ export class McpPaymentsServer {
     if (!token.mission) return [];
     const loaded = loadCheckedView(this.deps.loadView, { id: token.mission.id, issuer: token.mission.issuer });
     if (!loaded) return [];
-    const granted = new Set(loaded.view.authority_set.flatMap((e) => e.actions));
+    // @spec mission#other-types (D1497): an entry naming no action lists no tool.
+    const granted = new Set(loaded.view.authority_set.flatMap((e) => actionsOf(e) ?? []));
     // Several tools can share one action identifier (@spec
     // runtime#compound-actions), so every crossing of a granted action is
     // listed: least exposure is per ACTION, and hiding one phase of a granted

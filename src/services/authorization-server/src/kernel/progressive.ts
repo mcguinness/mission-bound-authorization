@@ -962,7 +962,8 @@ export async function encounterFacts(
     bytes = undefined;
   }
   const digest = bytes === undefined ? undefined : catalogDigest(bytes);
-  const sought = requested.filter((e) => encountered.includes(e.resource)).flatMap((e) => e.actions);
+  // @spec mission#other-types (D1497): an entry naming no action seeks no action.
+  const sought = requested.filter((e) => encountered.includes(e.resource)).flatMap((e) => actionsOf(e) ?? []);
   const declared = bytes === undefined ? undefined : declaresActions(bytes, sought);
   const operations = bytes === undefined ? undefined : declaredOperations(bytes);
   const floors = encounterFloors(options, sought, taint.tainted);
