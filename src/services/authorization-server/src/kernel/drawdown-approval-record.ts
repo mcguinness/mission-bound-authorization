@@ -53,6 +53,7 @@ import {
   ceilingHash,
   chainDrawdownInstants,
   chainOf,
+  consentingMissionOf,
   decideDrawdown,
   type DrawdownAdjudicationInputs,
   type DrawdownGovernanceReason,
@@ -264,22 +265,15 @@ const sameRef = (a: ActivationPolicyRef | undefined, b: ActivationPolicyRef | un
  * show it.
  */
 export function consentProvenanceOf(kernel: MissionKernel, predecessor: MissionRecord): DrawdownConsentProvenance | undefined {
-  const hash = ceilingConsentHash(predecessor);
-  const at = predecessor.ceiling_consented_at;
-  if (!hash || !at) return undefined;
-  let consenting: MissionRecord | undefined;
-  const seen = new Set<string>();
-  for (let m: MissionRecord | undefined = predecessor; m && !seen.has(m.id); m = m.predecessor ? kernel.get(m.predecessor) : undefined) {
-    seen.add(m.id);
-    if (ceilingConsentHash(m) === hash && m.ceiling_consented_at === at) consenting = m;
-  }
+  const consenting = consentingMissionOf(kernel, predecessor);
   const binding = consenting ? kernel.sourceBindings.get(consenting.id) : undefined;
   if (!consenting?.authority_ceiling || !binding) return undefined;
   return {
     mission_id: consenting.id,
     principal: ceilingConsentPrincipal(predecessor),
-    consented_at: at,
-    consent_hash: hash,
+    // The lookup found it by the predecessor's commitment and instant.
+    consented_at: predecessor.ceiling_consented_at as string,
+    consent_hash: ceilingConsentHash(predecessor) as string,
     ceiling: consenting.authority_ceiling,
     ...(consenting.drawdown_policy ? { drawdown_policy: consenting.drawdown_policy } : {}),
     subject: consenting.subject,
@@ -664,7 +658,7 @@ export function recheckDrawdownApprovalRecord(
   // none, replays under it too.
   const decision = decideDrawdown({
     ...inputs.adjudication,
-    write_separation: drawdownWriteSeparation(c.principal.sub, c.subject.sub, ruleWriteSeparation(rule)),
+    write_separation: drawdownWriteSeparation(c.principal.sub, c.subject.sub, ruleWriteSeparation(rule), [...c.authority, ...c.ceiling]),
   });
   if (decision.outcome !== "policy") {
     return no(5, `the drawdown decision does not replay to a policy activation: ${decision.outcome === "fresh_approval" ? decision.reason : decision.outcome}`);

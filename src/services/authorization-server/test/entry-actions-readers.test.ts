@@ -425,7 +425,7 @@ describe("a containment landing on an approved entry naming no action removes it
           restrictions,
           chain_drawdowns: [],
           chain_rate_bound: { maxDrawdowns: 5, windowSeconds: 3600 },
-          write_separation: { consent_principal: "bob", subject: "alice", approver_holds_role: true, write_actions: [] },
+          write_separation: { consent_principal: "bob", subject: "alice", approver_holds_role: true, consented: [], write_actions: [] },
         }),
       );
     const absent = outcomeOf(() => restrictionsOf(noAction(VOUCHERS)));

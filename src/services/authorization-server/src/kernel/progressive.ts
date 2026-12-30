@@ -391,6 +391,26 @@ export function ceilingConsentPrincipal(record: MissionRecord): { iss: string; s
   return record.ceiling_consent_principal ?? record.approval_basis.consent_principal;
 }
 
+/**
+ * @spec progressive#ceiling-drawdown-basis, mission#approval-authentication
+ * (D37, D1494): the Mission at whose approval `predecessor`'s ceiling was
+ * consented: the oldest of its chain carrying the consent's commitment and
+ * instant. Undefined when the predecessor records neither. The one lookup
+ * both the drawdown adjudication and the recorded gate read.
+ */
+export function consentingMissionOf(kernel: MissionKernel, predecessor: MissionRecord): MissionRecord | undefined {
+  const hash = ceilingConsentHash(predecessor);
+  const at = predecessor.ceiling_consented_at;
+  if (!hash || !at) return undefined;
+  let consenting: MissionRecord | undefined;
+  const seen = new Set<string>();
+  for (let m: MissionRecord | undefined = predecessor; m && !seen.has(m.id); m = m.predecessor ? kernel.get(m.predecessor) : undefined) {
+    seen.add(m.id);
+    if (ceilingConsentHash(m) === hash && m.ceiling_consented_at === at) consenting = m;
+  }
+  return consenting;
+}
+
 /** The stored form of a record's ceiling members, or null when it carries none. */
 export function serializeCeiling(record: MissionRecord): string | null {
   if (!record.authority_ceiling || !record.ceiling_hash || !record.ceiling_consented_at) return null;
@@ -1461,9 +1481,11 @@ export interface DrawdownAdjudicationInputs {
 }
 
 /**
- * @spec mission#approval-authentication (D37, D1497, D1498): who consented
- * the ceiling, for whom, whether they hold the approver role, and the write
- * test, as one adjudication read them: the approval-floor classification
+ * @spec mission#approval-authentication (D37, D1494, D1497, D1498): who
+ * consented the ceiling, for whom, whether they hold the approver role, the
+ * authority that consenting approval approved (`consented`: the consenting
+ * Mission's Authority Set and its ceiling as consented), and the write test,
+ * as one adjudication read them: the approval-floor classification
  * (`floor_classification`), or, for a recording rule version recorded under
  * the write list, that list (`write_actions`), evaluated by its own bytes.
  */
@@ -1471,6 +1493,7 @@ export type DrawdownWriteSeparation = {
   consent_principal: string;
   subject: string;
   approver_holds_role: boolean;
+  consented: AuthorityEntry[];
 } & ({ floor_classification: WriteClassification["classification"] } | { write_actions: string[] });
 
 /** The deployment's approver role and write test, read by an adjudication. */
@@ -1479,9 +1502,22 @@ export type WriteSeparationSource = { holdsRole: (sub: string) => boolean } & (
   | { writeActions: Iterable<string> }
 );
 
-/** The write-separation facts of a ceiling consent, read from `source`. */
-export function drawdownWriteSeparation(consentPrincipal: string, subject: string, source: WriteSeparationSource): DrawdownWriteSeparation {
-  const facts = { consent_principal: consentPrincipal, subject, approver_holds_role: source.holdsRole(consentPrincipal) === true };
+/**
+ * The write-separation facts of a ceiling consent, read from `source`:
+ * `consented` is the consenting Mission's Authority Set and ceiling.
+ */
+export function drawdownWriteSeparation(
+  consentPrincipal: string,
+  subject: string,
+  source: WriteSeparationSource,
+  consented: readonly AuthorityEntry[],
+): DrawdownWriteSeparation {
+  const facts = {
+    consent_principal: consentPrincipal,
+    subject,
+    approver_holds_role: source.holdsRole(consentPrincipal) === true,
+    consented: [...consented],
+  };
   return "classification" in source
     ? { ...facts, floor_classification: source.classification }
     : { ...facts, write_actions: [...new Set(source.writeActions)].sort() };
@@ -1489,17 +1525,19 @@ export function drawdownWriteSeparation(consentPrincipal: string, subject: strin
 
 /**
  * @spec mission#approval-authentication, progressive#in-ceiling-expansion
- * (D37, D1497, D1498): whether a drawdown under a ceiling consented as `ws`
- * records breaks write separation: the ceiling is write-bearing under the
- * write test `ws` carries and its consenting Approver is its Subject or does
- * not hold the approver role. Absent facts break it.
+ * (D37, D1494, D1497, D1498): whether a drawdown under a ceiling consented as
+ * `ws` records breaks write separation: the authority the consenting approval
+ * approved (`ws.consented`) with the predecessor's `ceiling` is write-bearing
+ * under the write test `ws` carries, and its consenting Approver is its
+ * Subject or does not hold the approver role. Absent facts break it.
  */
 export function drawdownWriteSeparationBroken(ws: DrawdownWriteSeparation | undefined, ceiling: readonly AuthorityEntry[]): boolean {
   if (!ws) return true;
+  const approved = [...ws.consented, ...ceiling];
   const writeBearing =
     "floor_classification" in ws
-      ? isWriteBearing(ceiling, { classification: ws.floor_classification })
-      : isWriteBearingUnderRecordedWriteList(ceiling, new Set(ws.write_actions));
+      ? isWriteBearing(approved, { classification: ws.floor_classification })
+      : isWriteBearingUnderRecordedWriteList(approved, new Set(ws.write_actions));
   return violatesWriteSeparation({ approver: ws.consent_principal, subjects: [ws.subject], writeBearing, approverHoldsRole: ws.approver_holds_role });
 }
 
@@ -1532,6 +1570,11 @@ export function gatherDrawdownInputs(
   const cross_domain: Record<string, boolean> = {};
   for (const { resource } of widenedPairs(requested, effective)) cross_domain[resource] = input.isCrossDomain(resource);
   const chain = chainOf(kernel, predecessor.id);
+  // @spec mission#approval-authentication (D37, D1494, D1497): the write
+  // test reads what the consenting approval approved, its Authority Set and
+  // ceiling, as the recorded gate reads them; a consenting Mission that
+  // cannot be found leaves no facts, and nothing is adjudicated by policy.
+  const consenting = input.writeSeparation ? consentingMissionOf(kernel, predecessor) : undefined;
   return {
     inputs: {
       predecessor_id: predecessor.id,
@@ -1553,8 +1596,13 @@ export function gatherDrawdownInputs(
       restrictions: chainRestrictions(chain),
       chain_drawdowns: chainDrawdownInstants(chain),
       chain_rate_bound: { ...options.chainRateBound },
-      ...(input.writeSeparation
-        ? { write_separation: drawdownWriteSeparation(ceilingConsentPrincipal(predecessor).sub, predecessor.subject.sub, input.writeSeparation) }
+      ...(input.writeSeparation && consenting
+        ? {
+            write_separation: drawdownWriteSeparation(ceilingConsentPrincipal(predecessor).sub, predecessor.subject.sub, input.writeSeparation, [
+              ...consenting.authority_set,
+              ...(consenting.authority_ceiling ?? []),
+            ]),
+          }
         : {}),
     },
     ...(snapshot ? { snapshot } : {}),
@@ -1624,11 +1672,13 @@ export function decideDrawdown(i: DrawdownAdjudicationInputs): DrawdownDecision 
   const recent = i.chain_drawdowns.filter((at) => Date.parse(at) > windowStart).length;
   if (recent >= i.chain_rate_bound.maxDrawdowns) return fallback("chain_rate_bound");
   // @spec mission#approval-authentication, progressive#in-ceiling-expansion
-  // (D37, D1497): a ceiling is authority a drawdown grants with no Approver,
-  // so a write-bearing ceiling its Subject consented, or a consenting
-  // Approver without the approver role, adjudicates nothing by policy,
-  // whether drawdowns are recorded or not, and for a Mission stored before
-  // the rule. The ceiling is read whole, as the recorded gate reads it.
+  // (D37, D1494, D1497): a ceiling is authority a drawdown grants with no
+  // Approver, so a consent its Subject gave for itself, or a consenting
+  // Approver without the approver role gave, of write-bearing authority
+  // adjudicates nothing by policy, whether drawdowns are recorded or not, and
+  // for a Mission stored before the rule. The consenting Mission's Authority
+  // Set and ceiling are read with this ceiling, whole, as the recorded gate
+  // reads them.
   if (drawdownWriteSeparationBroken(i.write_separation, ceiling)) return fallback("governance_consent_ineligible");
   return { outcome: "policy" };
 }

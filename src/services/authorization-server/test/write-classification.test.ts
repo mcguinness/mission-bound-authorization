@@ -142,8 +142,9 @@ const SITES: ReadonlyArray<[site: string, broken: (floor: ApprovalFloorPolicy, a
   ],
   [
     "an unrecorded drawdown's adjudication (decideDrawdown over the deployment's classification)",
+    // The consenting approval's own authority is empty here, so the entries alone are read.
     (floor, approver, subject, entries) =>
-      drawdownWriteSeparationBroken(drawdownWriteSeparation(approver, subject, { holdsRole: (s) => ROLE.has(s), classification: floor.classification }), entries),
+      drawdownWriteSeparationBroken(drawdownWriteSeparation(approver, subject, { holdsRole: (s) => ROLE.has(s), classification: floor.classification }, []), entries),
   ],
   [
     "a recorded drawdown's commit gate (drawdownGovernanceGate's write test, by the rule's bytes)",
@@ -159,7 +160,7 @@ const SITES: ReadonlyArray<[site: string, broken: (floor: ApprovalFloorPolicy, a
   ],
   [
     "a recorded drawdown's replay (decideDrawdown over the retained rule)",
-    (floor, approver, subject, entries) => drawdownWriteSeparationBroken(drawdownWriteSeparation(approver, subject, ruleWriteSeparation(drawdownRule(floor))), entries),
+    (floor, approver, subject, entries) => drawdownWriteSeparationBroken(drawdownWriteSeparation(approver, subject, ruleWriteSeparation(drawdownRule(floor)), []), entries),
   ],
   [
     "the direct approval rule, at its commit and its replay (evaluateDirectApprovalRule)",
