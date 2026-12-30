@@ -25,6 +25,7 @@ import {
   isSubsetEntryUnder,
   isSubsetSetIgnoringCapabilitySources,
   NARROWING_IN_FULL,
+  namesActions,
   type NarrowingDeclaration,
   narrowingPermits,
   type RegisteredEntryTypes,
@@ -704,6 +705,10 @@ export function deriveAuthoritySetWithProvenance(
 function intersect(proposal: AuthorityEntry, ceiling: AuthorityEntry, settled: boolean): AuthorityEntry | null {
   const resource = derivedResource(proposal, ceiling);
   if (resource === null) return null;
+  // @spec mission-base#subset (D1497): an entry naming no action under the one
+  // rule (a stored ceiling entry consent no longer admits) grants nothing by
+  // name, so the pair derives nothing rather than fail.
+  if (!namesActions(proposal) || !namesActions(ceiling)) return null;
   const actions = proposal.actions.filter((a) => ceiling.actions.includes(a));
   if (actions.length === 0) return null;
   // @spec mission#common-constraints — both operands already passed
