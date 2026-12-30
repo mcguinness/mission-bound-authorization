@@ -2902,12 +2902,13 @@ export function buildProvider(opts: AdapterOptions): Provider {
       const d = detail as Record<string, unknown> & { type: string };
       // @spec mission#other-types (D1494): the type rule a template ceiling's
       // checks read too (entryTypeViolation), a type supported where it has a
-      // configuration here, as in checkRar.
-      const typeRefusal = entryTypeViolation(d, (type) => Boolean(types[type]));
+      // configuration here, as in checkRar. Its own configuration only
+      // (D1497): a name the object prototype carries is no type.
+      const typeRefusal = entryTypeViolation(d, (type) => Object.hasOwn(types, type));
       if (typeRefusal !== undefined) {
         throw new InvalidAuthorizationDetails(`${typeRefusal} (authorization details index ${i})`);
       }
-      const config = types[d.type] as (typeof types)[string];
+      const config = (Object.hasOwn(types, d.type) ? types[d.type] : undefined) as (typeof types)[string];
       if (client?.authorizationDetailsTypes?.includes(d.type) === false) {
         throw new InvalidAuthorizationDetails(`authorization details type '${d.type}' is not allowed for this client`);
       }
