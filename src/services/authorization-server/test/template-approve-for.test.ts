@@ -48,6 +48,7 @@ import {
   type MissionTemplate,
   TemplateStore,
 } from "../src/index.js";
+import { approverApprovesForSubjects } from "../src/kernel/template.js";
 import { browserApprovalHeaders, renderedTemplateRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
 import { testAuthoritySourceCatalog } from "./authority-source.helper.js";
 
@@ -239,6 +240,109 @@ describe("approve-for authority at Dispatch, for a template stored before the ch
   });
 });
 
+describe("the template approve-for check passes a listed Subject only as the Mission path does: of the Approver's issuer, known where the known Subjects are given, and the Approver itself or one it approves for (@spec mission#approval-event, mission-template#template-consent, D1497 round 2)", () => {
+  const OTHER = "https://other.example";
+  // The predicate, called with the known Subjects as a fourth argument where given.
+  const passes = (approver: string, subjects: Array<[string, string]>, approvesFor: ReadonlyMap<string, ReadonlySet<string>> | undefined, known?: ReadonlySet<string>) =>
+    (approverApprovesForSubjects as unknown as (...a: unknown[]) => boolean)(
+      { iss: ISS, sub: approver },
+      subjects.map(([iss, sub]) => ({ iss, sub })),
+      approvesFor,
+      ...(known ? [known] : []),
+    );
+
+  it("refuses a Subject of another issuer, whatever the approve-for sets say, alone or beside one of its own", () => {
+    expect({
+      foreignNoSets: passes("alice", [[OTHER, "bob"]], new Map()),
+      foreignNamedInSet: passes("bob", [[OTHER, "alice"]], APPROVES_FOR),
+      foreignBesideOwn: passes("bob", [[ISS, "alice"], [OTHER, "alice"]], APPROVES_FOR),
+      foreignSelfName: passes("bob", [[OTHER, "bob"]], APPROVES_FOR),
+      ownInSet: passes("bob", [[ISS, "alice"]], APPROVES_FOR),
+      ownSelf: passes("alice", [[ISS, "alice"]], undefined),
+    }).toEqual({ foreignNoSets: false, foreignNamedInSet: false, foreignBesideOwn: false, foreignSelfName: false, ownInSet: true, ownSelf: true });
+  });
+
+  it("refuses a Subject outside the known Subjects where they are given, the Approver itself included, and passes one inside them", () => {
+    const bobForDana = new Map([["bob", new Set(["alice", "dana"])]]);
+    expect({
+      unknown: passes("bob", [[ISS, "dana"]], bobForDana, new Set(["alice", "bob"])),
+      unknownSelf: passes("bob", [[ISS, "bob"]], bobForDana, new Set(["alice", "dana"])),
+      known: passes("bob", [[ISS, "dana"]], bobForDana, new Set(["alice", "bob", "dana"])),
+      notGiven: passes("bob", [[ISS, "dana"]], bobForDana),
+    }).toEqual({ unknown: false, unknownSelf: false, known: true, notGiven: true });
+  });
+
+  it("consent and Dispatch read the known Subjects where given: a consent, and a new instance, for a Subject the Approver approves for but no known Subject is refused access_denied, creating nothing", () => {
+    const bobForDana = new Map([["bob", new Set(["alice", "dana"])]]);
+    const known = new Set(["alice", "bob"]);
+    const input = body("bob", ["dana"], [READ]);
+    let consented: string;
+    try {
+      createTemplate(store, input, {
+        ...kernel.authoritySourceOptions(),
+        dispatchPolicies: REGISTRY,
+        approverRoleSubs: ROLE,
+        approverApprovesFor: bobForDana,
+        knownSubjects: known,
+      } as never);
+      consented = "created";
+    } catch (e) {
+      consented = refusalOf(e);
+    }
+    // A template Bob consented for Dana with no known Subjects given, dispatched where they are.
+    const seeded = consent(body("bob", ["dana"], [READ]), bobForDana);
+    if (!("created" in seeded)) throw new Error(`seed consent refused: ${seeded.refused}`);
+    const before = kernel.allMissions().length;
+    const dispatched = dispatch(seeded.created, "dana", { approverApprovesFor: bobForDana, knownSubjects: known } as never);
+    expect({ consented, stored: store.getByApprovalEvent(input.approval_event_id), dispatched, missions: kernel.allMissions().length - before }).toEqual({
+      consented: ACCESS_DENIED,
+      stored: undefined,
+      dispatched: { refused: ACCESS_DENIED },
+      missions: 0,
+    });
+    // Control: with Dana known, both pass.
+    expect("committed" in dispatch(seeded.created, "dana", { approverApprovesFor: bobForDana, knownSubjects: new Set(["alice", "bob", "dana"]) } as never)).toBe(true);
+  });
+
+  it("keeps the namespace refusals' answers: a consent by an Approver of another issuer or listing a Subject of another issuer, and a Dispatch selecting one, are refused by the namespace check as before, not by the approve-for check", () => {
+    const thrown = (fn: () => unknown) => {
+      try {
+        fn();
+        return "not refused";
+      } catch (e) {
+        return `${(e as Error).constructor.name} ${(e as { code?: string }).code ?? "-"} ${(e as Error).message}`;
+      }
+    };
+    const options = { ...kernel.authoritySourceOptions(), dispatchPolicies: REGISTRY, approverRoleSubs: ROLE, approverApprovesFor: APPROVES_FOR } as never;
+    const foreignApprover = { ...body("bob", ["alice"], [READ]), approver: { iss: OTHER, sub: "bob" } };
+    const foreignListed = { ...body("bob", ["alice"], [READ]), recipients: { subjects: [{ iss: OTHER, sub: "alice" }], agents: ["worker"] } };
+    const made = consent(body("bob", ["alice"], [READ]));
+    if (!("created" in made)) throw new Error(`seed consent refused: ${made.refused}`);
+    const foreignSelected = thrown(() =>
+      dispatchFromTemplate(kernel, store, {
+        templateId: made.created.id,
+        dispatchEventId: `af-dispatch-${++seq}`,
+        dispatcher: "orchestrator",
+        intent: kernel.validateIntent(JSON.stringify({ goal: "Reconcile Acme", target_resources: [RESOURCE], expires_at: EXPIRES_AT })),
+        subject: { iss: OTHER, sub: "alice" },
+        policyVersion: DERIVATION_POLICY.policy_version,
+        dispatchPolicies: REGISTRY,
+        approverRoleSubs: ROLE,
+        approverApprovesFor: APPROVES_FOR,
+      } as never),
+    );
+    expect({
+      foreignApprover: thrown(() => createTemplate(store, foreignApprover, options)),
+      foreignListed: thrown(() => createTemplate(store, foreignListed, options)),
+      foreignSelected,
+    }).toEqual({
+      foreignApprover: "TemplateError - the approver is not a principal of this deployment's issuer namespace",
+      foreignListed: "TemplateError - the subject is not a principal of this deployment's issuer namespace",
+      foreignSelected: "IntentError access_denied the subject is not a principal of this deployment's issuer namespace",
+    });
+  });
+});
+
 describe("approve-for authority at the template consent routes and the token endpoint (@spec mission#approval-event, mission-template#template-consent, mission-template#grant-type, D1497)", () => {
   const CLIENT = "af-dispatch-agent";
   const SESSIONS = new ApprovalSessionStore();
@@ -264,10 +368,15 @@ describe("approve-for authority at the template consent routes and the token end
       allowHeadlessAdjudication: true,
       serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
       dispatchPolicies: REGISTRY,
+      // Zed is a principal the catalog resolves but no known Subject of the
+      // deployment (identity.json or a source's principals), and Bob's
+      // approve-for set names Zed beside identity.json's (D1497 round 2).
       authoritySources: {
         ...AUTHORITY_SOURCES,
+        humanPrincipals: [...(AUTHORITY_SOURCES.humanPrincipals ?? []), "zed"],
         entries: AUTHORITY_SOURCES.entries.map((e) => (e.id === "acme-people" ? { ...e, clients: [...(e.clients ?? []), CLIENT] } : e)),
       },
+      approverApprovesFor: new Map(USERS.map((u) => [u.sub, new Set([...u.approves_for, ...(u.sub === "bob" ? ["zed"] : [])])])),
       testClients: [
         {
           client_id: CLIENT,
@@ -411,5 +520,36 @@ describe("approve-for authority at the template consent routes and the token end
     expect(authorized.status).toBe(201);
     const issued = await dispatchOf(authorizedId, "af-token-authorized-dispatch");
     expect([issued.status, typeof issued.body.access_token, (issued.body.mission_subject as { sub?: string } | undefined)?.sub]).toEqual([200, "string", "alice"]);
+  });
+
+  it("the routes and the token endpoint read the deployment's known Subjects: Bob, whose approve-for set names Zed, a principal the catalog resolves but no known Subject, consents no template for Zed at the stand-in (400) or the human route (403), access_denied, and the token endpoint dispatches no instance for Zed of a template stored before the check", async () => {
+    const standIn = await post("/templates", templateBody("bob", ["zed"], [READ], "af-known-admin"));
+    const proposed = await post("/templates/proposals", templateBody(undefined, ["zed"], [READ]));
+    const { proposal_id: id } = (await proposed.json()) as { proposal_id: string };
+    expect(proposed.status).toBe(201);
+    const headers = browserApprovalHeaders(SESSIONS, id, { sub: "bob" }, "");
+    const decided = await post(`/templates/proposals/${id}/decide`, { decision: "approve", render_revision: await renderedTemplateRevision(issuer, id, headers) }, headers);
+    // A template Bob consented for Zed before the check, stored as the stand-in stores it.
+    const seeded = createTemplate(as.templateStore, templateBody("bob", ["zed"], [READ], "af-known-seed") as unknown as CreateTemplateInput, {
+      ...as.kernel.authoritySourceOptions(),
+      resourceContracts: as.kernel.resourceContracts(),
+      deploymentTypes: as.kernel.deploymentTypes(),
+      dispatchPolicies: REGISTRY,
+      entryAudiences: (entries: AuthorityEntry[]) => as.kernel.mappedEntryAudiences(entries),
+      ceilingChildMaxima: (entries: AuthorityEntry[]) => as.kernel.establishedChildMaxima(entries),
+      approverRoleSubs: ROLE,
+      approverApprovesFor: new Map([["bob", new Set(["zed"])]]),
+    } as never);
+    const before = as.kernel.allMissions().length;
+    const dispatched = await dispatchOf(seeded.id, "af-known-dispatch");
+    expect({
+      standIn: [standIn.status, ((await standIn.json()) as { error?: string }).error, as.templateStore.getByApprovalEvent("af-known-admin")],
+      human: [decided.status, ((await decided.json()) as { error?: string }).error, as.templateStore.getByApprovalEvent(`apev_${id}`)],
+      dispatched: [dispatched.body.error, typeof dispatched.body.access_token, as.kernel.allMissions().length - before],
+    }).toEqual({
+      standIn: [400, "access_denied", undefined],
+      human: [403, "access_denied", undefined],
+      dispatched: ["access_denied", "undefined", 0],
+    });
   });
 });
