@@ -525,3 +525,37 @@ describe("isAuthorityEntry applies the action grammar and the absolute-URI rule 
     }
   });
 });
+
+describe("an entry naming no action is compared without a vacuous subset (@spec mission#subset, mission#other-types, D1494)", () => {
+  /** Entries of another type, compared without its registration: one naming an action, one naming none (absent), one naming none (empty). */
+  const OTHER = "urn:example:records";
+  const named = { type: OTHER, resource: "https://resource.test", actions: ["records:item.read"] } as unknown as AuthorityEntry;
+  const absent = { type: OTHER, resource: "https://resource.test" } as unknown as AuthorityEntry;
+  const empty = { type: OTHER, resource: "https://resource.test", actions: [] } as unknown as AuthorityEntry;
+
+  it("is never within an entry it differs from, nor is one within it, whether its actions are absent or empty, and never a throw", () => {
+    expect({
+      "empty within named": isSubsetEntry(empty, named),
+      "absent within named": isSubsetEntry(absent, named),
+      "named within empty": isSubsetEntry(named, empty),
+      "named within absent": isSubsetEntry(named, absent),
+      "empty within absent": isSubsetEntry(empty, absent),
+      "absent within empty": isSubsetEntry(absent, empty),
+    }).toEqual({
+      "empty within named": false,
+      "absent within named": false,
+      "named within empty": false,
+      "named within absent": false,
+      "empty within absent": false,
+      "absent within empty": false,
+    });
+  });
+
+  it("is within an entry identical to it, so a set holding one is a subset of itself", () => {
+    expect({
+      empty: isSubsetEntry(empty, structuredClone(empty)),
+      absent: isSubsetEntry(absent, structuredClone(absent)),
+      set: isSubsetSet([named, empty, absent], [named, empty, absent]),
+    }).toEqual({ empty: true, absent: true, set: true });
+  });
+});
