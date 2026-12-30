@@ -908,7 +908,12 @@ describe("D37 rechecked at drawdown adjudication, drawdowns recorded or not (@sp
    * consented by Bob for himself. Bob holds the role, so only his being the
    * Subject can refuse.
    */
-  const selfConsented = (kernel: MissionKernel, ceiling: AuthorityEntry[] = CEILING, authority: AuthorityEntry[] = reads(["payments:invoice.read"])) =>
+  const selfConsented = (
+    kernel: MissionKernel,
+    ceiling: AuthorityEntry[] = CEILING,
+    authority: AuthorityEntry[] = reads(["payments:invoice.read"]),
+    policyId = "drawdown-std",
+  ) =>
     kernel.approve({
       intent: intentFor("Read Acme invoices"),
       proposedAuthority: authority,
@@ -916,7 +921,7 @@ describe("D37 rechecked at drawdown adjudication, drawdowns recorded or not (@sp
       approver: BOB,
       clientId: "parent-agent",
       approvalEventId: `pred-${seq++}`,
-      ceiling: assembledCeilingOffer({ authority_ceiling: ceiling, drawdown_policy: { id: "drawdown-std", version: "1" } }, kernel.resourceContracts()) as never,
+      ceiling: assembledCeilingOffer({ authority_ceiling: ceiling, drawdown_policy: { id: policyId, version: "1" } }, kernel.resourceContracts()) as never,
     });
   /**
    * The adapter's adjudication on a kernel that records no drawdown, an hour
@@ -1088,6 +1093,86 @@ describe("D37 rechecked at drawdown adjudication, drawdowns recorded or not (@sp
     kernel.db.prepare("UPDATE missions SET authority_set_json = ? WHERE id = ?").run(withWrite, pred.id);
     tamperInputs(kernel, "$.consent.authority", withWrite, successor.id);
     expect(recheck(kernel, successor.id)).toEqual({
+      rechecked: false,
+      step: 5,
+      reason: "the drawdown decision does not replay to a policy activation: governance_consent_ineligible",
+    });
+  });
+
+  it("with drawdowns unrecorded, the adjudication reads the consenting Mission's ceiling as consented, not the predecessor's narrowed one: a read drawdown from a successor whose ceiling a retiring drawdown policy narrowed to its reads, under a write-bearing ceiling its Subject consented for itself, goes to a fresh approval, nothing committed", () => {
+    /** The standard rules, retiring from the carried ceiling every write a successor does not hold (#1468). */
+    const RETIRE_WRITES: RegisteredActivationPolicy = {
+      version: "1",
+      content_type: "application/json",
+      content: JSON.stringify({
+        max_added_actions: 1,
+        ceiling_review_cadence_s: 30 * 86400,
+        retire_undrawn_actions: ["payments:payment.schedule", "payments:payment.schedule.cancel", "payments:payment.execute", "payments:remittance.send"],
+      }),
+    };
+    clockMs = T0;
+    const kernel = new MissionKernel({
+      issuer: ISS,
+      policy: DERIVATION_POLICY as never,
+      authoritySourceCatalog: CATALOG,
+      statusKey: key,
+      statusKid: "as-status",
+      now,
+      activationPolicies: { ...REGISTRY, "drawdown-retire-writes": RETIRE_WRITES },
+    });
+    expect(kernel.recordsCeilingDrawdowns).toBe(false);
+    const consenting = selfConsented(kernel, CEILING, undefined, "drawdown-retire-writes");
+    // The successor the chain committed before the rule, through the
+    // production narrowing: it holds the read, so every write leaves the
+    // ceiling it carries, under the same consent.
+    clockMs = T0 + HOUR / 2;
+    const successor = withTransaction(kernel.db, () =>
+      createCeilingDrawdownInCallerTx(kernel, {
+        predecessorId: consenting.id,
+        intent: intentFor(`Narrow ${seq++}`),
+        proposedAuthority: reads(["payments:invoice.read"]),
+        activationActor: { iss: ISS, sub: "parent-agent" },
+        policy: { ref: consenting.drawdown_policy as never, snapshot: RETIRE_WRITES },
+        restrictionsAtAdjudication: { containment: 0, discharge: 0 },
+        governance: { options: OPTIONS, isCrossDomain: () => false },
+      }),
+    );
+    expect({
+      ceiling: (successor.authority_ceiling ?? []).flatMap((e) => e.actions),
+      sameConsent: successor.ceiling_consent_hash === consenting.ceiling_consent_hash,
+      narrowed: successor.ceiling_hash !== consenting.ceiling_hash,
+    }).toEqual({ ceiling: ["payments:invoice.list", "payments:invoice.read", "payments:vendor.read"], sameConsent: true, narrowed: true });
+    clockMs = T0 + HOUR;
+    const derived = drawdownRequested(kernel, intentFor("Widen"), READ_LIST, successor.authority_ceiling ?? []);
+    const decided = adjudicateDrawdown(kernel, OPTIONS, { predecessor: successor, requested: derived, isCrossDomain: () => false, writeSeparation: SOURCE } as never);
+    expect({
+      outcome: decided.outcome,
+      reason: decided.outcome === "fresh_approval" ? decided.reason : null,
+      missions: kernel.allMissions().length,
+    }).toEqual({ outcome: "fresh_approval", reason: "governance_consent_ineligible", missions: 2 });
+  });
+
+  it("a recorded drawdown's replay reads the consenting Mission's ceiling as consented at the decision (step 5): a record whose consenting ceiling and retained consent both carry a write its Subject consented for itself, its Authority Set and the predecessor's ceiling read-only, replays to a fresh approval there", () => {
+    const kernel = recordingKernel();
+    const consenting = selfConsented(kernel, READ_ONLY_CEILING);
+    clockMs = T0 + HOUR / 2;
+    const first = drawdownOn(kernel, consenting, reads(["payments:invoice.read"]));
+    clockMs = T0 + HOUR;
+    const second = drawdownOn(kernel, first, READ_LIST);
+    expect({ missions: kernel.allMissions().length, records: kernel.governanceRecords.count(), rechecked: recheck(kernel, second.id) }).toEqual({
+      missions: 3,
+      records: 2,
+      rechecked: { rechecked: true },
+    });
+    // The consenting Mission's ceiling, as stored, with the write added,
+    // written identically to the record and the retained consent, as replay
+    // binds the one to the other (step 4); the predecessor's own ceiling and
+    // every Authority Set stay read-only.
+    const row = kernel.db.prepare("SELECT ceiling_json FROM missions WHERE id = ?").get(consenting.id) as { ceiling_json: string };
+    const withWrite = JSON.stringify([...(JSON.parse(row.ceiling_json) as { authority_ceiling: AuthorityEntry[] }).authority_ceiling, schedule]);
+    kernel.db.prepare("UPDATE missions SET ceiling_json = json_set(ceiling_json, '$.authority_ceiling', json(?)) WHERE id = ?").run(withWrite, consenting.id);
+    tamperInputs(kernel, "$.consent.ceiling", withWrite, second.id);
+    expect(recheck(kernel, second.id)).toEqual({
       rechecked: false,
       step: 5,
       reason: "the drawdown decision does not replay to a policy activation: governance_consent_ineligible",
