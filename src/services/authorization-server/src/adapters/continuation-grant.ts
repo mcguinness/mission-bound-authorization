@@ -382,11 +382,16 @@ function isMissionClient(ctx: KoaContextWithOIDC, mission: MissionRecord | undef
  * Set (the delegation gate, mission#delegation-constraints), narrowed by this
  * filter to the requested resources when any are named (ICA -02 5.5.3 rule 7:
  * the issued ID-JAG carries the values "that express the granted authority").
- * With no `resource`, every entry the delegate may carry. The rule-7
- * pre-check and the post-gate filter in issueCrossDomainGrant apply this same
+ * With no `resource`, every entry the delegate may carry. The grantable
+ * pre-check and the post-gate filter in issueCrossDomainGrant apply this
  * function to the gate's result. An entry is for a requested resource when
  * its resource tree overlaps it, through the shared matcher, as at token
- * emission (resource-access#resource-matching, #1440).
+ * emission (resource-access#resource-matching, #1440). This filter passes no
+ * type registrations, so it reads an entry by its `resource` alone. The
+ * rule-7 membership check does not apply it: that check calls the matcher
+ * with the deployment's registrations, so an entry of a deployment-defined
+ * type names a resource only where its registration places it
+ * (mission-base#subset condition 3, D1494).
  */
 export function continuationResourceFilter(
   resources: readonly string[],
