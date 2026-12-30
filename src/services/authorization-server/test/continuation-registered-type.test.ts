@@ -233,6 +233,17 @@ describe("the continuation exchange reads a deployment-defined entry by its regi
     expect(counted(missionId)).toBe(0);
     expect(as.continuationStore.handlesForMission(missionId)).toHaveLength(hops);
   });
+
+  it("admits a requested resource where the registration places an entry, though the grant cannot convey that entry: the grant carries only the other requested resource's entry (recorded for the owner, Stage 4 W4-1)", async () => {
+    // Membership is judged over the entries this delegate may carry; what the
+    // grant may convey is narrower, since narrowing is declared only for
+    // mission_resource_access.
+    const { missionId, handle, approved } = lineage("apev-w4-1-placed", [READ_PAYMENTS, KEYED_LEDGER]);
+    const res = await exchange(handle, [PAYMENTS, LEDGER]);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(grantAuthority(res.body)).toEqual([approved[0]]);
+    expect(counted(missionId)).toBe(1);
+  });
 });
 
 describe("the continuation exchange reads the effective Authority Set (@spec id-continuation-assertion, containment#containment, Stage 4 W4-1)", () => {
