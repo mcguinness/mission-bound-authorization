@@ -569,3 +569,50 @@ describe("D37 over a re-consented ceiling at an Expansion deferral's decision (@
     });
   });
 });
+
+describe("D37 rechecked at drawdown adjudication for a Mission stored before the rule, drawdowns unrecorded (@spec mission#approval-authentication, progressive#in-ceiling-expansion, D37, D1497)", () => {
+  /**
+   * Dana consents the write-bearing ceiling for Bob, then the stored record
+   * is rewritten to the shape a Mission approved before D1494 has: Bob
+   * consented it for himself. Bob holds the role, so only his being the
+   * Subject can refuse. No anchor covers the consent principal.
+   */
+  async function storedBeforeTheRule(): Promise<{ accessToken: string; mission: MissionRecord }> {
+    currentOffer = { authority_ceiling: WRITE_CEILING, drawdown_policy: STD };
+    const o = await open(READ);
+    const page = await render(o, DANA_FOR_BOB);
+    const decided = await decide(o, page, rendered(currentOffer));
+    expect([decided.error, decided.created], String(decided.error_description)).toEqual([null, 1]);
+    const issued = await redeem(o, decided.code as string);
+    const bob = { iss: issuer, sub: "bob" };
+    as.kernel.db
+      .prepare(
+        "UPDATE missions SET approver_sub = 'bob', approval_basis_json = json_set(approval_basis_json, '$.consent_principal', json(?)), ceiling_json = json_set(ceiling_json, '$.ceiling_consent_principal', json(?)) WHERE id = ?",
+      )
+      .run(JSON.stringify(bob), JSON.stringify(bob), issued.mission.id);
+    const seeded = as.kernel.get(issued.mission.id) as MissionRecord;
+    expect([seeded.subject.sub, seeded.approval_basis.consent_principal.sub, seeded.ceiling_consent_principal?.sub ?? null]).toEqual(["bob", "bob", "bob"]);
+    return { accessToken: issued.accessToken, mission: seeded };
+  }
+
+  const fallbackOf = (code: string) =>
+    (as.kernel.db.prepare("SELECT drawdown_fallback_reason FROM expansion_deferrals WHERE deferral_code = ?").get(code) as { drawdown_fallback_reason: string | null })
+      .drawdown_fallback_reason;
+
+  it("decisive: the write is not drawn by policy; the Expansion goes to a fresh approval, governance_consent_ineligible recorded on its deferral, and no successor is created", async () => {
+    expect(as.kernel.recordsCeilingDrawdowns).toBe(false);
+    const pred = await storedBeforeTheRule();
+    const before = as.kernel.allMissions().length;
+    const res = await expand(pred.accessToken, [...READ, SCHEDULE]);
+    const granted =
+      res.status === 200 ? { basis: as.kernel.get(res.body.mission_id as string)?.approval_basis.type, actions: (as.kernel.get(res.body.mission_id as string) as MissionRecord).authority_set.flatMap((e) => e.actions).sort() } : null;
+    expect({
+      status: res.status,
+      error: res.body.error ?? null,
+      fallback: typeof res.body.deferral_code === "string" ? fallbackOf(res.body.deferral_code) : null,
+      granted,
+      created: as.kernel.allMissions().length - before,
+      predecessor: as.kernel.get(pred.mission.id)?.state,
+    }).toEqual({ status: 400, error: "authorization_pending", fallback: "governance_consent_ineligible", granted: null, created: 0, predecessor: "active" });
+  });
+});

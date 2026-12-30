@@ -26,9 +26,13 @@ import {
   verifyApprovalGovernanceRecord,
 } from "../src/index.js";
 import {
+  adjudicateDrawdown,
   assembledCeilingOffer,
   createCeilingDrawdownInCallerTx,
   DrawdownRefusal,
+  decideDrawdown,
+  drawdownRequested,
+  gatherDrawdownInputs,
   type ProgressiveDrawdownOptions,
 } from "../src/kernel/progressive.js";
 import { testAuthoritySourceCatalog } from "./authority-source.helper.js";
@@ -883,5 +887,124 @@ describe("a drawdown successor keeps its predecessor's renewal constraints (@spe
     renewal.set({ "parent-agent": "neither" });
     expect(formOrRefusal(kernel, second)).toBe("refused:unauthorized_client");
     expect(kernel.get(second.id)?.state).toBe("active");
+  });
+});
+
+describe("D37 rechecked at drawdown adjudication, drawdowns recorded or not (@spec mission#approval-authentication, progressive#in-ceiling-expansion, D37, D1497)", () => {
+  const schedule: AuthorityEntry = { ...execute(), actions: ["payments:payment.schedule"] };
+  const WRITE_DRAWDOWN = [...reads(["payments:invoice.read"]), schedule];
+  /** The deployment's approver role (Bob and Dana) and its write list. */
+  const SOURCE = { holdsRole: (sub: string) => sub === "bob" || sub === "dana", writeActions: [...WRITE_ACTIONS] };
+  const NOBODY = { holdsRole: () => false, writeActions: [...WRITE_ACTIONS] };
+  /**
+   * A Mission stored before the rule: Bob's read-only Mission, its ceiling
+   * consented by Bob for himself. Bob holds the role, so only his being the
+   * Subject can refuse.
+   */
+  const selfConsented = (kernel: MissionKernel, ceiling: AuthorityEntry[] = CEILING) =>
+    kernel.approve({
+      intent: intentFor("Read Acme invoices"),
+      proposedAuthority: reads(["payments:invoice.read"]),
+      subject: BOB,
+      approver: BOB,
+      clientId: "parent-agent",
+      approvalEventId: `pred-${seq++}`,
+      ceiling: assembledCeilingOffer({ authority_ceiling: ceiling, drawdown_policy: { id: "drawdown-std", version: "1" } }, kernel.resourceContracts()) as never,
+    });
+  /**
+   * The adapter's adjudication on a kernel that records no drawdown, an hour
+   * after the consent, then the successor it would commit when policy
+   * adjudicates it: what was granted, and how many Missions exist.
+   */
+  const adjudicated = (kernel: MissionKernel, pred: MissionRecord, requested: AuthorityEntry[], source: unknown = SOURCE) => {
+    clockMs = T0 + HOUR;
+    // The successor's complete derived set, as the adapter derives it under the ceiling.
+    const derived = drawdownRequested(kernel, intentFor("Widen"), requested, pred.authority_ceiling ?? []);
+    const decided = adjudicateDrawdown(kernel, OPTIONS, { predecessor: pred, requested: derived, isCrossDomain: () => false, writeSeparation: source } as never);
+    const granted = decided.outcome === "policy" ? drawdownOn(kernel, pred, requested).authority_set.flatMap((e) => e.actions).sort() : null;
+    return {
+      outcome: decided.outcome,
+      reason: decided.outcome === "fresh_approval" ? decided.reason : null,
+      granted,
+      missions: kernel.allMissions().length,
+    };
+  };
+  const unrecorded = () => {
+    clockMs = T0;
+    const kernel = makeKernel(null);
+    expect(kernel.recordsCeilingDrawdowns).toBe(false);
+    return kernel;
+  };
+
+  it("decisive: with drawdowns unrecorded, a Mission stored before the rule whose Subject consented a write-bearing ceiling for itself draws the write down only through a fresh approval, governance_consent_ineligible, nothing committed", () => {
+    const kernel = unrecorded();
+    const pred = selfConsented(kernel);
+    expect(adjudicated(kernel, pred, WRITE_DRAWDOWN)).toEqual({ outcome: "fresh_approval", reason: "governance_consent_ineligible", granted: null, missions: 1 });
+  });
+
+  it("with drawdowns unrecorded, a read drawdown under the same self-consented write-bearing ceiling also falls back, as the recorded gate refuses it: the consent itself is ineligible", () => {
+    const kernel = unrecorded();
+    const pred = selfConsented(kernel);
+    expect(adjudicated(kernel, pred, reads(["payments:invoice.read", "payments:invoice.list"]))).toEqual({
+      outcome: "fresh_approval",
+      reason: "governance_consent_ineligible",
+      granted: null,
+      missions: 1,
+    });
+  });
+
+  it("with drawdowns unrecorded, a write-bearing ceiling a distinct Approver consented falls back once the Approver no longer holds the approver role; holding it, the write is drawn by policy", () => {
+    const revoked = unrecorded();
+    const lost = predecessorOn(revoked);
+    expect(adjudicated(revoked, lost, WRITE_DRAWDOWN, NOBODY)).toEqual({ outcome: "fresh_approval", reason: "governance_consent_ineligible", granted: null, missions: 1 });
+    const kernel = unrecorded();
+    const held = predecessorOn(kernel);
+    expect(adjudicated(kernel, held, WRITE_DRAWDOWN)).toEqual({
+      outcome: "policy",
+      reason: null,
+      granted: ["payments:invoice.read", "payments:payment.schedule"],
+      missions: 2,
+    });
+  });
+
+  it("control: with drawdowns unrecorded, the Subject's self-consent of a read-only ceiling still draws a read down by policy", () => {
+    const kernel = unrecorded();
+    const pred = selfConsented(kernel, CEILING.slice(0, 1));
+    expect(adjudicated(kernel, pred, reads(["payments:invoice.read", "payments:invoice.list"]))).toEqual({
+      outcome: "policy",
+      reason: null,
+      granted: ["payments:invoice.list", "payments:invoice.read"],
+      missions: 2,
+    });
+  });
+
+  it("an adjudication that read no approver role or write list is never adjudicated by policy: it falls back governance_consent_ineligible", () => {
+    const kernel = unrecorded();
+    const pred = predecessorOn(kernel);
+    clockMs = T0 + HOUR;
+    const derived = drawdownRequested(kernel, intentFor("Widen"), WRITE_DRAWDOWN, pred.authority_ceiling ?? []);
+    const { inputs } = gatherDrawdownInputs(kernel, OPTIONS, { predecessor: pred, requested: derived, isCrossDomain: () => false });
+    expect(decideDrawdown(inputs)).toEqual({ outcome: "fresh_approval", reason: "governance_consent_ineligible" });
+    const read = gatherDrawdownInputs(kernel, OPTIONS, { predecessor: pred, requested: derived, isCrossDomain: () => false, writeSeparation: SOURCE } as never);
+    expect(decideDrawdown(read.inputs)).toEqual({ outcome: "policy" });
+  });
+
+  it("with drawdowns recorded, the same self-consented Mission falls back governance_consent_ineligible at the commit, nothing written", () => {
+    clockMs = T0;
+    const kernel = makeKernel();
+    const pred = selfConsented(kernel);
+    clockMs = T0 + HOUR;
+    expect(outcome(() => drawdownOn(kernel, pred, WRITE_DRAWDOWN))).toBe("governance_refused:governance_consent_ineligible");
+    expect(kernel.allMissions()).toHaveLength(1);
+    expect(kernel.governanceRecords.count()).toBe(0);
+  });
+
+  it("a recorded drawdown replays clean whether its retained inputs carry the write-separation facts or not (a record retained before the recheck), and replay reads them from the retained rule and the bound consent, never from the inputs", () => {
+    const { kernel, successor } = recorded();
+    expect(recheck(kernel, successor.id)).toEqual({ rechecked: true });
+    kernel.db.prepare("UPDATE drawdown_record_inputs SET inputs_json = json_remove(inputs_json, '$.adjudication.write_separation') WHERE mission_id = ?").run(successor.id);
+    expect(recheck(kernel, successor.id)).toEqual({ rechecked: true });
+    tamperInputs(kernel, "$.adjudication.write_separation", JSON.stringify({ consent_principal: "alice", subject: "alice", approver_holds_role: false, write_actions: ["payments:invoice.read"] }), successor.id);
+    expect(recheck(kernel, successor.id)).toEqual({ rechecked: true });
   });
 });
