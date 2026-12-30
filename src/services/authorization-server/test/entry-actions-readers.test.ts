@@ -25,7 +25,7 @@ import { entriesMayOverlap, projectThroughEffective } from "../src/kernel/derive
 import { inheritOrigins } from "../src/kernel/eligibility-provenance.js";
 import { restrictedSinceAdjudication, successorWidensOnly } from "../src/kernel/expansion.js";
 import { classifyHighRisk, evaluateGovernedPolicyRules, HIGH_RISK_CLASSES } from "../src/kernel/governed-policy-approval.js";
-import { ceilingAuthorityLeftUndrawn, type DrawdownAdjudicationInputs, decideDrawdown, narrowedCeiling } from "../src/kernel/progressive.js";
+import { ceilingAuthorityLeftUndrawn, type DrawdownAdjudicationInputs, decideDrawdown, gatherDrawdownInputs, narrowedCeiling } from "../src/kernel/progressive.js";
 import { childGrantDisclosures } from "../src/kernel/standing-consent-limit.js";
 import { entryDigest, type AuthorityEntry } from "../src/index.js";
 
@@ -283,5 +283,48 @@ describe("a disclosure of an entry naming no action states that it names none (@
     const out = outcomeOf(() => childGrantDisclosures([entry], { figures: [null], held: () => undefined, derivationLimits: false }));
     expect(out).not.toHaveProperty("threw");
     expect((out as { returned: Array<{ label: string }> }).returned.map((d) => d.label)).toEqual([`${VOUCHERS}: names no action`]);
+  });
+});
+
+describe("a drawdown's chain restrictions read a discharged entry naming no action as a restriction of every action at its resource (@spec progressive#in-ceiling-expansion, discharge#discharge, D1497 F4)", () => {
+  it("restricts the whole resource of a discharged entry naming no action, its actions absent or empty, and only its actions for one naming them", () => {
+    const restrictionsOf = (discharged: AuthorityEntry) => {
+      const pred = {
+        id: "msn_chain",
+        issuer: ISS,
+        subject: { iss: ISS, sub: "alice" },
+        approval_basis: { type: "human" },
+        authority_set: [discharged],
+        discharged: [{ entry_digest: entryDigest(ISS, discharged) }],
+      };
+      // Only what gathering the inputs reads: a one-member chain with no children.
+      const kernel = {
+        effectiveAuthoritySet: () => [],
+        activationPolicies: () => ({}),
+        nowDate: () => new Date("2026-11-02T12:00:00Z"), // date-literal: controlled-clock
+        findChildren: () => [],
+        observe: (m: unknown) => m,
+        get: (id: string) => (id === pred.id ? pred : undefined),
+      };
+      return outcomeOf(
+        () =>
+          gatherDrawdownInputs(kernel as never, { actionClasses: {}, chainRateBound: { maxDrawdowns: 1, windowSeconds: 60 } } as never, {
+            predecessor: pred as never,
+            requested: [],
+            isCrossDomain: () => false,
+          }).inputs.restrictions,
+      );
+    };
+    const outcomes = {
+      absent: restrictionsOf(noAction(PAY)),
+      empty: restrictionsOf(emptyActions(PAY)),
+      named: restrictionsOf(read(["payments:invoice.read"])),
+    };
+    // Strict: a restriction naming no action carries no `actions` member at all.
+    expect(outcomes).toStrictEqual({
+      absent: { returned: [{ resource: PAY }] },
+      empty: { returned: [{ resource: PAY }] },
+      named: { returned: [{ resource: PAY, actions: ["payments:invoice.read"] }] },
+    });
   });
 });
