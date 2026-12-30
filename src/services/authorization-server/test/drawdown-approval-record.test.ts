@@ -1,4 +1,5 @@
-import { approvalPolicyDigest } from "@mission/core";
+import { createHash } from "node:crypto";
+import { approvalPolicyDigest, canonicalize, type JsonValue } from "@mission/core";
 import { APPROVAL_FLOOR, DERIVATION_POLICY } from "@mission/demo-data";
 import { withTransaction } from "@mission/store";
 import { type CryptoKey, generateKeyPair } from "jose";
@@ -1019,5 +1020,101 @@ describe("D37 rechecked at drawdown adjudication, drawdowns recorded or not (@sp
     const row = kernel.db.prepare("SELECT inputs_json FROM drawdown_record_inputs WHERE mission_id = ?").get(successor.id) as { inputs_json: string };
     const adjudication = (JSON.parse(row.inputs_json) as { adjudication: Record<string, unknown> }).adjudication;
     expect({ retained: Object.hasOwn(adjudication, "write_separation"), rechecked: recheck(kernel, successor.id) }).toEqual({ retained: false, rechecked: { rechecked: true } });
+  });
+});
+
+describe("a drawdown recording rule version recorded under the write list is evaluated by its own bytes (@spec approval-governance#re-check, mission#approval-authentication, D37, D1498)", () => {
+  /** The write list the rule's consent recorded before D1498. */
+  const WRITE_LIST = ["payments:payment.execute", "payments:payment.schedule", "payments:payment.schedule.cancel", "payments:remittance.send"];
+  /** The rule as a version recorded under the write list stored it: its consent carries `write_actions` in place of the floor classification. */
+  const legacyOf = (rule: RegisteredDrawdownRecordingRule, writes: string[] = WRITE_LIST): RegisteredDrawdownRecordingRule => {
+    const parsed = JSON.parse(rule.content) as { consent: Record<string, JsonValue> } & Record<string, JsonValue>;
+    const { floor_classification: _floor, ...consent } = parsed.consent;
+    const content = canonicalize({ ...parsed, consent: { ...consent, write_actions: writes } } as JsonValue);
+    return { ...rule, version: createHash("sha256").update(content, "utf8").digest("base64url").slice(0, 16), content };
+  };
+  const LEGACY = legacyOf(RULE);
+  /** payment.reverse: a write the floor classifies irreversible_action that the write list never named. */
+  const REVERSE: AuthorityEntry = { ...execute(), actions: ["payments:payment.reverse"] };
+  const WIDER_POLICY = { ...DERIVATION_POLICY, ceiling: [...DERIVATION_POLICY.ceiling, REVERSE] };
+  const kernelUnder = (rule: RegisteredDrawdownRecordingRule) =>
+    new MissionKernel({
+      issuer: ISS,
+      policy: WIDER_POLICY as never,
+      authoritySourceCatalog: testAuthoritySourceCatalog(WIDER_POLICY.ceiling, ["parent-agent"], ["bob"]),
+      statusKey: key,
+      statusKid: "as-status",
+      now,
+      activationPolicies: REGISTRY,
+      ceilingDrawdownRecording: { rule },
+    });
+  /** Bob's read-only Mission, its ceiling consented by Bob for himself: he holds the role, so only his being the Subject can refuse. */
+  const selfConsented = (kernel: MissionKernel, ceiling: AuthorityEntry[]) =>
+    kernel.approve({
+      intent: intentFor("Read Acme invoices"),
+      proposedAuthority: reads(["payments:invoice.read"]),
+      subject: BOB,
+      approver: BOB,
+      clientId: "parent-agent",
+      approvalEventId: `pred-${seq++}`,
+      ceiling: assembledCeilingOffer({ authority_ceiling: ceiling, drawdown_policy: { id: "drawdown-std", version: "1" } }, kernel.resourceContracts()) as never,
+    });
+  /** A read drawdown an hour after Bob's self-consent of `ceiling` under `rule`: its outcome, and the successor when one commits. */
+  const drawn = (rule: RegisteredDrawdownRecordingRule, ceiling: AuthorityEntry[]) => {
+    clockMs = T0;
+    const kernel = kernelUnder(rule);
+    const pred = selfConsented(kernel, ceiling);
+    clockMs = T0 + HOUR;
+    let successor: MissionRecord | undefined;
+    const result = outcome(() => {
+      successor = drawdownOn(kernel, pred);
+    });
+    return { kernel, result, successor };
+  };
+  const READS_AND_REVERSE = [CEILING[0] as AuthorityEntry, REVERSE];
+  const READS_AND_EXECUTE = [CEILING[0] as AuthorityEntry, execute()];
+
+  it("parses both shapes, the floor classification and the write list, and refuses a consent carrying both, neither, or a malformed classification", () => {
+    expect(Object.hasOwn(parseDrawdownRecordingRule(RULE.content).consent, "floor_classification")).toBe(true);
+    expect(parseDrawdownRecordingRule(LEGACY.content).consent).toMatchObject({ write_actions: WRITE_LIST });
+    const withConsent = (edit: (c: Record<string, unknown>) => void) => {
+      const parsed = JSON.parse(RULE.content) as { consent: Record<string, unknown> };
+      edit(parsed.consent);
+      return JSON.stringify(parsed);
+    };
+    expect(() => parseDrawdownRecordingRule(withConsent((c) => (c.write_actions = WRITE_LIST)))).toThrow(/consent members are wrong/);
+    expect(() => parseDrawdownRecordingRule(withConsent((c) => delete c.floor_classification))).toThrow(/consent members are wrong/);
+    expect(() => parseDrawdownRecordingRule(withConsent((c) => (c.floor_classification = [{ type: "mission_resource_access", resource: RESOURCE, actions: { "payments:payment.reverse": "irreversible_actoin" } }])))).toThrow(
+      /consent floor_classification/,
+    );
+  });
+
+  it("a drawdown under Bob's self-consent of a ceiling holding payment.reverse, which the write list never named, commits under a version recorded under it and replays clean; the current version sends it to a fresh approval, nothing committed", () => {
+    const legacy = drawn(LEGACY, READS_AND_REVERSE);
+    expect(legacy.result).toBe("activated");
+    expect(recheck(legacy.kernel, (legacy.successor as MissionRecord).id)).toEqual({ rechecked: true });
+    const current = drawn(RULE, READS_AND_REVERSE);
+    expect(current.result).toBe("governance_refused:governance_consent_ineligible");
+    expect(current.kernel.allMissions()).toHaveLength(1);
+    expect(current.kernel.governanceRecords.count()).toBe(0);
+  });
+
+  it("a version recorded under the write list still sends a drawdown under Bob's self-consent of a ceiling holding payment.execute, a listed write, to a fresh approval", () => {
+    const legacy = drawn(LEGACY, READS_AND_EXECUTE);
+    expect(legacy.result).toBe("governance_refused:governance_consent_ineligible");
+    expect(legacy.kernel.allMissions()).toHaveLength(1);
+    expect(legacy.kernel.governanceRecords.count()).toBe(0);
+  });
+
+  it("replays the retained bytes as recorded: the record's rule rewritten to the current shape, or with payment.reverse added to its write list, no longer reproduces approval_policy.digest (step 2)", () => {
+    for (const rewrite of [RULE.content, legacyOf(RULE, [...WRITE_LIST, "payments:payment.reverse"]).content]) {
+      const { kernel, successor } = drawn(LEGACY, READS_AND_REVERSE);
+      kernel.db.prepare("UPDATE drawdown_recording_rules SET content = ?").run(Buffer.from(rewrite, "utf8"));
+      expect(recheck(kernel, (successor as MissionRecord).id)).toEqual({
+        rechecked: false,
+        step: 2,
+        reason: "the retained recording rule snapshot does not reproduce approval_policy.digest",
+      });
+    }
   });
 });

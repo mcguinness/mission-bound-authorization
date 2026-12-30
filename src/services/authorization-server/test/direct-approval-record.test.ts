@@ -1,5 +1,6 @@
 import { assembledCeilingOffer } from "../src/kernel/progressive.js";
-import { approvalPolicyDigest } from "@mission/core";
+import { createHash } from "node:crypto";
+import { approvalPolicyDigest, canonicalize, type JsonValue } from "@mission/core";
 import { APPROVAL_FLOOR, DERIVATION_POLICY } from "@mission/demo-data";
 import { type CryptoKey, generateKeyPair } from "jose";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,6 +18,7 @@ import {
   MissionKernel,
   type MissionRecord,
   parseDirectApprovalRule,
+  type RegisteredDirectApprovalRule,
   recheckApprovalGovernanceRecord,
   signApprovalGovernanceRecord,
   type UnsignedApprovalGovernanceRecord,
@@ -674,5 +676,103 @@ describe("what decided a direct approval is committed with its Mission (@spec mi
       decided_at: mission.created_at,
     });
     expect(JSON.stringify(kernel.get(mission.id))).not.toContain("svc:console");
+  });
+});
+
+describe("a direct approval rule version recorded under the write list is evaluated by its own bytes (@spec approval-governance#re-check, mission#approval-authentication, D37, D1498)", () => {
+  /** The write list the rule recorded before D1498. */
+  const WRITE_LIST = ["payments:payment.execute", "payments:payment.schedule", "payments:payment.schedule.cancel", "payments:remittance.send"];
+  /** Alice may activate the source, so only write separation can refuse her self-approval. */
+  const SELF_CATALOG = testAuthoritySourceCatalog(DERIVATION_POLICY.ceiling, ["ap-agent"], ["alice", "bob", "carol"]);
+  const CURRENT = ruleFrom(SELF_CATALOG);
+  /** The same rule as a version recorded under the write list stored it: `write_actions` beside its floor, its version its own digest. */
+  const legacyOf = (rule: RegisteredDirectApprovalRule): RegisteredDirectApprovalRule => {
+    const content = canonicalize({ ...(JSON.parse(rule.content) as Record<string, JsonValue>), write_actions: WRITE_LIST });
+    return { ...rule, version: createHash("sha256").update(content, "utf8").digest("base64url").slice(0, 16), content };
+  };
+  const LEGACY = legacyOf(CURRENT);
+  const REPORTS = "http://localhost:4410/api";
+  const REPORT_WRITE: AuthorityEntry[] = [{ type: "mission_resource_access", resource: REPORTS, actions: ["reports:report.write"] }];
+  const kernelUnder = (rule: RegisteredDirectApprovalRule) =>
+    new MissionKernel({
+      issuer: ISS,
+      policy: DERIVATION_POLICY as never,
+      authoritySourceCatalog: SELF_CATALOG,
+      statusKey: key,
+      statusKid: "as-status",
+      now,
+      directApprovalRecording: { rule },
+    });
+  /** Alice approving `authority` for herself at `resource`: the Mission committed, or the refusal's code and message. */
+  const selfApproval = (kernel: MissionKernel, authority: AuthorityEntry[], resource: string) => {
+    try {
+      const mission = approve(kernel, {
+        intent: validateMissionIntent(JSON.stringify({ goal: "Self-approved work", target_resources: [resource], expires_at: "2027-01-01T00:00:00Z" }), {
+          now: now(),
+        }),
+        proposedAuthority: authority,
+        approver: ALICE,
+      });
+      return { committed: mission.id };
+    } catch (e) {
+      return { refused: `${(e as IntentError).code}: ${(e as Error).message}` };
+    }
+  };
+  const WRITE_DENIAL = "access_denied: the direct approval rule denies: write-bearing authority needs a distinct Approver holding write";
+
+  it("parses both shapes, the current one recording no write list and the one recorded under it, and refuses a malformed write list", () => {
+    expect(Object.hasOwn(parseDirectApprovalRule(CURRENT.content), "write_actions")).toBe(false);
+    expect(parseDirectApprovalRule(LEGACY.content).write_actions).toEqual(WRITE_LIST);
+    const malformed = JSON.stringify({ ...JSON.parse(LEGACY.content), write_actions: "payments:payment.execute" });
+    expect(() => parseDirectApprovalRule(malformed)).toThrow(/subjects and write_actions are string arrays/);
+  });
+
+  it("a Mission Alice self-approved for report.write under a version recorded under the write list, which never named it, commits and replays clean; the current version refuses the same approval at its commit, nothing committed", () => {
+    const legacy = kernelUnder(LEGACY);
+    const kept = selfApproval(legacy, REPORT_WRITE, REPORTS);
+    expect(kept).toEqual({ committed: expect.any(String) });
+    expect(recheck(legacy, (kept as { committed: string }).committed)).toEqual({ rechecked: true });
+    clockMs = T0;
+    const current = kernelUnder(CURRENT);
+    expect(selfApproval(current, REPORT_WRITE, REPORTS)).toEqual({ refused: WRITE_DENIAL });
+    nothingCommitted(current);
+  });
+
+  it("a version recorded under the write list still refuses Alice self-approving payment.execute, a listed write, at its commit and in its evaluation", () => {
+    const legacy = kernelUnder(LEGACY);
+    expect(selfApproval(legacy, EXECUTE, RESOURCE)).toEqual({ refused: WRITE_DENIAL });
+    nothingCommitted(legacy);
+    // The rule's evaluation alone: the listed write is write-bearing under the recorded list, report.write is not, and the current version reads both as writes.
+    const selfInputs = (authority: AuthorityEntry[]) => ({
+      approval_event_id: "apev-legacy",
+      intent_hash: "h",
+      approver: ALICE,
+      subject: ALICE,
+      source_root: SOURCE_ROOT,
+      authority,
+      authentication: AUTH,
+    });
+    const decide = (rule: RegisteredDirectApprovalRule, authority: AuthorityEntry[]) => evaluateDirectApprovalRule(parseDirectApprovalRule(rule.content), selfInputs(authority), iso(T0));
+    const write = { decision: "deny", reason: "write-bearing authority needs a distinct Approver holding write" };
+    expect({
+      legacyExecute: decide(LEGACY, EXECUTE),
+      legacyReportWrite: decide(LEGACY, REPORT_WRITE),
+      currentExecute: decide(CURRENT, EXECUTE),
+      currentReportWrite: decide(CURRENT, REPORT_WRITE),
+    }).toEqual({ legacyExecute: write, legacyReportWrite: { decision: "approve" }, currentExecute: write, currentReportWrite: write });
+  });
+
+  it("replays the retained bytes as recorded: the record's rule rewritten to the current shape, or with report.write added to its write list, no longer reproduces approval_policy.digest (step 2)", () => {
+    for (const rewrite of [CURRENT.content, canonicalize({ ...(JSON.parse(LEGACY.content) as Record<string, JsonValue>), write_actions: [...WRITE_LIST, "reports:report.write"] })]) {
+      clockMs = T0;
+      const kernel = kernelUnder(LEGACY);
+      const kept = selfApproval(kernel, REPORT_WRITE, REPORTS);
+      kernel.db.prepare("UPDATE direct_approval_rules SET content = ?").run(Buffer.from(rewrite, "utf8"));
+      expect(recheck(kernel, (kept as { committed: string }).committed)).toEqual({
+        rechecked: false,
+        step: 2,
+        reason: "the retained rule snapshot does not reproduce approval_policy.digest",
+      });
+    }
   });
 });
