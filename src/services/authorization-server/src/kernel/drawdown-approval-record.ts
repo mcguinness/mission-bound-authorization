@@ -32,6 +32,7 @@ import {
   isRfc3339Instant,
   isSubsetSetIgnoringCapabilitySources,
   type JsonValue,
+  namesActions,
 } from "@mission/core";
 import type { Database } from "@mission/store";
 import {
@@ -313,6 +314,9 @@ export function drawdownGovernanceGate(
   }
   const classOf = (a: string): RuntimeActionClass | undefined =>
     Object.hasOwn(rule.classification, a) ? rule.classification[a] : undefined;
+  // @spec mission#other-types (D1497): the rule classifies actions alone, so
+  // an entry naming none, its `actions` empty or absent, is unclassified here.
+  if (facts.authority.some((e) => !namesActions(e))) return no("governance_unclassified_action");
   const actions = facts.authority.flatMap((e) => e.actions);
   if (actions.some((a) => classOf(a) === undefined)) return no("governance_unclassified_action");
   if (actions.some((a) => HIGH_RISK_CLASSES.has(classOf(a) as RuntimeActionClass))) return no("governance_high_risk");

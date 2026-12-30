@@ -40,6 +40,7 @@ import {
   isSubsetSetIgnoringCapabilitySources,
   isValidAmount,
   type JsonValue,
+  actionsOf,
   namesActions,
   parseRfc3339Instant,
   proposalHash,
@@ -1260,11 +1261,9 @@ function widenedPairs(requested: readonly AuthorityEntry[], effective: readonly 
   const out: WidenedPair[] = [];
   for (const e of requested) {
     // An entry naming no action under the one rule (another type's may omit
-    // `actions`, RFC 9396 Section 2.2; D1497) widens no action by name. It is
-    // within only an identical entry (isSubsetEntry), and every consented
-    // ceiling entry names actions (consentedCeilingEntries), so the ceiling
-    // test answers it out_of_ceiling and it is never adjudicated by policy
-    // (D1494).
+    // `actions`, RFC 9396 Section 2.2; D1497) widens no action by name: the
+    // decision sends one the predecessor does not hold to a fresh approval
+    // (unclassified_action) before reading these pairs.
     if (!namesActions(e)) continue;
     for (const action of e.actions) {
       if (!isSubsetSetIgnoringCapabilitySources([{ ...e, actions: [action] }], effective as AuthorityEntry[])) {
@@ -1293,7 +1292,9 @@ export function ceilingAuthorityLeftUndrawn(
   for (const c of ceiling) {
     const vendors = c.constraints?.vendors;
     const vendorPoints: Array<string | undefined> = vendors?.length ? vendors : [undefined];
-    for (const action of c.actions) {
+    // A ceiling entry naming no action (none is consented, D1497) gives no
+    // witness, so it can only send the drawdown to a fresh approval.
+    for (const action of actionsOf(c) ?? []) {
       for (const vendor of vendorPoints) {
         if (!requested.some((s) => authorizesPoint(s, c, action, vendor))) return true;
       }
@@ -1488,6 +1489,13 @@ export function decideDrawdown(i: DrawdownAdjudicationInputs): DrawdownDecision 
     return { outcome: "out_of_ceiling" };
   }
   const fallback = (reason: DrawdownFallbackReason): DrawdownDecision => ({ outcome: "fresh_approval", reason });
+  // @spec progressive#fresh-approval, mission#other-types (D1497): a requested
+  // entry naming no action that the predecessor does not hold widens no action
+  // by name, so the action classes below cannot classify it: it is never
+  // adjudicated by policy.
+  if (requested.some((e) => !namesActions(e) && !isSubsetSetIgnoringCapabilitySources([e], i.effective))) {
+    return fallback("unclassified_action");
+  }
   // @spec discovery#encounter, discovery#adjudication (#1469 stage 1, D607): a
   // widened resource no ceiling entry names is an encounter. Until identity
   // pinning, trusted taint and the floors are in place, no encounter binds by

@@ -31,6 +31,7 @@ import {
   canonicalize,
   isRfc3339Instant,
   type JsonValue,
+  namesActions,
 } from "@mission/core";
 import type { Database } from "@mission/store";
 import {
@@ -231,6 +232,11 @@ export function templateGovernanceGate(
       "governance_policy_ineligible",
       "the deciding policy is not the Dispatch Policy the rule admits",
     );
+  }
+  // @spec mission#other-types (D1497): the rule classifies actions alone, so
+  // an entry naming none, its `actions` empty or absent, is unclassified here.
+  if (facts.authority.some((e) => !namesActions(e))) {
+    return no("governance_unclassified_action", "an entry names no action, which the rule's classification cannot classify");
   }
   const present = new Set<string>();
   for (const action of facts.authority.flatMap((e) => e.actions)) {

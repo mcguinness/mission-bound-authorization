@@ -949,7 +949,7 @@ import {
 } from "../kernel/derive.js";
 import type { IssuerEvidenceStore } from "../kernel/issuer-evidence.js";
 import { ExpiryPassedError, IntentError, roundedIntegersByEntry, roundedLimitRefusal } from "../kernel/intent.js";
-import { actionClassesAt, evaluateApprovalFloor, isWriteBearing } from "../kernel/approval-floor.js";
+import { actionClassesAt, classifyEntry, evaluateApprovalFloor, isWriteBearing } from "../kernel/approval-floor.js";
 import { ActivationRefusedError, DefinitiveSourceRefusalError } from "../kernel/authority-source.js";
 import { audienceProjection, audienceReferences, intentAudienceRefusal, unapprovedCarriage } from "../kernel/approved-audience.js";
 import {
@@ -5614,7 +5614,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
    * write-bearing ({@link isWriteBearing}, D1435).
    */
   const deferralWriteRefusal = (review: DeferralReview, approver: string, ceiling: readonly AuthorityEntry[] = []): string | undefined => {
-    if (isWriteBearing([...review.successor, ...ceiling], WRITE_ACTIONS) && (approver === review.predecessor.subject.sub || !opts.approverRoleSubs.has(approver))) {
+    if (isWriteBearing([...review.successor, ...ceiling], WRITE_ACTIONS, opts.approvalFloor) && (approver === review.predecessor.subject.sub || !opts.approverRoleSubs.has(approver))) {
       return "write-bearing authority requires a distinct approver";
     }
     return undefined;
@@ -5962,7 +5962,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // permits) or empty, may write: it needs the distinct Approver too
       // (Stage 3 W1a review, D1435).
       const distinct = (p: Principal, entries: readonly AuthorityEntry[]) =>
-        !isWriteBearing(entries, WRITE_ACTIONS) ||
+        !isWriteBearing(entries, WRITE_ACTIONS, opts.approvalFloor) ||
         (p.sub !== p.subject && opts.approverRoleSubs.has(p.sub));
       const parties = (p: Principal) => ({
         clientId: String(params.client_id),
@@ -5981,9 +5981,12 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // which name the failure class, and nothing from the request.
       const mayLearn = (p: Principal, derived?: readonly AuthorityEntry[]): boolean => {
         if (!derived || !strengthMet(p) || !approvesFor(p) || !distinct(p, derived)) return false;
-        const classified = derived
-          .map((e) => ({ ...e, actions: (actionsOf(e) ?? []).filter((a) => actionClassesAt(opts.approvalFloor, e, a) !== undefined) }))
-          .filter((e) => e.actions.length > 0);
+        // An entry the deployment declares a class for (D1497) is classified whole.
+        const classified = derived.flatMap((e) =>
+          classifyEntry(opts.approvalFloor, e).by === "declared"
+            ? [e]
+            : [{ ...e, actions: (actionsOf(e) ?? []).filter((a) => actionClassesAt(opts.approvalFloor, e, a) !== undefined) }].filter((c) => c.actions.length > 0),
+        );
         if (floorFor(p, classified).outcome === "refused") return false;
         try {
           kernel.resolveAuthoritySource(parties(p));
@@ -8964,6 +8967,7 @@ async function handleMissionDispatchGrant(
     subject: { iss: template.issuer, sub: template.approver.sub },
     policyVersion: DERIVATION_POLICY.policy_version,
     dispatchProhibitedActions: DISPATCH_PROHIBITED_ACTIONS,
+    prohibitedMapping: prohibitedPredicateMappingOf(opts),
     ...(standingPaymentOn
       ? { standingPayment: { mapping: prohibitedPredicateMappingOf(opts), approvalFloor: opts.approvalFloor } }
       : {}),
@@ -9813,7 +9817,7 @@ async function decide(
   // through the authorization response, and nothing is created.
   // An entry naming no action, its `actions` absent (which RFC 9396 permits)
   // or empty, may write (Stage 3 W1a review, D1435).
-  if (isWriteBearing(authority, WRITE_ACTIONS) && (approver === subject || !opts.approverRoleSubs.has(approver))) {
+  if (isWriteBearing(authority, WRITE_ACTIONS, opts.approvalFloor) && (approver === subject || !opts.approverRoleSubs.has(approver))) {
     await finish({ error: "access_denied", error_description: "write-bearing missions require a distinct approver" });
     return;
   }
@@ -9842,7 +9846,7 @@ async function decide(
   // authority with no Approver, so the rule reads the ceiling with the derived
   // set, as the direct approval rule does. Checked before the offer is
   // matched, so this refusal is the same whichever rendering offered it.
-  if (ceiling && isWriteBearing([...authority, ...ceilingEntries], WRITE_ACTIONS) && (approver === subject || !opts.approverRoleSubs.has(approver))) {
+  if (ceiling && isWriteBearing([...authority, ...ceilingEntries], WRITE_ACTIONS, opts.approvalFloor) && (approver === subject || !opts.approverRoleSubs.has(approver))) {
     await finish({ error: "access_denied", error_description: "write-bearing missions require a distinct approver" });
     return;
   }

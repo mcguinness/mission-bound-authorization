@@ -32,6 +32,7 @@ import {
   APPROVAL_FLOOR,
   type ApprovalFloorPolicy,
   AUTHORITY_SOURCES,
+  CANONICAL_RESOURCE,
   DEMO_DISPATCH_POLICIES,
   DERIVATION_POLICY,
   DEV_SERVICE_TOKEN,
@@ -305,7 +306,12 @@ describe("a template dispatch reads a declared entry's class (@spec mission-temp
 
 describe("a declared read dispatched through the token endpoint (@spec mission-template#grant-type, D1497)", () => {
   const CLIENT = "declared-dispatch-agent";
-  const READ = { type: VOUCHER, resource: R_READ };
+  // At the payments resource, an audience the scope-projection mapping names, so a token can carry it.
+  const READ = { type: VOUCHER, resource: CANONICAL_RESOURCE };
+  const HTTP_POLICY: ApprovalFloorPolicy = {
+    ...POLICY,
+    classification: [...POLICY.classification, { type: VOUCHER, resource: CANONICAL_RESOURCE, cross_domain: false, actions: {}, entry_class: "consequential_read" }] as never,
+  };
   let as: BuiltAs;
   let issuer: string;
   let clientKey: CryptoKey;
@@ -327,7 +333,7 @@ describe("a declared read dispatched through the token endpoint (@spec mission-t
       issuer,
       allowHeadlessAdjudication: true,
       serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
-      approvalFloor: POLICY,
+      approvalFloor: HTTP_POLICY,
       additionalAuthorizationDetailsTypes: TYPES,
       derivationPolicy: { ...DERIVATION_POLICY, ceiling },
       authoritySources: {
@@ -412,7 +418,7 @@ describe("a declared read dispatched through the token endpoint (@spec mission-t
     const d = await token({
       grant_type: MISSION_DISPATCH_GRANT_TYPE,
       template_id: created.template_id as string,
-      mission_intent: JSON.stringify({ intent: { goal: "Redeem Acme vouchers", target_resources: [R_READ], expires_at: EXPIRES_AT } }),
+      mission_intent: JSON.stringify({ intent: { goal: "Redeem Acme vouchers", target_resources: [CANONICAL_RESOURCE], expires_at: EXPIRES_AT } }),
       dispatch_event_id: "declared-dispatch-evt-1",
     });
     expect([d.status, d.status === 200 ? decodeJwt(d.body.access_token as string).authorization_details : d.body]).toEqual([200, [READ]]);

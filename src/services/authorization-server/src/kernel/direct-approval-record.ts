@@ -199,8 +199,9 @@ export function evaluateDirectApprovalRule(
   }
   const writes = new Set(rule.write_actions);
   const evaluated = [...inputs.authority, ...(inputs.ceiling ?? [])];
-  // An entry naming no action, its `actions` absent or empty, may write (Stage 3 W1a review, D1435).
-  if (isWriteBearing(evaluated, writes) && (subject === approver || !grants?.write)) {
+  // An entry naming no action, its `actions` absent or empty, may write unless
+  // the rule's floor declares it a read (Stage 3 W1a review, D1435, D1497).
+  if (isWriteBearing(evaluated, writes, rule.floor) && (subject === approver || !grants?.write)) {
     return { decision: "deny", reason: "write-bearing authority needs a distinct Approver holding write" };
   }
   const floor = evaluateApprovalFloor(

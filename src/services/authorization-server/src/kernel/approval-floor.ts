@@ -27,6 +27,7 @@
  */
 
 import { actionsOf, entryOverlapsResource, namesActions, resourceWithin } from "@mission/core";
+import { MISSION_RESOURCE_ACCESS_TYPE } from "./authorization-details-metadata.js";
 import {
   CONSUMPTION_BOUND_CLASS,
   type ApprovalFloor,
@@ -137,18 +138,73 @@ export function crossDomainAt(policy: ApprovalFloorPolicy, entry: AuthorityEntry
 }
 
 /**
- * @spec mission#approval-authentication (Governance D37; Stage 3 W1a, D1435):
- * whether authority is write-bearing, so its approval needs an Approver
- * distinct from the Subject who may approve writes. An entry is when it names
- * one of `writes`, the write actions of the surface deciding, or names no
- * action under the one rule ({@link namesActions}, D1497): `actions` absent,
- * which RFC 9396 permits, empty, not an array, or holding a non-string
- * element. Such an entry states authority no classification has classified,
- * so it may write until classified, and none of these qualifies for a less
- * restrictive approval path.
+ * @spec mission#approval-authentication, mission-template#prohibited-classes,
+ * progressive#fresh-approval, mission#other-types (D1497): how the published
+ * classification classifies one entry. An entry naming actions
+ * ({@link namesActions}) is classified per action, and every action must be
+ * classified. An entry of another type whose `actions` is absent or empty
+ * (RFC 9396 Section 2.2 lets a type define its own members) takes the class
+ * the deployment declares for its type at its resource (`entry_class`, the
+ * Template and Progressive drafts' "equivalent declared classification"):
+ * every applicable classification must declare one. Anything else, including
+ * an operation-based entry naming no action, is unclassifiable.
  */
-export function isWriteBearing(entries: readonly { actions?: unknown }[], writes: ReadonlySet<string>): boolean {
-  return entries.some((e) => actionsOf(e)?.some((a) => writes.has(a)) ?? true);
+export type EntryClassification =
+  | { by: "actions"; classes: string[] }
+  | { by: "declared"; classes: string[] }
+  | { by: "none"; reason: string };
+
+export function classifyEntry(policy: ApprovalFloorPolicy, entry: AuthorityEntry): EntryClassification {
+  const applicable = classificationsFor(policy, entry) ?? [];
+  if (namesActions(entry)) {
+    const classes = new Set<string>();
+    for (const action of entry.actions) {
+      // Every applicable classification must name the action, and each class
+      // it names applies: two classes for one action both bind, and a
+      // classification silent on it leaves that authority unclassified.
+      const named = applicable.map((c) => (Object.hasOwn(c.actions, action) ? c.actions[action] : undefined));
+      if (named.length === 0 || named.includes(undefined)) {
+        return { by: "none", reason: `the approval-authentication floor's classification does not name ${action} at ${placeOf(entry)}; unclassified authority is refused` };
+      }
+      for (const cls of named) classes.add(cls as string);
+    }
+    return { by: "actions", classes: [...classes] };
+  }
+  const actions = (entry as { actions?: unknown }).actions;
+  const noAction = actions === undefined || (Array.isArray(actions) && actions.length === 0);
+  if (entry.type !== MISSION_RESOURCE_ACCESS_TYPE && noAction && applicable.length > 0 && applicable.every((c) => c.entry_class !== undefined)) {
+    return { by: "declared", classes: [...new Set(applicable.map((c) => c.entry_class as string))] };
+  }
+  return {
+    by: "none",
+    reason: `the approval-authentication floor's classification names no action of the entry at ${placeOf(entry)}; unclassified authority is refused`,
+  };
+}
+
+/** The classes that write nothing: an entry classified only in these is read-only (D37). */
+const READ_CLASSES: ReadonlySet<string> = new Set(["non_consequential", "consequential_read"]);
+
+/**
+ * @spec mission#approval-authentication (Governance D37; Stage 3 W1a, D1435,
+ * D1497): whether authority is write-bearing, so its approval needs an
+ * Approver distinct from the Subject who may approve writes. An entry naming
+ * actions is when it names one of `writes`, the write actions of the surface
+ * deciding. An entry naming no action is when `policy` declares it a class
+ * other than a read ({@link classifyEntry}), or when it is unclassifiable
+ * there or no policy is given: it states authority no classification has
+ * classified, so it may write, and qualifies for no less restrictive path.
+ */
+export function isWriteBearing(
+  entries: readonly { actions?: unknown }[],
+  writes: ReadonlySet<string>,
+  policy?: ApprovalFloorPolicy,
+): boolean {
+  return entries.some((e) => {
+    const actions = actionsOf(e);
+    if (actions) return actions.some((a) => writes.has(a));
+    const c = policy ? classifyEntry(policy, e as AuthorityEntry) : undefined;
+    return c?.by !== "declared" || c.classes.some((k) => !READ_CLASSES.has(k));
+  });
 }
 
 /**
@@ -197,35 +253,14 @@ export function evaluateApprovalFloor(
 ): ApprovalFloorOutcome {
   const invoked = new Set<string>();
   for (const entry of derived) {
-    const applicable = classificationsFor(policy, entry) ?? [];
-    // An entry naming no action states authority no classification names,
-    // since a classification names actions: unclassified, and refused
-    // (@spec mission-base#subset, Stage 3 W1a review). RFC 9396 makes
-    // `actions` optional, and a deployment-defined type need not require it.
-    if (!namesActions(entry)) {
-      return {
-        outcome: "refused",
-        reason: `the approval-authentication floor's classification names no action of the entry at ${placeOf(entry)}; unclassified authority is refused`,
-        unclassified: true,
-      };
-    }
-    for (const action of entry.actions) {
-      // Every applicable classification must name the action, and each class
-      // it names invokes its floors: two classes for one action both bind
-      // (the floors are conjunctive), and a classification silent on it
-      // leaves that part of the entry's authority unclassified.
-      const classes = applicable.map((c) => (Object.hasOwn(c.actions, action) ? c.actions[action] : undefined));
-      if (classes.length === 0 || classes.includes(undefined)) {
-        return {
-          outcome: "refused",
-          reason: `the approval-authentication floor's classification does not name ${action} at ${placeOf(entry)}; unclassified authority is refused`,
-          unclassified: true,
-        };
-      }
-      for (const cls of classes) {
-        for (const floor of policy.floors) {
-          if (cls !== undefined && floor.applies_to.includes(cls)) invoked.add(floor.id);
-        }
+    // One classifier (D1497): per action, or the class declared for another
+    // type's entry naming no action; anything else is unclassified and
+    // refused. Each class invokes its floors, which are conjunctive.
+    const classified = classifyEntry(policy, entry);
+    if (classified.by === "none") return { outcome: "refused", reason: classified.reason, unclassified: true };
+    for (const cls of classified.classes) {
+      for (const floor of policy.floors) {
+        if ((floor.applies_to as readonly string[]).includes(cls)) invoked.add(floor.id);
       }
     }
   }

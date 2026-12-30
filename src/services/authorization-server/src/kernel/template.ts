@@ -34,6 +34,7 @@ import {
   isAbsoluteUri,
   type JsonValue,
   MISSION_TEMPLATE_TYP,
+  actionsOf,
   namesActions,
   proposalHash,
   refusedEntryMember,
@@ -89,8 +90,10 @@ import {
 import {
   assertStandingPaymentCeiling,
   assertStandingPaymentTemplateBounds,
+  CLASS_PREDICATES,
   isHumanFloorConsent,
   maxBudgetRefusal,
+  type ProhibitedPredicate,
   type ProhibitedPredicateMapping,
   StandingPaymentBudgetError,
   type StandingPaymentStore,
@@ -804,6 +807,14 @@ export interface DispatchInput {
    */
   dispatchProhibitedActions?: readonly string[];
   /**
+   * @spec mission-template#prohibited-classes, mission#other-types (D1497):
+   * the deployment's published prohibited-predicate mapping, which classifies
+   * another type's entry naming no action by its declared class. Absent (and
+   * absent from `standingPayment`), no such entry is classified, so none
+   * dispatches.
+   */
+  prohibitedMapping?: ProhibitedPredicateMapping;
+  /**
    * @spec mission-template#prohibited-classes (#813): present exactly where
    * the `standing-payment-dispatch` capability is on. A template whose
    * committed Dispatch Policy designates the standing payment then dispatches
@@ -1226,25 +1237,38 @@ export function dispatchFromTemplate(
   assertCarriedContractsResolvable(final, kernel.resourceContracts(), kernel.nowDate());
 
   // d. Prohibited-class guard: refuse high-consequence actions regardless of
-  // ceiling membership. @spec mission#approval-authentication,
+  // ceiling membership. @spec mission-template#prohibited-classes,
   // mission#other-types (D1435, D1494, D1497): first, whatever the
   // deployment's dispatch-prohibited list, an entry naming no action under the
-  // one rule (another type's may omit `actions`), states authority no classification names,
-  // which the approval floor refuses at every human approval and which may
-  // carry a prohibited action for all this guard can tell, so no instance
-  // holds one. @spec mission-template#prohibited-classes (#813): under the
+  // one rule (another type's may omit `actions`) is refused by its class: one
+  // the deployment cannot classify (an operation-based entry, or another
+  // type's with no declared class) may carry a prohibited action for all this
+  // guard can tell, and one declared in a prohibited class or at cross-domain
+  // authority satisfies a prohibited predicate. A declared class names no
+  // action, so the name list cannot reach it.
+  // @spec mission-template#prohibited-classes (#813): under the
   // `standing-payment-dispatch` capability, a standing-payment template's
   // instance goes through the capability-aware admission instead; every
   // other dispatch keeps the configured refusal unchanged.
-  if (final.some((e) => !namesActions(e))) {
-    throw new DispatchError("dispatch_prohibited_class", "instance authority includes an entry naming no action, which no classification names");
+  const mapping = input.prohibitedMapping ?? input.standingPayment?.mapping;
+  for (const e of final) {
+    if (namesActions(e)) continue;
+    const classes = mapping?.declaredClassesOf?.(e);
+    if (!mapping || !classes) {
+      throw new DispatchError("dispatch_prohibited_class", "instance authority includes an entry naming no action that the deployment does not classify");
+    }
+    // Cross-domain at its `resource` or at any of its `locations` (RFC 9396 Section 2.2).
+    const places = [e.resource, ...(((e as { locations?: unknown }).locations as unknown[] | undefined) ?? [])].filter((r): r is string => typeof r === "string");
+    if (classes.some((c) => CLASS_PREDICATES.has(c as ProhibitedPredicate)) || places.some((r) => mapping.isCrossDomain(r, e))) {
+      throw new DispatchError("dispatch_prohibited_class", "instance authority includes an entry whose declared class or cross-domain authority is dispatch-prohibited");
+    }
   }
   if (standing && input.standingPayment) {
     const refusal = standingPaymentAdmissionRefusal(kernel, template, standing, input, final);
     if (refusal) throw new DispatchError("dispatch_prohibited_class", refusal);
   } else {
     const prohibited = new Set(input.dispatchProhibitedActions ?? []);
-    if (prohibited.size > 0 && final.some((e) => e.actions.some((a) => prohibited.has(a)))) {
+    if (prohibited.size > 0 && final.some((e) => (actionsOf(e) ?? []).some((a) => prohibited.has(a)))) {
       throw new DispatchError(
         "dispatch_prohibited_class",
         `instance authority includes a dispatch-prohibited action`,
@@ -1552,7 +1576,7 @@ function admitStandingPaymentInCallerTx(
   });
   const classification: Record<string, string[]> = {};
   for (const entry of template.ceiling) {
-    for (const action of entry.actions) {
+    for (const action of actionsOf(entry) ?? []) {
       const classes = args.mapping.classesOf(entry, action);
       if (classes) classification[action] = [...new Set([...(classification[action] ?? []), ...classes])];
     }

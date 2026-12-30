@@ -3201,6 +3201,14 @@ export interface ApprovalFloorClassification {
    */
   cross_domain?: boolean;
   actions: Record<string, ApprovalFloorActionClass>;
+  /**
+   * @spec mission-template#prohibited-classes, progressive#fresh-approval,
+   * mission#other-types (D1497): the declared class of an entry of this
+   * type at this resource that names no action, `actions` absent or empty,
+   * which RFC 9396 Section 2.2 lets another type define. Never for
+   * `mission_resource_access`, whose entries are classified per action.
+   */
+  entry_class?: ApprovalFloorActionClass;
 }
 
 /**
@@ -3219,8 +3227,9 @@ export interface ApprovalFloorPolicy {
 /**
  * Load + validate config/approval-floor.json. Parsed strictly: a duplicated
  * member, an unknown member, an unknown action class, an empty floor, a
- * non-boolean `cross_domain` or a second classification for one type and
- * resource refuses at load. The
+ * non-boolean `cross_domain`, a second classification for one type and
+ * resource, empty `actions` with no `entry_class`, or an `entry_class` for
+ * `mission_resource_access` refuses at load. The
  * payments resource resolves to the possibly env-overridden
  * CANONICAL_RESOURCE, like the ceiling.
  */
@@ -3292,7 +3301,7 @@ export function loadApprovalFloor(
   const classification = asArray(file, root.classification, "classification").map((rawEntry, i) => {
     const ctx = `classification[${i}]`;
     const e = asObject(file, rawEntry, ctx);
-    only(e, ["type", "resource", "cross_domain", "actions"], ctx);
+    only(e, ["type", "resource", "cross_domain", "actions", "entry_class"], ctx);
     const type = reqString(file, e, "type", ctx);
     const resource = remap(reqString(file, e, "resource", ctx));
     if (Object.hasOwn(e, "cross_domain") && typeof e.cross_domain !== "boolean") {
@@ -3302,8 +3311,17 @@ export function loadApprovalFloor(
     if (seen.has(key))
       throw new ConfigError(file, `${ctx} classifies ${type} at ${resource} a second time`);
     seen.add(key);
-    const actions = asObject(file, e.actions, `${ctx}.actions`);
-    if (Object.keys(actions).length === 0)
+    // @spec mission#other-types (D1497): another type's entry naming no action
+    // takes the class declared for its type at its resource; an operation-based
+    // entry is classified per action, so it declares none.
+    const declared = Object.hasOwn(e, "entry_class");
+    if (declared && !isClass(e.entry_class))
+      throw new ConfigError(file, `${ctx}.entry_class is not a known action class`);
+    if (declared && type === "mission_resource_access")
+      throw new ConfigError(file, `${ctx}.entry_class is not declared for mission_resource_access`);
+    const actions =
+      declared && e.actions === undefined ? {} : asObject(file, e.actions, `${ctx}.actions`);
+    if (!declared && Object.keys(actions).length === 0)
       throw new ConfigError(file, `${ctx}.actions must be non-empty`);
     for (const [action, cls] of Object.entries(actions)) {
       if (!isClass(cls))
@@ -3314,6 +3332,7 @@ export function loadApprovalFloor(
       resource,
       ...(typeof e.cross_domain === "boolean" ? { cross_domain: e.cross_domain } : {}),
       actions: actions as Record<string, ApprovalFloorActionClass>,
+      ...(declared ? { entry_class: e.entry_class as ApprovalFloorActionClass } : {}),
     };
   });
   return {
