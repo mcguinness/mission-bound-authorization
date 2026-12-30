@@ -763,6 +763,67 @@ describe("a direct approval rule version recorded under the write list is evalua
     }).toEqual({ legacyExecute: write, legacyReportWrite: { decision: "approve" }, currentExecute: write, currentReportWrite: write });
   });
 
+  /** An operation-based entry at the reports resource naming no action: its `actions` empty, or absent. */
+  const namingNone = (actions?: unknown[]) =>
+    ({ type: "mission_resource_access", resource: REPORTS, ...(actions === undefined ? {} : { actions }) }) as unknown as AuthorityEntry;
+  /** The rule's evaluation alone of Alice approving `authority` for herself. */
+  const selfDecision = (rule: RegisteredDirectApprovalRule, authority: AuthorityEntry[]) =>
+    evaluateDirectApprovalRule(
+      parseDirectApprovalRule(rule.content),
+      { approval_event_id: "apev-legacy", intent_hash: "h", approver: ALICE, subject: ALICE, source_root: SOURCE_ROOT, authority, authentication: AUTH },
+      iso(T0),
+    );
+
+  it("a version recorded under the write list reads an operation-based entry naming no action, its actions empty or absent, as write-bearing: Alice approving it for herself is refused at its commit and in its evaluation, and a retained record carrying one fails replay at the deciding step (step 5)", () => {
+    const write = { decision: "deny", reason: "write-bearing authority needs a distinct Approver holding write" };
+    // At the commit, derivation refuses the entry before the rule is evaluated;
+    // the rule's own evaluation and the replay read it as a write.
+    const commits = { empty: selfApproval(kernelUnder(LEGACY), [namingNone([])], REPORTS), absent: selfApproval(kernelUnder(LEGACY), [namingNone()], REPORTS) };
+    const derivationRefused = { refused: "invalid_authorization_details: Intent yields no valid Authority Set from the submitted proposal" };
+    expect({ commits, evaluated: { empty: selfDecision(LEGACY, [namingNone([])]), absent: selfDecision(LEGACY, [namingNone()]) } }).toEqual({
+      commits: { empty: derivationRefused, absent: derivationRefused },
+      evaluated: { empty: write, absent: write },
+    });
+    const replays: Record<string, unknown> = {};
+    for (const [label, entry] of [["empty", namingNone([])], ["absent", namingNone()]] as const) {
+      clockMs = T0;
+      const kernel = kernelUnder(LEGACY);
+      const kept = selfApproval(kernel, REPORT_WRITE, REPORTS) as { committed: string };
+      expect(recheck(kernel, kept.committed)).toEqual({ rechecked: true });
+      kernel.db.prepare("UPDATE direct_approval_inputs SET inputs_json = json_set(inputs_json, '$.authority', json(?))").run(JSON.stringify([...REPORT_WRITE, entry]));
+      replays[label] = recheck(kernel, kept.committed);
+    }
+    const refused = { rechecked: false, step: 5, reason: `the replay does not approve: ${write.reason}` };
+    expect(replays).toEqual({ empty: refused, absent: refused });
+  });
+
+  it("control: under a version recorded under the write list whose floor declares a class for another type's entry naming no action, Alice approving a declared read for herself is admitted in its evaluation and a declared write refused", () => {
+    const VOUCHER = "https://x.example/types/declared-voucher";
+    const READ_AT = "https://vouchers.example/read";
+    const WRITE_AT = "https://vouchers.example/write";
+    const declaring = legacyOf(
+      directApprovalRuleFrom({
+        floor: {
+          ...APPROVAL_FLOOR,
+          classification: [
+            ...APPROVAL_FLOOR.classification,
+            { type: VOUCHER, resource: READ_AT, cross_domain: false, actions: {}, entry_class: "consequential_read" },
+            { type: VOUCHER, resource: WRITE_AT, cross_domain: false, actions: {}, entry_class: "consequential_write" },
+          ],
+        } as never,
+        knownSubjects: new Set(["alice", "bob", "carol"]),
+        approverApprovesFor: new Map([["bob", new Set(["alice"])]]),
+        approverRoleSubs: new Set(["bob"]),
+        catalog: SELF_CATALOG,
+      }),
+    );
+    const voucher = (resource: string) => ({ type: VOUCHER, resource }) as unknown as AuthorityEntry;
+    expect({ read: selfDecision(declaring, [voucher(READ_AT)]), write: selfDecision(declaring, [voucher(WRITE_AT)]) }).toEqual({
+      read: { decision: "approve" },
+      write: { decision: "deny", reason: "write-bearing authority needs a distinct Approver holding write" },
+    });
+  });
+
   it("replays the retained bytes as recorded: the record's rule rewritten to the current shape, or with report.write added to its write list, no longer reproduces approval_policy.digest (step 2)", () => {
     for (const rewrite of [CURRENT.content, canonicalize({ ...(JSON.parse(LEGACY.content) as Record<string, JsonValue>), write_actions: [...WRITE_LIST, "reports:report.write"] })]) {
       clockMs = T0;

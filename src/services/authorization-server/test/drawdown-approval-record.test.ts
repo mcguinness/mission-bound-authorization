@@ -1280,6 +1280,34 @@ describe("a drawdown recording rule version recorded under the write list is eva
     expect(legacy.kernel.governanceRecords.count()).toBe(0);
   });
 
+  it("a version recorded under the write list reads an operation-based entry naming no action in the ceiling its Subject consented for itself as write-bearing: a record whose consenting ceiling and retained consent carry one, its actions empty or absent, fails replay at the decision (step 5)", () => {
+    // No consent can hold one: the approval surface offers no such ceiling,
+    // so a recorded chain under Bob's self-consent of a read-only ceiling is
+    // committed, and the entry is then added to the consenting Mission's
+    // stored ceiling and the retained consent alike (step 4 binds them).
+    const replays: Record<string, unknown> = {};
+    for (const [label, entry] of [
+      ["empty", { type: "mission_resource_access", resource: RESOURCE, actions: [] }],
+      ["absent", { type: "mission_resource_access", resource: RESOURCE }],
+    ] as const) {
+      clockMs = T0;
+      const kernel = kernelUnder(LEGACY);
+      const consenting = selfConsented(kernel, CEILING.slice(0, 1));
+      clockMs = T0 + HOUR / 2;
+      const first = drawdownOn(kernel, consenting, reads(["payments:invoice.read"]));
+      clockMs = T0 + HOUR;
+      const second = drawdownOn(kernel, first);
+      expect(recheck(kernel, second.id)).toEqual({ rechecked: true });
+      const row = kernel.db.prepare("SELECT ceiling_json FROM missions WHERE id = ?").get(consenting.id) as { ceiling_json: string };
+      const withEntry = JSON.stringify([...(JSON.parse(row.ceiling_json) as { authority_ceiling: AuthorityEntry[] }).authority_ceiling, entry]);
+      kernel.db.prepare("UPDATE missions SET ceiling_json = json_set(ceiling_json, '$.authority_ceiling', json(?)) WHERE id = ?").run(withEntry, consenting.id);
+      tamperInputs(kernel, "$.consent.ceiling", withEntry, second.id);
+      replays[label] = recheck(kernel, second.id);
+    }
+    const refused = { rechecked: false, step: 5, reason: "the drawdown decision does not replay to a policy activation: governance_consent_ineligible" };
+    expect(replays).toEqual({ empty: refused, absent: refused });
+  });
+
   it("replays the retained bytes as recorded: the record's rule rewritten to the current shape, or with payment.reverse added to its write list, no longer reproduces approval_policy.digest (step 2)", () => {
     for (const rewrite of [RULE.content, legacyOf(RULE, [...WRITE_LIST, "payments:payment.reverse"]).content]) {
       const { kernel, successor } = drawn(LEGACY, READS_AND_REVERSE);
