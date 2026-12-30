@@ -588,10 +588,13 @@ beforeAll(async () => {
     // The child actor, registered as a client issued refresh tokens (D1411).
     testClients: [...testClients, ...actorClients("subagent-extractor")],
     // The public client is a client of Alice's delegated source, as ap-agent is.
+    // Dana, who holds the approver role but does not approve for Alice, may
+    // activate it, so a write-bearing re-consent has a distinct Approver
+    // other than the fixture's Bob (D37, D1497).
     authoritySources: {
       ...AUTHORITY_SOURCES,
       entries: AUTHORITY_SOURCES.entries.map((e) =>
-        e.id === "acme-people" ? { ...e, clients: [...(e.clients ?? []), PUBLIC_CLIENT] } : e,
+        e.id === "acme-people" ? { ...e, clients: [...(e.clients ?? []), PUBLIC_CLIENT], activators: [...e.activators, "dana"] } : e,
       ),
     },
     progressive: PROGRESSIVE,
@@ -1680,6 +1683,9 @@ describe("ceiling re-consent (@spec progressive#ceiling-reconsent, progressive#c
   // The ceiling was consented by the fixture Approver (bob); the Subject, also an
   // activator of the source, approves the expansion: a different Approver.
   const ALICE = { iss: ISSUER, sub: "alice" };
+  // A write-bearing re-consent needs an Approver who is not the Subject and
+  // holds the approver role (D37, D1497): Dana, distinct from the fixture's Bob.
+  const DANA = { iss: ISSUER, sub: "dana" };
 
   it("without a re-consent, a human-approved successor keeps the ceiling, its consent instant, consenting Approver and policy commitment; authority approved beyond the ceiling stays outside it", async () => {
     const root = await issueMission(READ, ceilingOf("drawdown-std", READ_CEILING));
@@ -1775,7 +1781,7 @@ describe("ceiling re-consent (@spec progressive#ceiling-reconsent, progressive#c
     const raised = [...READ_CEILING, { ...(FULL_CEILING[1] as AuthorityEntry), actions: ["payments:payment.schedule"] }];
     const approved = await approveAndPoll(
       await openFreshApproval(root.missionId, root.accessToken, BEYOND),
-      ALICE,
+      DANA,
       ceilingOf("drawdown-std", raised),
     );
     const s1 = as.kernel.get(approved.mission_id) as MissionRecord;
@@ -1794,13 +1800,13 @@ describe("ceiling re-consent (@spec progressive#ceiling-reconsent, progressive#c
     );
     expect(s1.ceiling_hash).not.toBe(rootRecord.ceiling_hash);
     expect(Date.parse(s1.ceiling_consented_at as string)).toBeGreaterThan(Date.parse(rootRecord.ceiling_consented_at as string));
-    expect(s1.ceiling_consent_principal).toEqual(ALICE);
+    expect(s1.ceiling_consent_principal).toEqual(DANA);
     // Under the lapsed consent this would fall back; under the re-consent it is drawn by policy.
     const drawn = await drawdown(approved.access_token, crypto.randomUUID(), [...READ_LIST, "payments:payment.schedule"]);
     const s2 = as.kernel.get(drawn.mission_id) as MissionRecord;
     expect(s2.approval_basis).toMatchObject({
       type: "ceiling_drawdown",
-      consent_principal: ALICE,
+      consent_principal: DANA,
       root_commitment: s1.ceiling_hash,
       approved_at: s1.ceiling_consented_at,
     });
@@ -1822,7 +1828,7 @@ describe("ceiling re-consent (@spec progressive#ceiling-reconsent, progressive#c
     });
     const renewed = await approveAndPoll(
       await openFreshApproval(root.missionId, root.accessToken, [...READ, VENDOR]),
-      ALICE,
+      DANA,
       ceilingOf(),
     );
     // Policy-eligible but for the chain's containment restriction: still a fresh approval.
@@ -1854,7 +1860,7 @@ describe("ceiling re-consent (@spec progressive#ceiling-reconsent, progressive#c
     });
     const renewed = await approveAndPoll(
       await openFreshApproval(root.missionId, root.accessToken, [...READ, VENDOR]),
-      ALICE,
+      DANA,
       ceilingOf(),
     );
     // Policy-eligible but for the chain's discharge restriction: still a fresh approval.
@@ -1868,7 +1874,7 @@ describe("ceiling re-consent (@spec progressive#ceiling-reconsent, progressive#c
     const first = await drawdown(root.accessToken, crypto.randomUUID(), READ_LIST);
     const renewed = await approveAndPoll(
       await openFreshApproval(first.mission_id, first.access_token, [...READ_LIST, VENDOR]),
-      ALICE,
+      DANA,
       ceilingOf(),
     );
     expect((as.kernel.get(renewed.mission_id) as MissionRecord).drawdown_count).toBe(1);
@@ -2350,6 +2356,8 @@ describe("a drawdown of floor-class authority (@spec progressive#in-ceiling-expa
 
 describe("policy narrowing and the consent commitment (@spec progressive#drawdown-successor, progressive#ceiling-drawdown-basis, progressive#ceiling-review, #1468)", () => {
   const ALICE = { iss: ISSUER, sub: "alice" };
+  /** A write-bearing re-consent's Approver: not the Subject, holding the approver role (D37, D1497). */
+  const DANA = { iss: ISSUER, sub: "dana" };
   const VENDOR = "payments:vendor.read";
   const get = (id: string): MissionRecord => as.kernel.get(id) as MissionRecord;
   /** FULL_CEILING without the named actions; an entry left with none leaves it. */
@@ -2439,7 +2447,7 @@ describe("policy narrowing and the consent commitment (@spec progressive#drawdow
     const s1 = get(d1.mission_id);
     const approved = await approveAndPoll(
       await openFreshApproval(s1.id, d1.access_token, [...READ_LIST, VENDOR]),
-      ALICE,
+      DANA,
       ceilingOf("drawdown-std"),
     );
     const h = get(approved.mission_id);
@@ -2448,14 +2456,14 @@ describe("policy narrowing and the consent commitment (@spec progressive#drawdow
     expect(h.ceiling_consent_hash).toBe(h.ceiling_hash);
     expect(h.ceiling_consent_hash).not.toBe(r0.ceiling_hash);
     expect(Date.parse(h.ceiling_consented_at as string)).toBeGreaterThan(Date.parse(r0.ceiling_consented_at as string));
-    expect(h.ceiling_consent_principal).toEqual(ALICE);
+    expect(h.ceiling_consent_principal).toEqual(DANA);
     expect(h.drawdown_count).toBe(1);
     const d2 = await drawdown(approved.access_token, crypto.randomUUID(), [...READ_LIST, VENDOR, "payments:payment.schedule"]);
     const s2 = get(d2.mission_id);
     expect(s2.approval_basis).toMatchObject({
       root_commitment: h.ceiling_consent_hash,
       approved_at: h.ceiling_consented_at,
-      consent_principal: ALICE,
+      consent_principal: DANA,
     });
     expect(s2.drawdown_count).toBe(2);
   });
@@ -2597,6 +2605,8 @@ describe("the ceiling consent disclosure (@spec progressive#progressive-authoriz
 
 describe("the deferred expansion's consent disclosure (@spec progressive#fresh-approval, progressive#ceiling-reconsent, progressive#ceiling-review, #1017)", () => {
   const ALICE = { iss: ISSUER, sub: "alice" };
+  /** A write-bearing re-consent's Approver: not the Subject, holding the approver role (D37, D1497). */
+  const DANA = { iss: ISSUER, sub: "dana" };
   const VENDOR = "payments:vendor.read";
   const CANCEL = "payments:payment.schedule.cancel";
   const get = (id: string): MissionRecord => as.kernel.get(id) as MissionRecord;
@@ -2739,7 +2749,7 @@ describe("the deferred expansion's consent disclosure (@spec progressive#fresh-a
     expect(first?.escalations.map((e) => e.reason)).toEqual(["external_communication"]);
     expect(first?.out_of_ceiling_refusals).toEqual([]);
     // The Approver re-consents: a review. The next record starts at that consent.
-    const renewed = await approveAndPoll(f1, ALICE, ceilingOf());
+    const renewed = await approveAndPoll(f1, DANA, ceilingOf());
     const h = get(renewed.mission_id);
     const d2 = await drawdown(renewed.access_token, crypto.randomUUID(), [...READ_LIST, VENDOR, "payments:payment.schedule"]);
     // The chain's rate bound (two an hour) is reached: the next widening escalates.

@@ -34,6 +34,7 @@ import {
   DERIVATION_POLICY,
   PROGRESSIVE_PROFILE,
   RESOURCE_CONTRACTS,
+  WRITE_ACTIONS,
 } from "@mission/demo-data";
 import { decodeJwt, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -184,7 +185,7 @@ describe("the other readers of actions an entry of another type naming no action
     });
     const options: ProgressiveDrawdownOptions = { chainRateBound: { maxDrawdowns: 5, windowSeconds: 3600 }, actionClasses: { "payments:invoice.read": "consequential_read" } };
     const adjudicate = (requested: AuthorityEntry[]) =>
-      outcomeOf(() => adjudicateDrawdown(kernel, options, { predecessor, requested, isCrossDomain: () => false }).outcome);
+      outcomeOf(() => adjudicateDrawdown(kernel, options, { predecessor, requested, isCrossDomain: () => false, writeSeparation: { holdsRole: (sub: string) => sub === "bob", writeActions: WRITE_ACTIONS } }).outcome);
     expect({ absent: adjudicate([read, absent]), empty: adjudicate([read, empty]) }).toEqual({
       absent: { returned: "out_of_ceiling" },
       empty: { returned: "out_of_ceiling" },

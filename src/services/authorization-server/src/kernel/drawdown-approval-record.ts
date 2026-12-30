@@ -56,8 +56,10 @@ import {
   type DrawdownAdjudicationInputs,
   type DrawdownGovernanceReason,
   drawdownRulesOf,
+  drawdownWriteSeparation,
   isRuntimeActionClass,
   type RuntimeActionClass,
+  type WriteSeparationSource,
 } from "./progressive.js";
 import type { ApprovalBasisCeilingDrawdown, AuthorityEntry, MissionRecord } from "./types.js";
 import { resolvedAnchors } from "./anchors.js";
@@ -333,6 +335,18 @@ export function drawdownGovernanceGate(
     return no("governance_recency");
   }
   return { ok: true };
+}
+
+/**
+ * @spec mission#approval-authentication (D37, D1497): the approver role and
+ * write actions a recording rule records, read by the commit-time decision
+ * and by its replay alike, so the two agree by construction.
+ */
+export function ruleWriteSeparation(rule: DrawdownRecordingRule): WriteSeparationSource {
+  return {
+    holdsRole: (sub) => Object.hasOwn(rule.consent.approvers, sub) && rule.consent.approvers[sub]?.write === true,
+    writeActions: rule.consent.write_actions,
+  };
 }
 
 /** The contributing assertion's identifier. */
@@ -612,7 +626,14 @@ export function recheckDrawdownApprovalRecord(
   if (inputs.decided_at !== record.evaluation.evaluated_at || inputs.adjudication.now !== inputs.decided_at) {
     return no(4, "the recorded inputs were not read at the evaluation instant");
   }
-  const decision = decideDrawdown(inputs.adjudication);
+  // @spec mission#approval-authentication (D37, D1497): the write-separation
+  // facts are read from the retained rule and the consent bound above, never
+  // from the inputs, so a record retained before the recheck, which carries
+  // none, replays under it too.
+  const decision = decideDrawdown({
+    ...inputs.adjudication,
+    write_separation: drawdownWriteSeparation(c.principal.sub, c.subject.sub, ruleWriteSeparation(rule)),
+  });
   if (decision.outcome !== "policy") {
     return no(5, `the drawdown decision does not replay to a policy activation: ${decision.outcome === "fresh_approval" ? decision.reason : decision.outcome}`);
   }

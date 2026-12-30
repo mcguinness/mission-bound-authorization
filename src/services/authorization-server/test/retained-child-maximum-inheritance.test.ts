@@ -13,6 +13,7 @@ import {
   type MissionRecord,
   validateMissionIntent,
 } from "../src/index.js";
+import { WRITE_ACTIONS } from "@mission/demo-data";
 import { adjudicateDrawdown, assembledCeilingOffer, createCeilingDrawdownInCallerTx } from "../src/kernel/progressive.js";
 import { figureMaximum } from "../src/kernel/standing-consent-limit.js";
 import { aiAgents } from "./actor-profiles.helper.js";
@@ -126,6 +127,8 @@ const drawdown = (k: MissionKernel, predecessor: MissionRecord, groups: string[]
     predecessor: k.get(predecessor.id) as MissionRecord,
     requested,
     isCrossDomain: () => false,
+    // Bob, who consented the ceiling, holds the approver role (D37, D1497).
+    writeSeparation: { holdsRole: (sub: string) => sub === "bob", writeActions: WRITE_ACTIONS },
   });
   expect(decision.outcome).toBe("policy");
   return withTransaction(k.db, () =>

@@ -11,7 +11,7 @@
  * through the lifecycle endpoint over a configured `prefix` ceiling.
  */
 
-import { CONTAINMENT_POLICY } from "@mission/demo-data";
+import { CONTAINMENT_POLICY, WRITE_ACTIONS } from "@mission/demo-data";
 import { generateKeyPair } from "jose";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
@@ -401,7 +401,7 @@ describe("review: drawdown conservative removal", () => {
     const result = adjudicateDrawdown(supplied, {
       chainRateBound: { maxDrawdowns: 5, windowSeconds: 3600 },
       actionClasses: { [READ]: "consequential_read", [SEND]: "consequential_read" },
-    }, { predecessor, requested: [entry(INV2, [READ])], isCrossDomain: () => false });
+    }, { predecessor, requested: [entry(INV2, [READ])], isCrossDomain: () => false, writeSeparation: { holdsRole: (sub: string) => sub === "bob", writeActions: WRITE_ACTIONS } });
     expect(result.outcome).toBe("fresh_approval");
     expect(result).toMatchObject({reason: "restricted_overlap"});
   });

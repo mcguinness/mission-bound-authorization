@@ -239,6 +239,7 @@ import {
   type DrawdownRecordInputs,
   parseDrawdownRecordingRule,
   type RegisteredDrawdownRecordingRule,
+  ruleWriteSeparation,
 } from "./drawdown-approval-record.js";
 import { type DeploymentDefinedTypes, deploymentTypesViolation } from "./authorization-details-metadata.js";
 import { StandingPaymentStore } from "./standing-payment.js";
@@ -3151,6 +3152,8 @@ export class MissionKernel {
       requested: record.authority_set,
       isCrossDomain: args.isCrossDomain,
       now: new Date(record.created_at),
+      // @spec mission#approval-authentication (D37, D1497): the rule's record of the role, as its replay reads it.
+      writeSeparation: ruleWriteSeparation(rule.parsed),
     });
     const decision = decideDrawdown(adjudication);
     if (decision.outcome === "fresh_approval") refuse(decision.reason);

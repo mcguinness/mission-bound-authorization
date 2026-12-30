@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ApprovalFloorPolicy } from "@mission/demo-data";
+import { type ApprovalFloorPolicy, WRITE_ACTIONS } from "@mission/demo-data";
 import { withTransaction } from "@mission/store";
 import { type CryptoKey, generateKeyPair } from "jose";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -159,7 +159,8 @@ const approve = (k: MissionKernel, groups: string[][], progressive = false): Mis
 const drawdown = (k: MissionKernel, predecessor: MissionRecord, groups: string[][]): MissionRecord => {
   const current = k.get(predecessor.id) as MissionRecord;
   const requested = k.deriveWithProvenance(intent(), proposal(...groups)).entries;
-  const decision = adjudicateDrawdown(k, ADJUDICATION as never, { predecessor: current, requested, isCrossDomain: () => false });
+  // Bob, who consented the ceiling, holds the approver role (D37, D1497).
+  const decision = adjudicateDrawdown(k, ADJUDICATION as never, { predecessor: current, requested, isCrossDomain: () => false, writeSeparation: { holdsRole: (sub: string) => sub === "bob", writeActions: WRITE_ACTIONS } });
   expect(decision.outcome, JSON.stringify(decision)).toBe("policy");
   return withTransaction(k.db, () =>
     createCeilingDrawdownInCallerTx(k, {

@@ -53,6 +53,7 @@ import {
   type RegisteredActivationPolicy,
   verifiedActivationPolicy,
 } from "./activation-policy.js";
+import { violatesWriteSeparation } from "./approval-floor.js";
 import { inheritCapabilitySources } from "./capability-binding.js";
 import { entryDigest } from "./discharge.js";
 import { restrictedSinceAdjudication } from "./expansion.js";
@@ -1234,7 +1235,9 @@ export type DrawdownFallbackReason =
   | "encounter"
   // @spec approval-governance#recency-high-risk, approval-governance#recency-evaluation
   // (#1470 slice 2, D626): where drawdowns are recorded, the Approval
-  // Governance eligibility gate over the whole successor.
+  // Governance eligibility gate over the whole successor. Its
+  // `governance_consent_ineligible` is also the write-separation recheck's
+  // reason in every drawdown, recorded or not (D37, D1497).
   | DrawdownGovernanceReason;
 
 /** Why the Approval Governance eligibility gate sends a recorded drawdown to a fresh human approval. */
@@ -1419,6 +1422,39 @@ export interface DrawdownAdjudicationInputs {
   /** The creation instants of the chain's ceiling drawdowns. */
   chain_drawdowns: string[];
   chain_rate_bound: { maxDrawdowns: number; windowSeconds: number };
+  /**
+   * @spec mission#approval-authentication (D37, D1497): the write-separation
+   * facts the adjudication read. Absent, nothing is adjudicated by policy.
+   */
+  write_separation?: DrawdownWriteSeparation;
+}
+
+/**
+ * @spec mission#approval-authentication (D37, D1497): who consented the
+ * ceiling, for whom, whether they hold the approver role, and the
+ * deployment's write actions, as one adjudication read them.
+ */
+export interface DrawdownWriteSeparation {
+  consent_principal: string;
+  subject: string;
+  approver_holds_role: boolean;
+  write_actions: string[];
+}
+
+/** The deployment's approver role and write actions, read by an adjudication. */
+export interface WriteSeparationSource {
+  holdsRole: (sub: string) => boolean;
+  writeActions: Iterable<string>;
+}
+
+/** The write-separation facts of a ceiling consent, read from `source`. */
+export function drawdownWriteSeparation(consentPrincipal: string, subject: string, source: WriteSeparationSource): DrawdownWriteSeparation {
+  return {
+    consent_principal: consentPrincipal,
+    subject,
+    approver_holds_role: source.holdsRole(consentPrincipal) === true,
+    write_actions: [...new Set(source.writeActions)].sort(),
+  };
 }
 
 /**
@@ -1435,6 +1471,8 @@ export function gatherDrawdownInputs(
     isCrossDomain: (resource: string) => boolean;
     /** The adjudication instant; the kernel clock when absent. */
     now?: Date;
+    /** The approver role and write actions; absent, nothing is adjudicated by policy (D37, D1497). */
+    writeSeparation?: WriteSeparationSource;
   },
 ): { inputs: DrawdownAdjudicationInputs; snapshot?: RegisteredActivationPolicy } {
   const { predecessor } = input;
@@ -1469,6 +1507,9 @@ export function gatherDrawdownInputs(
       restrictions: chainRestrictions(chain),
       chain_drawdowns: chainDrawdownInstants(chain),
       chain_rate_bound: { ...options.chainRateBound },
+      ...(input.writeSeparation
+        ? { write_separation: drawdownWriteSeparation(ceilingConsentPrincipal(predecessor).sub, predecessor.subject.sub, input.writeSeparation) }
+        : {}),
     },
     ...(snapshot ? { snapshot } : {}),
   };
@@ -1536,6 +1577,25 @@ export function decideDrawdown(i: DrawdownAdjudicationInputs): DrawdownDecision 
   const windowStart = nowMs - i.chain_rate_bound.windowSeconds * 1000;
   const recent = i.chain_drawdowns.filter((at) => Date.parse(at) > windowStart).length;
   if (recent >= i.chain_rate_bound.maxDrawdowns) return fallback("chain_rate_bound");
+  // @spec mission#approval-authentication, progressive#in-ceiling-expansion
+  // (D37, D1497): a ceiling is authority a drawdown grants with no Approver,
+  // so a write-bearing ceiling its Subject consented, or a consenting
+  // Approver without the approver role, adjudicates nothing by policy,
+  // whether drawdowns are recorded or not, and for a Mission stored before
+  // the rule. The ceiling is read whole, as the recorded gate reads it.
+  const ws = i.write_separation;
+  if (
+    !ws ||
+    violatesWriteSeparation({
+      approver: ws.consent_principal,
+      subjects: [ws.subject],
+      entries: ceiling,
+      approverHoldsRole: ws.approver_holds_role,
+      writes: new Set(ws.write_actions),
+    })
+  ) {
+    return fallback("governance_consent_ineligible");
+  }
   return { outcome: "policy" };
 }
 
@@ -1552,6 +1612,8 @@ export function adjudicateDrawdown(
     predecessor: MissionRecord;
     requested: readonly AuthorityEntry[];
     isCrossDomain: (resource: string) => boolean;
+    /** @spec mission#approval-authentication (D37, D1497): the deployment's approver role and write actions. */
+    writeSeparation: WriteSeparationSource;
   },
 ): DrawdownAdjudication {
   const { inputs, snapshot } = gatherDrawdownInputs(kernel, options, input);
