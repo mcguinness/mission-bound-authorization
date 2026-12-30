@@ -1073,6 +1073,27 @@ describe("D37 rechecked at drawdown adjudication, drawdowns recorded or not (@sp
     expect(adjudicated(kernel, successor, READ_LIST)).toEqual({ outcome: "fresh_approval", reason: "governance_consent_ineligible", granted: null, missions: 2 });
   });
 
+  it("a recorded drawdown's replay reads the consenting Authority Set at the decision (step 5), as its commit did: a record whose consenting Mission and retained consent both hold a write its Subject approved for itself replays to a fresh approval there", () => {
+    const kernel = recordingKernel();
+    const pred = selfConsented(kernel, READ_ONLY_CEILING);
+    const drawn = recordedDrawdown(kernel, pred, READ_LIST);
+    expect(drawn).toEqual({ outcome: "activated", missions: 2, records: 1 });
+    const successor = kernel.allMissions().find((m) => m.predecessor === pred.id) as MissionRecord;
+    expect(recheck(kernel, successor.id)).toEqual({ rechecked: true });
+    // The consenting Mission's Authority Set, as stored, with the write
+    // added, written identically to the record and the retained consent, as
+    // replay binds the one to the other (step 4).
+    const row = kernel.db.prepare("SELECT authority_set_json FROM missions WHERE id = ?").get(pred.id) as { authority_set_json: string };
+    const withWrite = JSON.stringify([...(JSON.parse(row.authority_set_json) as AuthorityEntry[]), schedule]);
+    kernel.db.prepare("UPDATE missions SET authority_set_json = ? WHERE id = ?").run(withWrite, pred.id);
+    tamperInputs(kernel, "$.consent.authority", withWrite, successor.id);
+    expect(recheck(kernel, successor.id)).toEqual({
+      rechecked: false,
+      step: 5,
+      reason: "the drawdown decision does not replay to a policy activation: governance_consent_ineligible",
+    });
+  });
+
   it("an adjudication whose ceiling consent's Mission cannot be found is never adjudicated by policy: it falls back governance_consent_ineligible (fail closed)", () => {
     const kernel = unrecorded();
     const pred = selfConsented(kernel, READ_ONLY_CEILING);
