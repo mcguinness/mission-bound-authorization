@@ -112,6 +112,14 @@ A trace, fake, green experiment or planned test is not closure.
   stored roles, transformation, containment, intake, persistence, classification,
   projection, matching and enforcement as supported. Record gaps. Require this
   proof before integration or generic claims and repeat it for every extension.
+  - **Private derivation and containment proof.** Baseline `0f33149c5` passed
+    the focused resource tests. `kernel/review_pair_fixture_test.go` defines
+    illustrative `code_review` rules only for tests. The production host and
+    Resource Access implementation are unchanged. `TestReviewPair*`
+    covers both operand orders, exact candidate and singleton commitment,
+    fail-closed set derivation, and independent containment. Focused review and
+    resource tests passed (`-run 'ReviewPair|Resource(Pair|Set|Amounts)'`).
+    No issuer integration, stored-role changes, parity claim, or AR-07 closure.
 
 ## C23a experiment: validate configured payment ceilings (not accepted)
 
