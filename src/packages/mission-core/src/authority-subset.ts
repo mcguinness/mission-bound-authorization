@@ -683,10 +683,18 @@ export function isSubsetEntry(
   // reference is never narrowing." Exact equality, absent only against
   // absent; a malformed value on either side equals nothing.
   if (!sameResourceContract(candidate.resource_contract, granted.resource_contract)) return false;
-  // An entry naming no action (another type's may omit `actions`, RFC 9396
-  // Section 2.2), compared without its type's registration, is no subset of
-  // anything and nothing is a subset of it: never a throw (D1494).
-  if (!Array.isArray(candidate.actions) || !Array.isArray(granted.actions)) return false;
+  // An entry naming no action, its `actions` absent or empty (another type's
+  // may omit them, RFC 9396 Section 2.2), compared without its type's
+  // registration, is no subset of anything and nothing is a subset of it:
+  // never a throw, and never a subset because it names nothing (D1494).
+  if (
+    !Array.isArray(candidate.actions) ||
+    !Array.isArray(granted.actions) ||
+    candidate.actions.length === 0 ||
+    granted.actions.length === 0
+  ) {
+    return false;
+  }
   if (!candidate.actions.every((a) => granted.actions.includes(a))) return false;
   const gCap = granted.constraints?.max_amount;
   const cCap = candidate.constraints?.max_amount;
