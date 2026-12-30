@@ -171,6 +171,13 @@ const readOnlyTemplateBody = (): Record<string, unknown> => ({
   approval_event_id: `template-entries-${seq++}`,
 });
 
+/**
+ * Recipients for Alice, whom Bob, holding the approver role, consents for: a
+ * ceiling entry naming no action may write, so its Approver is not its
+ * Subject (D37, D1497).
+ */
+const forAlice = () => ({ recipients: { subjects: [{ iss: issuer, sub: "alice" }], agents: ["subagent-invoice-extractor"] } });
+
 const detailsOf = (jwt: unknown): unknown => decodeJwt(jwt as string).authorization_details;
 
 describe("an operation-based template ceiling entry naming no action is refused at POST /templates (@spec resource-access#entry-validation, resource-access#resource-contract, D1494)", () => {
@@ -222,7 +229,7 @@ describe("a template ceiling entry of a deployment-defined type naming no action
       ["absent actions", { type: TYPE, resource: HR }],
       ["empty actions", { type: TYPE, resource: HR, actions: [] }],
     ] as const) {
-      const created = await createTemplate({ ...readOnlyTemplateBody(), ceiling: [entry, HR_ENTRY] });
+      const created = await createTemplate({ ...readOnlyTemplateBody(), ...forAlice(), ceiling: [entry, HR_ENTRY] });
       said.push(`${label}: ${created.status} ${created.text.slice(0, 240)}`);
       let dispatched: unknown = null;
       if (created.template_id !== undefined) {
@@ -245,7 +252,7 @@ describe("a deployment-defined entry naming no action that both the policy ceili
       ["empty actions", HR_EMPTY],
       ["absent actions", HR_ABSENT],
     ] as const) {
-      const created = await createTemplate({ ...readOnlyTemplateBody(), ceiling: [entry, HR_ENTRY] });
+      const created = await createTemplate({ ...readOnlyTemplateBody(), ...forAlice(), ceiling: [entry, HR_ENTRY] });
       expect(created.status, created.text.slice(0, 200)).toBe(201);
       const d = await dispatch(created.template_id as string, [entry.resource]);
       said.push(`${label} dispatch: ${d.status} ${JSON.stringify(d.body).slice(0, 240)}`);
@@ -270,7 +277,7 @@ describe("a deployment-defined entry naming no action that both the policy ceili
       ["empty actions", HR_EMPTY],
       ["absent actions", HR_ABSENT],
     ] as const) {
-      const created = await createTemplate({ ...readOnlyTemplateBody(), ceiling: [entry, HR_ENTRY] });
+      const created = await createTemplate({ ...readOnlyTemplateBody(), ...forAlice(), ceiling: [entry, HR_ENTRY] });
       expect(created.status, created.text.slice(0, 200)).toBe(201);
       const template = created.template_id as string;
       let answer: unknown;
@@ -280,7 +287,7 @@ describe("a deployment-defined entry naming no action that both the policy ceili
           dispatchEventId: `template-entries-kernel-${seq++}`,
           dispatcher: CLIENT,
           intent: { goal: "Reconcile Acme records", target_resources: [entry.resource], expires_at: EXPIRES_AT },
-          subject: { iss: issuer, sub: "bob" },
+          subject: { iss: issuer, sub: "alice" },
           policyVersion: DERIVATION_POLICY.policy_version,
           dispatchPolicies: DEMO_DISPATCH_POLICIES,
           dispatchProhibitedActions: [],

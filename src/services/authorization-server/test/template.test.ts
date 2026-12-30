@@ -93,6 +93,13 @@ const REGISTRY: DispatchPolicies = {
   "limit-string": snapshotOf("limit-string", JSON.stringify({ id: "limit-string", derivation_limit_ceiling: "3" })),
 };
 const policyRef = (id: string) => ({ id, version: "1" });
+/**
+ * @spec mission#approval-authentication (D37, D1497): the principals holding
+ * the approver role, given to every consent and Dispatch: this suite's
+ * templates are consented by "human-approver" for "alice", and the shipped
+ * demo descriptor by "bob" for himself (read-only).
+ */
+const ROLE = new Set(["human-approver", "bob"]);
 
 /** A template ceiling entry on the payments resource (constraints restated so
  *  the double intersection is constraint-attributable). */
@@ -119,7 +126,7 @@ const mkTemplate = (over: Partial<CreateTemplateInput> = {}, options: Partial<Pa
     approval_event_id: `tmpl-ev-${tmplSeq++}`,
     expires_at: "2026-12-01T00:00:00Z",
     ...over,
-  }, { ...kernel.authoritySourceOptions(), dispatchPolicies: REGISTRY, ...options });
+  }, { ...kernel.authoritySourceOptions(), dispatchPolicies: REGISTRY, approverRoleSubs: ROLE, ...options });
 
 /** An untrusted Intent proposing the given actions (default max_amount 500,
  *  which is exactly the policy ceiling, so any narrower final is attributable). */
@@ -154,6 +161,7 @@ const dispatch = (templateId: string, over: Partial<DispatchInput> = {}) =>
     subject: { iss: ISS, sub: "alice" },
     policyVersion: POLICY_VERSION,
     dispatchPolicies: REGISTRY,
+    approverRoleSubs: ROLE,
     ...over,
   });
 
@@ -224,6 +232,7 @@ describe("createTemplate (@spec mission-template)", () => {
       {
         ...kernel.authoritySourceOptions(),
         dispatchPolicies: { "test-policy": snapshotOf("test-policy", '{"rule":"edited"}') },
+        approverRoleSubs: ROLE,
       },
     );
     expect(edited.dispatch_policy.digest).not.toBe(t.dispatch_policy.digest);
@@ -949,6 +958,7 @@ describe("per-instance derivation limit under the committed Dispatch Policy (@sp
       subject: { iss: ISS, sub: "alice" },
       policyVersion: POLICY_VERSION,
       dispatchPolicies: REGISTRY,
+      approverRoleSubs: ROLE,
     }).mission;
 
   it("an instance with no requested limit records the committed maximum; a larger request is capped at it and a smaller one stands, each instance counting its own", () => {
@@ -1231,6 +1241,7 @@ describe("a template instance keeps its template consent's original approved aud
       subject: { iss: ISS, sub: "alice" },
       policyVersion: POLICY_VERSION,
       dispatchPolicies: REGISTRY,
+      approverRoleSubs: ROLE,
     }).mission;
   let mapped: string[] = [];
   const mappedKernel = () =>
@@ -1320,6 +1331,7 @@ describe("a dispatch keeps the absence of a grant its policy derivation decided 
       subject: { iss: ISS, sub: "alice" },
       policyVersion: POLICY_VERSION,
       dispatchPolicies: REGISTRY,
+      approverRoleSubs: ROLE,
     }).mission;
   /**
    * Why a child under `instance` is refused, or undefined when it is created.

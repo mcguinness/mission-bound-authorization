@@ -242,15 +242,19 @@ const body = (over: Partial<CreateTemplateInput> = {}): CreateTemplateInput => (
 });
 
 /** Consent under the capability, with `consent` (a human at the floor unless replaced). */
+/** The principals holding the approver role (D37, D1497): the suite's templates are consented by "human-approver" for "alice". */
+const ROLE = new Set(["human-approver"]);
+
 const consentTo = (
   over: Partial<CreateTemplateInput> = {},
-  opts: { consent?: TemplateConsentProvenance | null; policies?: DispatchPolicies } = {},
+  opts: { consent?: TemplateConsentProvenance | null; policies?: DispatchPolicies; roles?: ReadonlySet<string> } = {},
 ) => {
   const input = body(over);
   const consent =
     opts.consent === null ? undefined : (opts.consent ?? humanConsent(input.approver.sub));
   return createTemplate(store, input, {
     ...kernel.authoritySourceOptions(),
+    approverRoleSubs: opts.roles ?? ROLE,
     dispatchPolicies: opts.policies ?? REGISTRY,
     standingPayment: {
       ...(consent ? { consent } : {}),
@@ -291,6 +295,7 @@ const dispatch = (
     dispatchPolicies: REGISTRY,
     dispatchProhibitedActions: DISPATCH_PROHIBITED_ACTIONS,
     standingPayment: { mapping, approvalFloor },
+    approverRoleSubs: ROLE,
     ...over,
   });
 
@@ -442,13 +447,15 @@ describe("standing-payment consent (@spec mission-template#template-consent, #81
   });
 
   it("refuses a standing-payment template consented by its own Agent, so an agent never approves itself (#813)", () => {
-    expect(() => consentTo({ approver: { iss: ISS, sub: "worker" } })).toThrow(
+    // The Agent holds the approver role here, so only its being the Agent refuses (D37 passes, D1497).
+    expect(() => consentTo({ approver: { iss: ISS, sub: "worker" } }, { roles: new Set(["worker"]) })).toThrow(
       "the consenting principal worker is a Dispatcher or an Agent; a standing-payment template is consented by a human",
     );
   });
 
   it("refuses a standing-payment template consented by its Dispatcher (#813)", () => {
-    expect(() => consentTo({ approver: { iss: ISS, sub: "orchestrator" } })).toThrow(
+    // The Dispatcher holds the approver role here, so only its being the Dispatcher refuses (D1497).
+    expect(() => consentTo({ approver: { iss: ISS, sub: "orchestrator" } }, { roles: new Set(["orchestrator"]) })).toThrow(
       "the consenting principal orchestrator is a Dispatcher or an Agent; a standing-payment template is consented by a human",
     );
   });
@@ -457,6 +464,7 @@ describe("standing-payment consent (@spec mission-template#template-consent, #81
     // Created as the capability-off stand-in would: no standing-payment consent rule ran.
     const t = createTemplate(store, body(), {
       ...kernel.authoritySourceOptions(),
+      approverRoleSubs: ROLE,
       dispatchPolicies: REGISTRY,
     });
     kernel.standingPayments.bindBudget("sp-policy", TERMS.budget, new Date(clockMs).toISOString());
@@ -664,6 +672,7 @@ describe("standing-payment instance max_budget (@spec metering#bounds, #813 ruli
       }),
       {
         ...kernel.authoritySourceOptions(),
+        approverRoleSubs: ROLE,
         dispatchPolicies: {
           plain: { version: "1", content_type: "application/json", content: "{}" },
         },
@@ -1151,6 +1160,7 @@ describe("standing-payment dispatch-time re-checks (@spec mission-template#prohi
       body({ dispatch_policy: { id: "sp-no-destinations", version: "1" } }),
       {
         ...kernel.authoritySourceOptions(),
+        approverRoleSubs: ROLE,
         dispatchPolicies: REGISTRY,
       },
     );
@@ -1165,6 +1175,7 @@ describe("standing-payment dispatch-time re-checks (@spec mission-template#prohi
   it("refuses dispatch_prohibited_class at dispatch a template whose committed Dispatch Policy's budget omits its limit, created before the capability (#813, D877)", () => {
     const t = createTemplate(store, body({ dispatch_policy: { id: "sp-budget-no-limit", version: "1" } }), {
       ...kernel.authoritySourceOptions(),
+      approverRoleSubs: ROLE,
       dispatchPolicies: REGISTRY,
     });
     tamper(t.id, { consent_provenance_json: JSON.stringify(humanConsent()) });

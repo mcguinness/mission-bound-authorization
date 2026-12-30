@@ -189,7 +189,7 @@ const paymentEntry = (currency: string) => ({
   constraints: { max_amount: { amount: "500.00", currency }, vendors: ["acme"] },
 });
 
-/** Consent, as Bob at the approval floor, to a USD standing-payment template; returns its id. */
+/** Consent, as Bob at the approval floor, to a USD standing-payment template for Alice; returns its id. */
 async function consented(d: Deployment): Promise<string> {
   const proposed = await fetch(`${d.issuer}/templates/proposals`, {
     method: "POST",
@@ -199,8 +199,10 @@ async function consented(d: Deployment): Promise<string> {
       ceiling: [paymentEntry("USD")],
       dispatch_policy: { id: "sp-currency", version: "1" },
       dispatchers: ["ap-agent"],
+      // Bob, holding the approver role, consents for Alice: a standing
+      // payment writes, so its Approver is not its Subject (D37, D1497).
       recipients: {
-        subjects: [{ iss: d.issuer, sub: "bob" }],
+        subjects: [{ iss: d.issuer, sub: "alice" }],
         agents: ["subagent-invoice-extractor"],
       },
       per_instance_lifetime_s: 900,

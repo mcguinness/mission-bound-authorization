@@ -311,7 +311,10 @@ describe("the human consent to a Mission Template (@spec mission-template#templa
         constraints: { max_amount: { amount: "500.00", currency: "USD" }, vendors: ["acme"] },
       },
     ];
-    const res = await propose({ ...proposalBody(), ceiling: remit });
+    // Bob, holding the approver role, consents for Alice: the ceiling writes,
+    // so its Approver is not its Subject (D37, D1497).
+    const forAlice = { subjects: [{ iss: ISSUER, sub: "alice" }], agents: ["subagent-invoice-extractor"] };
+    const res = await propose({ ...proposalBody(), ceiling: remit, recipients: forAlice });
     const { proposal_id: id } = (await res.json()) as { proposal_id: string };
     expect(res.status).toBe(201);
     for (const headers of [loggedIn(id), trustedApprovalHeaders("bob", {}, null)]) {

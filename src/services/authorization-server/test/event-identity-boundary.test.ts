@@ -147,6 +147,9 @@ const ceilEntry = (actions: string[]): AuthorityEntry => ({
   constraints: { max_amount: { amount: "200.00", currency: "USD" }, vendors: ["acme"] },
 });
 
+/** The principals holding the approver role (D37, D1497). */
+const ROLE = new Set(["human-approver", "bob"]);
+
 /** A template whose review cadence (30 days) outlives the retry horizon unless a case shortens it. */
 const mkTemplate = (over: Partial<CreateTemplateInput> = {}) =>
   createTemplate(
@@ -167,7 +170,8 @@ const mkTemplate = (over: Partial<CreateTemplateInput> = {}) =>
       expires_at: EARLIER_EXPIRES_AT,
       ...over,
     },
-    { ...kernel.authoritySourceOptions(), dispatchPolicies: REGISTRY },
+    // D37, D1497: "human-approver" holds the approver role.
+    { ...kernel.authoritySourceOptions(), dispatchPolicies: REGISTRY, approverRoleSubs: ROLE },
   );
 
 const kIntent = (expiresAt = FIXTURE_EXPIRES_AT) =>
@@ -194,6 +198,7 @@ const kDispatch = (templateId: string, dispatchEventId: string, idempotency: Cre
     dispatchPolicies: REGISTRY,
     presenterJkt: "jkt-1",
     idempotency,
+    approverRoleSubs: ROLE,
     ...over,
   });
 

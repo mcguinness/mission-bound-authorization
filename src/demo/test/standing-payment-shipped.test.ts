@@ -135,7 +135,9 @@ async function propose(stack: DemoStack, t: ProposalTerms = {}) {
       ],
       dispatch_policy: { id: POLICY_ID, version: "1" },
       dispatchers: ["ap-agent"],
-      recipients: { subjects: [{ iss: as.asUrl, sub: "bob" }], agents: ["subagent-invoice-extractor"] },
+      // Bob, holding the approver role, consents for Alice: a standing
+      // payment writes, so its Approver is not its Subject (D37, D1497).
+      recipients: { subjects: [{ iss: as.asUrl, sub: "alice" }], agents: ["subagent-invoice-extractor"] },
       per_instance_lifetime_s: t.perInstanceLifetimeS ?? 900,
       max_active: t.maxActive ?? 3,
       rate_per_min: 30,
@@ -161,7 +163,7 @@ async function propose(stack: DemoStack, t: ProposalTerms = {}) {
   return { status: page.status, html, decide };
 }
 
-/** Bob consents, on the approval surface, to a template under the shipped Dispatch Policy; returns its id. */
+/** Bob consents, on the approval surface, to a template under the shipped Dispatch Policy for Alice; returns its id. */
 async function consentTemplate(stack: DemoStack, t: ProposalTerms = {}): Promise<string> {
   const { status, html, decide } = await propose(stack, t);
   expect(status, html).toBe(200);

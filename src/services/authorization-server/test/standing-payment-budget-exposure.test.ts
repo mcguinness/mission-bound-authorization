@@ -169,9 +169,11 @@ afterAll(() => {
 });
 
 /**
- * The template proposal. `approver` names whose recipients it lists: the
- * instances' Subject is the consenting Approver, and Alice's instances are
- * the ones Bob may approve a write-bearing successor for.
+ * The template proposal. `subject` names whose recipients it lists: the
+ * instances' Subject. Bob, holding the approver role, consents for Alice: a
+ * standing payment writes, so its Approver is not its Subject (D37, D1497),
+ * and Alice's instances are the ones Bob may approve a write-bearing
+ * successor for.
  */
 const proposal = (subject: string, issuer = ISSUER) => ({
   template_version: `sp-exposure-${seq++}`,
@@ -194,7 +196,7 @@ const proposal = (subject: string, issuer = ISSUER) => ({
 });
 
 async function propose(
-  subject = "bob",
+  subject = "alice",
   issuer = ISSUER,
   over: Record<string, unknown> = {},
 ): Promise<string> {
@@ -243,10 +245,10 @@ async function decideConsent(
   };
 }
 
-/** A template the Approver `sub` consented to, for instances acting for `sub`. */
+/** A template Bob consented to, for instances acting for `sub` (D37, D1497). */
 async function consented(sub: string): Promise<string> {
   const id = await propose(sub);
-  const headers = login(id, sub);
+  const headers = login(id, "bob");
   const { revision } = await consentPage(id, headers);
   const decided = await decideConsent(id, headers, revision);
   expect(decided.status, JSON.stringify(decided.body)).toBe(201);
@@ -567,7 +569,7 @@ async function consentAfterRaise(
   const kernelFile = join(dir, "kernel.db");
   const first = await bootAt(ring, kernelFile, POLICY, [POLICY], TERMS.budget.limit);
   try {
-    const v1 = await propose("bob", issuer);
+    const v1 = await propose("alice", issuer);
     const bob = login(v1, "bob");
     const shown = await consentPage(v1, bob, issuer);
     expect((await decideConsent(v1, bob, shown.revision, issuer)).status).toBe(201);
@@ -576,7 +578,7 @@ async function consentAfterRaise(
   }
   const restarted = await bootAt(ring, kernelFile, next, [POLICY, next], limit);
   try {
-    const v2 = await propose("bob", issuer, {
+    const v2 = await propose("alice", issuer, {
       dispatch_policy: { id: "sp-exposure", version: next.version },
       ...(ceiling ? { ceiling } : {}),
     });
@@ -1107,13 +1109,14 @@ describe("a separately configured consumption-bound floor at standing-payment co
   });
 
   it("refuses a consent that meets the payment action's floor but not the consumption bound's, creating no template, and records both floors on a consent that meets them", async () => {
+    // Bob, holding the approver role, consents for Alice (D37, D1497).
     const id = await propose("alice", SEPARATE_FLOOR_ISSUER);
-    const mfa = login(id, "alice");
+    const mfa = login(id, "bob");
     const page = await consentPage(id, mfa, SEPARATE_FLOOR_ISSUER);
     const refused = await decideConsent(id, mfa, page.revision, SEPARATE_FLOOR_ISSUER);
     expect(refused.status, JSON.stringify(refused.body)).toBe(403);
     expect(refused.body.error).toBe("access_denied");
-    const stronger = browserApprovalHeaders(SESSIONS, id, { sub: "alice", acr: "stronger-mfa", auth_time: FIXTURE_LOGIN_TIME }, "");
+    const stronger = browserApprovalHeaders(SESSIONS, id, { sub: "bob", acr: "stronger-mfa", auth_time: FIXTURE_LOGIN_TIME }, "");
     const again = await consentPage(id, stronger, SEPARATE_FLOOR_ISSUER);
     const consented = await decideConsent(id, stronger, again.revision, SEPARATE_FLOOR_ISSUER);
     expect(consented.status, JSON.stringify(consented.body)).toBe(201);

@@ -615,7 +615,9 @@ describe("mission-dispatch grant at /token (@spec mission-template#dispatch)", (
       ceiling: DERIVATION_POLICY.ceiling,
       dispatch_policy: { id: "wide-reconciliation", version: "1" },
       dispatchers: ["ap-agent"],
-      recipients: { subjects: [{ iss: ISSUER, sub: "bob" }], agents: ["subagent-invoice-extractor"] },
+      // Bob, holding the approver role, consents for Alice: the ceiling
+      // writes, so its Approver is not its Subject (D37, D1497).
+      recipients: { subjects: [{ iss: ISSUER, sub: "alice" }], agents: ["subagent-invoice-extractor"] },
       per_instance_lifetime_s: 900,
       max_active: 5,
       rate_per_min: 30,
@@ -655,10 +657,18 @@ describe("mission-dispatch grant at /token (@spec mission-template#dispatch)", (
     expect(as.templateStore.dispatchesSince(template_id, "1970-01-01T00:00:00.000Z")).toBe(0);
   });
 
-  it("recipient_not_allowed: the established Subject (the template's approver) is not in recipients.subjects (@spec mission-template#the-mission-template)", async () => {
+  it("recipient_not_allowed: with several listed Subjects, the established Subject (the template's approver) is not in recipients.subjects (@spec mission-template#the-mission-template)", async () => {
+    // A sole listed Subject is the instance's Subject (D1497), so the
+    // template lists two, neither of them its approver.
     const created = await createTemplateAdmin({
       ...readOnlyTemplateBody(),
-      recipients: { subjects: [{ iss: ISSUER, sub: "carol" }], agents: ["subagent-invoice-extractor"] },
+      recipients: {
+        subjects: [
+          { iss: ISSUER, sub: "carol" },
+          { iss: ISSUER, sub: "alice" },
+        ],
+        agents: ["subagent-invoice-extractor"],
+      },
     });
     const { template_id } = (await created.json()) as { template_id: string };
     const missionsBefore = as.kernel.allMissions().length;
@@ -806,7 +816,9 @@ describe("a Dispatch never grants a prohibited class, one witness per predicate 
       ceiling: DERIVATION_POLICY.ceiling,
       dispatch_policy: { id: "wide-reconciliation", version: "1" },
       dispatchers: ["ap-agent"],
-      recipients: { subjects: [{ iss: ISSUER, sub: "bob" }], agents: ["subagent-invoice-extractor"] },
+      // Bob, holding the approver role, consents for Alice: the ceiling
+      // writes, so its Approver is not its Subject (D37, D1497).
+      recipients: { subjects: [{ iss: ISSUER, sub: "alice" }], agents: ["subagent-invoice-extractor"] },
       per_instance_lifetime_s: 900,
       max_active: 5,
       rate_per_min: 30,

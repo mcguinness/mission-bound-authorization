@@ -179,11 +179,12 @@ function authServer(stack: DemoStack) {
 }
 
 /**
- * `subject` (Bob unless named) consents, once, on the approval surface, to
- * the standing-payment template whose instances act for `subject` through
- * `agent`; returns its id.
+ * Bob, holding the approver role, consents, once, on the approval surface, to
+ * the standing-payment template whose instances act for `subject` (Alice
+ * unless named) through `agent`; returns its id. A standing payment writes,
+ * so its Approver is not its Subject (D37, D1497).
  */
-async function consentTemplate(stack: DemoStack, subject = "bob", agent = "subagent-invoice-extractor"): Promise<string> {
+async function consentTemplate(stack: DemoStack, subject = "alice", agent = "subagent-invoice-extractor"): Promise<string> {
   const as = authServer(stack);
   const proposed = await fetch(`${as.asUrl}/templates/proposals`, {
     method: "POST",
@@ -211,7 +212,7 @@ async function consentTemplate(stack: DemoStack, subject = "bob", agent = "subag
   const { proposal_id } = (await proposed.json()) as { proposal_id: string };
   expect(proposed.status).toBe(201);
   const { sessions } = as.approverConsole as ApprovalConsole;
-  const { cookie, csrf } = sessions.establish(proposal_id, { sub: subject, acr: "mfa", auth_time: Math.floor(Date.now() / 1000) });
+  const { cookie, csrf } = sessions.establish(proposal_id, { sub: "bob", acr: "mfa", auth_time: Math.floor(Date.now() / 1000) });
   const page = await fetch(`${as.asUrl}/templates/proposals/${proposal_id}`, { headers: { cookie } });
   expect(page.status).toBe(200);
   const decided = await fetch(`${as.asUrl}/templates/proposals/${proposal_id}/decide`, {
