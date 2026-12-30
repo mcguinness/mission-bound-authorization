@@ -25,8 +25,9 @@
  *   evaluation reads a delegate's depth from), and to the clients
  *   enrolled, in either role, for the Mission's
  *   enforcement scope: an enrolled scope that some entry of the Mission's
- *   Authority Set overlaps, under the matcher Mission Status scopes its
- *   entries with. Any other caller, and an unknown Mission, get
+ *   effective Authority Set overlaps, under the matcher Mission Status scopes
+ *   its entries with, the deployment's registrations included. Any other
+ *   caller, and an unknown Mission, get
  *   one `not_found`.
  * - Minting checks (`join_failed`, 403): the Mission is `active`; the
  *   `audience` names a client enrolled in the PDP role for its enforcement
@@ -265,12 +266,22 @@ export class JoinAssertionService {
    * Whether `clientId` is enrolled for a scope some entry of the Mission's
    * Authority Set overlaps, holding `role` where one is named. With no role
    * named, either role is enough: join-assertion visibility.
+   *
+   * @spec mission-base#subset condition 3, containment#containment (Stage 4
+   * W4-1, D1494): read as Mission Status scopes its entries, over the
+   * effective set, so an entry containment or discharge removed reaches no
+   * scope, and with the deployment's registrations, so an entry of a
+   * deployment-defined type reaches only where its registration places it.
    */
   private enrolledFor(clientId: string, record: MissionRecord, role?: JoinEnrollmentRole): boolean {
     const enrollee = this.deps.enrollment(clientId);
     if (!enrollee || (role !== undefined && !enrollee.roles.includes(role))) return false;
     const scopes = enrollee.enforcementScopes;
-    return scopes.length > 0 && record.authority_set.some((e) => scopes.some((s) => entryOverlapsResource(e, s)));
+    const types = this.deps.kernel.deploymentTypes();
+    return (
+      scopes.length > 0 &&
+      this.deps.kernel.effectiveAuthoritySet(record).some((e) => scopes.some((s) => entryOverlapsResource(e, s, types)))
+    );
   }
 
   /** @spec authority-server#join-assertion-request (#1591, D708): the `audience` takes an enrollee holding the PDP role. */
