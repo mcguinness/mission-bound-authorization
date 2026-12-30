@@ -408,6 +408,29 @@ describe("D37 at the template consent routes, and the token endpoint's Subject (
     expect([denied.status, await denied.json()]).toEqual([200, { proposal_id: id, state: "denied" }]);
   });
 
+  it("refuses at the human consent a report.write template Alice consents to for herself, 403 with the D37 description, no template created: the floor classifies report.write consequential_write, though no write list names it (D1498)", async () => {
+    const reportWrite = { type: "mission_resource_access", resource: "http://localhost:4410/api", actions: ["reports:report.write"] };
+    const proposed = await post("/templates/proposals", { ...templateBody(undefined, ["alice"]), ceiling: [reportWrite] });
+    const { proposal_id: id } = (await proposed.json()) as { proposal_id: string };
+    expect(proposed.status).toBe(201);
+    const alice = browserApprovalHeaders(SESSIONS, id, { sub: "alice" }, "");
+    const page = await fetch(`${issuer}/templates/proposals/${id}`, { headers: alice });
+    // A page rendered to her holds a revision she could decide under; one refused holds none.
+    const revision = page.status === 200 ? await renderedTemplateRevision(issuer, id, alice) : "none-rendered";
+    const decided = await post(`/templates/proposals/${id}/decide`, { decision: "approve", render_revision: revision }, alice);
+    expect({
+      page: page.status,
+      status: decided.status,
+      body: await decided.json(),
+      created: as.templateStore.getByApprovalEvent(`apev_${id}`),
+    }).toEqual({
+      page: 403,
+      status: 403,
+      body: { error: "access_denied", error_description: "write-bearing missions require a distinct approver" },
+      created: undefined,
+    });
+  });
+
   it("control: at the human consent a distinct Approver holding the role, who approves for the listed Subject, consents the same write-bearing ceiling (Bob for Alice), creating the template", async () => {
     const proposed = await post("/templates/proposals", templateBody(undefined, ["alice"]));
     const { proposal_id: id } = (await proposed.json()) as { proposal_id: string };
