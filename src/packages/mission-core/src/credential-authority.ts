@@ -23,6 +23,7 @@ import {
   validCommonConstraint,
 } from "./common-constraints.js";
 import { compareAmounts, isCurrencyCode, isValidAmount } from "./decimal-amount.js";
+import { actionsOf } from "./entry-actions.js";
 import { entryMatchesTarget, resourceMatchViolation } from "./operation-target.js";
 import {
   type RegisteredEntryTypes,
@@ -260,11 +261,10 @@ export function parseCredentialAuthority(
       if (matchViolation !== undefined) {
         throw new CredentialAuthorityError(`${at}: ${matchViolation}; not enforceable here`);
       }
-      if (
-        !Array.isArray(raw.actions) ||
-        raw.actions.length === 0 ||
-        !raw.actions.every(nonEmptyString)
-      ) {
+      // The one rule for whether actions are named (D1497), each a
+      // non-empty identifier here.
+      const named = actionsOf(raw);
+      if (named === undefined || !named.every(nonEmptyString)) {
         throw new CredentialAuthorityError(
           `${at}.actions must be a non-empty array of action identifiers`,
         );
@@ -284,7 +284,7 @@ export function parseCredentialAuthority(
         ...(raw.resource_match === "exact" || raw.resource_match === "prefix"
           ? { resource_match: raw.resource_match }
           : {}),
-        actions: [...raw.actions],
+        actions: [...named],
         ...(resourceContract !== undefined ? { resource_contract: resourceContract } : {}),
         ...(constraints !== undefined ? { constraints } : {}),
       };

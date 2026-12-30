@@ -11,6 +11,7 @@ import {
   validCommonConstraint,
 } from "./common-constraints.js";
 import { compareAmounts, isCurrencyCode, isValidAmount } from "./decimal-amount.js";
+import { namesActions } from "./entry-actions.js";
 import {
   carriesHttpUserinfo,
   isAbsoluteUri,
@@ -621,9 +622,9 @@ export function resourceWithin(
   return prefixAdmits(reference.resource, candidate.resource);
 }
 
-/** Whether an entry's `actions` is absent, not an array, or empty: it names no action. */
+/** Whether an entry names no action under the one rule ({@link namesActions}, D1497). */
 function namesNoAction(entry: AuthorityEntry): boolean {
-  return !Array.isArray(entry.actions) || entry.actions.length === 0;
+  return !namesActions(entry);
 }
 
 /**
@@ -688,8 +689,9 @@ export function isSubsetEntry(
   // reference is never narrowing." Exact equality, absent only against
   // absent; a malformed value on either side equals nothing.
   if (!sameResourceContract(candidate.resource_contract, granted.resource_contract)) return false;
-  // An entry naming no action, its `actions` absent or empty (another type's
-  // may omit them, RFC 9396 Section 2.2), compared without its type's
+  // An entry naming no action, its `actions` absent, empty or holding a
+  // non-string element (another type's may omit them, RFC 9396 Section 2.2;
+  // D1497), compared without its type's
   // registration, has no action to narrow: it is within only an entry
   // byte-identical to it under the canonical form, as an entry carrying an
   // unsupported member is above, so it is never within another entry because

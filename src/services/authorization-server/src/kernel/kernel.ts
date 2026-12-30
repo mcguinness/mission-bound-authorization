@@ -17,6 +17,7 @@ import {
   type JsonValue,
   NARROWING_IN_FULL,
   type NarrowingDeclaration,
+  namesActions,
   proposalHash,
   type ResourceContractDeclarations,
   submissionEvidenceCommitment,
@@ -5748,11 +5749,11 @@ export class MissionKernel {
         continue;
       }
       if (removal.whole) continue; // a selector with no actions -> entry dropped
-      // @spec mission#other-types (D1494): an entry naming no action, its
-      // `actions` absent (another type's may, RFC 9396 Section 2.2), cannot
-      // show which of its authority the selector leaves, so it is dropped as
-      // contained, never kept whole and never a throw.
-      if (!Array.isArray(entry.actions)) continue;
+      // @spec mission#other-types (D1494, D1497): an entry naming no action
+      // under the one rule (another type's may omit `actions`, RFC 9396
+      // Section 2.2) cannot show which of its authority the selector leaves,
+      // so it is dropped as contained, never kept whole and never a throw.
+      if (!namesActions(entry)) continue;
       const actions = entry.actions.filter((a) => !removal.actions.has(a));
       if (actions.length === 0) continue; // every action contained -> entry dropped
       if (actions.length === entry.actions.length) {

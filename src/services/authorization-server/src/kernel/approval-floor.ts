@@ -26,7 +26,7 @@
  * published floor names refuses: like unclassified authority, it fails closed.
  */
 
-import { entryOverlapsResource, resourceWithin } from "@mission/core";
+import { actionsOf, entryOverlapsResource, namesActions, resourceWithin } from "@mission/core";
 import {
   CONSUMPTION_BOUND_CLASS,
   type ApprovalFloor,
@@ -141,15 +141,14 @@ export function crossDomainAt(policy: ApprovalFloorPolicy, entry: AuthorityEntry
  * whether authority is write-bearing, so its approval needs an Approver
  * distinct from the Subject who may approve writes. An entry is when it names
  * one of `writes`, the write actions of the surface deciding, or names no
- * action: `actions` absent, which RFC 9396 permits, empty, or not an array.
- * Such an entry states authority no classification has classified, so it may
- * write until classified, and none of the three qualifies for a less
+ * action under the one rule ({@link namesActions}, D1497): `actions` absent,
+ * which RFC 9396 permits, empty, not an array, or holding a non-string
+ * element. Such an entry states authority no classification has classified,
+ * so it may write until classified, and none of these qualifies for a less
  * restrictive approval path.
  */
 export function isWriteBearing(entries: readonly { actions?: unknown }[], writes: ReadonlySet<string>): boolean {
-  return entries.some(
-    (e) => !Array.isArray(e.actions) || e.actions.length === 0 || e.actions.some((a) => typeof a === "string" && writes.has(a)),
-  );
+  return entries.some((e) => actionsOf(e)?.some((a) => writes.has(a)) ?? true);
 }
 
 /**
@@ -203,8 +202,7 @@ export function evaluateApprovalFloor(
     // since a classification names actions: unclassified, and refused
     // (@spec mission-base#subset, Stage 3 W1a review). RFC 9396 makes
     // `actions` optional, and a deployment-defined type need not require it.
-    const actions: readonly unknown[] = Array.isArray(entry.actions) ? entry.actions : [];
-    if (actions.length === 0) {
+    if (!namesActions(entry)) {
       return {
         outcome: "refused",
         reason: `the approval-authentication floor's classification names no action of the entry at ${placeOf(entry)}; unclassified authority is refused`,

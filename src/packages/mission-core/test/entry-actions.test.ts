@@ -30,7 +30,12 @@ describe("namesActions: one rule for whether an entry names actions (@spec resou
       "a null element": false,
       strings: true,
     });
-    expect([namesActions(null), namesActions(undefined), namesActions(42), namesActions(["a"])]).toEqual([false, false, false, false]);
+    expect([
+      namesActions(null),
+      namesActions(undefined),
+      namesActions(42),
+      namesActions(["a"]),
+    ]).toEqual([false, false, false, false]);
   });
 
   it("actionsOf returns the actions where the entry names them, else undefined", () => {

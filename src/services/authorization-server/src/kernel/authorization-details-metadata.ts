@@ -22,6 +22,7 @@ import {
   isCurrencyCode,
   isImplementedCommonConstraint,
   isValidAmount,
+  namesActions,
   refusedEntryMember,
   resourceContractViolation,
   resourceMatchViolation,
@@ -533,18 +534,15 @@ export function entryTypeViolation(entry: object, supported: (type: string) => b
 }
 
 /**
- * @spec resource-access#entry-validation (#1376, D1494): the
+ * @spec resource-access#entry-validation (#1376, D1494, D1497): the
  * `mission_resource_access` entry names the operations it grants in
- * `actions`, a non-empty array of strings; absent or empty, it names none.
- * One rule, read at proposal intake ({@link validateMissionResourceAccessSchema})
+ * `actions`, a non-empty array of strings ({@link namesActions}, the one rule
+ * every reader of actions applies); otherwise it names none. Read at
+ * proposal intake ({@link validateMissionResourceAccessSchema})
  * and by a template ceiling's checks. Returns the violation, or undefined.
  */
 export function actionsViolation(entry: object): string | undefined {
-  const actions = (entry as { actions?: unknown }).actions;
-  if (!Array.isArray(actions) || actions.length === 0 || !actions.every((a) => typeof a === "string")) {
-    return "actions must be a non-empty array of strings";
-  }
-  return undefined;
+  return namesActions(entry) ? undefined : "actions must be a non-empty array of strings";
 }
 
 /**

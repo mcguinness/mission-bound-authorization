@@ -24,6 +24,7 @@
 import type { AuthorityEntry } from "./authority-entry.js";
 import { resourceWithin } from "./authority-subset.js";
 import { compareAmounts, isCurrencyCode, isValidAmount } from "./decimal-amount.js";
+import { actionsOf } from "./entry-actions.js";
 import { isEnforceablePrefixBase, prefixAdmits } from "./operation-target.js";
 import {
   locationsInclude,
@@ -423,9 +424,10 @@ export function scopeValueSafeForEntry(value: ScopeValueMapping, entry: unknown)
   const rights = { resource: value.rights.resource, resource_match: value.rights.match };
   if (!resourceWithin(rights, { resource: e.resource, resource_match: e.resource_match }))
     return false;
-  // 2. actions: no aggregation.
-  if (!Array.isArray(e.actions)) return false;
-  const actions = e.actions as unknown[];
+  // 2. actions: no aggregation. An entry naming no action under the one
+  // rule (D1497) projects nothing.
+  const actions = actionsOf(e);
+  if (actions === undefined) return false;
   if (!value.rights.actions.every((a) => actions.includes(a))) return false;
   // 4. the contract is preserved: never dropped by projecting to `scope`.
   if (e.resource_contract !== undefined) {

@@ -249,6 +249,7 @@ export {
   dpopProofIatAcceptableAt,
   newDpopProofReplay,
 } from "./dpop-replay.js";
+export { actionsOf, namesActions } from "./entry-actions.js";
 export {
   EVALUATION_CONTEXT_BINDING_EXTENSION,
   EVALUATION_CONTEXT_GRANULARITIES,

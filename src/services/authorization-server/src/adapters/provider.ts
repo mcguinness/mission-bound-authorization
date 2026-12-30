@@ -83,6 +83,7 @@ import { loadReusableGrant, missionInteractionPolicy, ORDINARY_REQUEST_REFUSAL }
 import { acceptsBaseOnly, implementsLayers, layersOf, type MissionLayers, missionRequested } from "./mission-layers.js";
 import { type GovernedResourcePolicy, governedResourceRefusal, isMissionGovernedResource } from "./governed-resources.js";
 import {
+  actionsOf,
   type ActivationPolicyRef,
   delegatedRoutingRefusal,
   earlyScopeRefusal,
@@ -90,6 +91,7 @@ import {
   isSubsetEntry,
   isSubsetSetUnderIgnoringCapabilitySources,
   type MissionAccessProfile,
+  namesActions,
   projectScope,
   readMissionAccessProfile,
   type RegisteredEntryTypes,
@@ -5980,7 +5982,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       const mayLearn = (p: Principal, derived?: readonly AuthorityEntry[]): boolean => {
         if (!derived || !strengthMet(p) || !approvesFor(p) || !distinct(p, derived)) return false;
         const classified = derived
-          .map((e) => ({ ...e, actions: (Array.isArray(e.actions) ? e.actions : []).filter((a) => actionClassesAt(opts.approvalFloor, e, a) !== undefined) }))
+          .map((e) => ({ ...e, actions: (actionsOf(e) ?? []).filter((a) => actionClassesAt(opts.approvalFloor, e, a) !== undefined) }))
           .filter((e) => e.actions.length > 0);
         if (floorFor(p, classified).outcome === "refused") return false;
         try {
@@ -10685,7 +10687,7 @@ function requestNarrowed(
 ): boolean {
   const builtIn = derived.filter((d) => d.type === "mission_resource_access").map(withoutAttachedMembers);
   return requested.some((entry) => {
-    if (entry.type !== "mission_resource_access" || !Array.isArray(entry.actions)) {
+    if (entry.type !== "mission_resource_access" || !namesActions(entry)) {
       const same = candidateHash(issuer, [entry]);
       return !derived.some((d) => candidateHash(issuer, [d]) === same);
     }

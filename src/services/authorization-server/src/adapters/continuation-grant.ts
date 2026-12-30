@@ -59,6 +59,7 @@ import {
   isSubsetSetIgnoringCapabilitySources,
   isSubsetEntry,
   isSubsetSetUnderIgnoringCapabilitySources,
+  namesActions,
   projectScope,
   narrowingPermits,
   type RegisteredEntryTypes,
@@ -1283,12 +1284,8 @@ export function presentedTokenAuthority(
     const definition = registeredTypeOf(e, registered);
     if (definition !== undefined) return registeredDefinitionViolation(e, definition) === undefined;
     const entry = e as Record<string, unknown>;
-    return (
-      typeof entry.type === "string" &&
-      typeof entry.resource === "string" &&
-      Array.isArray(entry.actions) &&
-      entry.actions.every((a) => typeof a === "string")
-    );
+    // The one rule for whether actions are named (D1497).
+    return typeof entry.type === "string" && typeof entry.resource === "string" && namesActions(entry);
   };
   if (!Array.isArray(raw) || raw.length === 0 || !raw.every(wellFormed)) return undefined;
   return raw as AuthorityEntry[];

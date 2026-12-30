@@ -24,7 +24,7 @@
  * never dropped.
  */
 
-import { canonicalize, isSubsetEntry, type ResourceContractDeclarations, resourceContractViolation, resourceWithin } from "@mission/core";
+import { canonicalize, isSubsetEntry, namesActions, type ResourceContractDeclarations, resourceContractViolation, resourceWithin } from "@mission/core";
 import { MISSION_RESOURCE_ACCESS_TYPE } from "./authorization-details-metadata.js";
 import { IntentError } from "./intent.js";
 import type { AuthorityEntry } from "./types.js";
@@ -35,21 +35,21 @@ function refuse(message: string): never {
 
 /**
  * @spec resource-access#resource-contract, resource-access#entry-validation,
- * mission#other-types (D1494): the one rule each reader below applies to an
- * entry's `actions`, at a new approval and for carried authority. A contract
- * covers operations, which an entry of the operation-based type,
- * `mission_resource_access`, names in `actions`. Such an entry at a resource a
- * declaration covers, or carrying `resource_contract`, that names no action
- * (`actions` absent, empty or not an array) is refused, before anything is
- * written. An entry of another type may omit `actions` (RFC 9396 Section 2.2)
- * and its members are its own type's (#2019 review), so one naming no action
- * is left as it stands: no contract is recorded in it or resolved for it.
- * True when the readers read the entry's actions.
+ * mission#other-types (D1494, D1497): the one rule each reader below applies
+ * to an entry, at a new approval and for carried authority. A contract covers
+ * operations, which an entry of the operation-based type,
+ * `mission_resource_access`, names in `actions`, so the type is read first:
+ * an entry of another type is never contract-read, whatever its `actions` and
+ * whether or not it carries `resource_contract`, since its members are its own
+ * type's (#2019 review, D1341, D1342) and it may omit `actions` (RFC 9396
+ * Section 2.2). An operation-based entry at a resource a declaration covers,
+ * or carrying `resource_contract`, that names no action under the one rule
+ * ({@link namesActions}) is refused, before anything is written. True when the
+ * readers read the entry.
  */
 function contractsRead(entry: AuthorityEntry, contracts: ResourceContractDeclarations): boolean {
-  const actions = (entry as { actions?: unknown }).actions;
-  if (Array.isArray(actions) && actions.length > 0) return true;
   if (entry.type !== MISSION_RESOURCE_ACCESS_TYPE) return false;
+  if (namesActions(entry)) return true;
   if (entry.resource_contract !== undefined || contracts.declarations.some((d) => resourceWithin(entry, d))) {
     refuse("an entry at a resource with a resource contract names no action; its actions are the operations a contract covers");
   }

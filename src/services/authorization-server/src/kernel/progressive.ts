@@ -40,6 +40,7 @@ import {
   isSubsetSetIgnoringCapabilitySources,
   isValidAmount,
   type JsonValue,
+  namesActions,
   parseRfc3339Instant,
   proposalHash,
   ResourceContractDeclarations,
@@ -207,8 +208,7 @@ export function consentedCeilingEntries(consent: CeilingConsent): AuthorityEntry
   const resources: string[] = [];
   for (const e of entries) {
     const resource = (e as { resource?: unknown } | null)?.resource;
-    const actions = (e as { actions?: unknown } | null)?.actions;
-    if (typeof resource !== "string" || !Array.isArray(actions) || actions.length === 0) {
+    if (typeof resource !== "string" || !namesActions(e)) {
       throw new IntentError("invalid_request", "each authority_ceiling entry needs a resource and actions");
     }
     resources.push(resource);
@@ -1259,13 +1259,13 @@ interface WidenedPair {
 function widenedPairs(requested: readonly AuthorityEntry[], effective: readonly AuthorityEntry[]): WidenedPair[] {
   const out: WidenedPair[] = [];
   for (const e of requested) {
-    // An entry naming no action, its `actions` absent or empty (another
-    // type's may, RFC 9396 Section 2.2), widens no action by name. It is
+    // An entry naming no action under the one rule (another type's may omit
+    // `actions`, RFC 9396 Section 2.2; D1497) widens no action by name. It is
     // within only an identical entry (isSubsetEntry), and every consented
     // ceiling entry names actions (consentedCeilingEntries), so the ceiling
     // test answers it out_of_ceiling and it is never adjudicated by policy
     // (D1494).
-    if (!Array.isArray(e.actions)) continue;
+    if (!namesActions(e)) continue;
     for (const action of e.actions) {
       if (!isSubsetSetIgnoringCapabilitySources([{ ...e, actions: [action] }], effective as AuthorityEntry[])) {
         out.push({ resource: e.resource, action });

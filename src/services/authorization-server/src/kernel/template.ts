@@ -34,6 +34,7 @@ import {
   isAbsoluteUri,
   type JsonValue,
   MISSION_TEMPLATE_TYP,
+  namesActions,
   proposalHash,
   refusedEntryMember,
   ResourceContractDeclarations,
@@ -1217,16 +1218,16 @@ export function dispatchFromTemplate(
 
   // d. Prohibited-class guard: refuse high-consequence actions regardless of
   // ceiling membership. @spec mission#approval-authentication,
-  // mission#other-types (D1435, D1494): first, whatever the deployment's
-  // dispatch-prohibited list, an entry naming no action, its `actions` absent
-  // or empty (another type's may), states authority no classification names,
+  // mission#other-types (D1435, D1494, D1497): first, whatever the
+  // deployment's dispatch-prohibited list, an entry naming no action under the
+  // one rule (another type's may omit `actions`), states authority no classification names,
   // which the approval floor refuses at every human approval and which may
   // carry a prohibited action for all this guard can tell, so no instance
   // holds one. @spec mission-template#prohibited-classes (#813): under the
   // `standing-payment-dispatch` capability, a standing-payment template's
   // instance goes through the capability-aware admission instead; every
   // other dispatch keeps the configured refusal unchanged.
-  if (final.some((e) => !Array.isArray(e.actions) || e.actions.length === 0)) {
+  if (final.some((e) => !namesActions(e))) {
     throw new DispatchError("dispatch_prohibited_class", "instance authority includes an entry naming no action, which no classification names");
   }
   if (standing && input.standingPayment) {
