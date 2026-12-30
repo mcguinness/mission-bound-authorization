@@ -1480,3 +1480,46 @@ describe("a same-id floor tightened after consent is not met by the retained con
     expect(mission.state).toBe("active");
   });
 });
+
+describe("a standing-payment template stored before D37 at consent, or holding an entry naming no action (@spec mission#approval-authentication, mission-template#dispatch, mission-template#prohibited-classes, D37, D1497)", () => {
+  /** What a Dispatch did: committed, or refused with the error's class and code or reason. */
+  const outcomeOf = (run: () => unknown): string => {
+    try {
+      run();
+      return "committed";
+    } catch (e) {
+      if (e instanceof IntentError) return `IntentError ${e.code}`;
+      if (e instanceof DispatchError) return `DispatchError ${e.reason}`;
+      return `${(e as Error).name}: ${(e as Error).message}`;
+    }
+  };
+
+  it("refuses a Dispatch for the Subject who is the template's Approver of record and its consenting human, though that Subject holds the approver role, committing nothing and leaving the template unchanged; the same template consented for Alice by another Approver dispatches", () => {
+    const control = consentTo();
+    const t = consentTo();
+    tamper(t.id, { approver_sub: "alice", consent_provenance_json: JSON.stringify(humanConsent("alice")) });
+    const stored = store.get(t.id);
+    const before = missionCount();
+    const roles = { approverRoleSubs: new Set(["human-approver", "alice"]) };
+    expect({ selfApproved: outcomeOf(() => dispatch(t.id, roles)), created: missionCount() - before, stored: store.get(t.id) }).toEqual({
+      selfApproved: "IntentError access_denied",
+      created: 0,
+      stored,
+    });
+    expect(outcomeOf(() => dispatch(control.id, roles))).toBe("committed");
+  });
+
+  it("refuses dispatch_prohibited_class, never a crash, a Dispatch from a stored standing-payment ceiling holding an entry naming no action, its actions empty or absent, committing nothing", () => {
+    const outcomes: Record<string, unknown> = {};
+    for (const [label, extra] of [
+      ["empty", { type: "mission_resource_access", resource: RESOURCE, actions: [] }],
+      ["absent", { type: "mission_resource_access", resource: RESOURCE }],
+    ] as const) {
+      const t = consentTo();
+      tamper(t.id, { ceiling_json: JSON.stringify([paymentEntry(), extra]) });
+      const before = missionCount();
+      outcomes[label] = [outcomeOf(() => dispatch(t.id)), missionCount() - before];
+    }
+    expect(outcomes).toEqual({ empty: ["DispatchError dispatch_prohibited_class", 0], absent: ["DispatchError dispatch_prohibited_class", 0] });
+  });
+});
