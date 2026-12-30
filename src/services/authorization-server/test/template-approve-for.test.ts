@@ -343,6 +343,55 @@ describe("the template approve-for check passes a listed Subject only as the Mis
   });
 });
 
+describe("a consent retried under an approval event is the same Approver's, or refused (@spec mission#approval-event, mission-template#template-consent, #829, D1497 round 2)", () => {
+  it("returns the template to its own Approver's retry, and refuses another Approver's retry under the same approval event access_denied, handing back nothing and creating nothing", () => {
+    const first = body("bob", ["alice"], [READ]);
+    const made = consent(first);
+    if (!("created" in made)) throw new Error(`seed consent refused: ${made.refused}`);
+    const retried = consent({ ...first });
+    // Dana retries Bob's approval event with Dana as the Approver: no approve-for check runs before the idempotency return.
+    const other = consent({ ...first, approver: { iss: ISS, sub: "dana" } });
+    expect({
+      retried: "created" in retried ? retried.created.id === made.created.id : retried.refused,
+      other: "created" in other ? `handed ${other.created.approver.sub}'s template` : other.refused,
+      stored: store.getByApprovalEvent(first.approval_event_id)?.approver.sub,
+    }).toEqual({ retried: true, other: ACCESS_DENIED, stored: "bob" });
+  });
+
+  it("refuses the other Approver where the approval event's template is created between the idempotency read and the write, handing back nothing", () => {
+    const first = body("bob", ["alice"], [READ]);
+    const made = consent(first);
+    if (!("created" in made)) throw new Error(`seed consent refused: ${made.refused}`);
+    // A store whose idempotency read misses once, as if another consent wrote the event concurrently.
+    let missed = false;
+    const racing = Object.create(store, {
+      getByApprovalEvent: {
+        value: (event: string) => {
+          if (!missed) {
+            missed = true;
+            return undefined;
+          }
+          return store.getByApprovalEvent(event);
+        },
+      },
+    }) as TemplateStore;
+    // Alice, consenting a read for herself, passes every check before the write.
+    let outcome: string;
+    try {
+      const t = createTemplate(racing, { ...body("alice", ["alice"], [READ]), approval_event_id: first.approval_event_id }, {
+        ...kernel.authoritySourceOptions(),
+        dispatchPolicies: REGISTRY,
+        approverRoleSubs: ROLE,
+        approverApprovesFor: APPROVES_FOR,
+      } as never);
+      outcome = `handed ${t.approver.sub}'s template`;
+    } catch (e) {
+      outcome = refusalOf(e);
+    }
+    expect({ missed, outcome, stored: store.getByApprovalEvent(first.approval_event_id)?.approver.sub }).toEqual({ missed: true, outcome: ACCESS_DENIED, stored: "bob" });
+  });
+});
+
 describe("approve-for authority at the template consent routes and the token endpoint (@spec mission#approval-event, mission-template#template-consent, mission-template#grant-type, D1497)", () => {
   const CLIENT = "af-dispatch-agent";
   const SESSIONS = new ApprovalSessionStore();
@@ -571,5 +620,20 @@ describe("approve-for authority at the template consent routes and the token end
       human: [400, { error: "invalid_request", error_description: "the subject is not a principal of this deployment's issuer namespace" }, undefined],
       pending: 200,
     });
+  });
+
+  it("the administrative stand-in hands Bob's retry of his approval event his template, and refuses Dana's retry of it 400 access_denied, handing back no template", async () => {
+    const event = "af-retry-admin";
+    const first = await post("/templates", templateBody("bob", ["alice"], [READ], event));
+    const { template_id: id } = (await first.json()) as { template_id: string };
+    expect(first.status).toBe(201);
+    const bobAgain = await post("/templates", templateBody("bob", ["alice"], [READ], event));
+    const dana = await post("/templates", templateBody("dana", ["alice"], [READ], event));
+    const danaBody = (await dana.json()) as { error?: string; template_id?: string };
+    expect({
+      bobAgain: [bobAgain.status, ((await bobAgain.json()) as { template_id?: string }).template_id === id],
+      dana: [dana.status, danaBody.error, danaBody.template_id],
+      stored: as.templateStore.getByApprovalEvent(event)?.approver.sub,
+    }).toEqual({ bobAgain: [201, true], dana: [400, "access_denied", undefined], stored: "bob" });
   });
 });
