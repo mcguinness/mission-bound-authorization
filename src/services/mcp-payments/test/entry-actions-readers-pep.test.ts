@@ -74,7 +74,7 @@ const tokenFor = (m: MissionView): TokenFacts => ({
     authority_hash: m.authority_hash,
     expires_at: "2100-01-01T00:00:00Z", // date-literal: controlled-clock
     approval_basis: { type: "direct" },
-  } as TokenFacts["missionClaim"],
+  } as NonNullable<TokenFacts["missionClaim"]>,
   cnfJkt: "jkt-1",
   credentialAuthority: ALL_ACTIONS_CREDENTIAL,
 });
