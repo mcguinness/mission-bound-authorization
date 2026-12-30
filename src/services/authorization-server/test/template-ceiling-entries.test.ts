@@ -378,7 +378,9 @@ describe("a template ceiling entry's type is one the deployment supports, as at 
   });
 
   it("control: a ceiling entry of mission_resource_access and one of a type the deployment registers are accepted", async () => {
-    const created = await createTemplate({ ...readOnlyTemplateBody(), ceiling: [HR_ENTRY, ...(readOnlyTemplateBody().ceiling as unknown[])] });
+    // The floor classifies no action of the registered type, so the ceiling is
+    // write-bearing and Bob consents for Alice (D37, D1498).
+    const created = await createTemplate({ ...readOnlyTemplateBody(), ...forAlice(), ceiling: [HR_ENTRY, ...(readOnlyTemplateBody().ceiling as unknown[])] });
     expect([created.status, created.error], created.text.slice(0, 200)).toEqual([201, undefined]);
   });
 });

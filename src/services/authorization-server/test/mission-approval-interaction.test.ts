@@ -19,7 +19,10 @@
  *
  * The submissions are Intent-only on the reports resource, whose derived
  * authority is neither write-bearing nor under the approval floor, so Alice
- * approves her own Missions in the browser and `openid` stays available.
+ * approves her own Missions in the browser and `openid` stays available. The
+ * deployment's reports ceiling holds the read alone
+ * ({@link REPORTS_READ_ONLY_POLICY}): the floor classifies the shipped
+ * `reports:report.write` a consequential write (D37, D1498).
  */
 
 import { type Server } from "node:http";
@@ -28,7 +31,7 @@ import { exportJWK, generateKeyPair, importJWK, SignJWT, type CryptoKey, type JW
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
 import { ApprovalSessionStore, buildAuthorizationServer, type BuiltAs } from "../src/index.js";
-import { browserApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
+import { browserApprovalHeaders, renderedRevision, REPORTS_READ_ONLY_POLICY, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const PORT = 14848;
@@ -49,6 +52,7 @@ beforeAll(async () => {
     allowHeadlessAdjudication: true,
     serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
     approvalSessions: SESSIONS,
+    derivationPolicy: REPORTS_READ_ONLY_POLICY,
   });
   server = as.provider.listen(PORT);
   clientKey = (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey;

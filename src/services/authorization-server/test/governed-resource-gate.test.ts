@@ -36,7 +36,7 @@ import {
   isMissionGovernedResource,
   withoutGovernedResource,
 } from "../src/index.js";
-import { browserApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
+import { browserApprovalHeaders, renderedRevision, REPORTS_READ_ONLY_POLICY, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const PORT = 15311;
@@ -106,6 +106,9 @@ beforeAll(async () => {
     allowHeadlessAdjudication: true,
     serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
     approvalSessions: SESSIONS,
+    // Alice approves her own reports Mission with `openid`, so the reports
+    // ceiling holds the read alone (D37, D1498; REPORTS_READ_ONLY_POLICY).
+    derivationPolicy: REPORTS_READ_ONLY_POLICY,
     governedResources: POLICY,
     testClientCredentials: true,
     devOrdinaryIssuance: true,

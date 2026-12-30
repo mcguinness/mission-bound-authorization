@@ -124,6 +124,7 @@ function consent(input: CreateTemplateInput, approvesFor: ReadonlyMap<string, Re
         ...kernel.authoritySourceOptions(),
         dispatchPolicies: REGISTRY,
         approverRoleSubs: ROLE,
+        approvalFloor: APPROVAL_FLOOR,
         ...(approvesFor ? { approverApprovesFor: approvesFor } : {}),
       } as never),
     };
@@ -177,6 +178,7 @@ function dispatch(
       policyVersion: DERIVATION_POLICY.policy_version,
       dispatchPolicies: REGISTRY,
       approverRoleSubs: ROLE,
+      approvalFloor: APPROVAL_FLOOR,
       approverApprovesFor: APPROVES_FOR,
       ...over,
     } as never);
@@ -386,6 +388,7 @@ describe("a consent retried under an approval event is the same Approver's, or r
         ...kernel.authoritySourceOptions(),
         dispatchPolicies: REGISTRY,
         approverRoleSubs: ROLE,
+        approvalFloor: APPROVAL_FLOOR,
         approverApprovesFor: APPROVES_FOR,
       } as never);
       outcome = `handed ${t.approver.sub}'s template`;

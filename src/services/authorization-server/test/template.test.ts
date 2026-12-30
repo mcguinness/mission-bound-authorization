@@ -727,6 +727,7 @@ describe("seeded demo reconciliation template (@spec mission-template)", () => {
     const t = createTemplate(store, demoReconciliationTemplate(ISS) as never, {
       ...kernel.authoritySourceOptions(),
       dispatchPolicies: DEMO_DISPATCH_POLICIES,
+      approvalFloor: APPROVAL_FLOOR,
     });
     const { mission } = dispatchFromTemplate(kernel, store, {
       templateId: t.id,
@@ -741,6 +742,7 @@ describe("seeded demo reconciliation template (@spec mission-template)", () => {
       subject: { iss: ISS, sub: "bob" },
       policyVersion: POLICY_VERSION,
       dispatchProhibitedActions: DISPATCH_PROHIBITED_ACTIONS,
+      approvalFloor: APPROVAL_FLOOR,
     });
     expect(mission.state).toBe("active");
     expect(mission.client_id).toBe("subagent-invoice-extractor");
@@ -766,6 +768,7 @@ describe("seeded demo reconciliation template (@spec mission-template)", () => {
     const t = createTemplate(store, seed as never, {
       ...kernel.authoritySourceOptions(),
       dispatchPolicies: DEMO_DISPATCH_POLICIES,
+      approvalFloor: APPROVAL_FLOOR,
     });
     const { mission } = dispatchFromTemplate(kernel, store, {
       templateId: t.id,
@@ -782,6 +785,7 @@ describe("seeded demo reconciliation template (@spec mission-template)", () => {
       subject: { iss: ISS, sub: "bob" },
       policyVersion: POLICY_VERSION,
       dispatchProhibitedActions: DISPATCH_PROHIBITED_ACTIONS,
+      approvalFloor: APPROVAL_FLOOR,
     });
     expect(mission.authority_set.map((e) => [e.resource, [...e.actions].sort()])).toEqual([
       [RESOURCE, ["payments:invoice.list", "payments:invoice.read"]],
@@ -1237,6 +1241,7 @@ describe("a template instance keeps its template consent's original approved aud
       {
         ...k.authoritySourceOptions(),
         dispatchPolicies: REGISTRY,
+        approvalFloor: APPROVAL_FLOOR,
         approverApprovesFor: APPROVES_FOR,
         ...(retain ? { entryAudiences: (entries: readonly AuthorityEntry[]) => k.mappedEntryAudiences(entries) } : {}),
       },
@@ -1252,6 +1257,7 @@ describe("a template instance keeps its template consent's original approved aud
       policyVersion: POLICY_VERSION,
       dispatchPolicies: REGISTRY,
       approverRoleSubs: ROLE,
+      approvalFloor: APPROVAL_FLOOR,
       approverApprovesFor: APPROVES_FOR,
     }).mission;
   let mapped: string[] = [];

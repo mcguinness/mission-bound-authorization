@@ -1462,16 +1462,18 @@ describe("refresh preserved on a projection refusal (@spec mission#scope-project
   });
 
   it("a refresh naming only OIDC values explicitly asks for no resource value: refused invalid_scope at a scope-only target without consuming the token, which then inherits its full granted scope", async () => {
-    const first = await issue([entry([READ, WRITE])], "openid");
+    // The read alone: an `openid` request is approved by its Subject, who may
+    // not approve the consequential write for itself (D37, D1498).
+    const first = await issue([entry([READ])], "openid");
     expect(first.status, JSON.stringify(first.body)).toBe(200);
-    expect(first.body.scope).toBe("openid reports.read reports.write");
+    expect(first.body.scope).toBe("openid reports.read");
     const rt = first.body.refresh_token as string;
     const oidcOnly = await refresh(rt, first.keys, "openid");
     expect(oidcOnly.status, JSON.stringify(oidcOnly.body)).toBe(400);
     expect(oidcOnly.body.error).toBe("invalid_scope");
     const inherited = await refresh(rt, first.keys);
     expect(inherited.status, JSON.stringify(inherited.body)).toBe(200);
-    expect(inherited.body.scope).toBe("openid reports.read reports.write");
+    expect(inherited.body.scope).toBe("openid reports.read");
   });
 
   it("a refresh naming only OIDC values at an authorization_details target is granted exactly them, with no scope on the token", async () => {

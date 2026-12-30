@@ -1373,7 +1373,11 @@ describe("the narrowing exchange under a declared authority dependency (@spec ru
     dep?.server.close();
   });
 
-  /** A user-delegated Mission on the reports resource for Alice, approved by her, and its access token. */
+  /**
+   * A user-delegated Mission on the reports resource for Alice, and its access
+   * token. Bob, holding the approver role, approves it for her: its authority
+   * holds `reports:report.write`, a consequential write (D37, D1498).
+   */
   async function aliceMission(): Promise<{ missionId: string; accessToken: string }> {
     const challenge = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(VERIFIER))).toString("base64url");
     const pushed = await fetch(`${dep.issuer}/request`, {
@@ -1397,7 +1401,7 @@ describe("the narrowing exchange under a declared authority dependency (@spec ru
     const opened = await fetch(`${dep.issuer}/auth?${new URLSearchParams({ client_id: "ap-agent", request_uri: requestUri })}`, { redirect: "manual" });
     storeCookies(opened, jar);
     const uid = (opened.headers.get("location") ?? "").split("/interaction/")[1] as string;
-    const headers = { ...browserApprovalHeaders(sessions, uid, { sub: "alice", acr: "mfa" }, cookieHeader(jar)), "content-type": "application/json" };
+    const headers = { ...browserApprovalHeaders(sessions, uid, { sub: "bob", acr: "mfa", subject: "alice" }, cookieHeader(jar)), "content-type": "application/json" };
     const render_revision = await renderedRevision(dep.issuer, uid, headers);
     let res = await fetch(`${dep.issuer}/interaction/${uid}/decide`, {
       method: "POST",

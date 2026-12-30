@@ -346,16 +346,22 @@ describe("a lineage refresh token records the scope its authority projects to, s
   const payments = { type: "mission_resource_access", resource: RESOURCE, actions: ["payments:invoice.read"], constraints: { vendors: ["acme"] } };
   const reports = (actions: string[]) => ({ type: "mission_resource_access", resource: REPORTS, actions });
 
-  /** A self-dispatched instance approved for `entries`, payments and reports in that order, its Dispatch carrying `extra`. */
+  /**
+   * A self-dispatched instance approved for `entries`, payments and reports in
+   * that order, its Dispatch carrying `extra`. The ceiling holds
+   * `reports:report.write`, a consequential write, so Bob, holding the
+   * approver role, consents for Alice, its one listed Subject (D37, D1498).
+   */
   async function selfDispatched(entries: Record<string, unknown>[], extra: Record<string, string> = {}): Promise<{ missionId: string; body: Body }> {
     const template = demoReconciliationTemplate(ISSUER);
-    template.recipients = { ...template.recipients, agents: [DISPATCHER] };
+    template.recipients = { ...template.recipients, subjects: [{ iss: ISSUER, sub: "alice" }], agents: [DISPATCHER] };
     const created = await fetch(`${ISSUER}/templates`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
       body: JSON.stringify({ ...template, ceiling: [payments, reports(["reports:report.read", "reports:report.write"])], approval_event_id: `delivery-tmpl-${seq++}` }),
     });
     const { template_id } = (await created.json()) as { template_id: string };
+    expect(created.status, template_id).toBe(201);
     const res = await tokenAs(DISPATCHER, dispatcherKeys, {
       grant_type: MISSION_DISPATCH_GRANT_TYPE,
       template_id,

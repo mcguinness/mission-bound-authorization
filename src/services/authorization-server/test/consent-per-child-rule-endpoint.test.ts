@@ -17,6 +17,7 @@
 
 import { type Server } from "node:http";
 import {
+  APPROVAL_FLOOR,
   CANONICAL_RESOURCE,
   DERIVATION_POLICY,
   demoReconciliationTemplate,
@@ -357,6 +358,7 @@ describe("the Mission Template consent page renders the per-child rule the templ
         subject: { iss: ISSUER, sub: "bob" },
         policyVersion: POLICY.policy_version,
         dispatchPolicies: { "test-dispatch": DISPATCH },
+        approvalFloor: APPROVAL_FLOOR,
       }).mission,
     );
     expect(instance.child_derivation_maxima).toEqual([{ finite: 3 }]);

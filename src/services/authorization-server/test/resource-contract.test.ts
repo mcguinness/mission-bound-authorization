@@ -21,7 +21,7 @@ import {
   type ResourceContractRef,
   resourceContractDigest,
 } from "@mission/core";
-import { DERIVATION_POLICY, RESOURCE_CONTRACTS } from "@mission/demo-data";
+import { APPROVAL_FLOOR, DERIVATION_POLICY, RESOURCE_CONTRACTS } from "@mission/demo-data";
 import { importJWK, SignJWT, type CryptoKey, generateKeyPair } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -349,6 +349,7 @@ describe("template consent assembles the ceiling's references and Dispatch prese
     createTemplate(store, { ...body(ceiling), approval_event_id: `tmpl-rc-${seq++}` } as never, {
       ...kernel.authoritySourceOptions(),
       dispatchPolicies: POLICIES,
+      approvalFloor: APPROVAL_FLOOR,
       approverApprovesFor: new Map([["bob", new Set(["alice"])]]),
       ...(resourceContracts ? { resourceContracts } : {}),
     });
@@ -361,6 +362,7 @@ describe("template consent assembles the ceiling's references and Dispatch prese
       subject: { iss: TISS, sub: "alice" },
       policyVersion: DERIVATION_POLICY.policy_version,
       dispatchPolicies: POLICIES,
+      approvalFloor: APPROVAL_FLOOR,
       approverApprovesFor: new Map([["bob", new Set(["alice"])]]),
       ...(proposedAuthority ? { proposedAuthority } : {}),
     });

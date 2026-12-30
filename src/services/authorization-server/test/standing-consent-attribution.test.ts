@@ -1,4 +1,4 @@
-import { DERIVATION_POLICY } from "@mission/demo-data";
+import { APPROVAL_FLOOR, DERIVATION_POLICY } from "@mission/demo-data";
 import { withTransaction } from "@mission/store";
 import { type CryptoKey, generateKeyPair } from "jose";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -159,6 +159,7 @@ describe("a Mission created under a standing consent has no human approval, and 
       {
         ...kernel.authoritySourceOptions(),
         dispatchPolicies: registry,
+        approvalFloor: APPROVAL_FLOOR,
         approverApprovesFor: new Map([["human-approver", new Set(["alice"])]]),
         ceilingChildMaxima: (entries) => kernel.establishedChildMaxima(entries),
       },
@@ -172,6 +173,7 @@ describe("a Mission created under a standing consent has no human approval, and 
       subject: { iss: ISS, sub: "alice" },
       policyVersion: DERIVATION_POLICY.policy_version,
       dispatchPolicies: registry,
+      approvalFloor: APPROVAL_FLOOR,
       approverApprovesFor: new Map([["human-approver", new Set(["alice"])]]),
     }).mission;
     expectNoOwnApprovalAttributed(kernel, instance.id, {

@@ -346,6 +346,9 @@ describe("a Mission Template consent retains the per-child figure it rendered (#
   // The template store is in memory; one store stands in for a durable one
   // across each kernel restart, as the #2026 Template audit does.
   let seq = 0;
+  // The floor classifies no action of this ceiling, so its authority is
+  // write-bearing (D37, D1498): Bob, approving for Alice, holds the approver role.
+  const APPROVER_ROLE: ReadonlySet<string> = new Set(["bob"]);
   const consent = (templates: TemplateStore, k: MissionKernel, retained: boolean) =>
     createTemplate(
       templates,
@@ -367,6 +370,7 @@ describe("a Mission Template consent retains the per-child figure it rendered (#
       {
         ...k.authoritySourceOptions(),
         dispatchPolicies: { dispatch: DISPATCH },
+        approverRoleSubs: APPROVER_ROLE,
         approverApprovesFor: new Map([["bob", new Set(["alice"])]]),
         // The figure the consent page renders at this instant, as the approval surface retains it.
         ...(retained ? { ceilingChildMaxima: (entries: readonly AuthorityEntry[]) => k.establishedChildMaxima(entries) } : {}),
@@ -382,6 +386,7 @@ describe("a Mission Template consent retains the per-child figure it rendered (#
       subject: { iss: ISS, sub: "alice" },
       policyVersion: "same",
       dispatchPolicies: { dispatch: DISPATCH },
+      approverRoleSubs: APPROVER_ROLE,
       approverApprovesFor: new Map([["bob", new Set(["alice"])]]),
     }).mission;
 

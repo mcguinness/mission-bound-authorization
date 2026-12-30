@@ -31,7 +31,7 @@ const controlledClock = await vi.hoisted(async () => {
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { computeAnchor, MISSION_TEMPLATE_TYP, type JsonValue } from "@mission/core";
-import { AUTHORITY_SOURCES, DERIVATION_POLICY, DEV_SERVICE_TOKEN } from "@mission/demo-data";
+import { APPROVAL_FLOOR, AUTHORITY_SOURCES, DERIVATION_POLICY, DEV_SERVICE_TOKEN } from "@mission/demo-data";
 import { decodeJwt, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MISSION_DISPATCH_GRANT_TYPE } from "../src/adapters/provider.js";
@@ -126,6 +126,7 @@ function consent(input: CreateTemplateInput, roles: ReadonlySet<string> | null =
       created: createTemplate(store, input, {
         ...kernel.authoritySourceOptions(),
         dispatchPolicies: REGISTRY,
+        approvalFloor: APPROVAL_FLOOR,
         approverApprovesFor: APPROVES_FOR,
         ...(roles ? { approverRoleSubs: roles } : {}),
       } as never),
@@ -180,6 +181,7 @@ function dispatch(
       policyVersion: DERIVATION_POLICY.policy_version,
       dispatchPolicies: REGISTRY,
       approverRoleSubs: ROLE,
+      approvalFloor: APPROVAL_FLOOR,
       approverApprovesFor: APPROVES_FOR,
       ...over,
     } as never);

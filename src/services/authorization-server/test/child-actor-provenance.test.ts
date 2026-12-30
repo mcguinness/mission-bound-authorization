@@ -17,7 +17,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { activationPolicyDigest } from "@mission/core";
-import { DERIVATION_POLICY, TOPOLOGY } from "@mission/demo-data";
+import { APPROVAL_FLOOR, DERIVATION_POLICY, TOPOLOGY } from "@mission/demo-data";
 import { type CryptoKey, generateKeyPair } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -305,6 +305,7 @@ describe("a template ceiling that grants children without allowed_child_actors d
       {
         ...kernel.authoritySourceOptions(),
         dispatchPolicies: registry,
+        approvalFloor: APPROVAL_FLOOR,
         approverApprovesFor: new Map([["human-approver", new Set(["alice"])]]),
         // The per-child figure a consent at this instant renders and retains (#2040).
         ceilingChildMaxima: (entries) => kernel.establishedChildMaxima(entries),
@@ -318,6 +319,7 @@ describe("a template ceiling that grants children without allowed_child_actors d
       subject: { iss: ISS, sub: "alice" },
       policyVersion: DERIVATION_POLICY.policy_version,
       dispatchPolicies: registry,
+      approvalFloor: APPROVAL_FLOOR,
       approverApprovesFor: new Map([["human-approver", new Set(["alice"])]]),
     }).mission;
   };

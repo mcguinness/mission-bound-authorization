@@ -1,5 +1,5 @@
 import { authorityHash, capabilitySourceDigest, extractMcpToolDefinition, type AuthorityEntry } from "@mission/core";
-import { CATALOG_SERVICES, DERIVATION_POLICY, TRUSTED_TOOL_CATALOGS } from "@mission/demo-data";
+import { APPROVAL_FLOOR, CATALOG_SERVICES, DERIVATION_POLICY, TRUSTED_TOOL_CATALOGS } from "@mission/demo-data";
 import { generateKeyPair } from "jose";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { trustedCapabilityResolver } from "../src/adapters/capability-resolver.js";
@@ -83,9 +83,9 @@ describe("trusted capability recording", () => {
 
   it("resolves the consented template ceiling before hashing and drawdown inherits it", () => {
     const kernel = build(), store = new TemplateStore();
-    const template = createTemplate(store, { template_version: "1", issuer: "https://as.test", approver: { iss: "https://as.test", sub: "bob" }, ceiling: proposal([read]), dispatch_policy: { id: "test", version: "1" }, dispatchers: ["orchestrator"], recipients: { subjects: [{ iss: "https://as.test", sub: "alice" }], agents: ["worker"] }, per_instance_lifetime_s: 3600, max_active: 10, rate_per_min: 20, review_cadence_s: 86400, approval_event_id: "template", expires_at: FIXTURE_EXPIRES_AT }, { ...kernel.authoritySourceOptions(), dispatchPolicies: { test: { version: "1", content_type: "application/json", content: '{"id":"test"}' } }, approverApprovesFor: new Map([["bob", new Set(["alice"])]]) });
+    const template = createTemplate(store, { template_version: "1", issuer: "https://as.test", approver: { iss: "https://as.test", sub: "bob" }, ceiling: proposal([read]), dispatch_policy: { id: "test", version: "1" }, dispatchers: ["orchestrator"], recipients: { subjects: [{ iss: "https://as.test", sub: "alice" }], agents: ["worker"] }, per_instance_lifetime_s: 3600, max_active: 10, rate_per_min: 20, review_cadence_s: 86400, approval_event_id: "template", expires_at: FIXTURE_EXPIRES_AT }, { ...kernel.authoritySourceOptions(), dispatchPolicies: { test: { version: "1", content_type: "application/json", content: '{"id":"test"}' } }, approvalFloor: APPROVAL_FLOOR, approverApprovesFor: new Map([["bob", new Set(["alice"])]]) });
     expect(template.ceiling[0]?.capability_sources).toHaveLength(1);
-    const { mission } = dispatchFromTemplate(kernel, store, { templateId: template.id, dispatchEventId: "draw", dispatchPolicies: { test: { version: "1", content_type: "application/json", content: '{"id":"test"}' } }, dispatcher: "orchestrator", intent, proposedAuthority: proposal([read]), subject: { iss: "https://as.test", sub: "alice" }, policyVersion: DERIVATION_POLICY.policy_version, approverApprovesFor: new Map([["bob", new Set(["alice"])]]) });
+    const { mission } = dispatchFromTemplate(kernel, store, { templateId: template.id, dispatchEventId: "draw", dispatchPolicies: { test: { version: "1", content_type: "application/json", content: '{"id":"test"}' } }, dispatcher: "orchestrator", intent, proposedAuthority: proposal([read]), subject: { iss: "https://as.test", sub: "alice" }, policyVersion: DERIVATION_POLICY.policy_version, approvalFloor: APPROVAL_FLOOR, approverApprovesFor: new Map([["bob", new Set(["alice"])]]) });
     expect(mission.authority_set[0]?.capability_sources).toEqual(template.ceiling[0]?.capability_sources);
   });
 });

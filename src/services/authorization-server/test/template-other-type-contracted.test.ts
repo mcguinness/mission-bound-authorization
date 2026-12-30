@@ -127,7 +127,16 @@ describe("a template ceiling entry of a deployment-defined type at a contracted,
     const res = await fetch(`${issuer}/templates`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
-      body: JSON.stringify({ ...demoReconciliationTemplate(issuer), dispatchers: [CLIENT], ceiling: [ENTRY], approval_event_id: `other-type-contracted-${seq++}` }),
+      // The floor classifies no action of the type, so the entry is
+      // write-bearing: Bob, holding the approver role, consents for Alice
+      // (D37, D1498).
+      body: JSON.stringify({
+        ...demoReconciliationTemplate(issuer),
+        dispatchers: [CLIENT],
+        recipients: { ...demoReconciliationTemplate(issuer).recipients, subjects: [{ iss: issuer, sub: "alice" }] },
+        ceiling: [ENTRY],
+        approval_event_id: `other-type-contracted-${seq++}`,
+      }),
     });
     const created = (await res.json()) as { template_id?: string; error_description?: string };
     expect(res.status, JSON.stringify(created)).toBe(201);

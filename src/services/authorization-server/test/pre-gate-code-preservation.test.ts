@@ -118,8 +118,10 @@ async function dpopProof(keys: Keys): Promise<string> {
 
 /**
  * A Pushed Authorization Request for the reports Mission with `authority`
- * and any `extra` parameters, approved by Bob on the browser approval
- * surface: the unredeemed code and its Mission.
+ * and any `extra` parameters, approved by Bob for Alice on the browser
+ * approval surface: the unredeemed code and its Mission. Bob holds the
+ * approver role, so he approves `reports:report.write` for her, a
+ * consequential write no Subject approves for itself (D37, D1498).
  */
 async function approvedCode(
   extra: Record<string, string> = {},
@@ -161,7 +163,7 @@ async function approvedCode(
   keep(res);
   const uid = (res.headers.get("location") ?? "").split("/interaction/")[1] as string;
   const bob = {
-    ...browserApprovalHeaders(SESSIONS, uid, { sub: "bob", acr: "mfa", auth_time: Math.floor(Date.now() / 1000) - 10 }, cookie()),
+    ...browserApprovalHeaders(SESSIONS, uid, { sub: "bob", acr: "mfa", auth_time: Math.floor(Date.now() / 1000) - 10, subject: "alice" }, cookie()),
     "content-type": "application/json",
   };
   const render_revision = await renderedRevision(issuer, uid, bob);

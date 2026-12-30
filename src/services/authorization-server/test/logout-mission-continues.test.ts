@@ -24,7 +24,7 @@ import {
   type BuiltAs,
   type ProviderCapability,
 } from "../src/index.js";
-import { browserApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
+import { browserApprovalHeaders, renderedRevision, REPORTS_READ_ONLY_POLICY, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 /** The controlled clock every component here reads, installed before any import runs (D1091). */
@@ -55,6 +55,9 @@ beforeAll(async () => {
     issuer: ISSUER,
     serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
     approvalSessions: SESSIONS,
+    // Alice approves her own reports Mission with `openid`, so the reports
+    // ceiling holds the read alone (D37, D1498; REPORTS_READ_ONLY_POLICY).
+    derivationPolicy: REPORTS_READ_ONLY_POLICY,
     capabilities: new Set<ProviderCapability>(ALL_PROVIDER_CAPABILITIES),
   });
   server = as.provider.listen(PORT);
