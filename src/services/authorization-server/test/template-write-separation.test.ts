@@ -186,10 +186,11 @@ function dispatch(
     return { committed: { id: mission.id, subject: mission.subject.sub, authority: mission.authority_set } };
   } catch (e) {
     const reason = (e as { reason?: string }).reason;
-    return { refused: `${nameOf(e)} ${(e as { code?: string }).code ?? reason ?? ""}` };
+    return { refused: `${nameOf(e)} ${(e as { code?: string }).code ?? reason ?? ""}: ${(e as Error).message}` };
   }
 }
-const ACCESS_DENIED = "IntentError access_denied";
+/** The refusal D37 answers, its cause named, so a refusal by another check never satisfies a D37 case. */
+const D37 = "IntentError access_denied: write-bearing missions require a distinct approver";
 const writes = (r: ReturnType<typeof dispatch>) => ("committed" in r ? r.committed.authority.some((e) => e.actions.includes("payments:payment.schedule")) : undefined);
 
 describe("D37 at template consent (@spec mission#approval-authentication, mission-template#template-consent, D1497)", () => {
@@ -205,9 +206,9 @@ describe("D37 at template consent (@spec mission#approval-authentication, missio
       distinct: "created" in consent(body("bob", ["alice"], [READ, WRITE])),
     };
     expect(outcomes).toEqual({
-      selfWrite: { refused: expect.stringMatching(/^IntentError access_denied: /) },
-      noRole: { refused: expect.stringMatching(/^IntentError access_denied: /) },
-      noRoleSet: { refused: expect.stringMatching(/^IntentError access_denied: /) },
+      selfWrite: { refused: D37 },
+      noRole: { refused: D37 },
+      noRoleSet: { refused: D37 },
       selfRead: true,
       distinct: true,
     });
@@ -216,7 +217,7 @@ describe("D37 at template consent (@spec mission#approval-authentication, missio
 
   it("refuses a write-bearing ceiling whose consenting Approver is any one of several recipient Subjects; one it is none of is created, and each recipient dispatches a write-bearing instance", () => {
     const among = body("bob", ["alice", "bob"], [READ, WRITE]);
-    expect(consent(among)).toEqual({ refused: expect.stringMatching(/^IntentError access_denied: /) });
+    expect(consent(among)).toEqual({ refused: D37 });
     expect(store.getByApprovalEvent(among.approval_event_id)).toBeUndefined();
     const made = consent(body("bob", ["alice", "carol"], [READ, WRITE]));
     if (!("created" in made)) throw new Error(made.refused);
@@ -231,7 +232,7 @@ describe("D37 at Dispatch, for a template consented before D37 at consent (@spec
     const t = preFix("bob", ["bob"], [READ, WRITE]);
     const before = store.get(t.id);
     const refused = dispatch(t, "bob");
-    expect({ refused, missions: kernel.allMissions().length, stored: store.get(t.id) }).toEqual({ refused: { refused: ACCESS_DENIED }, missions: 0, stored: before });
+    expect({ refused, missions: kernel.allMissions().length, stored: store.get(t.id) }).toEqual({ refused: { refused: D37 }, missions: 0, stored: before });
     const readOnly = dispatch(t, "bob", { proposedAuthority: [READ] });
     expect({ committed: "committed" in readOnly, writes: writes(readOnly) }).toEqual({ committed: true, writes: false });
   });
@@ -241,7 +242,7 @@ describe("D37 at Dispatch, for a template consented before D37 at consent (@spec
     if (!("created" in made)) throw new Error(made.refused);
     expect({ held: writes(dispatch(made.created, "alice")), revoked: dispatch(made.created, "alice", { approverRoleSubs: new Set(["dana"]) }) }).toEqual({
       held: true,
-      revoked: { refused: ACCESS_DENIED },
+      revoked: { refused: D37 },
     });
   });
 
@@ -249,7 +250,7 @@ describe("D37 at Dispatch, for a template consented before D37 at consent (@spec
     const t = preFix("bob", ["alice", "bob"], [READ, WRITE]);
     const bob = dispatch(t, "bob");
     const alice = dispatch(t, "alice");
-    expect({ bob, alice: writes(alice) }).toEqual({ bob: { refused: ACCESS_DENIED }, alice: true });
+    expect({ bob, alice: writes(alice) }).toEqual({ bob: { refused: D37 }, alice: true });
   });
 
   it("refuses the self-approved write-bearing instance of a template whose ceiling also holds an operation-based entry naming no action, leaving the template unchanged; no instance holds that entry", () => {
@@ -259,7 +260,7 @@ describe("D37 at Dispatch, for a template consented before D37 at consent (@spec
     const refused = dispatch(seeded, "bob");
     const readOnly = dispatch(seeded, "bob", { proposedAuthority: [READ] });
     expect({ refused, readOnly: "committed" in readOnly ? readOnly.committed.authority.map((e) => e.actions) : readOnly, stored: store.get(t.id) }).toEqual({
-      refused: { refused: ACCESS_DENIED },
+      refused: { refused: D37 },
       readOnly: [["payments:invoice.read"]],
       stored: seeded,
     });
@@ -270,7 +271,7 @@ describe("D37 at Dispatch runs on the path that commits a new instance (@spec mi
   it("refuses a retried dispatch_event_id after a refusal again, and recovers the committed instance for one retried after a success, though the role has been revoked since", () => {
     const t = preFix("bob", ["bob"], [READ, WRITE]);
     const refusedKey = { dispatchEventId: "ws-retry-refused" };
-    expect([dispatch(t, "bob", refusedKey), dispatch(t, "bob", refusedKey), kernel.allMissions().length]).toEqual([{ refused: ACCESS_DENIED }, { refused: ACCESS_DENIED }, 0]);
+    expect([dispatch(t, "bob", refusedKey), dispatch(t, "bob", refusedKey), kernel.allMissions().length]).toEqual([{ refused: D37 }, { refused: D37 }, 0]);
     const made = consent(body("bob", ["alice"], [READ, WRITE]));
     if (!("created" in made)) throw new Error(made.refused);
     const key = { dispatchEventId: "ws-retry-committed" };
@@ -279,7 +280,7 @@ describe("D37 at Dispatch runs on the path that commits a new instance (@spec mi
     const revoked = { approverRoleSubs: new Set<string>() };
     expect({ retried: dispatch(made.created, "alice", { ...key, ...revoked }), fresh: dispatch(made.created, "alice", revoked) }).toEqual({
       retried: { committed: first.committed },
-      fresh: { refused: ACCESS_DENIED },
+      fresh: { refused: D37 },
     });
   });
 });
@@ -379,9 +380,12 @@ describe("D37 at the template consent routes, and the token endpoint's Subject (
 
   it("refuses at the administrative stand-in a write-bearing template Bob asserts consent to for himself, creating nothing", async () => {
     const res = await post("/templates", templateBody("bob", ["bob"], "ws-admin-self"));
-    expect({ status: res.status, error: ((await res.json()) as { error?: string }).error, created: as.templateStore.getByApprovalEvent("ws-admin-self") }).toEqual({
+    const answer = (await res.json()) as { error?: string; error_description?: string };
+    expect({ status: res.status, error: answer.error, description: answer.error_description, created: as.templateStore.getByApprovalEvent("ws-admin-self") }).toEqual({
       status: 400,
       error: "access_denied",
+      // The description names D37, so a refusal by another check fails here.
+      description: "write-bearing missions require a distinct approver",
       created: undefined,
     });
   });

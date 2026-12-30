@@ -66,7 +66,10 @@ const WRITE: AuthorityEntry = {
 const ROLE = new Set(USERS.filter((u) => u.roles.includes("approver")).map((u) => u.sub));
 const APPROVES_FOR: ReadonlyMap<string, ReadonlySet<string>> = new Map(USERS.map((u) => [u.sub, new Set(u.approves_for)]));
 const REGISTRY: DispatchPolicies = { "test-policy": { version: "1", content_type: "application/json", content: JSON.stringify({ id: "test-policy" }) } };
-const ACCESS_DENIED = "IntentError access_denied";
+/** The approve-for refusals and the retried-event refusal, their causes named (D1497 round 2). */
+const FOR_LISTED = "IntentError access_denied: the Approver is not authorized to approve for a listed Subject";
+const FOR_SELECTED = "IntentError access_denied: the Approver is not authorized to approve for the selected Subject";
+const OTHER_APPROVER = "IntentError access_denied: the approval event was recorded for another Approver";
 
 let statusKey: CryptoKey;
 let kernel: MissionKernel;
@@ -109,8 +112,9 @@ const body = (approver: string, recipients: string[], ceiling: AuthorityEntry[])
   expires_at: EXPIRES_AT,
 });
 
-/** The error's class and code, as a refusal names it. */
-const refusalOf = (e: unknown) => `${e instanceof IntentError ? "IntentError" : (e as Error).name} ${(e as { code?: string; reason?: string }).code ?? (e as { reason?: string }).reason ?? ""}`;
+/** The error's class, code and description, as a refusal names it, so a refusal by another check never satisfies a case. */
+const refusalOf = (e: unknown) =>
+  `${e instanceof IntentError ? "IntentError" : (e as Error).name} ${(e as { code?: string; reason?: string }).code ?? (e as { reason?: string }).reason ?? ""}: ${(e as Error).message}`;
 
 /** What a consent did: whether it created the template, or the refusal. */
 function consent(input: CreateTemplateInput, approvesFor: ReadonlyMap<string, ReadonlySet<string>> | null = APPROVES_FOR): { created: MissionTemplate } | { refused: string } {
@@ -188,9 +192,9 @@ describe("approve-for authority at template consent (@spec mission#approval-even
     const bobForDana = body("bob", ["dana"], [READ, WRITE]);
     const bobForAliceAndDana = body("bob", ["alice", "dana"], [READ]);
     expect({ aliceForBob: created(consent(aliceForBob)), bobForDana: created(consent(bobForDana)), bobForAliceAndDana: created(consent(bobForAliceAndDana)) }).toEqual({
-      aliceForBob: ACCESS_DENIED,
-      bobForDana: ACCESS_DENIED,
-      bobForAliceAndDana: ACCESS_DENIED,
+      aliceForBob: FOR_LISTED,
+      bobForDana: FOR_LISTED,
+      bobForAliceAndDana: FOR_LISTED,
     });
     expect([aliceForBob, bobForDana, bobForAliceAndDana].map((b) => store.getByApprovalEvent(b.approval_event_id))).toEqual([undefined, undefined, undefined]);
   });
@@ -202,7 +206,7 @@ describe("approve-for authority at template consent (@spec mission#approval-even
       aliceForSelf: created(consent(body("alice", ["alice"], [READ]))),
       noneGiven: created(consent(body("bob", ["alice"], [READ]), null)),
       noneGivenSelf: created(consent(body("bob", ["bob"], [READ]), null)),
-    }).toEqual({ bobForAliceRead: true, bobForAliceWrite: true, aliceForSelf: true, noneGiven: ACCESS_DENIED, noneGivenSelf: true });
+    }).toEqual({ bobForAliceRead: true, bobForAliceWrite: true, aliceForSelf: true, noneGiven: FOR_LISTED, noneGivenSelf: true });
   });
 });
 
@@ -210,7 +214,7 @@ describe("approve-for authority at Dispatch, for a template stored before the ch
   it("refuses an instance for a Subject its Approver of record may not approve for, creating nothing and leaving the stored template unchanged; a template Bob consented for Alice dispatches", () => {
     const t = preFix("alice", ["bob"], [READ]);
     const before = store.get(t.id);
-    expect({ refused: dispatch(t, "bob"), missions: kernel.allMissions().length, stored: store.get(t.id) }).toEqual({ refused: { refused: ACCESS_DENIED }, missions: 0, stored: before });
+    expect({ refused: dispatch(t, "bob"), missions: kernel.allMissions().length, stored: store.get(t.id) }).toEqual({ refused: { refused: FOR_SELECTED }, missions: 0, stored: before });
     const made = consent(body("bob", ["alice"], [READ]));
     if (!("created" in made)) throw new Error(made.refused);
     expect(dispatch(made.created, "alice")).toEqual({ committed: { id: expect.any(String), subject: "alice", approver: "bob" } });
@@ -223,7 +227,7 @@ describe("approve-for authority at Dispatch, for a template stored before the ch
       withdrawn: dispatch(made.created, "alice", { approverApprovesFor: new Map([["bob", new Set(["acme-accounts-payable"])]]) }),
       noneGiven: dispatch(made.created, "alice", { approverApprovesFor: undefined }),
       missions: kernel.allMissions().length,
-    }).toEqual({ withdrawn: { refused: ACCESS_DENIED }, noneGiven: { refused: ACCESS_DENIED }, missions: 0 });
+    }).toEqual({ withdrawn: { refused: FOR_SELECTED }, noneGiven: { refused: FOR_SELECTED }, missions: 0 });
   });
 
   it("runs on the path that commits a new instance: a retried dispatch_event_id recovers the committed instance though the authority has been withdrawn since, and a new one is refused", () => {
@@ -235,7 +239,7 @@ describe("approve-for authority at Dispatch, for a template stored before the ch
     const withdrawn = { approverApprovesFor: new Map<string, Set<string>>() };
     expect({ retried: dispatch(made.created, "alice", { ...key, ...withdrawn }), fresh: dispatch(made.created, "alice", withdrawn) }).toEqual({
       retried: { committed: first.committed },
-      fresh: { refused: ACCESS_DENIED },
+      fresh: { refused: FOR_SELECTED },
     });
   });
 });
@@ -295,9 +299,9 @@ describe("the template approve-for check passes a listed Subject only as the Mis
     const before = kernel.allMissions().length;
     const dispatched = dispatch(seeded.created, "dana", { approverApprovesFor: bobForDana, knownSubjects: known } as never);
     expect({ consented, stored: store.getByApprovalEvent(input.approval_event_id), dispatched, missions: kernel.allMissions().length - before }).toEqual({
-      consented: ACCESS_DENIED,
+      consented: FOR_LISTED,
       stored: undefined,
-      dispatched: { refused: ACCESS_DENIED },
+      dispatched: { refused: FOR_SELECTED },
       missions: 0,
     });
     // Control: with Dana known, both pass.
@@ -355,7 +359,7 @@ describe("a consent retried under an approval event is the same Approver's, or r
       retried: "created" in retried ? retried.created.id === made.created.id : retried.refused,
       other: "created" in other ? `handed ${other.created.approver.sub}'s template` : other.refused,
       stored: store.getByApprovalEvent(first.approval_event_id)?.approver.sub,
-    }).toEqual({ retried: true, other: ACCESS_DENIED, stored: "bob" });
+    }).toEqual({ retried: true, other: OTHER_APPROVER, stored: "bob" });
   });
 
   it("refuses the other Approver where the approval event's template is created between the idempotency read and the write, handing back nothing", () => {
@@ -388,7 +392,7 @@ describe("a consent retried under an approval event is the same Approver's, or r
     } catch (e) {
       outcome = refusalOf(e);
     }
-    expect({ missed, outcome, stored: store.getByApprovalEvent(first.approval_event_id)?.approver.sub }).toEqual({ missed: true, outcome: ACCESS_DENIED, stored: "bob" });
+    expect({ missed, outcome, stored: store.getByApprovalEvent(first.approval_event_id)?.approver.sub }).toEqual({ missed: true, outcome: OTHER_APPROVER, stored: "bob" });
   });
 });
 
@@ -506,11 +510,13 @@ describe("approve-for authority at the template consent routes and the token end
     ] as const) {
       const event = `af-admin-${label}`;
       const res = await post("/templates", templateBody(approver, [recipient], [...ceiling], event));
-      outcomes[label] = { status: res.status, error: ((await res.json()) as { error?: string }).error, created: as.templateStore.getByApprovalEvent(event) };
+      const answer = (await res.json()) as { error?: string; error_description?: string };
+      outcomes[label] = { status: res.status, error: answer.error, description: answer.error_description, created: as.templateStore.getByApprovalEvent(event) };
     }
+    // The description names the approve-for check, so a refusal by another check fails here.
     expect(outcomes).toEqual({
-      aliceForBob: { status: 400, error: "access_denied", created: undefined },
-      bobForDana: { status: 400, error: "access_denied", created: undefined },
+      aliceForBob: { status: 400, error: "access_denied", description: "the Approver is not authorized to approve for a listed Subject", created: undefined },
+      bobForDana: { status: 400, error: "access_denied", description: "the Approver is not authorized to approve for a listed Subject", created: undefined },
     });
   });
 
@@ -528,11 +534,11 @@ describe("approve-for authority at the template consent routes and the token end
       const decided = await post(`/templates/proposals/${id}/decide`, { decision: "approve", render_revision: "none-rendered" }, headers);
       // The status first: a refusal answered in another shape fails here, on the assertion.
       expect(decided.status, label).toBe(403);
-      const answer = (await decided.json()) as { error?: string };
+      const answer = (await decided.json()) as { error?: string; error_description?: string };
       // Still pending: only a pending proposal takes a decision.
       const denied = await post(`/templates/proposals/${id}/decide`, { decision: "deny" }, headers);
-      outcomes[label] = { error: answer.error, created: as.templateStore.getByApprovalEvent(`apev_${id}`), pending: [denied.status, await denied.json()] };
-      expect(outcomes[label], label).toEqual({ error: "access_denied", created: undefined, pending: [200, { proposal_id: id, state: "denied" }] });
+      outcomes[label] = { error: answer.error, description: answer.error_description, created: as.templateStore.getByApprovalEvent(`apev_${id}`), pending: [denied.status, await denied.json()] };
+      expect(outcomes[label], label).toEqual({ error: "access_denied", description: "the Approver is not authorized to approve for a listed Subject", created: undefined, pending: [200, { proposal_id: id, state: "denied" }] });
     }
   });
 
@@ -559,8 +565,9 @@ describe("approve-for authority at the template consent routes and the token end
     const seeded = as.templateStore.get(id);
     const before = as.kernel.allMissions().length;
     const refused = await dispatchOf(id, "af-token-refused");
-    expect({ error: refused.body.error, token: typeof refused.body.access_token, missions: as.kernel.allMissions().length - before, stored: as.templateStore.get(id) }).toEqual({
+    expect({ error: refused.body.error, description: refused.body.error_description, token: typeof refused.body.access_token, missions: as.kernel.allMissions().length - before, stored: as.templateStore.get(id) }).toEqual({
       error: "access_denied",
+      description: "the Approver is not authorized to approve for the selected Subject",
       token: "undefined",
       missions: 0,
       stored: seeded,
@@ -594,13 +601,13 @@ describe("approve-for authority at the template consent routes and the token end
     const before = as.kernel.allMissions().length;
     const dispatched = await dispatchOf(seeded.id, "af-known-dispatch");
     expect({
-      standIn: [standIn.status, ((await standIn.json()) as { error?: string }).error, as.templateStore.getByApprovalEvent("af-known-admin")],
-      human: [decided.status, ((await decided.json()) as { error?: string }).error, as.templateStore.getByApprovalEvent(`apev_${id}`)],
-      dispatched: [dispatched.body.error, typeof dispatched.body.access_token, as.kernel.allMissions().length - before],
+      standIn: [standIn.status, await standIn.json(), as.templateStore.getByApprovalEvent("af-known-admin")],
+      human: [decided.status, await decided.json(), as.templateStore.getByApprovalEvent(`apev_${id}`)],
+      dispatched: [dispatched.body.error, dispatched.body.error_description, typeof dispatched.body.access_token, as.kernel.allMissions().length - before],
     }).toEqual({
-      standIn: [400, "access_denied", undefined],
-      human: [403, "access_denied", undefined],
-      dispatched: ["access_denied", "undefined", 0],
+      standIn: [400, { error: "access_denied", error_description: "the Approver is not authorized to approve for a listed Subject" }, undefined],
+      human: [403, { error: "access_denied", error_description: "the Approver is not authorized to approve for a listed Subject" }, undefined],
+      dispatched: ["access_denied", "the Approver is not authorized to approve for the selected Subject", "undefined", 0],
     });
   });
 
@@ -632,12 +639,12 @@ describe("approve-for authority at the template consent routes and the token end
     expect(first.status).toBe(201);
     const bobAgain = await post("/templates", templateBody("bob", ["alice"], [READ], event));
     const dana = await post("/templates", templateBody("dana", ["alice"], [READ], event));
-    const danaBody = (await dana.json()) as { error?: string; template_id?: string };
+    const danaBody = (await dana.json()) as { error?: string; error_description?: string; template_id?: string };
     expect({
       bobAgain: [bobAgain.status, ((await bobAgain.json()) as { template_id?: string }).template_id === id],
-      dana: [dana.status, danaBody.error, danaBody.template_id],
+      dana: [dana.status, danaBody.error, danaBody.error_description, danaBody.template_id],
       stored: as.templateStore.getByApprovalEvent(event)?.approver.sub,
-    }).toEqual({ bobAgain: [201, true], dana: [400, "access_denied", undefined], stored: "bob" });
+    }).toEqual({ bobAgain: [201, true], dana: [400, "access_denied", "the approval event was recorded for another Approver", undefined], stored: "bob" });
   });
 
   it("the consent page refuses a viewer the decision would refuse, 403 with a notice carrying nothing of the request and no render revision kept: Alice for Bob and Bob for Dana (approve-for), Alice for herself write-bearing (D37); Bob for Alice renders the consent with a revision", async () => {
