@@ -9830,9 +9830,15 @@
      "name": "governed policy activation (@spec approval-governance#governed-policy-activation) > refuses an unauthorized human: no consent from them, and no activation once their authority is revoked",
      "level": "unit",
      "surface": "derivation"
+    },
+    {
+     "file": "src/services/authorization-server/test/template-approve-for.test.ts",
+     "name": "approve-for authority at template consent (@spec mission#approval-event, mission-template#template-consent, D1497) > refuses a consent whose Approver may not approve for a listed Subject, read or write, creating nothing",
+     "level": "unit",
+     "surface": "derivation"
     }
    ],
-   "notes": "#1915 stage 2 (D1056). Template consent checks source activation for every recipient's root, but runs no approve-for check over the listed Subjects. Progressive and Child inherit the direct page's checks without a surface-specific case. governed_policy checks only the per-root approver list at recording; no test makes the consenting human a non-activator of an admitted source (finding for the stage 2 PR)."
+   "notes": "#1915 stage 2 (D1056). Template consent checks source activation for every recipient's root, and approve-for authority over every listed Subject at every consent route and again at Dispatch (W3-1c, D1497). Progressive and Child inherit the direct page's checks without a surface-specific case. governed_policy checks only the per-root approver list at recording; no test makes the consenting human a non-activator of an admitted source (finding for the stage 2 PR)."
   },
   {
    "id": "core.mission-creating-paths.root-approval-consent",
@@ -11278,7 +11284,7 @@
      "surface": "approval-ceremony"
     }
    ],
-   "notes": "#1194. Proved by disabling the approves_for check at the decision (provider.ts): bob's approval for the workload principal then proceeds past the decision and the refusal assertion fails. #1802: step 1a asserts the render-time refusal (403, nothing of the request) and the decision's own refusal. Proved by disabling the render-time predicate (the four render witnesses rendered 200, the device one fell through to the activation refusal) and the decision-time predicate (the withdrawn-authority decision approved). #2095: the decision completes access_denied (303 to the redirect URI) where it answered 403 approval_forbidden."
+   "notes": "#1194. Proved by disabling the approves_for check at the decision (provider.ts): bob's approval for the workload principal then proceeds past the decision and the refusal assertion fails. #1802: step 1a asserts the render-time refusal (403, nothing of the request) and the decision's own refusal. Proved by disabling the render-time predicate (the four render witnesses rendered 200, the device one fell through to the activation refusal) and the decision-time predicate (the withdrawn-authority decision approved). #2095: the decision completes access_denied (303 to the redirect URI) where it answered 403 approval_forbidden. Template consent (W3-1c, D1497): the consent page answers a viewer the decision would refuse with HTTP 403 and a refusal notice carrying nothing of the request, keeping no render revision; the decision answers 403 access_denied, the proposal still pending and no template created."
   },
   {
    "id": "core.approval-event.authority-source-trusted-establishment",
