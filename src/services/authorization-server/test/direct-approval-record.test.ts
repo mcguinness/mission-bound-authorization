@@ -707,6 +707,7 @@ describe("a direct approval rule version recorded under the write list is evalua
   const selfApproval = (kernel: MissionKernel, authority: AuthorityEntry[], resource: string) => {
     try {
       const mission = approve(kernel, {
+        // date-literal: controlled-clock (validated at the injected clock, T0)
         intent: validateMissionIntent(JSON.stringify({ goal: "Self-approved work", target_resources: [resource], expires_at: "2027-01-01T00:00:00Z" }), {
           now: now(),
         }),
