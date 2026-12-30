@@ -1,11 +1,13 @@
 /**
  * @spec runtime#input-resource-policy, authzen#runtime-denial-classification
- * `resource_policy` (#828, D429): the shipped development Resource policy
- * (`config/seed/resource-policy.json`) for the AAM nightly reconciliation's
- * Subject. The template lists `bob` as its one Subject
- * (`aamReconciliationTemplate`), so every dispatched instance reads as `bob`,
- * and the independently administered policy must entitle that read on its
- * own: a Mission never stands in for an entitlement.
+ * `resource_policy` (#828, D429, D1498): the shipped development Resource
+ * policy (`config/seed/resource-policy.json`) for the Subjects the demo's
+ * templates list. The AAM nightly reconciliation lists `alice`, for whom Bob
+ * consents (`aamReconciliationTemplate`), and the boot-seeded read-only
+ * reconciliation lists `bob` (`demoReconciliationTemplate`), so their
+ * instances read as `alice` and `bob`. The independently administered policy
+ * must entitle each read on its own: a Mission never stands in for an
+ * entitlement.
  *
  * The first block reads the tuples the development bootstrap writes and runs
  * everywhere. The second evaluates them through the PDP's own Resource-policy
@@ -32,6 +34,9 @@ const ISSUER = "http://localhost:4400";
 const BOB = principalObject({ iss: ISSUER, sub: "bob" });
 const BOB_READER = { user: BOB, relation: "authorized_reader", object: "vendor:acme" };
 const BOB_MEMBER = { user: BOB, relation: "member", object: "tenant:payments-demo" };
+const ALICE = principalObject({ iss: ISSUER, sub: "alice" });
+const ALICE_READER = { user: ALICE, relation: "authorized_reader", object: "vendor:acme" };
+const ALICE_MEMBER = { user: ALICE, relation: "member", object: "tenant:payments-demo" };
 
 async function reachable(): Promise<boolean> {
   try {
@@ -45,24 +50,36 @@ const up = await reachable();
 const live = up ? describe : describe.skip;
 if (!up) console.warn("OpenFGA unreachable; skipping the development Resource-policy seed tests (docker compose up)");
 
-describe("the development Resource policy's AAM Subject (@spec runtime#input-resource-policy, #828, D429)", () => {
+describe("the development Resource policy's AAM Subject, alice (@spec runtime#input-resource-policy, #828, D429, D1498)", () => {
+  it("entitles alice on her own to the AAM read: membership of the payments tenant and authorized_reader on acme are among her tuples", () => {
+    const tuples = developmentResourcePolicyTuples(ISSUER, INVOICES, RESOURCE_POLICY_SEED);
+    expect(tuples.filter((t) => t.user === ALICE)).toEqual(expect.arrayContaining([ALICE_MEMBER, ALICE_READER]));
+  });
+});
+
+describe("the development Resource policy's read-only reconciliation Subject, bob (@spec runtime#input-resource-policy, #828, D429)", () => {
   it("writes exactly two tuples for bob: membership of the payments tenant and authorized_reader on acme, with no payer and no globex entitlement", () => {
     const tuples = developmentResourcePolicyTuples(ISSUER, INVOICES, RESOURCE_POLICY_SEED);
     expect(tuples.filter((t) => t.user === BOB)).toEqual([BOB_MEMBER, BOB_READER]);
   });
 });
 
-live("the development Resource policy's AAM Subject against a live OpenFGA (@spec runtime#input-resource-policy, #828, D429)", () => {
+live("the development Resource policy's template Subjects against a live OpenFGA (@spec runtime#input-resource-policy, #828, D429, D1498)", () => {
   let policy: ResourcePolicy;
   let admin: FgaDomainAdmin;
-  const read = (client: string, invoice: string, action = "payments:invoice.read") =>
-    policy.check({ subject: { sub: "bob", iss: ISSUER }, client, action, targets: [{ type: "invoice", id: invoice }] });
+  const read = (client: string, invoice: string, action = "payments:invoice.read", sub = "bob") =>
+    policy.check({ subject: { sub, iss: ISSUER }, client, action, targets: [{ type: "invoice", id: invoice }] });
 
   beforeAll(async () => {
     const conn = await openResourcePolicyStore({ apiUrl: API_URL, presharedKey: KEY, ...(CA ? { caCertPath: CA } : {}) }, { bootstrap: "development" });
     await seedDevelopmentResourcePolicy(conn.fga, ISSUER, INVOICES);
     policy = fgaResourcePolicy(conn.fga, { principals: issuerLocalPrincipals(ISSUER), clients: issuerLocalClients(ISSUER) });
     admin = new FgaDomainAdmin(conn.fga);
+  });
+
+  it("permits alice's AAM read of an acme invoice through the dispatcher and through the template's Agent, resource_policy", async () => {
+    expect(await read("ap-agent", "inv-1", "payments:invoice.read", "alice")).toEqual({ allowed: true });
+    expect(await read("subagent-invoice-extractor", "inv-1", "payments:invoice.read", "alice")).toEqual({ allowed: true });
   });
 
   it("permits bob's read of an acme invoice through the dispatcher and through the template's Agent, and refuses a globex invoice and a payment, resource_policy", async () => {
