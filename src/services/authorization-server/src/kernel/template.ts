@@ -69,7 +69,7 @@ import { CreationIdempotencyStore, type CreationReservation, creationFingerprint
 import { deriveAuthoritySetWithProvenance, isSubsetSet } from "./derive.js";
 import type { RetainedOrigin } from "./eligibility-provenance.js";
 import { IntentError } from "./intent.js";
-import { actionsViolation } from "./authorization-details-metadata.js";
+import { actionsViolation, MISSION_RESOURCE_ACCESS_TYPE } from "./authorization-details-metadata.js";
 import { assembleResourceContracts, assertCarriedContractsResolvable } from "./resource-contract.js";
 import type { MissionKernel } from "./kernel.js";
 import { newMissionId } from "./mission-id.js";
@@ -294,9 +294,11 @@ export function assertTemplateBody(input: TemplateProposalBody): void {
       throw new TemplateError(`ceiling[${i}] has resource ${JSON.stringify(entry.resource)}, which carries a userinfo subcomponent`);
     }
     // @spec resource-access#entry-validation, resource-access#resource-contract
-    // (D1494): the `actions` rule proposal intake applies, refused as there, so
-    // no ceiling entry naming no action is stored, whatever its resource.
-    const actionsRefusal = actionsViolation(entry);
+    // (D1494): the `actions` rule proposal intake applies to a
+    // mission_resource_access entry, refused as there, so none naming no
+    // action is stored, whatever its resource. Another type's entry may omit
+    // `actions` (RFC 9396 Section 2.2) and is left to its own definition.
+    const actionsRefusal = entry.type === MISSION_RESOURCE_ACCESS_TYPE ? actionsViolation(entry) : undefined;
     if (actionsRefusal !== undefined) {
       throw new IntentError("invalid_authorization_details", `ceiling[${i}] ${actionsRefusal}`);
     }

@@ -64,6 +64,9 @@ export interface CapabilitySourceResolver {
 export function resolveFreshCapabilitySources(entries: AuthorityEntry[], resolver?: CapabilitySourceResolver): AuthorityEntry[] {
   if (!resolver) return entries; // a kernel without this deployment profile
   return entries.map(entry => {
+    // An entry naming no action (another type's may omit `actions`, RFC 9396
+    // Section 2.2) has no action to bind: it is left as it stands (D1494).
+    if (!Array.isArray(entry.actions)) return entry;
     const actions = entry.actions.filter(action => !entry.capability_sources?.some(b => b.action === action));
     if (!actions.length) return entry;
     const fresh = attachCapabilitySources([{ ...entry, actions }], resolver.resolve([{ ...entry, actions }]))[0]!;
