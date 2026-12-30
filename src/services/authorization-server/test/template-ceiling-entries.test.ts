@@ -37,6 +37,9 @@ const TYPE = "urn:example:limits:records";
 /** A resource with no contract and no catalog action. */
 const HR = "http://localhost:4499/mcp";
 const HR_ENTRY = { type: TYPE, resource: HR, actions: ["records:item.read"], delegation: { max_depth: "two" } };
+/** Entries of the type naming no action, empty and absent, which the policy ceiling holds too. */
+const HR_EMPTY = { type: TYPE, resource: "http://localhost:4498/mcp", actions: [] };
+const HR_ABSENT = { type: TYPE, resource: "http://localhost:4497/mcp" };
 
 let server: Server;
 let issuer: string;
@@ -55,7 +58,7 @@ beforeAll(async () => {
   const keys = await generateKeyPair("ES256", { extractable: true });
   clientKey = keys.privateKey;
   dpop = await generateKeyPair("ES256", { extractable: true });
-  const ceiling = [...DERIVATION_POLICY.ceiling, HR_ENTRY];
+  const ceiling = [...DERIVATION_POLICY.ceiling, HR_ENTRY, HR_EMPTY, HR_ABSENT];
   as = await buildAuthorizationServer({
     issuer,
     allowHeadlessAdjudication: true,
@@ -224,6 +227,30 @@ describe("a template ceiling entry of a deployment-defined type naming no action
     }
     const leftAsItStands = { created: [201, undefined, "created"], dispatched: [200, undefined, [HR_ENTRY]] };
     expect(outcomes, said.join("\n")).toEqual({ "absent actions": leftAsItStands, "empty actions": leftAsItStands });
+  });
+});
+
+describe("a deployment-defined entry naming no action that both the policy ceiling and the template ceiling hold is no subset of either (@spec mission-template#dispatch, mission#subset, D1494)", () => {
+  it("refuses the dispatch, issuing no token and committing no instance, whether the entry's actions are empty or absent", async () => {
+    const outcomes: Record<string, unknown> = {};
+    const said: string[] = [];
+    for (const [label, entry] of [
+      ["empty actions", HR_EMPTY],
+      ["absent actions", HR_ABSENT],
+    ] as const) {
+      const created = await createTemplate({ ...readOnlyTemplateBody(), ceiling: [entry, HR_ENTRY] });
+      expect(created.status, created.text.slice(0, 200)).toBe(201);
+      const d = await dispatch(created.template_id as string, [entry.resource]);
+      said.push(`${label} dispatch: ${d.status} ${JSON.stringify(d.body).slice(0, 240)}`);
+      const instances = as.kernel
+        .allMissions()
+        .filter((m) => (m.approval_basis as { activation?: { template_id?: string } } | undefined)?.activation?.template_id === created.template_id)
+        .map((m) => m.authority_set);
+      said.push(`${label} instances: ${JSON.stringify(instances)}`);
+      outcomes[label] = { dispatched: d.status, token: d.body.access_token !== undefined, instances };
+    }
+    const refused = { dispatched: 400, token: false, instances: [] };
+    expect(outcomes, said.join("\n")).toEqual({ "empty actions": refused, "absent actions": refused });
   });
 });
 
