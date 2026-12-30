@@ -1020,6 +1020,7 @@ import type { ContinuationStore } from "../kernel/continuation-store.js";
 import { RETIRED_DELEGATION_KINDS } from "../kernel/mission-bound-grant-store.js";
 import {
   assertTemplateBody,
+  approverApprovesForSubjects,
   createTemplate,
   dispatchFromTemplate,
   DispatchError,
@@ -7765,6 +7766,8 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           // approver is held to write separation as a human consent is.
           approverRoleSubs: opts.approverRoleSubs,
           approvalFloor: opts.approvalFloor,
+          // @spec mission#approval-event (step 2) (D1497): and to its approve-for authority.
+          approverApprovesFor: opts.approverApprovesFor,
         });
         // @spec mission-template#template-consent, derivation-limits#approval-rendering
         // (#1119): the disclosure a human template-consent page would render,
@@ -8053,6 +8056,13 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // no Approver deciding, so a write-bearing ceiling needs an Approver who
       // is none of them and holds the approver role. Refused as the floor is;
       // the proposal stays pending.
+      // @spec mission#approval-event (step 2), mission-template#template-consent
+      // (D1497): the Approver approves for every listed Subject, read or
+      // write. Refused as D37 is; the proposal stays pending.
+      if (!approverApprovesForSubjects({ iss: opts.issuer, sub: principal.sub }, proposal.body.recipients.subjects, opts.approverApprovesFor)) {
+        refuse(403, "access_denied", "the Approver is not authorized to approve for a listed Subject");
+        return;
+      }
       const listed = proposal.body.recipients.subjects.filter((s) => s.iss === opts.issuer).map((s) => s.sub);
       if (writeSeparationOf(opts)(principal.sub, listed, proposal.body.ceiling)) {
         refuse(403, "access_denied", "write-bearing missions require a distinct approver");
@@ -8137,6 +8147,7 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
             ...standingPaymentConsent(consent),
             approverRoleSubs: opts.approverRoleSubs,
             approvalFloor: opts.approvalFloor,
+            approverApprovesFor: opts.approverApprovesFor,
           },
         );
         retireRenderRevision(provider, id, renderKey as string, held.revision);
@@ -9007,6 +9018,7 @@ async function handleMissionDispatchGrant(
     prohibitedMapping: prohibitedPredicateMappingOf(opts),
     approverRoleSubs: opts.approverRoleSubs,
     approvalFloor: opts.approvalFloor,
+    approverApprovesFor: opts.approverApprovesFor,
     ...(standingPaymentOn
       ? { standingPayment: { mapping: prohibitedPredicateMappingOf(opts), approvalFloor: opts.approvalFloor } }
       : {}),

@@ -159,7 +159,8 @@ function preFix(approver: string, recipients: string[], ceiling: AuthorityEntry[
 function dispatch(
   template: MissionTemplate,
   subject: string,
-  over: Partial<DispatchInput> = {},
+  // A member may be given as undefined, to withhold it (exactOptionalPropertyTypes).
+  over: { [K in keyof DispatchInput]?: DispatchInput[K] | undefined } = {},
 ): { committed: { id: string; subject: string; approver: string | undefined } } | { refused: string } {
   try {
     const { mission } = dispatchFromTemplate(kernel, store, {

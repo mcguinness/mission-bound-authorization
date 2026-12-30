@@ -367,6 +367,7 @@ describe("a Mission Template consent retains the per-child figure it rendered (#
       {
         ...k.authoritySourceOptions(),
         dispatchPolicies: { dispatch: DISPATCH },
+        approverApprovesFor: new Map([["bob", new Set(["alice"])]]),
         // The figure the consent page renders at this instant, as the approval surface retains it.
         ...(retained ? { ceilingChildMaxima: (entries: readonly AuthorityEntry[]) => k.establishedChildMaxima(entries) } : {}),
       },
@@ -381,6 +382,7 @@ describe("a Mission Template consent retains the per-child figure it rendered (#
       subject: { iss: ISS, sub: "alice" },
       policyVersion: "same",
       dispatchPolicies: { dispatch: DISPATCH },
+      approverApprovesFor: new Map([["bob", new Set(["alice"])]]),
     }).mission;
 
   it("an instance dispatched after the ceiling is removed or raised under the same policy_version and a restart takes the figure the template consent rendered, and its child records 3", () => {

@@ -588,13 +588,14 @@ describe("template dispatch inherits the ceiling's recorded bindings", () => {
       review_cadence_s: 86400,
       approval_event_id: "tmpl-cap-consent",
       expires_at: EXP,
-    }, { ...kernel.authoritySourceOptions(), dispatchPolicies: CAP_POLICIES }).id;
+    }, { ...kernel.authoritySourceOptions(), dispatchPolicies: CAP_POLICIES, approverApprovesFor: new Map([["bob", new Set(["alice"])]]) }).id;
   });
 
   const dispatch = (actions: string[]) =>
     dispatchFromTemplate(kernel, store, {
       templateId,
       dispatchPolicies: CAP_POLICIES,
+      approverApprovesFor: new Map([["bob", new Set(["alice"])]]),
       dispatchEventId: `dsp-cap-${(seq += 1)}`,
       dispatcher: "orchestrator",
       intent: intentOf("reconcile Acme"),

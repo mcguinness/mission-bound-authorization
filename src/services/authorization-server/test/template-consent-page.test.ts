@@ -25,6 +25,7 @@ import {
   pinnedToCurrentContract,
   RESOURCE_CONTRACTS,
   TRUSTED_TOOL_CATALOGS,
+  USERS,
 } from "@mission/demo-data";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -67,6 +68,12 @@ beforeAll(async () => {
       "test-limit-3": heldPolicy("test-limit-3", { derivation_limit_ceiling: 3 }),
       "test-editable": EDITABLE,
     },
+    // @spec mission#approval-event (step 2) (D1497): the shipped approve-for
+    // sets, and Dana also approves for Bob, the demo template's Subject, so
+    // her consent reaches the authority-source activation check it is refused at.
+    approverApprovesFor: new Map(
+      USERS.map((u) => [u.sub, new Set(u.sub === "dana" ? [...u.approves_for, "bob"] : u.approves_for)]),
+    ),
   });
   server = as.provider.listen(PORT);
 });

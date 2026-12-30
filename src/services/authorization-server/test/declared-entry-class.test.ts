@@ -249,7 +249,7 @@ describe("a template dispatch reads a declared entry's class (@spec mission-temp
         approval_event_id: `apev-declared-${++seq}`,
         expires_at: EXPIRES_AT,
       },
-      { ...kernel.authoritySourceOptions(), dispatchPolicies: DEMO_DISPATCH_POLICIES, deploymentTypes: TYPES, approverRoleSubs: new Set(["bob"]), approvalFloor: POLICY } as never,
+      { ...kernel.authoritySourceOptions(), dispatchPolicies: DEMO_DISPATCH_POLICIES, deploymentTypes: TYPES, approverRoleSubs: new Set(["bob"]), approverApprovesFor: new Map([["bob", new Set(["alice"])]]), approvalFloor: POLICY } as never,
     );
     try {
       const { mission } = dispatchFromTemplate(kernel, store, {
@@ -264,6 +264,7 @@ describe("a template dispatch reads a declared entry's class (@spec mission-temp
         dispatchProhibitedActions: DISPATCH_PROHIBITED_ACTIONS,
         ...(options.mapping === false ? {} : { prohibitedMapping: publishedProhibitedPredicateMapping(POLICY, []) }),
         approverRoleSubs: new Set(["bob"]),
+        approverApprovesFor: new Map([["bob", new Set(["alice"])]]),
       } as never);
       return { committed: mission.authority_set };
     } catch (e) {

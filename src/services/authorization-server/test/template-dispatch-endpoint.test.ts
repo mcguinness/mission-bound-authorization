@@ -28,6 +28,7 @@ import {
   DEV_SERVICE_TOKEN,
   DISPATCH_PROHIBITED_ACTIONS,
   PROGRESSIVE_PROFILE,
+  USERS,
 } from "@mission/demo-data";
 import {
   calculateJwkThumbprint,
@@ -258,6 +259,12 @@ beforeAll(async () => {
       // (#1119): a Dispatch Policy stating the per-instance maximum.
       "test-limit-3": heldPolicy("test-limit-3", { derivation_limit_ceiling: 3 }),
     },
+    // @spec mission#approval-event (step 2) (D1497): the shipped approve-for
+    // sets, and Bob also approves for Carol, so a template Bob consents for
+    // Carol and Alice reaches the Dispatch's own recipient checks.
+    approverApprovesFor: new Map(
+      USERS.map((u) => [u.sub, new Set(u.sub === "bob" ? [...u.approves_for, "carol"] : u.approves_for)]),
+    ),
   });
   asServer = as.provider.listen(PORT);
   clientKey = (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey;

@@ -65,6 +65,12 @@ const WRITE: AuthorityEntry = {
 };
 /** Bob and Dana hold the approver role; Carol may activate the source but does not. */
 const ROLE = new Set(["bob", "dana"]);
+/** Each consenting Approver here approves for the Subjects it consents for, so only write separation refuses (D1497 F1). */
+const APPROVES_FOR: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ["bob", new Set(["alice", "carol"])],
+  ["carol", new Set(["alice"])],
+  ["dana", new Set(["alice", "bob", "carol"])],
+]);
 const REGISTRY: DispatchPolicies = { "test-policy": { version: "1", content_type: "application/json", content: JSON.stringify({ id: "test-policy" }) } };
 
 let statusKey: CryptoKey;
@@ -116,7 +122,14 @@ const nameOf = (e: unknown) => (e instanceof IntentError ? "IntentError" : (e as
 /** What a consent did: the template it created, or the refusal (error name, code and message). */
 function consent(input: CreateTemplateInput, roles: ReadonlySet<string> | null = ROLE): { created: MissionTemplate } | { refused: string } {
   try {
-    return { created: createTemplate(store, input, { ...kernel.authoritySourceOptions(), dispatchPolicies: REGISTRY, ...(roles ? { approverRoleSubs: roles } : {}) } as never) };
+    return {
+      created: createTemplate(store, input, {
+        ...kernel.authoritySourceOptions(),
+        dispatchPolicies: REGISTRY,
+        approverApprovesFor: APPROVES_FOR,
+        ...(roles ? { approverRoleSubs: roles } : {}),
+      } as never),
+    };
   } catch (e) {
     return { refused: `${nameOf(e)} ${(e as { code?: string }).code ?? ""}: ${(e as Error).message}` };
   }
@@ -167,6 +180,7 @@ function dispatch(
       policyVersion: DERIVATION_POLICY.policy_version,
       dispatchPolicies: REGISTRY,
       approverRoleSubs: ROLE,
+      approverApprovesFor: APPROVES_FOR,
       ...over,
     } as never);
     return { committed: { id: mission.id, subject: mission.subject.sub, authority: mission.authority_set } };

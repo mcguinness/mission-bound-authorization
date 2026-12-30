@@ -502,6 +502,23 @@ function writeSeparationBroken(
   });
 }
 
+/**
+ * @spec mission#approval-event (step 2), mission-template#template-consent
+ * (D1497): whether `approver` may approve for every listed Subject of its
+ * own issuer under local policy, `approvesFor` (the Approver's approve-for
+ * set). A Subject that is the Approver needs none. Absent, the Approver
+ * approves for no Subject but itself.
+ */
+export function approverApprovesForSubjects(
+  approver: { iss: string; sub: string },
+  subjects: readonly { iss: string; sub: string }[],
+  approvesFor: ReadonlyMap<string, ReadonlySet<string>> | undefined,
+): boolean {
+  return subjects
+    .filter((s) => s.iss === approver.iss)
+    .every((s) => s.sub === approver.sub || approvesFor?.get(approver.sub)?.has(s.sub) === true);
+}
+
 export function createTemplate(
   store: TemplateStore,
   input: CreateTemplateInput,
@@ -559,6 +576,12 @@ export function createTemplate(
     approverRoleSubs?: ReadonlySet<string>;
     /** The approval-authentication floor policy, whose declared classes D37 reads (D1497). */
     approvalFloor?: ApprovalFloorPolicy;
+    /**
+     * @spec mission#approval-event (step 2) (D1497): each Approver's
+     * approve-for set under local policy. Absent, an Approver approves for no
+     * Subject but itself.
+     */
+    approverApprovesFor?: ReadonlyMap<string, ReadonlySet<string>>;
   },
 ): MissionTemplate {
   assertTemplateBody(input, options.deploymentTypes);
@@ -580,6 +603,13 @@ export function createTemplate(
   // than recomputing the hash (a body change would need a NEW approval event).
   const existing = store.getByApprovalEvent(input.approval_event_id);
   if (existing) return existing;
+
+  // @spec mission#approval-event (step 2), mission-template#template-consent
+  // (D1497): every instance acts for a listed Subject under this consent, so
+  // the Approver must be authorized to approve for each, read or write.
+  if (!approverApprovesForSubjects(input.approver, input.recipients.subjects, options.approverApprovesFor)) {
+    throw new IntentError("access_denied", "the Approver is not authorized to approve for a listed Subject");
+  }
 
   // @spec mission#approval-authentication, mission-template#template-consent
   // (Governance D37, D1497): every instance acts for a listed Subject under
@@ -878,6 +908,12 @@ export interface DispatchInput {
   approverRoleSubs?: ReadonlySet<string>;
   /** The approval-authentication floor policy, whose declared classes D37 reads (D1497). */
   approvalFloor?: ApprovalFloorPolicy;
+  /**
+   * @spec mission#approval-event (step 2) (D1497): each Approver's
+   * approve-for set under local policy now. Absent, an Approver approves for
+   * no Subject but itself.
+   */
+  approverApprovesFor?: ReadonlyMap<string, ReadonlySet<string>>;
   /**
    * @spec mission-template#prohibited-classes (#813): present exactly where
    * the `standing-payment-dispatch` capability is on. A template whose
@@ -1338,6 +1374,15 @@ export function dispatchFromTemplate(
         `instance authority includes a dispatch-prohibited action`,
       );
     }
+  }
+
+  // @spec mission#approval-event (step 2), mission-template#dispatch (D1497):
+  // the instance is approved by the template's Approver of record for the
+  // selected Subject, so that Approver must be authorized to approve for it
+  // now. A template stored before the consent check is not rewritten. On the
+  // new-commit path only, as below.
+  if (!approverApprovesForSubjects(template.approver, [input.subject], input.approverApprovesFor)) {
+    throw new IntentError("access_denied", "the Approver is not authorized to approve for the selected Subject");
   }
 
   // @spec mission#approval-authentication, mission-template#dispatch

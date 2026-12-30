@@ -123,6 +123,7 @@ function dispatched(policyId = "sp-binding") {
       dispatchPolicies: REGISTRY,
       // D37, D1497: "human-approver", consenting for Alice, holds the approver role.
       approverRoleSubs: new Set(["human-approver"]),
+      approverApprovesFor: new Map([["human-approver", new Set(["alice"])]]),
       standingPayment: {
         consent: {
           interactive: true,
@@ -156,6 +157,7 @@ function dispatched(policyId = "sp-binding") {
     dispatchProhibitedActions: DISPATCH_PROHIBITED_ACTIONS,
     standingPayment: { mapping: MAPPING, approvalFloor: APPROVAL_FLOOR },
     approverRoleSubs: new Set(["human-approver"]),
+    approverApprovesFor: new Map([["human-approver", new Set(["alice"])]]),
   });
   const successor = () =>
     createExpansion(kernel, {

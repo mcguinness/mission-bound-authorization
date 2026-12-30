@@ -37,6 +37,16 @@ const READ_ACTIONS = ["payments:invoice.list", "payments:invoice.read"];
 const READ_ONLY_POLICIES = {
   "read-only": { version: "1", content_type: "application/json", content: '{"id":"read-only"}' },
 };
+/**
+ * @spec mission#approval-event (step 2) (D1497): each Approver's approve-for
+ * set, given to every template consent and Dispatch, so a consent here meets
+ * the authority-source gates it exercises: "bob" and "rita" approve for the
+ * Subjects this suite's templates list.
+ */
+const APPROVES_FOR: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ["bob", new Set(["alice", "svc-reconciler"])],
+  ["rita", new Set(["alice", "bob", "carol", "acme-accounts-payable"])],
+]);
 
 let key: CryptoKey;
 beforeAll(async () => {
@@ -557,7 +567,7 @@ describe("unrecognized authority source type (@spec mission#mission-record, #150
         approval_event_id: `tmpl-${seq++}`,
         expires_at: FAR_EXPIRES_AT,
       } as never,
-      { ...kernel.authoritySourceOptions(), dispatchPolicies: READ_ONLY_POLICIES },
+      { ...kernel.authoritySourceOptions(), dispatchPolicies: READ_ONLY_POLICIES, approverApprovesFor: APPROVES_FOR },
     );
     store.db
       .prepare("UPDATE templates SET authority_source_json = ? WHERE id = ?")
@@ -577,6 +587,7 @@ describe("unrecognized authority source type (@spec mission#mission-record, #150
       () =>
         dispatchFromTemplate(kernel, store, {
           dispatchPolicies: READ_ONLY_POLICIES,
+          approverApprovesFor: APPROVES_FOR,
           templateId: template.id,
           dispatchEventId: `dsp-${seq++}`,
           dispatcher: "ap-agent",
@@ -692,11 +703,12 @@ describe("authority source drawdown (@spec mission#authority-sources, child-dele
         approval_event_id: `tmpl-${seq++}`,
         expires_at: FAR_EXPIRES_AT,
       } as never,
-      { ...kernel.authoritySourceOptions(), dispatchPolicies: READ_ONLY_POLICIES },
+      { ...kernel.authoritySourceOptions(), dispatchPolicies: READ_ONLY_POLICIES, approverApprovesFor: APPROVES_FOR },
     );
     expect(template.authority_source).toEqual({ type: "user_delegated" });
     const { mission } = dispatchFromTemplate(kernel, store, {
       dispatchPolicies: READ_ONLY_POLICIES,
+      approverApprovesFor: APPROVES_FOR,
       templateId: template.id,
       dispatchEventId: `dsp-${seq++}`,
       dispatcher: "ap-agent",
@@ -728,7 +740,7 @@ describe("authority source drawdown (@spec mission#authority-sources, child-dele
           approval_event_id: `tmpl-${seq++}`,
           expires_at: FAR_EXPIRES_AT,
         } as never,
-        { ...kernel.authoritySourceOptions(), dispatchPolicies: READ_ONLY_POLICIES },
+        { ...kernel.authoritySourceOptions(), dispatchPolicies: READ_ONLY_POLICIES, approverApprovesFor: APPROVES_FOR },
       ),
     ).toThrow(TemplateError);
   });
@@ -971,10 +983,10 @@ describe("issuer-qualified principals at the source gates (@spec mission#authori
     const kernel = makeKernel();
     const store = new TemplateStore();
     const eventId = `tmpl-829-${seq++}`;
-    const original = createTemplate(store, templateInput(eventId, { iss: ISS, sub: "bob" }), { ...kernel.authoritySourceOptions(), dispatchPolicies: READ_ONLY_POLICIES });
+    const original = createTemplate(store, templateInput(eventId, { iss: ISS, sub: "bob" }), { ...kernel.authoritySourceOptions(), dispatchPolicies: READ_ONLY_POLICIES, approverApprovesFor: APPROVES_FOR });
     for (const approver of [{ iss: FOREIGN, sub: "bob" }, { iss: "", sub: "bob" }, { sub: "bob" }]) {
       try {
-        createTemplate(store, templateInput(eventId, approver), { ...kernel.authoritySourceOptions(), dispatchPolicies: READ_ONLY_POLICIES });
+        createTemplate(store, templateInput(eventId, approver), { ...kernel.authoritySourceOptions(), dispatchPolicies: READ_ONLY_POLICIES, approverApprovesFor: APPROVES_FOR });
         expect.unreachable("a retry with a foreign or malformed approver must be refused");
       } catch (e) {
         expect(e).toBeInstanceOf(TemplateError);
@@ -982,18 +994,19 @@ describe("issuer-qualified principals at the source gates (@spec mission#authori
       }
     }
     store.revoke(original.id);
-    const retried = createTemplate(store, templateInput(eventId, { iss: ISS, sub: "bob" }), { ...kernel.authoritySourceOptions(), dispatchPolicies: READ_ONLY_POLICIES });
+    const retried = createTemplate(store, templateInput(eventId, { iss: ISS, sub: "bob" }), { ...kernel.authoritySourceOptions(), dispatchPolicies: READ_ONLY_POLICIES, approverApprovesFor: APPROVES_FOR });
     expect(retried.id).toBe(original.id);
   });
 
   it("refuses a dispatch retry whose Subject is foreign or malformed before returning the instance its dispatch id created, and still returns it for a legitimate retry after revocation", () => {
     const kernel = makeKernel();
     const store = new TemplateStore();
-    const template = createTemplate(store, templateInput(`tmpl-829-${seq++}`, { iss: ISS, sub: "bob" }), { ...kernel.authoritySourceOptions(), dispatchPolicies: READ_ONLY_POLICIES });
+    const template = createTemplate(store, templateInput(`tmpl-829-${seq++}`, { iss: ISS, sub: "bob" }), { ...kernel.authoritySourceOptions(), dispatchPolicies: READ_ONLY_POLICIES, approverApprovesFor: APPROVES_FOR });
     const dispatchEventId = `dsp-829-${seq++}`;
     const dispatchWith = (subject: unknown) =>
       dispatchFromTemplate(kernel, store, {
       dispatchPolicies: READ_ONLY_POLICIES,
+      approverApprovesFor: APPROVES_FOR,
         templateId: template.id,
         dispatchEventId,
         dispatcher: "ap-agent",
@@ -1284,7 +1297,7 @@ describe("principal-specific source resolution (@spec mission#authority-sources,
           approval_event_id: `tmpl-827-${seq++}`,
           expires_at: FAR_EXPIRES_AT,
         } as never,
-        { ...kernel.authoritySourceOptions(), dispatchPolicies: READ_ONLY_POLICIES },
+        { ...kernel.authoritySourceOptions(), dispatchPolicies: READ_ONLY_POLICIES, approverApprovesFor: APPROVES_FOR },
       ),
     ).toThrow(/subject is not a principal of this deployment's issuer namespace/);
     expect(calls).toBe(0);
@@ -1440,7 +1453,7 @@ describe("principal-specific source resolution (@spec mission#authority-sources,
           approval_event_id: `tmpl-827-${seq++}`,
           expires_at: FAR_EXPIRES_AT,
         } as never,
-        { ...kernel.authoritySourceOptions(), dispatchPolicies: READ_ONLY_POLICIES },
+        { ...kernel.authoritySourceOptions(), dispatchPolicies: READ_ONLY_POLICIES, approverApprovesFor: APPROVES_FOR },
       );
     // Two people sharing one agent registration: one provenance, two roots.
     const template = consent(["alice", "bob"]);
@@ -1453,6 +1466,7 @@ describe("principal-specific source resolution (@spec mission#authority-sources,
     const dispatch = (sub: string) =>
       dispatchFromTemplate(kernel, store, {
         dispatchPolicies: READ_ONLY_POLICIES,
+        approverApprovesFor: APPROVES_FOR,
         templateId: template.id,
         dispatchEventId: `dsp-827-${seq++}`,
         dispatcher: "ap-agent",
@@ -1492,7 +1506,7 @@ describe("principal-specific source resolution (@spec mission#authority-sources,
           approval_event_id: `tmpl-827-${seq++}`,
           expires_at: FAR_EXPIRES_AT,
         } as never,
-        { ...splitKernel.authoritySourceOptions(), dispatchPolicies: READ_ONLY_POLICIES },
+        { ...splitKernel.authoritySourceOptions(), dispatchPolicies: READ_ONLY_POLICIES, approverApprovesFor: APPROVES_FOR },
       ),
     ).toThrow(/approver 'rita' is not authorized to activate the user_delegated authority source 'bob-delegated'/);
   });
@@ -1568,12 +1582,13 @@ describe("principal-specific source resolution (@spec mission#authority-sources,
         approval_event_id: `tmpl-827-${seq++}`,
         expires_at: FAR_EXPIRES_AT,
       } as never,
-      { ...kernel.authoritySourceOptions(), dispatchPolicies: READ_ONLY_POLICIES },
+      { ...kernel.authoritySourceOptions(), dispatchPolicies: READ_ONLY_POLICIES, approverApprovesFor: APPROVES_FOR },
     );
     expect(template.authority_source).toEqual({ type: "service_owned" });
     const dispatch = (sub: string) =>
       dispatchFromTemplate(kernel, store, {
         dispatchPolicies: READ_ONLY_POLICIES,
+        approverApprovesFor: APPROVES_FOR,
         templateId: template.id,
         dispatchEventId: `dsp-827-${seq++}`,
         dispatcher: "svc-agent",
@@ -1629,12 +1644,13 @@ describe("principal-specific source resolution (@spec mission#authority-sources,
         approval_event_id: `tmpl-827-${seq++}`,
         expires_at: FAR_EXPIRES_AT,
       } as never,
-      { ...kernel.authoritySourceOptions(), dispatchPolicies: READ_ONLY_POLICIES },
+      { ...kernel.authoritySourceOptions(), dispatchPolicies: READ_ONLY_POLICIES, approverApprovesFor: APPROVES_FOR },
     );
     refusedWith(
       () =>
         dispatchFromTemplate(kernel, store, {
       dispatchPolicies: READ_ONLY_POLICIES,
+      approverApprovesFor: APPROVES_FOR,
           templateId: template.id,
           dispatchEventId: `dsp-827-${seq++}`,
           dispatcher: "ap-agent",
@@ -1991,7 +2007,7 @@ describe("principal-specific source resolution (@spec mission#authority-sources,
         approval_event_id: `tmpl-827-${seq++}`,
         expires_at: FAR_EXPIRES_AT,
       } as never,
-      { ...kernel.authoritySourceOptions(), dispatchPolicies: READ_ONLY_POLICIES },
+      { ...kernel.authoritySourceOptions(), dispatchPolicies: READ_ONLY_POLICIES, approverApprovesFor: APPROVES_FOR },
     );
     const dispatchOne = () =>
       dispatchFromTemplate(kernel, store, {
@@ -1999,6 +2015,7 @@ describe("principal-specific source resolution (@spec mission#authority-sources,
         dispatchEventId: `dsp-827-${seq++}`,
         dispatcher: "ap-agent",
         dispatchPolicies: READ_ONLY_POLICIES,
+        approverApprovesFor: APPROVES_FOR,
         intent: intent({ expires_at: daysAfter(FAR_EXPIRES_AT, -730) }),
         subject: { iss: ISS, sub: "alice" },
         policyVersion: DERIVATION_POLICY.policy_version,

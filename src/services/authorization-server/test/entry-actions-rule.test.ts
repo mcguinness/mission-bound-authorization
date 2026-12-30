@@ -240,6 +240,7 @@ describe("a Mission holding a deployment-defined entry whose actions hold a non-
           deploymentTypes: TYPES,
           // D37, D1497: Bob, consenting for Alice, holds the approver role.
           approverRoleSubs: new Set(["bob"]),
+          approverApprovesFor: new Map([["bob", new Set(["alice"])]]),
         },
       );
       let answer: unknown;
@@ -254,6 +255,7 @@ describe("a Mission holding a deployment-defined entry whose actions hold a non-
           dispatchPolicies: DEMO_DISPATCH_POLICIES,
           dispatchProhibitedActions: [],
           approverRoleSubs: new Set(["bob"]),
+          approverApprovesFor: new Map([["bob", new Set(["alice"])]]),
         });
         answer = { committed: mission.authority_set };
       } catch (e) {

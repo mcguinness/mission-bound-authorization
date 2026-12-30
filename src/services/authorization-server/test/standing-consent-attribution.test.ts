@@ -159,6 +159,7 @@ describe("a Mission created under a standing consent has no human approval, and 
       {
         ...kernel.authoritySourceOptions(),
         dispatchPolicies: registry,
+        approverApprovesFor: new Map([["human-approver", new Set(["alice"])]]),
         ceilingChildMaxima: (entries) => kernel.establishedChildMaxima(entries),
       },
     );
@@ -171,6 +172,7 @@ describe("a Mission created under a standing consent has no human approval, and 
       subject: { iss: ISS, sub: "alice" },
       policyVersion: DERIVATION_POLICY.policy_version,
       dispatchPolicies: registry,
+      approverApprovesFor: new Map([["human-approver", new Set(["alice"])]]),
     }).mission;
     expectNoOwnApprovalAttributed(kernel, instance.id, {
       type: "template",

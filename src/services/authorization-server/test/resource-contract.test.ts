@@ -349,6 +349,7 @@ describe("template consent assembles the ceiling's references and Dispatch prese
     createTemplate(store, { ...body(ceiling), approval_event_id: `tmpl-rc-${seq++}` } as never, {
       ...kernel.authoritySourceOptions(),
       dispatchPolicies: POLICIES,
+      approverApprovesFor: new Map([["bob", new Set(["alice"])]]),
       ...(resourceContracts ? { resourceContracts } : {}),
     });
   const dispatch = (kernel: MissionKernel, store: TemplateStore, templateId: string, proposedAuthority?: AuthorityEntry[]) =>
@@ -360,6 +361,7 @@ describe("template consent assembles the ceiling's references and Dispatch prese
       subject: { iss: TISS, sub: "alice" },
       policyVersion: DERIVATION_POLICY.policy_version,
       dispatchPolicies: POLICIES,
+      approverApprovesFor: new Map([["bob", new Set(["alice"])]]),
       ...(proposedAuthority ? { proposedAuthority } : {}),
     });
 

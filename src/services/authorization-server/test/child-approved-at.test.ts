@@ -164,6 +164,7 @@ describe("a child's approved_at follows the root its authority traces to (@spec 
       {
         ...kernel.authoritySourceOptions(),
         dispatchPolicies: registry,
+        approverApprovesFor: new Map([["human-approver", new Set(["alice"])]]),
         // The per-child figure a consent at this instant renders and retains (#2040).
         ceilingChildMaxima: (entries) => kernel.establishedChildMaxima(entries),
       },
@@ -177,6 +178,7 @@ describe("a child's approved_at follows the root its authority traces to (@spec 
       subject: { iss: ISS, sub: "alice" },
       policyVersion: DERIVATION_POLICY.policy_version,
       dispatchPolicies: registry,
+      approverApprovesFor: new Map([["human-approver", new Set(["alice"])]]),
     }).mission;
     expect(approvedAtOf(instance)).toBe(template.created_at);
     expect(instance.created_at).not.toBe(template.created_at);

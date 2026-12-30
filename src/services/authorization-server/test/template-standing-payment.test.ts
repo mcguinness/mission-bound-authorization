@@ -244,10 +244,17 @@ const body = (over: Partial<CreateTemplateInput> = {}): CreateTemplateInput => (
 /** Consent under the capability, with `consent` (a human at the floor unless replaced). */
 /** The principals holding the approver role (D37, D1497): the suite's templates are consented by "human-approver" for "alice". */
 const ROLE = new Set(["human-approver"]);
+/** Each Approver's approve-for set (D1497), given beside ROLE: "human-approver" approves for "alice". */
+const APPROVES_FOR: ReadonlyMap<string, ReadonlySet<string>> = new Map([["human-approver", new Set(["alice"])]]);
 
 const consentTo = (
   over: Partial<CreateTemplateInput> = {},
-  opts: { consent?: TemplateConsentProvenance | null; policies?: DispatchPolicies; roles?: ReadonlySet<string> } = {},
+  opts: {
+    consent?: TemplateConsentProvenance | null;
+    policies?: DispatchPolicies;
+    roles?: ReadonlySet<string>;
+    approvesFor?: ReadonlyMap<string, ReadonlySet<string>>;
+  } = {},
 ) => {
   const input = body(over);
   const consent =
@@ -255,6 +262,7 @@ const consentTo = (
   return createTemplate(store, input, {
     ...kernel.authoritySourceOptions(),
     approverRoleSubs: opts.roles ?? ROLE,
+    approverApprovesFor: opts.approvesFor ?? APPROVES_FOR,
     dispatchPolicies: opts.policies ?? REGISTRY,
     standingPayment: {
       ...(consent ? { consent } : {}),
@@ -296,6 +304,7 @@ const dispatch = (
     dispatchProhibitedActions: DISPATCH_PROHIBITED_ACTIONS,
     standingPayment: { mapping, approvalFloor },
     approverRoleSubs: ROLE,
+    approverApprovesFor: APPROVES_FOR,
     ...over,
   });
 
@@ -447,15 +456,21 @@ describe("standing-payment consent (@spec mission-template#template-consent, #81
   });
 
   it("refuses a standing-payment template consented by its own Agent, so an agent never approves itself (#813)", () => {
-    // The Agent holds the approver role here, so only its being the Agent refuses (D37 passes, D1497).
-    expect(() => consentTo({ approver: { iss: ISS, sub: "worker" } }, { roles: new Set(["worker"]) })).toThrow(
+    // The Agent holds the approver role and approves for Alice here, so only
+    // its being the Agent refuses (D37 and approve-for pass, D1497).
+    const forAlice = new Map([["worker", new Set(["alice"])]]);
+    expect(() => consentTo({ approver: { iss: ISS, sub: "worker" } }, { roles: new Set(["worker"]), approvesFor: forAlice })).toThrow(
       "the consenting principal worker is a Dispatcher or an Agent; a standing-payment template is consented by a human",
     );
   });
 
   it("refuses a standing-payment template consented by its Dispatcher (#813)", () => {
-    // The Dispatcher holds the approver role here, so only its being the Dispatcher refuses (D1497).
-    expect(() => consentTo({ approver: { iss: ISS, sub: "orchestrator" } }, { roles: new Set(["orchestrator"]) })).toThrow(
+    // The Dispatcher holds the approver role and approves for Alice here, so
+    // only its being the Dispatcher refuses (D1497).
+    const forAlice = new Map([["orchestrator", new Set(["alice"])]]);
+    expect(() =>
+      consentTo({ approver: { iss: ISS, sub: "orchestrator" } }, { roles: new Set(["orchestrator"]), approvesFor: forAlice }),
+    ).toThrow(
       "the consenting principal orchestrator is a Dispatcher or an Agent; a standing-payment template is consented by a human",
     );
   });
@@ -465,6 +480,7 @@ describe("standing-payment consent (@spec mission-template#template-consent, #81
     const t = createTemplate(store, body(), {
       ...kernel.authoritySourceOptions(),
       approverRoleSubs: ROLE,
+      approverApprovesFor: APPROVES_FOR,
       dispatchPolicies: REGISTRY,
     });
     kernel.standingPayments.bindBudget("sp-policy", TERMS.budget, new Date(clockMs).toISOString());
@@ -673,6 +689,7 @@ describe("standing-payment instance max_budget (@spec metering#bounds, #813 ruli
       {
         ...kernel.authoritySourceOptions(),
         approverRoleSubs: ROLE,
+        approverApprovesFor: APPROVES_FOR,
         dispatchPolicies: {
           plain: { version: "1", content_type: "application/json", content: "{}" },
         },
@@ -1161,6 +1178,7 @@ describe("standing-payment dispatch-time re-checks (@spec mission-template#prohi
       {
         ...kernel.authoritySourceOptions(),
         approverRoleSubs: ROLE,
+        approverApprovesFor: APPROVES_FOR,
         dispatchPolicies: REGISTRY,
       },
     );
@@ -1176,6 +1194,7 @@ describe("standing-payment dispatch-time re-checks (@spec mission-template#prohi
     const t = createTemplate(store, body({ dispatch_policy: { id: "sp-budget-no-limit", version: "1" } }), {
       ...kernel.authoritySourceOptions(),
       approverRoleSubs: ROLE,
+      approverApprovesFor: APPROVES_FOR,
       dispatchPolicies: REGISTRY,
     });
     tamper(t.id, { consent_provenance_json: JSON.stringify(humanConsent()) });

@@ -124,7 +124,7 @@ const consent = (kernel: MissionKernel, store: TemplateStore, registry: Dispatch
       approval_event_id: `tmpl-ev-${seq++}`,
       expires_at: EARLIER_EXPIRES_AT,
     } as never,
-    { ...kernel.authoritySourceOptions(), dispatchPolicies: registry },
+    { ...kernel.authoritySourceOptions(), dispatchPolicies: registry, approverApprovesFor: new Map([["human-approver", new Set(["alice"])]]) },
   );
 
 const dispatch = (
@@ -144,6 +144,7 @@ const dispatch = (
     subject: { iss: ISS, sub: "alice" },
     policyVersion: DERIVATION_POLICY.policy_version,
     dispatchPolicies: registry,
+    approverApprovesFor: new Map([["human-approver", new Set(["alice"])]]),
   }).mission;
 
 const refusedWith = (fn: () => unknown, reason: string) => {

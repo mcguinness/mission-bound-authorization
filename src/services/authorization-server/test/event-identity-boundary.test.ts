@@ -149,6 +149,8 @@ const ceilEntry = (actions: string[]): AuthorityEntry => ({
 
 /** The principals holding the approver role (D37, D1497). */
 const ROLE = new Set(["human-approver", "bob"]);
+/** Each Approver's approve-for set (D1497), given beside ROLE: "human-approver" approves for "alice". */
+const APPROVES_FOR: ReadonlyMap<string, ReadonlySet<string>> = new Map([["human-approver", new Set(["alice"])]]);
 
 /** A template whose review cadence (30 days) outlives the retry horizon unless a case shortens it. */
 const mkTemplate = (over: Partial<CreateTemplateInput> = {}) =>
@@ -171,7 +173,7 @@ const mkTemplate = (over: Partial<CreateTemplateInput> = {}) =>
       ...over,
     },
     // D37, D1497: "human-approver" holds the approver role.
-    { ...kernel.authoritySourceOptions(), dispatchPolicies: REGISTRY, approverRoleSubs: ROLE },
+    { ...kernel.authoritySourceOptions(), dispatchPolicies: REGISTRY, approverRoleSubs: ROLE, approverApprovesFor: APPROVES_FOR },
   );
 
 const kIntent = (expiresAt = FIXTURE_EXPIRES_AT) =>
@@ -199,6 +201,7 @@ const kDispatch = (templateId: string, dispatchEventId: string, idempotency: Cre
     presenterJkt: "jkt-1",
     idempotency,
     approverRoleSubs: ROLE,
+    approverApprovesFor: APPROVES_FOR,
     ...over,
   });
 
