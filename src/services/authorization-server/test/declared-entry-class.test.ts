@@ -54,7 +54,7 @@ import {
   TemplateStore,
   validateMissionIntent,
 } from "../src/index.js";
-import { evaluateApprovalFloor, isWriteBearing } from "../src/kernel/approval-floor.js";
+import { classifyEntry, evaluateApprovalFloor, isWriteBearing } from "../src/kernel/approval-floor.js";
 import { type DrawdownAdjudicationInputs, decideDrawdown } from "../src/kernel/progressive.js";
 import { publishedProhibitedPredicateMapping } from "../src/kernel/standing-payment.js";
 import { templateGovernanceGate } from "../src/kernel/template-approval-record.js";
@@ -170,6 +170,37 @@ describe("D37's write-bearing test reads a declared entry's class (@spec mission
       readWithNoClassification: isWriteBearing([at(R_READ)], undefined),
       actionRead: isWriteBearing([at(R_READ, VOUCHER, ["redeem"])], POLICY),
     }).toEqual({ read: false, readEmpty: false, write: true, irreversible: true, undeclared: true, readWithNoClassification: true, actionRead: true });
+  });
+});
+
+describe("an unvalidated floor declaring a class for mission_resource_access classifies none of its entries naming no action (@spec mission#other-types, mission#approval-authentication, D37, D1497)", () => {
+  const R_OPERATION = "https://operations.example/declared-for-the-operation-type";
+  /**
+   * A floor built in code, as buildAuthorizationServer accepts one without
+   * loadApprovalFloor's validation (which refuses this declaration): a read
+   * class declared at R_OPERATION for the operation-based type and, as the
+   * control, for the voucher type. No shipped classification reaches it.
+   */
+  const PROGRAMMATIC = {
+    ...APPROVAL_FLOOR,
+    classification: [
+      ...APPROVAL_FLOOR.classification,
+      { type: "mission_resource_access", resource: R_OPERATION, cross_domain: false, actions: {}, entry_class: "consequential_read" },
+      { type: VOUCHER, resource: R_OPERATION, cross_domain: false, actions: {}, entry_class: "consequential_read" },
+    ],
+  } as unknown as ApprovalFloorPolicy;
+  const read = (entry: AuthorityEntry) => ({ by: classifyEntry(PROGRAMMATIC, entry).by, writeBearing: isWriteBearing([entry], PROGRAMMATIC) });
+
+  it("leaves an operation-based entry naming no action, its actions empty or absent, unclassified and write-bearing; the same declaration classifies the voucher type's entry a read", () => {
+    expect({
+      empty: read(at(R_OPERATION, "mission_resource_access", [])),
+      absent: read(at(R_OPERATION, "mission_resource_access")),
+      voucher: read(at(R_OPERATION)),
+    }).toEqual({
+      empty: { by: "none", writeBearing: true },
+      absent: { by: "none", writeBearing: true },
+      voucher: { by: "declared", writeBearing: false },
+    });
   });
 });
 

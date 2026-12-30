@@ -580,6 +580,9 @@ d("AAM Nightly Reconciliation, realized on Missions", () => {
     // Template lineage + approver-of-record == the template's human.
     expect(record?.template?.template_hash).toBe(templateHash);
     expect(record?.approval_basis.consent_principal.sub).toBe("bob");
+    // The instance's Subject is the template's one listed Subject, alice, for
+    // whom Bob consented, never Bob or the Dispatcher (D1497, D1498).
+    expect(record?.subject).toEqual({ iss: ISSUER, sub: "alice" });
     // Authority Set == the template-clipped effective set (the dispatch response),
     // and it is READ-ONLY: the Dispatch never confers the prohibited class.
     expect(body.authorization_details).toEqual(as.kernel.effectiveAuthoritySet(record!));

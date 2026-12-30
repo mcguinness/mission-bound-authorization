@@ -381,3 +381,41 @@ describe("evaluateInner fail-closed gaps (#608)", () => {
     });
   });
 });
+
+describe("GAP 5: an operation-based entry naming no action is matched at neither layer of step 5 (@spec mission#other-types, runtime#input-authority, resource-access#common-constraints, D1497)", () => {
+  /** A Mission view whose Authority Set holds `entries`, in order. */
+  const viewOf = (entries: AuthorityEntry[]): MissionView => ({ ...view(entries[0] as AuthorityEntry), authority_set: entries });
+  /** An operation-based entry at the target naming no action: its `actions` empty, or absent. */
+  const namingNone = (actions?: unknown[]) =>
+    ({ type: MISSION_RESOURCE_ACCESS_TYPE, resource: RESOURCE, ...(actions === undefined ? {} : { actions }) }) as unknown as AuthorityEntry;
+  /** The decision and its denial reason, or what was thrown. */
+  const decided = async (entries: AuthorityEntry[]) => {
+    try {
+      const dec = await evaluate(req(), opts(viewOf(entries)));
+      return { decision: dec.decision, reason: dec.context.denial_reason ?? null };
+    } catch (e) {
+      return { threw: `${(e as Error).name}: ${(e as Error).message}` };
+    }
+  };
+
+  it("the authority match: beside an entry of another type at the target naming the action, an operation-based entry naming no action matches nothing, so the request is denied unsupported_authorization_type, never out_of_authority", async () => {
+    const other = { type: "future_authorization_details_type", resource: RESOURCE, actions: ["payments:invoice.read"] } as unknown as AuthorityEntry;
+    expect({ empty: await decided([namingNone([]), other]), absent: await decided([namingNone(), other]) }).toEqual({
+      empty: { decision: false, reason: "unsupported_authorization_type" },
+      absent: { decision: false, reason: "unsupported_authorization_type" },
+    });
+  });
+
+  it("the applicable entries: beside the entry naming the action, an operation-based entry naming no action is no alternative grant, so that entry's vendor constraint still denies the request", async () => {
+    const globexOnly: AuthorityEntry = { type: MISSION_RESOURCE_ACCESS_TYPE, resource: RESOURCE, actions: ["payments:invoice.read"], constraints: { vendors: ["globex"] } };
+    expect({
+      alone: await decided([globexOnly]),
+      empty: await decided([globexOnly, namingNone([])]),
+      absent: await decided([globexOnly, namingNone()]),
+    }).toEqual({
+      alone: { decision: false, reason: "parameter_violation" },
+      empty: { decision: false, reason: "parameter_violation" },
+      absent: { decision: false, reason: "parameter_violation" },
+    });
+  });
+});
