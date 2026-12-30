@@ -608,8 +608,11 @@ export function createTemplate(
 
   // Idempotency first: return the already-consented template unchanged rather
   // than recomputing the hash (a body change would need a NEW approval event).
+  // @spec mission#approval-event, mission#authority-sources (#829, D1497):
+  // only to the Approver that event recorded; another Approver's retry under
+  // it is refused, never handed the template, as a foreign namespace is.
   const existing = store.getByApprovalEvent(input.approval_event_id);
-  if (existing) return existing;
+  if (existing) return sameApproverOrRefuse(existing, input.approver);
 
   // @spec mission#authority-sources (#829): each listed Subject is a
   // principal of this deployment's issuer namespace, refused as its source
@@ -694,7 +697,17 @@ export function createTemplate(
     ...(ceiling_child_derivation_maxima ? { ceiling_child_derivation_maxima } : {}),
     ...(consent_provenance ? { consent_provenance } : {}),
   };
-  return store.create(create);
+  // A template another consent wrote under the same approval event between the
+  // read above and this write is handed back on the same terms.
+  return sameApproverOrRefuse(store.create(create), input.approver);
+}
+
+/** The template an approval event recorded, if `approver` is the Approver it recorded; otherwise refused. */
+function sameApproverOrRefuse(template: MissionTemplate, approver: { iss: string; sub: string }): MissionTemplate {
+  if (template.approver.iss !== approver.iss || template.approver.sub !== approver.sub) {
+    throw new IntentError("access_denied", "the approval event was recorded for another Approver");
+  }
+  return template;
 }
 
 /**
