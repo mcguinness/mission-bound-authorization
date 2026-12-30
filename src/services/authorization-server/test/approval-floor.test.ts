@@ -71,13 +71,17 @@ const MIXED: AuthorityEntry[] = [
 
 /**
  * The override AS's policy: the shipped floor, but `payments:invoice.read`
- * is high-risk and `payments:vendor.read` is unclassified.
+ * is high-risk and `payments:vendor.read` is unclassified. The high-risk
+ * floor also applies to a consequential read, so the invoice read stays a
+ * read, which its Subject may approve for herself, and the boot seed Bob
+ * consents for himself stays read-only (D37, D1498).
  */
 const OVERRIDE_POLICY: ApprovalFloorPolicy = {
   ...APPROVAL_FLOOR,
+  floors: APPROVAL_FLOOR.floors.map((f) => (f.id === "high-risk-authority" ? { ...f, applies_to: [...f.applies_to, "consequential_read"] } : f)),
   classification: APPROVAL_FLOOR.classification.map((c) => {
     if (c.resource !== PAYMENTS) return c;
-    const actions: Record<string, (typeof c.actions)[string]> = { ...c.actions, "payments:invoice.read": "irreversible_action" };
+    const actions: Record<string, (typeof c.actions)[string]> = { ...c.actions };
     delete actions["payments:vendor.read"];
     return { ...c, actions };
   }),

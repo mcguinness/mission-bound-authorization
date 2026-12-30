@@ -217,7 +217,10 @@ beforeAll(async () => {
     scopeProjection: MAPPING,
     derivationPolicy: { policy_version: "emission-overlap-1266", ceiling: CEILING },
     // The shipped floor classifies the shipped resources only; these reads
-    // are classified the same way the payments invoice read is.
+    // are classified the same way the payments invoice read is. The origin's
+    // classification reaches the payments resource, so it names the invoice
+    // list read too: the boot seed Bob consents for himself holds it, and
+    // stays classified a read (D37, D1498).
     approvalFloor: {
       ...APPROVAL_FLOOR,
       classification: [
@@ -225,7 +228,7 @@ beforeAll(async () => {
         ...APPROVED_RESOURCES.map((resource) => ({
           type: "mission_resource_access" as const,
           resource,
-          actions: { [READ]: "consequential_read" as const },
+          actions: { [READ]: "consequential_read" as const, "payments:invoice.list": "consequential_read" as const },
         })),
       ],
     },
