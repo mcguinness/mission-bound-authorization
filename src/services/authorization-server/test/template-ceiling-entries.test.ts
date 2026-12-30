@@ -309,6 +309,30 @@ describe("a template ceiling entry's type is one the deployment supports, as at 
     expect(outcomes, said.join("\n")).toEqual(expected);
   });
 
+  it("refuses the same entries at a template proposal, POST /templates/proposals, with the same answer, and opens no proposal", async () => {
+    const outcomes: Record<string, unknown> = {};
+    const expected: Record<string, unknown> = {};
+    for (const [label, entry] of [
+      ["no type", { resource: RESOURCE, actions: ["payments:invoice.read"] }],
+      ["misspelled type", { type: "mission_resource_acess", resource: RESOURCE, actions: ["payments:invoice.read"] }],
+      ["unregistered type", { type: "https://x.example/types/unregistered", resource: RESOURCE, actions: ["payments:invoice.read"] }],
+    ] as const) {
+      const { approver: _approver, approval_event_id: _event, issuer: _issuer, ...body } = readOnlyTemplateBody();
+      const at = (body.ceiling as unknown[]).length;
+      const res = await fetch(`${issuer}/templates/proposals`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
+        body: JSON.stringify({ ...body, ceiling: [...(body.ceiling as unknown[]), entry] }),
+      });
+      const text = await res.text();
+      const parsed = JSON.parse(text.startsWith("{") ? text : "{}") as { error?: string; error_description?: string; proposal_id?: string };
+      const [, , description] = await intakeAnswer(entry);
+      outcomes[label] = [res.status, parsed.error ?? text.slice(0, 60), parsed.error_description, parsed.proposal_id];
+      expected[label] = [400, "invalid_authorization_details", `ceiling[${at}] ${String(description).replace(/ \(authorization details index 0\)$/, "")}`, undefined];
+    }
+    expect(outcomes).toEqual(expected);
+  });
+
   it("control: a ceiling entry of mission_resource_access and one of a type the deployment registers are accepted", async () => {
     const created = await createTemplate({ ...readOnlyTemplateBody(), ceiling: [HR_ENTRY, ...(readOnlyTemplateBody().ceiling as unknown[])] });
     expect([created.status, created.error], created.text.slice(0, 200)).toEqual([201, undefined]);
