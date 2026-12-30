@@ -2486,8 +2486,10 @@ export function aamReconciliationCeiling(): CeilingEntry[] {
  * The AAM nightly-reconciliation Task Template body (consent once), shared by
  * the terminal exhibit and the authorization-server test so the two cannot
  * drift (@spec mission-template#the-mission-template). The scheduler
- * dispatches; the reconciliation sub-agent receives, acting for the consenting
- * human, the template's one listed Subject.
+ * dispatches; the reconciliation sub-agent receives, acting for the template's
+ * one listed Subject, Alice. Bob, an approver-role user who approves for her,
+ * consents (Governance D37, D1498): the ceiling carries `remittance.send`, so
+ * the consent is write-bearing and needs a distinct Approver.
  */
 export function aamReconciliationTemplate(
   issuer: string,
@@ -2500,7 +2502,7 @@ export function aamReconciliationTemplate(
     ceiling: aamReconciliationCeiling(),
     dispatch_policy: { id: "aam-nightly-reconciliation", version: "1" },
     dispatchers: ["ap-agent"],
-    recipients: { subjects: [{ iss: issuer, sub: "bob" }], agents: ["subagent-invoice-extractor"] },
+    recipients: { subjects: [{ iss: issuer, sub: "alice" }], agents: ["subagent-invoice-extractor"] },
     per_instance_lifetime_s: AAM_RECONCILIATION_LIFETIME_S,
     max_active: 5,
     rate_per_min: 30,
