@@ -230,8 +230,8 @@ describe("a template ceiling entry of a deployment-defined type naming no action
   });
 });
 
-describe("a deployment-defined entry naming no action that both the policy ceiling and the template ceiling hold is no subset of either (@spec mission-template#dispatch, mission#subset, D1494)", () => {
-  it("refuses the dispatch, issuing no token and committing no instance, whether the entry's actions are empty or absent", async () => {
+describe("a deployment-defined entry naming no action that both the policy ceiling and the template ceiling hold is never held by a dispatched instance (@spec mission-template#dispatch, mission-template#prohibited-classes, mission#other-types, D1435, D1494)", () => {
+  it("refuses the dispatch as one that may carry a prohibited action, issuing no token and committing no instance, whether the entry's actions are empty or absent", async () => {
     const outcomes: Record<string, unknown> = {};
     const said: string[] = [];
     for (const [label, entry] of [
@@ -247,9 +247,13 @@ describe("a deployment-defined entry naming no action that both the policy ceili
         .filter((m) => (m.approval_basis as { activation?: { template_id?: string } } | undefined)?.activation?.template_id === created.template_id)
         .map((m) => m.authority_set);
       said.push(`${label} instances: ${JSON.stringify(instances)}`);
-      outcomes[label] = { dispatched: d.status, token: d.body.access_token !== undefined, instances };
+      outcomes[label] = { dispatched: [d.status, d.body.error, d.body.mission_denial_reason], token: d.body.access_token !== undefined, instances };
     }
-    const refused = { dispatched: 400, token: false, instances: [] };
+    const refused = {
+      dispatched: [400, "invalid_request", "dispatch_prohibited_class"],
+      token: false,
+      instances: [],
+    };
     expect(outcomes, said.join("\n")).toEqual({ "empty actions": refused, "absent actions": refused });
   });
 });

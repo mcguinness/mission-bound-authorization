@@ -1225,7 +1225,13 @@ export function dispatchFromTemplate(
     if (refusal) throw new DispatchError("dispatch_prohibited_class", refusal);
   } else {
     const prohibited = new Set(input.dispatchProhibitedActions ?? []);
-    if (prohibited.size > 0 && final.some((e) => e.actions.some((a) => prohibited.has(a)))) {
+    // @spec mission#other-types (D1435, D1494): an entry naming no action, its
+    // `actions` absent or empty (another type's may), may carry a prohibited
+    // action for all this guard can tell, so it is refused as one, never read
+    // as naming none.
+    const mayCarryProhibited = (e: AuthorityEntry) =>
+      !Array.isArray(e.actions) || e.actions.length === 0 || e.actions.some((a) => prohibited.has(a));
+    if (prohibited.size > 0 && final.some(mayCarryProhibited)) {
       throw new DispatchError(
         "dispatch_prohibited_class",
         `instance authority includes a dispatch-prohibited action`,

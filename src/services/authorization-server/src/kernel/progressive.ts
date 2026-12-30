@@ -1260,9 +1260,11 @@ function widenedPairs(requested: readonly AuthorityEntry[], effective: readonly 
   const out: WidenedPair[] = [];
   for (const e of requested) {
     // An entry naming no action, its `actions` absent or empty (another
-    // type's may, RFC 9396 Section 2.2), widens no action by name. It is a
-    // subset of no ceiling entry (isSubsetEntry), so the ceiling test answers
-    // it out_of_ceiling and it is never adjudicated by policy (D1494).
+    // type's may, RFC 9396 Section 2.2), widens no action by name. It is
+    // within only an identical entry (isSubsetEntry), and every consented
+    // ceiling entry names actions (consentedCeilingEntries), so the ceiling
+    // test answers it out_of_ceiling and it is never adjudicated by policy
+    // (D1494).
     if (!Array.isArray(e.actions)) continue;
     for (const action of e.actions) {
       if (!isSubsetSetIgnoringCapabilitySources([{ ...e, actions: [action] }], effective as AuthorityEntry[])) {

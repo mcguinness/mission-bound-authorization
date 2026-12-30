@@ -621,6 +621,11 @@ export function resourceWithin(
   return prefixAdmits(reference.resource, candidate.resource);
 }
 
+/** Whether an entry's `actions` is absent, not an array, or empty: it names no action. */
+function namesNoAction(entry: AuthorityEntry): boolean {
+  return !Array.isArray(entry.actions) || entry.actions.length === 0;
+}
+
 /**
  * @spec mission#subset: entry-wise subset test (resource under {@link resourceWithin}).
  *
@@ -685,15 +690,20 @@ export function isSubsetEntry(
   if (!sameResourceContract(candidate.resource_contract, granted.resource_contract)) return false;
   // An entry naming no action, its `actions` absent or empty (another type's
   // may omit them, RFC 9396 Section 2.2), compared without its type's
-  // registration, is no subset of anything and nothing is a subset of it:
-  // never a throw, and never a subset because it names nothing (D1494).
-  if (
-    !Array.isArray(candidate.actions) ||
-    !Array.isArray(granted.actions) ||
-    candidate.actions.length === 0 ||
-    granted.actions.length === 0
-  ) {
-    return false;
+  // registration, has no action to narrow: it is within only an entry
+  // byte-identical to it under the canonical form, as an entry carrying an
+  // unsupported member is above, so it is never within another entry because
+  // it names nothing, and a set holding one stays a subset of itself. Never a
+  // throw (D1494).
+  if (namesNoAction(candidate) || namesNoAction(granted)) {
+    try {
+      return (
+        canonicalize(candidate as unknown as JsonValue) ===
+        canonicalize(granted as unknown as JsonValue)
+      );
+    } catch {
+      return false;
+    }
   }
   if (!candidate.actions.every((a) => granted.actions.includes(a))) return false;
   const gCap = granted.constraints?.max_amount;
