@@ -1259,6 +1259,11 @@ interface WidenedPair {
 function widenedPairs(requested: readonly AuthorityEntry[], effective: readonly AuthorityEntry[]): WidenedPair[] {
   const out: WidenedPair[] = [];
   for (const e of requested) {
+    // An entry naming no action (another type's may, RFC 9396 Section 2.2)
+    // widens no action by name. Every consented ceiling entry names actions
+    // (consentedCeilingEntries), so the ceiling test answers it out_of_ceiling
+    // and it is never adjudicated by policy (D1494).
+    if (!Array.isArray(e.actions)) continue;
     for (const action of e.actions) {
       if (!isSubsetSetIgnoringCapabilitySources([{ ...e, actions: [action] }], effective as AuthorityEntry[])) {
         out.push({ resource: e.resource, action });

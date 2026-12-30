@@ -487,7 +487,19 @@ export function unclassifiedActions(
 ): string[] {
   const known = new Set(Object.values(classification).flatMap((actions) => actions ?? []));
   const unknown = new Set<string>();
-  for (const set of sets) for (const e of set) for (const a of e.actions) if (!known.has(a)) unknown.add(a);
+  for (const set of sets) {
+    for (const e of set) {
+      // An entry naming no action (another type's may, RFC 9396 Section 2.2)
+      // states authority no classification names: unclassified, never one
+      // with no unknown action (D1494).
+      const actions: unknown = e.actions;
+      if (!Array.isArray(actions) || actions.length === 0) {
+        unknown.add(`an entry of type ${String(e.type)} naming no action`);
+        continue;
+      }
+      for (const a of actions) if (!known.has(a)) unknown.add(a);
+    }
+  }
   return [...unknown].sort();
 }
 
