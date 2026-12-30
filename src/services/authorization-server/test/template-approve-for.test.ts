@@ -49,7 +49,7 @@ import {
   TemplateStore,
 } from "../src/index.js";
 import { approverApprovesForSubjects } from "../src/kernel/template.js";
-import { browserApprovalHeaders, renderedTemplateRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
+import { browserApprovalHeaders, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
 import { testAuthoritySourceCatalog } from "./authority-source.helper.js";
 
 const ISS = "https://as.approve-for.test";
@@ -524,7 +524,8 @@ describe("approve-for authority at the template consent routes and the token end
       const { proposal_id: id } = (await proposed.json()) as { proposal_id: string };
       expect(proposed.status, label).toBe(201);
       const headers = browserApprovalHeaders(SESSIONS, id, { sub: approver }, "");
-      const decided = await post(`/templates/proposals/${id}/decide`, { decision: "approve", render_revision: await renderedTemplateRevision(issuer, id, headers) }, headers);
+      // The consent page renders this Approver nothing and keeps no revision (D1497 round 2), so the decision names none it holds.
+      const decided = await post(`/templates/proposals/${id}/decide`, { decision: "approve", render_revision: "none-rendered" }, headers);
       // The status first: a refusal answered in another shape fails here, on the assertion.
       expect(decided.status, label).toBe(403);
       const answer = (await decided.json()) as { error?: string };
@@ -577,7 +578,8 @@ describe("approve-for authority at the template consent routes and the token end
     const { proposal_id: id } = (await proposed.json()) as { proposal_id: string };
     expect(proposed.status).toBe(201);
     const headers = browserApprovalHeaders(SESSIONS, id, { sub: "bob" }, "");
-    const decided = await post(`/templates/proposals/${id}/decide`, { decision: "approve", render_revision: await renderedTemplateRevision(issuer, id, headers) }, headers);
+    // The consent page renders Bob nothing here and keeps no revision (D1497 round 2), so the decision names none it holds.
+    const decided = await post(`/templates/proposals/${id}/decide`, { decision: "approve", render_revision: "none-rendered" }, headers);
     // A template Bob consented for Zed before the check, stored as the stand-in stores it.
     const seeded = createTemplate(as.templateStore, templateBody("bob", ["zed"], [READ], "af-known-seed") as unknown as CreateTemplateInput, {
       ...as.kernel.authoritySourceOptions(),
@@ -609,7 +611,8 @@ describe("approve-for authority at the template consent routes and the token end
     const { proposal_id: id } = (await proposed.json()) as { proposal_id: string };
     expect(proposed.status).toBe(201);
     const headers = browserApprovalHeaders(SESSIONS, id, { sub: "bob" }, "");
-    const decided = await post(`/templates/proposals/${id}/decide`, { decision: "approve", render_revision: await renderedTemplateRevision(issuer, id, headers) }, headers);
+    // The consent page renders Bob nothing here and keeps no revision (D1497 round 2), so the decision names none it holds.
+    const decided = await post(`/templates/proposals/${id}/decide`, { decision: "approve", render_revision: "none-rendered" }, headers);
     const denied = await post(`/templates/proposals/${id}/decide`, { decision: "deny" }, headers);
     expect({
       standIn: [standIn.status, await standIn.json(), as.templateStore.getByApprovalEvent("af-foreign-admin")],
@@ -649,7 +652,7 @@ describe("approve-for authority at the template consent routes and the token end
         status: page.status,
         revision: page.headers.get("x-approval-render-revision") !== null,
         // Anything of the request: its ceiling, resource, action or a decision control.
-        shows: [RESOURCE, "payments:invoice.read", "template-ceiling", "Approve", "dispatch-bounds", "render_revision"].filter((t) => html.includes(t)),
+        shows: [RESOURCE, "payments:invoice.read", "template-ceiling", 'name="decision"', "dispatch-bounds", "render_revision"].filter((t) => html.includes(t)),
         notice: html.match(/<p class="consent-refused">([^<]*)<\/p>/)?.[1],
       };
     };
@@ -663,6 +666,6 @@ describe("approve-for authority at the template consent routes and the token end
       aliceForSelfWrite: { status: 403, revision: false, shows: [], notice: "write-bearing missions require a distinct approver" },
     });
     const allowed = await view("bob", ["alice"], [READ]);
-    expect([allowed.status, allowed.revision, allowed.shows.includes("template-ceiling"), allowed.shows.includes("Approve")]).toEqual([200, true, true, true]);
+    expect([allowed.status, allowed.revision, allowed.shows.includes("template-ceiling"), allowed.shows.includes('name="decision"')]).toEqual([200, true, true, true]);
   });
 });

@@ -910,8 +910,9 @@ describe("reading one budget counter in the declared unit (@spec template#standi
         method: "POST",
         headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
         body: JSON.stringify({
-          ...proposal("bob"),
-          recipients: { subjects: [{ iss: issuer, sub: "bob" }], agents: ["ap-agent"] },
+          // Alice's instances, so Bob, a distinct Approver, may be rendered the consent (D37, D1497 round 2).
+          ...proposal("alice"),
+          recipients: { subjects: [{ iss: issuer, sub: "alice" }], agents: ["ap-agent"] },
         }),
       });
       const { proposal_id } = (await proposed.json()) as { proposal_id: string };

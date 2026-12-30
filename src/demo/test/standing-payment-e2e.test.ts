@@ -757,7 +757,8 @@ describe("standing-payment dispatch metered end to end through the composed stac
           ],
           dispatch_policy: { id: POLICY_ID, version: "1" },
           dispatchers: ["ap-agent"],
-          recipients: { subjects: [{ iss: as.asUrl, sub: "bob" }], agents: ["subagent-invoice-extractor"] },
+          // Alice's instances, so Bob, a distinct Approver, may be rendered the consent (D37, D1497 round 2).
+          recipients: { subjects: [{ iss: as.asUrl, sub: "alice" }], agents: ["subagent-invoice-extractor"] },
           per_instance_lifetime_s: 900,
           max_active: 3,
           rate_per_min: 30,

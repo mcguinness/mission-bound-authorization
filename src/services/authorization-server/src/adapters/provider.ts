@@ -5636,6 +5636,33 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
   /** @spec mission-template#template-consent: template proposals and their decisions. */
   const templateProposals = new TemplateConsentProposals(() => kernel.nowDate().getTime());
   /**
+   * @spec mission#approval-event (step 2), mission#approval-authentication,
+   * mission-template#template-consent (Governance D37, D1497): why `approver`
+   * may not consent to the proposal whatever they authenticated with, or
+   * undefined when they may: a listed Subject of another issuer, a listed
+   * Subject they may not approve for, or a write-bearing ceiling they may not
+   * approve. Read from the stored proposal alone, so the consent page refuses
+   * before rendering anything of the request and the decision refuses alike.
+   */
+  const templateApproverRefusal = (
+    proposal: TemplateProposal,
+    approver: string,
+  ): { status: 400 | 403; error: string; description: string } | undefined => {
+    // @spec mission#authority-sources (#829): a listed Subject of another
+    // issuer is refused as the consent's source resolution refuses it.
+    if (proposal.body.recipients.subjects.some((s) => s.iss !== opts.issuer)) {
+      return { status: 400, error: "invalid_request", description: "the subject is not a principal of this deployment's issuer namespace" };
+    }
+    if (!approverApprovesForSubjects({ iss: opts.issuer, sub: approver }, proposal.body.recipients.subjects, opts.approverApprovesFor, opts.knownSubjects)) {
+      return { status: 403, error: "access_denied", description: "the Approver is not authorized to approve for a listed Subject" };
+    }
+    const listed = proposal.body.recipients.subjects.map((s) => s.sub);
+    if (writeSeparationOf(opts)(approver, listed, proposal.body.ceiling)) {
+      return { status: 403, error: "access_denied", description: "write-bearing missions require a distinct approver" };
+    }
+    return undefined;
+  };
+  /**
    * A proposal's consent disclosure against this issuer's current Dispatch
    * Policies and capability catalog. `authenticated` is true only once the
    * viewer authenticated as an Approver: only then are the budget counters
@@ -7916,6 +7943,17 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // shows the budget counters (D877).
       let revision: string | undefined;
       const viewer = proposal.state === "pending" ? renderPrincipal(ctx, proposal.id) : undefined;
+      // @spec mission#approval-event (step 2), mission#approval-authentication
+      // (D37, D1497): an authenticated viewer the decision would refuse is
+      // refused before the rendering shows anything of the request, as the
+      // deferral page refuses, and no render revision is kept.
+      const viewerRefusal = viewer ? templateApproverRefusal(proposal, viewer.sub) : undefined;
+      if (viewerRefusal) {
+        ctx.set("content-type", "text/html; charset=utf-8");
+        ctx.status = viewerRefusal.status;
+        ctx.body = renderTemplateConsentPage(proposal, { refusal: viewerRefusal.description }, {});
+        return;
+      }
       const disclosed = templateDisclosure(proposal, viewer !== undefined);
       const rendering = viewer ? templateRendering(proposal, disclosed) : undefined;
       if (viewer && rendering) {
@@ -8060,20 +8098,9 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       // @spec mission#approval-event (step 2), mission-template#template-consent
       // (D1497): the Approver approves for every listed Subject, read or
       // write. Refused as D37 is; the proposal stays pending.
-      // @spec mission#authority-sources (#829): a listed Subject of another
-      // issuer is refused as the consent's source resolution refuses it.
-      const foreign = proposal.body.recipients.subjects.find((s) => s.iss !== opts.issuer);
-      if (foreign) {
-        refuse(400, "invalid_request", "the subject is not a principal of this deployment's issuer namespace");
-        return;
-      }
-      if (!approverApprovesForSubjects({ iss: opts.issuer, sub: principal.sub }, proposal.body.recipients.subjects, opts.approverApprovesFor, opts.knownSubjects)) {
-        refuse(403, "access_denied", "the Approver is not authorized to approve for a listed Subject");
-        return;
-      }
-      const listed = proposal.body.recipients.subjects.filter((s) => s.iss === opts.issuer).map((s) => s.sub);
-      if (writeSeparationOf(opts)(principal.sub, listed, proposal.body.ceiling)) {
-        refuse(403, "access_denied", "write-bearing missions require a distinct approver");
+      const approverRefusal = templateApproverRefusal(proposal, principal.sub);
+      if (approverRefusal) {
+        refuse(approverRefusal.status, approverRefusal.error, approverRefusal.description);
         return;
       }
       // @spec mission-template#template-consent, derivation-limits#approval-rendering

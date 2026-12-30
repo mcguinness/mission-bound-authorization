@@ -391,7 +391,8 @@ describe("D37 at the template consent routes, and the token endpoint's Subject (
     const { proposal_id: id } = (await proposed.json()) as { proposal_id: string };
     expect(proposed.status).toBe(201);
     const headers = browserApprovalHeaders(SESSIONS, id, { sub: "bob" }, "");
-    const decided = await post(`/templates/proposals/${id}/decide`, { decision: "approve", render_revision: await renderedTemplateRevision(issuer, id, headers) }, headers);
+    // The consent page renders Bob nothing here and keeps no revision (D1497 round 2), so the decision names none it holds.
+    const decided = await post(`/templates/proposals/${id}/decide`, { decision: "approve", render_revision: "none-rendered" }, headers);
     // The status first: a refusal answered in another shape fails here, on the assertion.
     expect(decided.status).toBe(403);
     expect({ body: await decided.json(), created: as.templateStore.getByApprovalEvent(`apev_${id}`) }).toEqual({
