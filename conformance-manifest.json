@@ -11264,6 +11264,18 @@
      "name": "the approval page renders only after steps 1 to 3 (@spec mission#direct-approval-steps, mission#approval-preparation, #1802) > re-establishes approve-for authority after the last await: authority withdrawn during evidence verification gets 403 and nothing of the request (#1817 review)",
      "level": "endpoint",
      "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/template-approve-for.test.ts",
+     "name": "approve-for authority at the template consent routes and the token endpoint (@spec mission#approval-event, mission-template#template-consent, mission-template#grant-type, D1497) > the consent page refuses a viewer the decision would refuse, 403 with a notice carrying nothing of the request and no render revision kept: Alice for Bob and Bob for Dana (approve-for), Alice for herself write-bearing (D37); Bob for Alice renders the consent with a revision",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/template-approve-for.test.ts",
+     "name": "approve-for authority at the template consent routes and the token endpoint (@spec mission#approval-event, mission-template#template-consent, mission-template#grant-type, D1497) > the human consent refuses Alice for Bob and Bob for Dana, 403 access_denied, the proposal still pending and no template created",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
     }
    ],
    "notes": "#1194. Proved by disabling the approves_for check at the decision (provider.ts): bob's approval for the workload principal then proceeds past the decision and the refusal assertion fails. #1802: step 1a asserts the render-time refusal (403, nothing of the request) and the decision's own refusal. Proved by disabling the render-time predicate (the four render witnesses rendered 200, the device one fell through to the activation refusal) and the decision-time predicate (the withdrawn-authority decision approved). #2095: the decision completes access_denied (303 to the redirect URI) where it answered 403 approval_forbidden."
@@ -40300,6 +40312,12 @@
      "name": "evaluateInner fail-closed gaps (#608) > GAP 4: unsupported_authorization_type is distinct from out_of_authority (@spec authzen#failure-condition-coverage) > side by side: no entry at all for this resource/action denies out_of_authority; an unrecognized-type entry for the SAME resource/action instead denies unsupported_authorization_type",
      "level": "endpoint",
      "surface": "decision-request"
+    },
+    {
+     "file": "src/services/mcp-payments/test/entry-actions-readers-pep.test.ts",
+     "name": "a Mission view holding an entry naming no action is read fail closed by the PDP and the payments PEP (@spec runtime#input-authority, mission#other-types, D1497 round 2) > the PDP denies an action no recognized entry names unsupported_authorization_type where another type's entry naming no action is at the target, and out_of_authority where none is",
+     "level": "endpoint",
+     "surface": "decision-request"
     }
    ],
    "notes": "The text carries two MUSTs: evaluate under the other type's own runtime semantics, and refuse if the PDP does not understand or cannot enforce them. The PDP recognizes exactly one authorization_details type (mission_resource_access), so it implements only the refusal limb, which is exactly this row's own observation.normative and assertion (\"refusal\"): recognition is a whitelist (@spec evaluate.ts step 5), so any other type never matches by resource/actions. Author-review finding 3 corrected WHICH refusal it falls through to: draft-mcguinness-mission-authzen.md's normative mapping table (@spec authzen#failure-condition-coverage) keeps \"Action outside the Authority Set\" (`out_of_authority`) and \"Unsupported authorization_details type\" (`unsupported_authorization_type`) as two different failure kinds, not two degrees of one; an entry matching this request's resource/actions under an unrecognized type is the second kind, so step 5 now denies unsupported_authorization_type there, reserving out_of_authority for a genuine absence of any matching entry regardless of type. The cited tests prove an unrecognized type and an absent type member both deny unsupported_authorization_type rather than pass through or misclassify as out_of_authority, a side-by-side case contrasting the two denial reasons on otherwise-identical requests, a mixed-authority_set case (an unrecognized-type entry alongside a valid entry for the same resource/actions) proving the unrecognized entry is skipped rather than short-circuiting the match (skip-not-shortcircuit unaffected by the classification fix), and a positive control (same file) proving the recognized-type case still permits. Defense in depth beyond evaluateInner's own check: AuthorityEntry.type is also a closed TypeScript literal (\"mission_resource_access\") both in policy-view.ts and in the AS kernel's own AuthorityEntry (src/services/authorization-server/src/kernel/types.ts), and the transaction-authorization admission path separately refuses any other authorization_details type at admission (src/demo/src/stack.ts's operationProfiles comment: \"an entry naming any other type is refused at admission rather than read structurally\"); the whitelist check above is no longer relying solely on those upstream closures. No authzen-anchored ledger row exists for this specific mapping-table identifier assignment (the only failure-condition-coverage row, exactly-one-carrier, asserts the table's carrier-exhaustiveness across all conditions, not any one row's specific identifier), so this stays cited only under its runtime#input-authority anchor."
@@ -65004,7 +65022,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/template-dispatch-endpoint.test.ts",
-     "name": "mission-dispatch grant at /token (@spec mission-template#dispatch) > recipient_not_allowed: the established Subject (the template's approver) is not in recipients.subjects (@spec mission-template#the-mission-template)",
+     "name": "mission-dispatch grant at /token (@spec mission-template#dispatch) > recipient_not_allowed: a template listing several Subjects establishes no Subject, so its Dispatch is refused (@spec mission-template#the-mission-template, D1498)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -65014,7 +65032,8 @@
      "level": "unit",
      "surface": "token-endpoint"
     }
-   ]
+   ],
+   "notes": "At the token endpoint the Mission Issuer establishes only a template's sole listed Subject (D1498), so an established Subject outside subjects cannot arise there: the endpoint witness refuses a template from which no listed Subject is established, committing nothing; the kernel witness refuses a Subject matching a listed entry in only one of iss and sub."
   },
   {
    "id": "template.dispatch.recipient-agent-membership",
@@ -67372,6 +67391,12 @@
      "file": "src/services/authorization-server/test/template-standing-payment-endpoint.test.ts",
      "name": "standing-payment prohibited classes at the token endpoint (@spec template#prohibited-classes, #813) > refuses dispatch_prohibited_class at the token endpoint the payment where it is also cross-domain authority, waiving no predicate but irreversible_action (#813)",
      "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/declared-entry-class.test.ts",
+     "name": "a template dispatch reads a declared entry's class (@spec mission-template#prohibited-classes, mission-template#dispatch, D1497) > refuses dispatch_prohibited_class a declared irreversible action and declared cross-domain authority, by class, though no action name is on the prohibited list",
+     "level": "unit",
      "surface": "token-endpoint"
     }
    ],
@@ -86017,6 +86042,30 @@
      "name": "the ceiling_drawdown adjudication.kind (@spec approval-governance#policy-adjudication, mission#record-principal-members, #1928) > the re-check refuses a stored basis with no kind at step 5, and the Mission stays active",
      "level": "unit",
      "surface": "governance-record"
+    },
+    {
+     "file": "src/services/authorization-server/test/direct-approval-record.test.ts",
+     "name": "a direct approval rule version recorded under the write list is evaluated by its own bytes (@spec approval-governance#re-check, mission#approval-authentication, D37, D1498) > a Mission Alice self-approved for report.write under a version recorded under the write list, which never named it, commits and replays clean; the current version refuses the same approval at its commit, nothing committed",
+     "level": "unit",
+     "surface": "governance-record"
+    },
+    {
+     "file": "src/services/authorization-server/test/direct-approval-record.test.ts",
+     "name": "a direct approval rule version recorded under the write list is evaluated by its own bytes (@spec approval-governance#re-check, mission#approval-authentication, D37, D1498) > replays the retained bytes as recorded: the record's rule rewritten to the current shape, or with report.write added to its write list, no longer reproduces approval_policy.digest (step 2)",
+     "level": "unit",
+     "surface": "governance-record"
+    },
+    {
+     "file": "src/services/authorization-server/test/drawdown-approval-record.test.ts",
+     "name": "a drawdown recording rule version recorded under the write list is evaluated by its own bytes (@spec approval-governance#re-check, mission#approval-authentication, D37, D1498) > a drawdown under Bob's self-consent of a ceiling holding payment.reverse, which the write list never named, commits under a version recorded under it and replays clean; the current version sends it to a fresh approval, nothing committed",
+     "level": "unit",
+     "surface": "governance-record"
+    },
+    {
+     "file": "src/services/authorization-server/test/drawdown-approval-record.test.ts",
+     "name": "a drawdown recording rule version recorded under the write list is evaluated by its own bytes (@spec approval-governance#re-check, mission#approval-authentication, D37, D1498) > replays the retained bytes as recorded: the record's rule rewritten to the current shape, or with payment.reverse added to its write list, no longer reproduces approval_policy.digest (step 2)",
+     "level": "unit",
+     "surface": "governance-record"
     }
    ],
    "notes": "#1436 item 12: defines the re-check that Conformance's Relying Auditor MUST already names, as present-tense steps with no new keyword. On owner review of #1452 at f8f5e6ec (P2): the re-check also retrieves and verifies the deciding evaluator and the recorded inputs, since a narrowing model output's service assertion carries only identifiers; missing evidence leaves the evaluation not re-checked. #1313 follow-up: tested by the reference re-check auditor. On owner review of #1471 at cebf665b (two P2s, D597): the counted set came from the record's own assertions, so removing assertions with their contributing entries re-checked (skipping recency when all were removed), and the event and Intent bindings held only per model output. The replay now counts the accountable policy assertion plus one service assertion per consulted model output, and the inputs as a whole carry the event and Intent; the regression cases fail on cebf665b. Mutations: each of 21 checks at the time (record verification, root snapshot presence and digest, evaluator identity and snapshot, root-decided deciding digest, input presence, the set-level event and Intent bindings, each model output's event, Intent and evaluated-set bindings, service-assertion matching, approval, Authority Set, the governed record gate, one service assertion per model output, contributing, recency order, age and class exception) disabled alone fails a witness. #1470 slice 1: the direct replay; each of its checks disabled alone fails a witness. On owner review of #1484 at 41a1f750 (three P2s): the direct replay bound neither the consented ceiling nor the source root to the Mission; a malformed evaluated_at made the floor's age comparisons false; and the rule parser accepted an unknown action class, disabling a floor. Fixed: step 4 binds the inputs to the Mission's retained source binding and consented ceiling and refuses a malformed recorded authentication, step 5 refuses an evaluated_at that is not an RFC 3339 timestamp (as does the evaluator), and the rule's floor passes the approval-floor policy's strict validation. Each regression case fails on 41a1f750. #1470 slice 2 (D626): ceiling_drawdown records; the consent walk is witnessed through a narrowed chain. On owner review of #1522 at 58f9ede1 (two P2s): the drawdown replay took the predecessor's ceiling from the inputs alone, so a narrowed predecessor's replay ceiling replaced by the original consented one re-checked; and the signed assertion, the evaluation and both replay instants could agree on a backdated instant. Fixed: step 4 binds the replay to the predecessor as committed (its ceiling, an effective set within its Authority Set, and its chain's drawdown instants), and step 1 binds evaluated_at to the Mission's creation for every basis, which also closes the same backdating in the direct and governed re-checks and subsumes the RFC 3339 check on evaluated_at. Each regression case fails on 58f9ede1. Mutations: 58, one per check across the consent walk, the gate, the record gate, every re-check step (including the creation-instant and predecessor bindings), the commit and the adapter, all caught; rerun with the creation-instant binding, the governed re-check's 22 all caught, and the direct record's 52 all caught but the commit's own gate call, unreachable as in slice 1; the direct replay-instant mutant became equivalent and was dropped. #1928: step 5's commit gate refuses a ceiling_drawdown basis whose stored adjudication.kind is not policy, leaving the Mission active and derivable."
@@ -104303,6 +104352,12 @@
      "name": "a discharge during an expansion's deferred window (@spec expansion#reconciliation check 3, #1177) > completes when the entry was discharged before adjudication: the approval restores it",
      "level": "unit",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/entry-actions-readers-http.test.ts",
+     "name": "an Expansion successor holding a declared entry naming no action completes against the predecessor's restrictions since adjudication (@spec expansion#reconciliation, mission#other-types, D1497 F2) > refuses the completion authority_restricted_since_approval where the predecessor's entry at the entry's resource is discharged after adjudication, and completes where the discharged entry is at another resource",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
    "notes": "Review finding on #1031 (owner ruling D241): narrowing between adjudication and activation. #1177."
@@ -104375,6 +104430,18 @@
      "name": "an expansion's reconciliation compares containment restrictions by overlap (@spec expansion#reconciliation check 3, containment#selector-matching, #1463) > resolves the snapshot onto the approved entries too: an entry that had already lost the action at adjudication restricts nothing new",
      "level": "unit",
      "surface": "derivation"
+    },
+    {
+     "file": "src/services/authorization-server/test/entry-actions-readers-http.test.ts",
+     "name": "an Expansion successor holding a declared entry naming no action completes against the predecessor's restrictions since adjudication (@spec expansion#reconciliation, mission#other-types, D1497 F2) > refuses the completion authority_restricted_since_approval where a containment after adjudication removes any action at the entry's resource, creating no successor",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/entry-actions-readers-http.test.ts",
+     "name": "a containment after adjudication that lands on the predecessor's approved entry naming no action removes it whole, so an Expansion successor regaining an action at its resource is refused (@spec expansion#reconciliation, containment#selector-matching, mission#other-types, D1497 F2) > refuses the completion authority_restricted_since_approval where the predecessor's voucher entry naming no action is contained after adjudication for an action the successor's voucher entry does not name, creating no successor, and completes with no containment",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
    "notes": "Review finding on #1031 (owner ruling D241): narrowing between adjudication and activation. #1177. The token-exchange-response completion is witnessed through the Progressive policy-adjudicated drawdown, which completes an expansion in the token-exchange response (progressive tests, under the deployment's progressive option). #1463: check 3 compares restrictions by resource-set overlap (restrictedSinceAdjudication), witnessed at unit level; a removal restricts nothing new where it, or the successor entry, lies within a snapshot removal selecting the same action. #1500 review: check 3 also resolves the removals onto the predecessor's approved entries, at the snapshot and now, so a successor cannot restore what conservative over-containment removed from a broad entry (mutation: dropping the resolved comparison fails the sibling witness; resolving only the current removals fails the snapshot witness)."
@@ -131419,7 +131486,7 @@
     },
     {
      "file": "src/services/authorization-server/test/template-dispatch-endpoint.test.ts",
-     "name": "mission-dispatch grant at /token (@spec mission-template#dispatch) > recipient_not_allowed: the established Subject (the template's approver) is not in recipients.subjects (@spec mission-template#the-mission-template)",
+     "name": "mission-dispatch grant at /token (@spec mission-template#dispatch) > recipient_not_allowed: a template listing several Subjects establishes no Subject, so its Dispatch is refused (@spec mission-template#the-mission-template, D1498)",
      "level": "endpoint",
      "surface": "approval-ceremony"
     },
@@ -131679,6 +131746,24 @@
     {
      "file": "src/services/authorization-server/test/self-approval-ceiling.test.ts",
      "name": "D37 over the consented ceiling at the Mission approval (@spec mission#approval-authentication, progressive#progressive-authorization, D1494) > the decision refuses a distinct Approver without the approver role consenting a write-bearing ceiling another Approver's rendering offered, creating nothing",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/template-approve-for.test.ts",
+     "name": "approve-for authority at the template consent routes and the token endpoint (@spec mission#approval-event, mission-template#template-consent, mission-template#grant-type, D1497) > the human consent refuses Alice for Bob and Bob for Dana, 403 access_denied, the proposal still pending and no template created",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/template-write-separation.test.ts",
+     "name": "D37 at the template consent routes, and the token endpoint's Subject (@spec mission-template#template-consent, mission-template#grant-type, D1497) > refuses at the human consent a write-bearing template the Approver consents to for itself, 403 access_denied, the proposal still pending and no template created",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/template-write-separation.test.ts",
+     "name": "D37 at the template consent routes, and the token endpoint's Subject (@spec mission-template#template-consent, mission-template#grant-type, D1497) > refuses at the human consent a report.write template Alice consents to for herself, 403 with the D37 description, no template created: the floor classifies report.write consequential_write, though no write list names it (D1498)",
      "level": "endpoint",
      "surface": "approval-ceremony"
     }
