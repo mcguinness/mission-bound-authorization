@@ -52,6 +52,7 @@ import {
   TemplateError,
   TemplateStore,
 } from "../src/index.js";
+import { classifyEntry } from "../src/kernel/approval-floor.js";
 import {
   assertStandingPaymentCeiling,
   type StandingPaymentTerms,
@@ -1595,6 +1596,14 @@ describe("a standing payment needs the designated payment operation by name: an 
   ];
 
   const templateCount = () => (store.db.prepare("SELECT COUNT(*) AS n FROM templates").get() as { n: number }).n;
+
+  // Every case's declared entry is its last.
+  it("classifies each such entry, actions empty or absent, by the class the floor declares for its type at the payments resource, read or write (the fixture's precondition)", () => {
+    const classified = Object.fromEntries(
+      CASES.map(([label, ceiling, cls]) => [label, ceiling().slice(-1).map((e) => classifyEntry(declaring(cls), e))]),
+    );
+    expect(classified).toEqual(Object.fromEntries(CASES.map(([label, , cls]) => [label, [{ by: "declared", classes: [cls] }]])));
+  });
 
   it("refuses at consent, never a crash and creating no template, a standing-payment ceiling holding an entry of a registered type naming no action whose class the floor declares, read or write, beside the payment operation or alone", () => {
     const before = templateCount();
