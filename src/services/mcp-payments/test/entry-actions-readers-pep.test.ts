@@ -153,6 +153,19 @@ describe("a Mission view holding an entry naming no action is read fail closed b
     expect(decided).toHaveLength(1);
   });
 
+  it("the member-fact reader skips an entry naming no action at the target that carries a member-fact bound: a list decided on the recognized entry naming the action, which has no such bound, carries no members", async () => {
+    // Only the entry naming no action carries a bound whose input is a member fact (tenant).
+    const m = missionOf("msn_members", [{ ...DECLARED, constraints: { tenant: "payments-demo" } }, entry(["payments:invoice.list"])]);
+    const { pep, decided } = harness(m);
+    const res = await outcomeOf(() => pep.enforce("list_invoices", { idempotency_key: idem() }, tokenFor(m)));
+    expect(
+      "returned" in res
+        ? { permitted: res.returned.permitted, denial_reason: res.returned.denial_reason, carriesMembers: JSON.stringify(decided).includes('"members"') }
+        : res,
+    ).toEqual({ permitted: true, denial_reason: undefined, carriesMembers: false });
+    expect(decided).toHaveLength(1);
+  });
+
   it("the action-approval challenge carries only the entry naming the gated action, never an entry naming no action at the target", async () => {
     const m = missionOf("msn_challenge", [DECLARED, entry(["payments:payment.schedule"], { vendors: ["acme"], requires_action_approval: true })]);
     const { pep } = harness(m);
