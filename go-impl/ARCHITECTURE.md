@@ -1,12 +1,10 @@
 # Go port architecture
 
-Read [the plan](PORT_PLAN.md) for scope and patch gates, [progress](PROGRESS.md)
-for checkpoint evidence, and [the foundation map](FOUNDATION_MAP.md) for the
-original inventory. This is a local design record, not a protocol specification.
-Baseline: C22 `1a3e1845c`; frozen TypeScript `0788b4dc`. Later experiments are
-not accepted behavior. Update this map when a boundary changes, and cite the
-checkpoint and test that demonstrate it. A proposal below is not authorization
-to implement it or change reference behavior.
+[Current status](README.md#where-we-are) · [Roadmap](PORT_PLAN.md#roadmap) · [Evidence](PROGRESS.md)
+
+This design record distinguishes the C22 baseline (`1a3e1845c`), private proofs
+and proposed boundaries. The [reference pins](PORT_PLAN.md#independent-pins)
+are independent of implementation progress.
 
 ## Decisions of record
 
@@ -36,6 +34,14 @@ to implement it or change reference behavior.
 | C01–C11 | Strict JSON, canonical commitments, direct/core record admission and owned snapshots. The private registry admits payment and illustrative code review in both stored roles (`kernel/record_admission_test.go:15-85`). | Configured models throughout intake, storage and derivation. A stored proposal, a submitted proposal and an approved grant have different contracts. |
 | C12–C17 | IDs, state decisions, expiry before refusal, restart recovery and conditional writes against exact bytes (`issuer/internal/transition/transition.go:18-54`). | Authenticated lifecycle operations, permanent ID nonreuse, descendants, atomic event and terminal records, delivery and retry. |
 | C18–C22 | The issuer retains the request, authenticates the headless approver independently, checks explicit approval, entitlement and authentication strength/freshness (`issuer/pending.go`, `issuer/approval_credentials.go`). | Evidence intake, effective disclosure, source trust, write governance, consuming approval, creating an approved Mission or issuing tokens. |
+| AR-01/07 | `TestResourceSetCommitments` (`0f33149c5`) and `TestReviewPairDeriveSet` (`d3753a2a4`) exercise one private host. Permissions intersect; required checks accumulate. | Public extension API or runtime enforcement. The review rules are test-only. |
+| AR-02A/B | `TestSubmissionPayment`, `TestSubmissionInfrastructure` and `TestSubmissionReview` exercise the private validator with host-selected target fields. | Issuer retention or derivation for all admitted shapes. The review submission requires `pr` and `paths`, which the narrower pair fixture rejects. |
+
+**Mission Shaper (proposed client boundary).** A client can construct Intent and
+optional proposed authority directly or use a Shaper. Neither path supplies
+trusted issuer policy. If the task requires both regions but only one survives,
+the client must distinguish a valid subset from sufficient task coverage.
+The resource server still has to check the actual operation.
 
 **Where the generic path stops.** `issuer/pending.go:74` calls
 `kernel.ValidatePaymentProposal` directly. `issuer/issuer.go:43-80` accepts an
@@ -82,9 +88,10 @@ acceptance. Steps 1–3 are one private proof sequence, not approval integration
    `code_review` uses `repo` and `operations`, not `resource` and `actions`.
    Prove classification, projection, matching and containment separately when
    needed. A missing classifier cannot make `code_review.approve` read-only.
-4. **Repair issuer intake immediately** (AR-02). Prove both models through the
-   retained request before set expansion or further approval integration.
-5. **Expand to sets.** Validate all inputs before filtering. For a nonempty
+4. **Gate issuer integration** (AR-02). Compare submission behavior with the
+   frozen reference (AR-04) and agree on configuration and compatibility before
+   switching. Prove both models through the retained request before approval work.
+5. **Keep set derivation bounded.** Validate all inputs before filtering. For a nonempty
    proposal, intersect each entry with each compatible policy entry. Preserve
    order, fragments and duplicates. Each grant needs a single same-type proposal
    witness, using its subset rule or unchanged carriage, and a compatible policy

@@ -1,13 +1,10 @@
-# Clean Go port progress
+# Go port evidence log
 
-## Architecture review at C22 (`1a3e1845c`)
+[Current status and next decision](README.md#where-we-are) · [Roadmap](PORT_PLAN.md#roadmap) · [Architecture](ARCHITECTURE.md)
 
-[Go port architecture](ARCHITECTURE.md) maps accepted decisions to evidence and
-remaining work. C22 is the last accepted checkpoint. The stored-record registry
-proof does not extend to issuer intake, persistence configuration or derivation.
-The proposed next proof is a private, bounded derivation with exact expected
-output and an independent check against both inputs. No new API,
-implementation or parity deviation is approved here.
+C22 (`1a3e1845c`) is the accepted baseline for the architecture review.
+The register records subsequent private proofs separately from integrated capabilities.
+Historical “next” notes below the register describe the checkpoint at the time.
 
 ## Architecture remediation register
 
@@ -37,7 +34,7 @@ A trace, fake, green experiment or planned test is not closure.
     prove one bounded literal pair with separate proposal and ceiling checks.
     `TestResourcePair` asserts exact ordered intersection: a proper subset can
     silently omit permitted actions. Repository actions reuse the same rules
-    with different data only; the distinct-type AR-07 proof remains pending.
+    with different data only. See AR-07 below for the distinct-type proof.
     Passed: `go -C go-impl test -count=1 ./kernel -run ResourcePair`.
   - **Private set derivation | Reviewed proof.** `kernel/pair.go:98`
     validates both nonempty sets before matching, preserves ordered fragments
@@ -137,15 +134,11 @@ A trace, fake, green experiment or planned test is not closure.
 
 ## C23a experiment: validate configured payment ceilings (not accepted)
 
-Historical uncommitted evidence only (AR-05). The parser and tests are absent
-from the accepted C22 tree; these results cannot be reproduced from it.
-
-- **Baseline:** `1a3e1845c`; fetched `origin/main` at `4e142e2a2` (no `go-impl` tree). No TS repin.
-- **Frozen `0788b4dc` trace:** `src/packages/demo-data/src/index.ts:575-602` constructs a configured entry, checks `isAuthorityEntry`, then checks whether any capped action is declared non-amount-bearing by the deployment catalog (lines 515-536). The loader validates the entire array (lines 606-612). `src/packages/mission-core/src/authority-subset.ts:60-98` requires nonempty action and vendor names, known constraints, decimal amount syntax and a three-letter uppercase currency. `src/config/policy.json:4-36` separates the payments read and capped entries; the latter caps Acme at `500.00 USD`.
-- **Uncommitted prototype:** `kernel.ParsePaymentCeiling` validates every entry before returning any, with no task-target input or filtering. It uses the existing payment record schema/CEL for shape and money syntax (unsigned decimal text with up to 18 fractional digits; no coercion or currency lookup) and the existing intake CEL for amount/action compatibility. The issuer, proposal admission and policy artifacts are unchanged.
-- **Limits and divergence:** Go accepts an explicit empty array as no entries, whereas the frozen deployment loader requires a nonempty ceiling. Go bounds the array to 64 entries and 64 KiB, rejects unmodeled entry members rather than projecting them away, and applies the record rules for condition uniqueness and discharge selector syntax. The intake rule refuses caps on `payments:invoice.list` and `payments:vendor.read`; it does not consult a deployment catalog or check arbitrary action identifiers. No amount comparison, target narrowing, delegation or discharge enforcement, issuer wiring, or derived authority in this slice.
-- **Historical experiment runs:** both Go modules passed two shuffled test runs, a fresh shuffled race run, vet and build on Go 1.27.0 with `GOWORK=off`, `GOEXPERIMENT=jsonv2` and readonly modules. The Acme fixture decodes with its cap text intact. Malformed entries under an unrelated resource yield no partial result; a temporary first-entry-only check failed those tests, and the restored parser passed. Frozen TS was traced, not run.
-- **Explain back:** why does the parser reject a malformed entry for a resource the task may never request, and why does successful parsing not authorize an Acme payment?
+Withdrawn (AR-05). Keep the regression that a malformed unrelated entry
+invalidates the entire ceiling. Do not revive the payment parser or infer
+empty-ceiling semantics from it. The experiment was never committed.
+For the original trace, differences and control results, see
+`git show d3753a2a4:go-impl/PROGRESS.md` under C23a.
 
 ## C22 requested approver authentication
 

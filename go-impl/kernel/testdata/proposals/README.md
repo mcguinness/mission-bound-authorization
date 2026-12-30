@@ -1,4 +1,15 @@
-# Two proposal artifacts, bounded proof
+# Proposal test fixtures
+
+## Submission validation (AR-02A/B)
+
+`TestSubmissionPayment` and `TestSubmissionReview` use `*-submission.schema.json`
+with `{proposal,target_resources}`. The host checks exact membership of `resource`
+or `repo` before CEL. The payment fixture restricts actions, amount syntax and
+vendor lists more than the earlier proof below. The review fixture includes
+`pr` and `paths`; the narrower derivation fixture rejects these fields.
+Never strip them to make a submission fit. Neither fixture configures the issuer.
+
+## Earlier proposal artifact proof
 
 `TestAuthorityProposalArtifacts` compiles each schema and boolean CEL policy with
 real private adapters, then uses the same `authorityModel.evaluate` path. Only

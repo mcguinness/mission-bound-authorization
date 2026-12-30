@@ -1,16 +1,26 @@
-# Go port: clean, learning-oriented reconstruction
+# Go port roadmap
 
-## Architecture and checkpoint status
+[Current status and decisions](README.md#where-we-are) · [Design](ARCHITECTURE.md) · [Evidence](PROGRESS.md)
 
-Read [Go port architecture](ARCHITECTURE.md) before scoping a slice. It separates
-accepted decisions, implemented boundaries, proposed repairs and open questions.
-[Progress](PROGRESS.md) tracks acceptance. For each new authority operation,
-identify the trusted configuration, show what the host checks independently,
-and name the second model that would exercise the same Go path. Admission does
-not imply support for derivation, classification, projection or enforcement.
-Prove each operation when needed; do not design a universal interface up front.
-See [learning sequence and integration gates](ARCHITECTURE.md#learning-sequence-and-integration-gates).
-An experimental parser or historical default is not the extension contract.
+## Roadmap
+
+Each row describes a developer outcome and the evidence needed to claim it. These are milestones, not a feature list. Build the external example incrementally, starting with the first public boundary.
+
+| Milestone | Demonstration |
+| --- | --- |
+| M1 Foundations | Parse Intent, preserve original inputs and verify commitments after a round trip. |
+| M2 Authority | Narrow against trusted policy. Show why two different proposals can yield the same candidate and why a missing restriction must fail. |
+| M3 Submission | Configure the issuer outside the library. Retain the exact submission or reject the whole request without inserting it. |
+| M4 Mission Shaper | From structured task requirements, propose Intent and optional authority. Surface missing coverage instead of silently promising the whole task. Keep direct submission available. |
+| M5 Approval | Show requested versus permitted authority, authenticate the approver and recheck policy before activation. |
+| M6 Lifecycle | Persist and recover a Mission. Demonstrate suspension, resumption, revocation and expiry under concurrent updates. |
+| M7 Issuance | Obtain a constrained token through OAuth and verify caller, audience, claims and lifecycle at the receiver. |
+| M8 Enforcement | Permit one region and refuse the other before any side effect. Check business permissions independently. |
+| M9 Companions | Exercise delegation, attenuation, containment, signals and evidence across trust boundaries. |
+| M10 External application | Complete the [two-region example](README.md#what-success-looks-like) from a separate package using only documented APIs. No payment fixtures or private helpers. |
+| M11 Coverage | Account for all frozen capabilities and scenarios. Track reference parity separately from draft conformance. |
+
+For each operation identify the trusted configuration, independent host checks and second model. Follow the [integration gates](ARCHITECTURE.md#learning-sequence-and-integration-gates), not milestone numbering, for implementation order.
 
 ## Stored record admission compatibility baseline
 
@@ -77,6 +87,10 @@ Build the complete Go reimplementation of the frozen reference, not just the hea
 
 ## Initial sequence
 
+Historical C01–C11 plan, not the current queue. The zero executions at C10d-0
+predate the nine-case runner and the [stored-record comparison](PROGRESS.md#payment-cutover-ledger-artifacts-are-the-default).
+Neither demonstrates parity for issuer submission.
+
 Old R IDs are retired, not renumbered successes. Estimates include tests and progress. See PROGRESS.md for active status and FOUNDATION_MAP.md for exact frozen inputs and explicit gaps.
 
 | Patch | Learning question / delivered boundary | Acceptance / estimate |
@@ -136,6 +150,8 @@ Expand each stage into individually budgeted capability patches before beginning
 
 Phase 0 inventory closure and D-01 acceptance remain open. Preserve D-02/D-03 decisions and D-05 direct/core record scope via pinned historical records. No silently skipped dependencies, implicit conformance claims or unapproved parity deviations. No push, main cutover or upstream write without separate authorization.
 
-## Current stop
+## Checkpoint updates
 
-Stop after the single authorized slice. Present its full patch against the prior accepted checkpoint, cumulative history and verification; commit and advance only with authorization. The next slice is recorded in PROGRESS.md.
+At each checkpoint update [Where we are](README.md#where-we-are) with the milestone, developer-visible limit, next action and any owner decision. Distinguish local tests from committed proofs and integrated behavior. Put commands and results in [the evidence log](PROGRESS.md), not a second dashboard. Update the roadmap only when outcomes change and the architecture when a boundary changes.
+
+Stop at the end of authorized work. Present the patch against the accepted checkpoint, cumulative history and verification. Commit and advance only with authorization.
