@@ -9364,9 +9364,15 @@
      "name": "re-checking a ceiling-drawdown record (@spec approval-governance#re-check) > step 6: replays the eligibility gate and recency at the creation instant",
      "level": "unit",
      "surface": "governance-record"
+    },
+    {
+     "file": "src/services/authorization-server/test/drawdown-approval-record.test.ts",
+     "name": "the eligibility gate over the whole successor (@spec approval-governance#recency-high-risk, approval-governance#recency-evaluation, D626 Q8) > sends a drawdown under a ceiling the Subject consented for itself to a fresh approval when the ceiling holds a write, though the consenting approval's own Authority Set is read-only (D37 over the consented ceiling, D1494)",
+     "level": "unit",
+     "surface": "governance-record"
     }
    ],
-   "notes": "#1436 item 5 edge case (b), an assumed ruling: since #1442 a policy assertion's principal is the human who approved the policy version, so policy-authorization names both checks. Human and service eligibility: #1470 Q1 and Q2. Ruled D597 (#1470 Q1): build default-off voluntary recording for direct approvals first. Ruled D597 (#1470 Q2): no multi-decider rule built solely for coverage; the ruling limits what is built, not the row's coverage. #1470 slice 2 (D626): ceiling_drawdown records. On owner review of #1522 at 58f9ede1: partial for its specific remaining gaps (service eligibility; consent-time eligibility and authentication), with the consent-eligibility limitation kept explicit."
+   "notes": "#1436 item 5 edge case (b), an assumed ruling: since #1442 a policy assertion's principal is the human who approved the policy version, so policy-authorization names both checks. Human and service eligibility: #1470 Q1 and Q2. Ruled D597 (#1470 Q1): build default-off voluntary recording for direct approvals first. Ruled D597 (#1470 Q2): no multi-decider rule built solely for coverage; the ruling limits what is built, not the row's coverage. #1470 slice 2 (D626): ceiling_drawdown records. On owner review of #1522 at 58f9ede1: partial for its specific remaining gaps (service eligibility; consent-time eligibility and authentication), with the consent-eligibility limitation kept explicit. Stage 4 W3-1 (D1494, D37): the consent's write eligibility reads the consented ceiling with the consenting approval's Authority Set; proved by reading the Authority Set alone (activated)."
   },
   {
    "id": "core.approval-basis.adjudication-no-flatten",
@@ -21585,9 +21591,15 @@
      "name": "derivation leaves out a children grant that permits no child (@spec child-delegation#fanout, #2096, D1406) > an entry of a deployment-defined type keeps its own delegation, a zero included, byte for byte (@spec mission#other-types)",
      "level": "unit",
      "surface": "derivation"
+    },
+    {
+     "file": "src/services/authorization-server/test/continuation-registered-type.test.ts",
+     "name": "the origin projects no entry of a deployment-defined type to a Resource AS (@spec mission#transformation-capabilities, resource-access#qualified-narrowing, Stage 4 W4-1 item 3) > carries none, whatever its resource or locations name, so the grant redeems; and refuses invalid_target, counting nothing, a Mission whose only authority for the Resource AS is such an entry",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#1503 finding 7 (D620). The reference declares narrowing for mission_resource_access only as a qualified domain (#1377, D1025), so the rule applies to every entry outside it. Proved by skipping the issuance check and by deciding from the mapping current at issuance instead of the retained association: both witnesses failed each time. On owner review of #1604 at 509a92ea (P2): the refusal on a refresh was decided at the access token's save, after oidc-provider had rotated a rotating refresh token, so a refused refresh spent it and a retry for the original approved audience got invalid_grant. The refusal now runs in rotateRefreshToken before consumption; the rotating-lineage witness fails on 509a92ea. D733: the gap where an entry approved for another audience rode in a token closed; every Mission-bound token now carries only the entries approved for its audience. Proved by carrying every computed entry instead of the audience's (the save-time check then refused the two-audience witnesses), and by bypassing the code and refresh hook's filter. #1377 review of #1891 (D1025), second round: the effective set is reported accurately and issuance gates what it carries. Proved by mutation (2026-10-29): an ungated projection of the credential's rar fails the remote-source witness (200 with the modified entry) and the explicit-exact witness (the member dropped); not carrying an unchanged entry as it stands fails the explicit-exact witness; a refresh pre-check that swallows the projection's refusal fails the rotating remote-source witness (one refresh token saved); counting every effective entry as issuable fails the kernel issuable witnesses; a derivation gate that reads the reported set fails the authority_contained witness; and conveying an entry without narrowing permitted fails the cross-domain witnesses. #1377 (D1037): the gap that kept this row partial, delegation and projection applied with no declaration, closed when both were declared and gated; the witness with narrowing undeclared issues a scope-only target its projected scope only while projection is declared, and fails when the projection gate is removed. #2019 (G5): a deployment-defined type's entry, with narrowing undeclared for the type, is issued at the code exchange and on a refresh naming no authorization_details to its original approved audience exactly as approved, resource_match: exact kept. Proved by mutation: the issuance projection (projectThroughEffectiveUnder) ignoring the type gate issues it rebuilt without resource_match, failing both. A refresh naming the entry unchanged in authorization_details is still issued it rebuilt, resource_match dropped (narrowToRequestedRar's final projection is not gated by the declaration; the same path serves mission_resource_access with narrowing undeclared): a gap reported to the owner, not witnessed here. D1405 (#2096): a deployment-defined entry whose own definition admits a string delegation.max_depth, restated unchanged, is issued unchanged at Token Exchange narrowing, at the deferral initiation (in its deferred token) and at the Dispatch Handoff (in its grant), and a changed one is refused by each route's subset check. The D1404 delegation limit reader had refused the unchanged entry at all three routes with invalid_authorization_details (reproduced at 078a199b0); it now reads mission_resource_access entries only. Proved by removing that type check: all three witnesses refuse the unchanged entry. D1406: derivation's rule leaving out a children grant that permits no child reads mission_resource_access entries only; a deployment-defined entry carrying children.max_children 0 is derived byte for byte. Proved by removing that type check: the witness derives nothing."
+   "notes": "#1503 finding 7 (D620). The reference declares narrowing for mission_resource_access only as a qualified domain (#1377, D1025), so the rule applies to every entry outside it. Proved by skipping the issuance check and by deciding from the mapping current at issuance instead of the retained association: both witnesses failed each time. On owner review of #1604 at 509a92ea (P2): the refusal on a refresh was decided at the access token's save, after oidc-provider had rotated a rotating refresh token, so a refused refresh spent it and a retry for the original approved audience got invalid_grant. The refusal now runs in rotateRefreshToken before consumption; the rotating-lineage witness fails on 509a92ea. D733: the gap where an entry approved for another audience rode in a token closed; every Mission-bound token now carries only the entries approved for its audience. Proved by carrying every computed entry instead of the audience's (the save-time check then refused the two-audience witnesses), and by bypassing the code and refresh hook's filter. #1377 review of #1891 (D1025), second round: the effective set is reported accurately and issuance gates what it carries. Proved by mutation (2026-10-29): an ungated projection of the credential's rar fails the remote-source witness (200 with the modified entry) and the explicit-exact witness (the member dropped); not carrying an unchanged entry as it stands fails the explicit-exact witness; a refresh pre-check that swallows the projection's refusal fails the rotating remote-source witness (one refresh token saved); counting every effective entry as issuable fails the kernel issuable witnesses; a derivation gate that reads the reported set fails the authority_contained witness; and conveying an entry without narrowing permitted fails the cross-domain witnesses. #1377 (D1037): the gap that kept this row partial, delegation and projection applied with no declaration, closed when both were declared and gated; the witness with narrowing undeclared issues a scope-only target its projected scope only while projection is declared, and fails when the projection gate is removed. #2019 (G5): a deployment-defined type's entry, with narrowing undeclared for the type, is issued at the code exchange and on a refresh naming no authorization_details to its original approved audience exactly as approved, resource_match: exact kept. Proved by mutation: the issuance projection (projectThroughEffectiveUnder) ignoring the type gate issues it rebuilt without resource_match, failing both. A refresh naming the entry unchanged in authorization_details is still issued it rebuilt, resource_match dropped (narrowToRequestedRar's final projection is not gated by the declaration; the same path serves mission_resource_access with narrowing undeclared): a gap reported to the owner, not witnessed here. D1405 (#2096): a deployment-defined entry whose own definition admits a string delegation.max_depth, restated unchanged, is issued unchanged at Token Exchange narrowing, at the deferral initiation (in its deferred token) and at the Dispatch Handoff (in its grant), and a changed one is refused by each route's subset check. The D1404 delegation limit reader had refused the unchanged entry at all three routes with invalid_authorization_details (reproduced at 078a199b0); it now reads mission_resource_access entries only. Proved by removing that type check: all three witnesses refuse the unchanged entry. D1406: derivation's rule leaving out a children grant that permits no child reads mission_resource_access entries only; a deployment-defined entry carrying children.max_children 0 is derived byte for byte. Proved by removing that type check: the witness derives nothing. Stage 4 W4-1 (D1494): an entry of a deployment-defined type, with narrowing undeclared for its type, is never projected to a Resource AS at the continuation exchange; a Mission whose only authority there is such an entry is refused invalid_target, counting nothing. Refuted as a Resource AS defect: the origin carries none."
   },
   {
    "id": "core.other-types.projection-only-transformed-form",
@@ -70629,9 +70641,21 @@
      "name": "beyond the ceiling (@spec progressive#ceiling-test, progressive#denial-reason) > a deployment whose policy refuses beyond-ceiling expansions refuses, creating and reserving nothing; this reference carries out_of_ceiling on that refusal",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/contracted-entry-actions.test.ts",
+     "name": "a Progressive Expansion carrying an entry of another type naming no action, at the token endpoint (@spec progressive#ceiling-test, mission#other-types, D1494) > answers the request outside the consented ceiling, as the deployment's beyond_ceiling selects (a fresh human approval), never a 500 and never a policy drawdown",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/contracted-entry-actions.test.ts",
+     "name": "the other readers of actions an entry of another type naming no action reaches before any approval fail closed (@spec mission#other-types, D1494) > @spec progressive#ceiling-test: a drawdown adjudication answers out_of_ceiling for an Expansion request carrying an entry naming no action, which no consented ceiling holds, never a crash",
+     "level": "unit",
+     "surface": "derivation"
     }
    ],
-   "notes": "Reference AS, default off: kernel/progressive.ts, selected by the deployment's progressive option (#1017). Proved by restoring the default refusal (#1413 mutation M1)."
+   "notes": "Reference AS, default off: kernel/progressive.ts, selected by the deployment's progressive option (#1017). Proved by restoring the default refusal (#1413 mutation M1). Stage 4 W3-1 (D1494): an Expansion carrying another type's entry naming no action is outside every consented ceiling and takes the fresh-approval path beyond_ceiling selects (recorded beyond_ceiling, no successor), never a 500 and never a policy drawdown; proved by removing the widenedPairs guard (500 at the token endpoint, TypeError at the unit)."
   },
   {
    "id": "progressive.ceiling-test.beyond-ceiling-falls-back",
@@ -82879,7 +82903,7 @@
      "surface": "par"
     }
    ],
-   "notes": "#1376. The non-empty check predates it; the grammar check is new (ACTION_VALUE in validateMissionResourceAccessSchema; since #1377 the published schema's items pattern is the identifier-only ACTION_IDENTIFIER). The provider's RFC 9396 common-field check refuses an empty-string action before it. Proved by mutation, each alone: dropping the length check admits [] (the empty-array witness fails); a grammar check that admits every string admits each malformed value (the grammar witness fails). Cases ev-act-01 to ev-act-07 run (entry-validation); ev-act-08 (a family) is skipped, since this reader does not declare action-families. #1377: the family positive control became a refusal witness (\"refuses an action family the grammar admits as unsupported input, not as a grammar violation\"), which asserts that ACTION_VALUE still admits the family, so the grammar check passes it and the support check refuses it."
+   "notes": "#1376. The non-empty check predates it; the grammar check is new (ACTION_VALUE in validateMissionResourceAccessSchema; since #1377 the published schema's items pattern is the identifier-only ACTION_IDENTIFIER). The provider's RFC 9396 common-field check refuses an empty-string action before it. Proved by mutation, each alone: dropping the length check admits [] (the empty-array witness fails); a grammar check that admits every string admits each malformed value (the grammar witness fails). Cases ev-act-01 to ev-act-07 run (entry-validation); ev-act-08 (a family) is skipped, since this reader does not declare action-families. #1377: the family positive control became a refusal witness (\"refuses an action family the grammar admits as unsupported input, not as a grammar violation\"), which asserts that ACTION_VALUE still admits the family, so the grammar check passes it and the support check refuses it. Stage 4 W3-1 (D1494): where a resource contract applies, assembly, a proposed reference's intake and carried-authority resolution also refuse a mission_resource_access entry with absent or empty actions invalid_authorization_details (contracted-entry-actions.test.ts), and template creation applies the same non-empty rule (actionsViolation) to an operation-based ceiling entry, refusing it invalid_authorization_details with nothing stored (template-dispatch-endpoint.test.ts); an entry of another type may still omit actions (RFC 9396 Section 2.2). The grammar itself is still checked at intake only."
   },
   {
    "id": "resource-access.entry-validation.max-depth-non-negative-integer",
@@ -100851,7 +100875,7 @@
    "assertion": "refusal",
    "observation": {
     "normative": "a request whose audience names no enrollee holding the PDP role for the Mission is refused join_failed, and no assertion is minted",
-    "local": "the reference authorization server acting as the MAS (services/authorization-server/src/adapters/join-assertion.ts), witnessed through a deployment double for the acting token and the join: a request whose audience is enrolled for another scope only, or for nothing, gets join_failed and no assertion. The Mission's enforcement scope is the set of enrolled scopes some entry of its Authority Set overlaps, under the matcher Mission Status scopes entries with (entryOverlapsResource); an audience withdrawn while the token is established or the assertion is signed gets join_failed; an enrollee holding the PEP role alone is refused as an audience (#1591)"
+    "local": "the reference authorization server acting as the MAS (services/authorization-server/src/adapters/join-assertion.ts), witnessed through a deployment double for the acting token and the join: a request whose audience is enrolled for another scope only, or for nothing, gets join_failed and no assertion. The Mission's enforcement scope is the set of enrolled scopes some entry of its effective Authority Set overlaps, under the matcher Mission Status scopes entries with (entryOverlapsResource), the deployment's registrations included: an entry of a deployment-defined type reaches only where its registration places it, and an entry containment removed reaches none; an audience withdrawn while the token is established or the assertion is signed gets join_failed; an enrollee holding the PEP role alone is refused as an audience (#1591)"
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -100873,9 +100897,27 @@
      "name": "Join Assertion enrollment roles (@spec authority-server#join-disclosure, authority-server#join-assertion-request, #1591, D708) > admits an enrollee holding the PEP role alone as a caller, for a PDP's audience, and refuses it as an audience join_failed, minting nothing",
      "level": "endpoint",
      "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/join-assertion-enrollment-scope.test.ts",
+     "name": "Join Assertion enrollment reads a deployment-defined entry by its registration (@spec authority-server#join-assertion-request, mission-base#subset condition 3, Stage 4 W4-1) > mints for no PDP enrolled at a resource an entry names where its registration does not place the entry: one of a type not keyed by resource, and one under a prefix",
+     "level": "unit",
+     "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/join-assertion-enrollment-scope.test.ts",
+     "name": "Join Assertion enrollment reads a deployment-defined entry by its registration (@spec authority-server#join-assertion-request, mission-base#subset condition 3, Stage 4 W4-1) > mints for a PDP enrolled where the registration places the entry: a keyed entry at the resource it names, and an entry at a location it names, and for no PDP elsewhere",
+     "level": "unit",
+     "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/join-assertion-enrollment-scope.test.ts",
+     "name": "Join Assertion enrollment reads the effective Authority Set (@spec authority-server#join-assertion-request, containment#containment, Stage 4 W4-1) > mints for no PDP enrolled only at the resource of an entry containment removed, and still mints at the resource of the entry that remains",
+     "level": "unit",
+     "surface": "verification"
     }
    ],
-   "notes": "#1454 (sender-bound Join Assertions): the MAS side. Proved by a defect that drops the audience check. Also proved by a defect that drops the audience from the re-read (#1454 review). #1591 (D708): proved by a defect that accepts an audience of any role."
+   "notes": "#1454 (sender-bound Join Assertions): the MAS side. Proved by a defect that drops the audience check. Also proved by a defect that drops the audience from the re-read (#1454 review). #1591 (D708): proved by a defect that accepts an audience of any role. Stage 4 W4-1 (D1494): proved by defects that drop the registrations and that read the approved set, each failing on the unfixed code. Containment is witnessed; discharge is not."
   },
   {
    "id": "mas.join-assertion.aud-claim",
@@ -101619,9 +101661,21 @@
      "name": "the separated MAS pilot's Join Assertion path (#1454) > takes the visibility set's recorded delegates from the MAS's actor records (#1561): a client recorded as a Mission's delegate may request for it, and is not_found for a Mission it is not recorded under",
      "level": "cross-component",
      "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/join-assertion-enrollment-scope.test.ts",
+     "name": "Join Assertion enrollment reads a deployment-defined entry by its registration (@spec authority-server#join-assertion-request, mission-base#subset condition 3, Stage 4 W4-1) > answers a caller enrolled only where no entry applies under its registration not_found, and admits one enrolled where an entry applies",
+     "level": "unit",
+     "surface": "verification"
+    },
+    {
+     "file": "src/services/authorization-server/test/join-assertion-enrollment-scope.test.ts",
+     "name": "Join Assertion enrollment reads the effective Authority Set (@spec authority-server#join-assertion-request, containment#containment, Stage 4 W4-1) > answers a caller enrolled only at the resource of an entry containment removed not_found",
+     "level": "unit",
+     "surface": "verification"
     }
    ],
-   "notes": "#1591 (D708). Proved by defects that drop the visibility check (the invisible caller and the enrolled-for-nothing caller are served) and that admit any registered caller. #1561: recorded delegates join the visibility set, from the MAS's actor records. Proved by defects that drop the recorded-delegate check (the recorded delegate is then not_found, in the unit and at the live MAS) and that read the visibility from a store other than the MAS's actor records (the delegate recorded at the console is then not_found)."
+   "notes": "#1591 (D708). Proved by defects that drop the visibility check (the invisible caller and the enrolled-for-nothing caller are served) and that admit any registered caller. #1561: recorded delegates join the visibility set, from the MAS's actor records. Proved by defects that drop the recorded-delegate check (the recorded delegate is then not_found, in the unit and at the live MAS) and that read the visibility from a store other than the MAS's actor records (the delegate recorded at the console is then not_found). Stage 4 W4-1 (D1494): an enrollee is inside the visibility set only where an entry of the effective Authority Set applies under the deployment's registrations; proved by the same two defects."
   },
   {
    "id": "mas.join-assertion.pep-carries-assertion",
@@ -131585,9 +131639,33 @@
      "name": "the verification page renders only after steps 1 to 3 (@spec mission#approval-preparation, device-authorization#approval, #1802) > ends the session access_denied when the Approver's approve-for authority over the selected Subject is withdrawn after the rendering, creating no Mission (@spec approval-ceremony#principals, #2095)",
      "level": "endpoint",
      "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/self-approval-ceiling.test.ts",
+     "name": "D37 over the consented ceiling at the Mission approval (@spec mission#approval-authentication, progressive#progressive-authorization, D1494) > decisive: the Subject approving read-only authority for itself under a ceiling that holds a write is refused access_denied, creating nothing, so no drawdown ever grants the write without a fresh approval",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/self-approval-ceiling.test.ts",
+     "name": "D37 over the consented ceiling at the Mission approval (@spec mission#approval-authentication, progressive#progressive-authorization, D1494) > the decision refuses the Subject consenting a write-bearing ceiling another Approver's rendering offered on the same interaction, creating nothing",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/self-approval-ceiling.test.ts",
+     "name": "D37 over the consented ceiling at the Mission approval (@spec mission#approval-authentication, progressive#progressive-authorization, D1494) > the page withholds a write-bearing ceiling from the Subject approving for itself, which still approves its read-only authority without it",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/self-approval-ceiling.test.ts",
+     "name": "D37 over a re-consented ceiling at an Expansion deferral's decision (@spec mission#approval-authentication, progressive#ceiling-reconsent, expansion#completion-modes, D1494) > refuses the Subject re-consenting a write-bearing ceiling for its own read-only successor approval_forbidden, recording nothing, so no drawdown grants the write; it may still approve without the re-consent",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
     }
    ],
-   "notes": "An Approver not authorized for the selected Subject, or whom policy does not authorize for the authority (a write-bearing self-approval, which policy reserves to a distinct Approver), creates no Mission, code or grant. At the decision the request completes with the authorization error response access_denied, and a device session ends access_denied at its next poll (#2095); on the approval page that Approver sees a notice and the request stays pending for an Approver who may decide it (#1802)."
+   "notes": "An Approver not authorized for the selected Subject, or whom policy does not authorize for the authority (a write-bearing self-approval, which policy reserves to a distinct Approver), creates no Mission, code or grant. At the decision the request completes with the authorization error response access_denied, and a device session ends access_denied at its next poll (#2095); on the approval page that Approver sees a notice and the request stays pending for an Approver who may decide it (#1802). Stage 4 W3-1 (D1494, D37 over the consented ceiling): the write-bearing self-approval policy reads a consented or re-consented ceiling with the derived set at the decision, at the page's ceiling offer and at an Expansion deferral's re-consent. On the unfixed code the Subject's read-only self-approval under a ceiling holding payments:payment.schedule (consequential_write in config/progressive.json, so policy-grantable) created a Mission and a drawdown then granted the write with no fresh approval. Proved by disabling each check: the decision check alone, the cross-principal test creates a Mission and a drawdown grants the write (the decisive test then fails only on the refusal code, since the page withholds the ceiling); the page check, the page test; the re-consent check, the re-consent test."
   },
   {
    "id": "approval-ceremony.principals.injective-mapping",
