@@ -552,4 +552,24 @@ describe("approve-for authority at the template consent routes and the token end
       dispatched: ["access_denied", "undefined", 0],
     });
   });
+
+  it("a consent listing a Subject of another issuer is refused by the namespace check as before, 400 invalid_request, at the stand-in and the human route, creating nothing and leaving the proposal pending", async () => {
+    const foreign = (b: ReturnType<typeof templateBody>) => ({ ...b, recipients: { ...b.recipients, subjects: [{ iss: "https://other.example", sub: "alice" }] } });
+    const standIn = await post("/templates", foreign(templateBody("bob", ["alice"], [READ], "af-foreign-admin")));
+    const proposed = await post("/templates/proposals", foreign(templateBody(undefined, ["alice"], [READ])));
+    const { proposal_id: id } = (await proposed.json()) as { proposal_id: string };
+    expect(proposed.status).toBe(201);
+    const headers = browserApprovalHeaders(SESSIONS, id, { sub: "bob" }, "");
+    const decided = await post(`/templates/proposals/${id}/decide`, { decision: "approve", render_revision: await renderedTemplateRevision(issuer, id, headers) }, headers);
+    const denied = await post(`/templates/proposals/${id}/decide`, { decision: "deny" }, headers);
+    expect({
+      standIn: [standIn.status, await standIn.json(), as.templateStore.getByApprovalEvent("af-foreign-admin")],
+      human: [decided.status, await decided.json(), as.templateStore.getByApprovalEvent(`apev_${id}`)],
+      pending: denied.status,
+    }).toEqual({
+      standIn: [400, { error: "invalid_request", error_description: "the subject is not a principal of this deployment's issuer namespace" }, undefined],
+      human: [400, { error: "invalid_request", error_description: "the subject is not a principal of this deployment's issuer namespace" }, undefined],
+      pending: 200,
+    });
+  });
 });
