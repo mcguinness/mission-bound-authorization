@@ -129,15 +129,17 @@ describe("an Expansion successor entry with absent or empty actions is write-bea
   const REDIRECT_URI = "http://localhost:9999/cb";
   const EXPIRES_AT = "2027-01-01T00:00:00Z"; // date-literal: controlled-clock
   const read = (actions: string[]): Json => ({ type: "mission_resource_access", resource: RESOURCE, actions, constraints: { vendors: ["acme"] } });
-  /**
-   * The zero-action entries sit at a resource with no resource contract: at
-   * the payments resource, whose contract assembly reads every entry's
-   * `actions`, an absent member fails the Expansion request before any
-   * deferral opens.
-   */
+  /** The zero-action entries at a resource with no resource contract. */
   const HR = "http://localhost:4499/mcp";
   const EMPTY: Json = { type: KEYED, resource: HR, actions: [] };
   const ABSENT: Json = { type: KEYED, resource: HR };
+  /**
+   * The same at the payments resource, whose declarations require a
+   * reference (D1494): the type is another specification's, so no contract
+   * applies to its entries.
+   */
+  const CONTRACTED_EMPTY: Json = { type: KEYED, resource: RESOURCE, actions: [] };
+  const CONTRACTED_ABSENT: Json = { type: KEYED, resource: RESOURCE };
   const sessions = new ApprovalSessionStore();
   let as: BuiltAs;
   let issuer: string;
@@ -155,7 +157,7 @@ describe("an Expansion successor entry with absent or empty actions is write-bea
     const keys = await generateKeyPair("ES256", { extractable: true });
     clientKey = keys.privateKey;
     dpop = await generateKeyPair("ES256", { extractable: true });
-    const ceiling = [...DERIVATION_POLICY.ceiling, EMPTY, ABSENT];
+    const ceiling = [...DERIVATION_POLICY.ceiling, EMPTY, ABSENT, CONTRACTED_EMPTY, CONTRACTED_ABSENT];
     as = await buildAuthorizationServer({
       issuer,
       serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
@@ -338,6 +340,45 @@ describe("an Expansion successor entry with absent or empty actions is write-bea
       expect(html, label).toContain("write-bearing authority requires a distinct approver");
       expect(page.headers.get("x-approval-render-revision"), label).toBeNull();
     }
+  });
+
+  it("opens the deferral for an entry of another type naming no action at a resource with a resource contract, recording no contract in it, and refuses the Subject's decision as write-bearing (@spec resource-access#resource-contract, mission#other-types, D1494)", async () => {
+    const outcomes: Record<string, unknown> = {};
+    for (const [label, entry] of [
+      ["absent actions", CONTRACTED_ABSENT],
+      ["empty actions", CONTRACTED_EMPTY],
+    ] as const) {
+      const pred = await predecessor();
+      const opened = await token({
+        grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+        subject_token: pred.accessToken,
+        subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+        requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+        mission_intent: JSON.stringify({ intent: { goal: "Read Acme invoices and vouchers", target_resources: [RESOURCE], expires_at: EXPIRES_AT } }),
+        authorization_details: JSON.stringify([read(["payments:invoice.read"]), entry]),
+        creation_request_id: crypto.randomUUID(),
+        completion_mode: "deferred",
+      });
+      if (opened.status !== 400 || opened.body.error !== "authorization_pending") {
+        outcomes[label] = { opened: [opened.status, opened.body.error] };
+        continue;
+      }
+      const code = opened.body.deferral_code as string;
+      // Carried as requested: no contract is recorded in another type's entry.
+      const carried = as.expansionDeferrals.pendingReview(code)?.successor.filter((e) => e.type === KEYED);
+      const before = as.kernel.allMissions().length;
+      const res = await fetch(`${issuer}/expansions/deferrals/${code}/decide`, {
+        method: "POST",
+        headers: { ...aliceFor(code), "content-type": "application/json" },
+        body: JSON.stringify({ decision: "approve" }),
+      });
+      outcomes[label] = { opened: [400, "authorization_pending"], carried, decision: [res.status, await res.json()], created: as.kernel.allMissions().length - before };
+    }
+    const refused = [403, { error: "approval_forbidden", error_description: "write-bearing authority requires a distinct approver" }];
+    expect(outcomes).toEqual({
+      "absent actions": { opened: [400, "authorization_pending"], carried: [CONTRACTED_ABSENT], decision: refused, created: 0 },
+      "empty actions": { opened: [400, "authorization_pending"], carried: [CONTRACTED_EMPTY], decision: refused, created: 0 },
+    });
   });
 
   it("control: the Subject reviewing a read-only widening of its own Mission is shown the page", async () => {

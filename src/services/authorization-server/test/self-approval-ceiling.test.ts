@@ -380,6 +380,32 @@ describe("D37 over the consented ceiling at the Mission approval (@spec mission#
   });
 });
 
+/** An operation-based entry at the payments resource, which has a resource contract, naming no action: `actions` absent, then empty. */
+const NAMING_NO_ACTION = [
+  ["absent actions", { type: "mission_resource_access", resource: RESOURCE, constraints: { vendors: ["acme"] } }],
+  ["empty actions", { type: "mission_resource_access", resource: RESOURCE, actions: [], constraints: { vendors: ["acme"] } }],
+] as const;
+
+describe("a deployment's ceiling offer whose operation-based entry names no action at a resource with a resource contract is not offered (@spec resource-access#resource-contract, progressive#progressive-authorization, D1494)", () => {
+  it("the approval page renders without it, never a 500, and the request is approved without a ceiling", async () => {
+    const outcomes: Record<string, unknown> = {};
+    for (const [label, bare] of NAMING_NO_ACTION) {
+      currentOffer = { authority_ceiling: [...READ_CEILING, bare as unknown as AuthorityEntry], drawdown_policy: STD };
+      const o = await open(READ);
+      const page = await render(o, BOB_FOR_ALICE);
+      if (page.status !== 200) {
+        outcomes[label] = { page: page.status, answer: page.html.slice(0, 200) };
+        continue;
+      }
+      const decided = await decide(o, page);
+      const ceiling = decided.code ? ((await redeem(o, decided.code)).mission.authority_ceiling ?? null) : null;
+      outcomes[label] = { page: 200, offered: offersCeiling(page.html), error: decided.error, created: decided.created, ceiling };
+    }
+    const approvedWithout = { page: 200, offered: false, error: null, created: 1, ceiling: null };
+    expect(outcomes).toEqual({ "absent actions": approvedWithout, "empty actions": approvedWithout });
+  });
+});
+
 describe("D37 over a re-consented ceiling at an Expansion deferral's decision (@spec mission#approval-authentication, progressive#ceiling-reconsent, expansion#completion-modes, D1494)", () => {
   /** Bob's read-only Mission, approved by himself under the read-only ceiling: its access token. */
   async function selfApprovedReadOnly(): Promise<{ accessToken: string; mission: MissionRecord }> {
@@ -451,6 +477,20 @@ describe("D37 over a re-consented ceiling at an Expansion deferral's decision (@
     expect(successor.authority_set.flatMap((e) => e.actions).sort()).toEqual([...READ, VENDOR].sort());
     expect(successor.authority_ceiling).toEqual(pred.mission.authority_ceiling);
     expect(successor.ceiling_consent_principal?.sub).toBe("bob");
+  });
+
+  it("an Expansion deferral's page offers no re-consent of a deployment offer whose operation-based entry names no action at a resource with a resource contract, never a 500 (@spec resource-access#resource-contract, progressive#ceiling-reconsent, D1494)", async () => {
+    const outcomes: Record<string, unknown> = {};
+    for (const [label, bare] of NAMING_NO_ACTION) {
+      const pred = await selfApprovedReadOnly();
+      const code = await deferredReadOnly(pred.accessToken);
+      currentOffer = { authority_ceiling: [...READ_CEILING, bare as unknown as AuthorityEntry], drawdown_policy: STD };
+      const headers = floorApprovalHeaders(sessions, code, "", DANA_FOR_BOB);
+      const res = await fetch(`${issuer}/expansions/deferrals/${code}`, { headers: { cookie: headers.cookie as string } });
+      const html = await res.text();
+      outcomes[label] = res.status === 200 ? { page: 200, offered: html.includes('class="reconsent-ceiling"') } : { page: res.status, answer: html.slice(0, 200) };
+    }
+    expect(outcomes).toEqual({ "absent actions": { page: 200, offered: false }, "empty actions": { page: 200, offered: false } });
   });
 
   it("control: a distinct Approver holding the role re-consents the write-bearing ceiling for the Subject's successor, and a drawdown then grants the write by policy under it", async () => {
