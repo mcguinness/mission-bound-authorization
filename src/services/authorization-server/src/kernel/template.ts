@@ -1006,16 +1006,6 @@ export type DispatchPolicy = RegisteredActivationPolicy;
 export type DispatchPolicies = Readonly<Record<string, DispatchPolicy>>;
 
 /**
- * @spec mission-template#the-mission-template — select a dispatched
- * instance's Agent: the one listed Agent directly; with several, the Agent the
- * template's Dispatch Policy selection rule names. `agents` is an allowlist,
- * not a selection rule, so its order is never consulted. The rule is read only
- * from the held snapshot whose digest the template committed
- * (@spec approval-governance#activation-policy-commitment): a snapshot that no longer matches
- * selects nothing. The rule sees only that snapshot, never Dispatcher input.
- * Undefined when no Agent can be selected.
- */
-/**
  * @spec mission-template#the-mission-template, mission-template#dispatch
  * (D1498): the Subject of a dispatched instance, established by the Mission
  * Issuer from the template alone: its one listed Subject, or none when it
@@ -1028,6 +1018,16 @@ export function templateSubject(template: Pick<MissionTemplate, "recipients">): 
   return subjects.length === 1 ? { iss: (subjects[0] as { iss: string }).iss, sub: (subjects[0] as { sub: string }).sub } : undefined;
 }
 
+/**
+ * @spec mission-template#the-mission-template — select a dispatched
+ * instance's Agent: the one listed Agent directly; with several, the Agent the
+ * template's Dispatch Policy selection rule names. `agents` is an allowlist,
+ * not a selection rule, so its order is never consulted. The rule is read only
+ * from the held snapshot whose digest the template committed
+ * (@spec approval-governance#activation-policy-commitment): a snapshot that no longer matches
+ * selects nothing. The rule sees only that snapshot, never Dispatcher input.
+ * Undefined when no Agent can be selected.
+ */
 export function selectDispatchAgent(template: MissionTemplate, policies?: DispatchPolicies): string | undefined {
   const { agents } = template.recipients;
   if (agents.length === 1) return agents[0];
