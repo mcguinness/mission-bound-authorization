@@ -3178,13 +3178,17 @@ export class MissionKernel {
     if (!gate.ok) refuse(gate.reason);
     const unsigned = buildDrawdownRecord(record, rule.ref, deciding);
     assertDrawdownRecord(unsigned, record.approval_basis as ApprovalBasisCeilingDrawdown, rule.ref, deciding);
+    // @spec mission#approval-authentication (D37, D1497): the write-separation
+    // facts are not retained; replay derives them from the retained rule and
+    // the bound consent.
+    const { write_separation: _derived, ...retained } = adjudication;
     return {
       signed: signApprovalGovernanceRecord(unsigned, this.statusSigner()),
       inputs: {
         approval_event_id: record.approval_event_id,
         intent_hash: intentAnchorOf(record, "a drawdown approval record"),
         authority: record.authority_set,
-        adjudication,
+        adjudication: retained,
         consent,
         decided_at: record.created_at,
       },
