@@ -7869,7 +7869,13 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
         ctx.status = 201;
         ctx.body = { proposal_id: proposal.id, consent_uri: `${opts.issuer}/templates/proposals/${proposal.id}` };
       } catch (e) {
-        if (e instanceof IntentError) throw intentErrorToOidc(e);
+        if (e instanceof IntentError) {
+          // @spec mission#other-types (D1494): answered as at POST /templates.
+          const refused = intentErrorToOidc(e) as unknown as { statusCode: number; error: string };
+          ctx.status = refused.statusCode;
+          ctx.body = { error: refused.error, error_description: e.message };
+          return;
+        }
         if (!(e instanceof TemplateError)) throw e;
         ctx.status = 400;
         ctx.body = { error: "invalid_request", error_description: e.message };
