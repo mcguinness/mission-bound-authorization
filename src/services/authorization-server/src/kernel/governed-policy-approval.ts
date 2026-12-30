@@ -45,6 +45,7 @@ import {
   isAuthorityEntry,
   isSubsetSetUnder,
   type JsonValue,
+  actionsOf,
   namesActions,
   proposalHash,
 } from "@mission/core";
@@ -398,10 +399,18 @@ function removeAuthority(
   for (const entry of set) {
     const hits = removals.filter((r) => entryOverlapsResource(entry, r.resource));
     if (hits.some((r) => r.actions === undefined)) continue;
+    // @spec mission#other-types (D1497 F4): an entry naming no action cannot
+    // be split by action, so any removal overlapping it removes it whole,
+    // which only narrows.
+    const named = actionsOf(entry);
+    if (named === undefined) {
+      if (hits.length === 0) out.push(entry);
+      continue;
+    }
     const drop = new Set(hits.flatMap((r) => r.actions ?? []));
-    const actions = entry.actions.filter((a) => !drop.has(a));
+    const actions = named.filter((a) => !drop.has(a));
     if (actions.length === 0) continue;
-    out.push(actions.length === entry.actions.length ? entry : { ...entry, actions });
+    out.push(actions.length === named.length ? entry : { ...entry, actions });
   }
   return out;
 }
@@ -432,7 +441,13 @@ export function evaluateGovernedPolicyRules(
   if (authority.length === 0) return { decision: "deny", reason: "nothing_activated" };
   if (rules.require_purpose && !inputs.purpose_present) return { decision: "deny", reason: "purpose_required" };
   const refused = new Set(rules.refuse_actions ?? []);
-  if (authority.some((e) => e.actions.some((a) => refused.has(a)))) {
+  // @spec mission#other-types (D1497 F4): an entry naming no action may carry
+  // a refused action, so where any action is refused it refuses.
+  const carriesRefused = (e: AuthorityEntry): boolean => {
+    const named = actionsOf(e);
+    return named === undefined ? refused.size > 0 : named.some((a) => refused.has(a));
+  };
+  if (authority.some(carriesRefused)) {
     return { decision: "deny", reason: "refused_action" };
   }
   if (rules.max_entries !== undefined && authority.length > rules.max_entries) {
@@ -452,7 +467,9 @@ export function classifyHighRisk(
 ): HighRiskClass[] {
   return HIGH_RISK_CLASSES.filter((c) => {
     const actions = new Set(classification[c] ?? []);
-    return set.some((e) => e.actions.some((a) => actions.has(a)));
+    // @spec mission#other-types (D1497 F4): an entry naming no action may
+    // carry an action of any class, so it counts as every high-risk class.
+    return set.some((e) => actionsOf(e)?.some((a) => actions.has(a)) ?? true);
   });
 }
 

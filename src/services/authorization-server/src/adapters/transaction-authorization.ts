@@ -11,6 +11,7 @@
  */
 
 import {
+  actionsOf,
   missionInvariantsEqual,
   SUBJECT_TOKEN_TYPE_ACCESS_TOKEN,
   txnApprovalBindingDigest,
@@ -1086,15 +1087,17 @@ function respondWithToken(
  * creation, so the effective entry a leaf presents carries an ancestor's
  * requirement even where the child's own proposal omitted the member.
  */
-function requiresActionApproval(
+export function requiresActionApproval(
   entries: readonly AuthorityEntry[],
   resource: string,
   action: string,
 ): boolean {
+  // @spec mission#other-types (D1497 F4): an entry naming no action grants
+  // none by name, so it is not the entry covering the operation.
   return entries.some(
     (e) =>
       e.resource === resource &&
-      e.actions.includes(action) &&
+      actionsOf(e)?.includes(action) === true &&
       e.constraints?.requires_action_approval === true,
   );
 }

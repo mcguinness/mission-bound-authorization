@@ -10,6 +10,7 @@
 
 import { randomBytes } from "node:crypto";
 import {
+  actionsOf,
   authorityHash,
   containmentRemovalFor,
   type ContainmentSelector,
@@ -663,18 +664,30 @@ export function restrictedSinceAdjudication(
     const then = containmentRemovalFor(approved, before);
     if (now === undefined || then?.whole) return [];
     const thenActions = then?.whole === false ? then.actions : undefined;
-    return [{ approved, lost: (a: string) => (now.whole || now.actions.has(a)) && !thenActions?.has(a) }];
+    const lost = (a: string) => (now.whole || now.actions.has(a)) && !thenActions?.has(a);
+    // Whether the approved entry lost any action after the snapshot.
+    const lostAny = now.whole || [...now.actions].some(lost);
+    return [{ approved, lost, lostAny }];
   });
   const lostFromApproved = (e: AuthorityEntry, a: string) =>
     lostSince.some((l) => l.lost(a) && selectorOverlapsEntry(l.approved, e));
   if (
-    successor.some((e) =>
-      e.actions.some(
+    successor.some((e) => {
+      const actions = actionsOf(e);
+      // @spec mission#other-types (D1497 F2): an entry naming no action
+      // (another type's may omit `actions`, RFC 9396 Section 2.2) cannot be
+      // compared per action, so it is restricted whenever a removal after the
+      // snapshot, or a loss it caused on an approved entry, overlaps it by
+      // resource, whatever actions that removal names.
+      if (actions === undefined) {
+        return since.some((r) => selectorOverlapsEntry(r, e)) || lostSince.some((l) => l.lostAny && selectorOverlapsEntry(l.approved, e));
+      }
+      return actions.some(
         (a) =>
           lostFromApproved(e, a) ||
           since.some((r) => selects(r, a) && selectorOverlapsEntry(r, e) && !alreadyContained(r, e, a)),
-      ),
-    )
+      );
+    })
   ) {
     return true;
   }
@@ -696,6 +709,9 @@ export function successorMissionClaim(
 
 /** Authority never broadens without approval: the successor's set is exactly what its approval derived. */
 export function successorWidensOnly(predecessor: AuthorityEntry[], successor: AuthorityEntry[]): boolean {
+  // @spec mission#other-types (D1497 F4): an entry naming no action states no
+  // action to compare, so a set holding one is not shown to widen only.
+  if (![...predecessor, ...successor].every((e) => actionsOf(e) !== undefined)) return false;
   // Every predecessor action remains, and the successor adds at least one.
   const predActions = new Set(predecessor.flatMap((e) => e.actions));
   const succActions = new Set(successor.flatMap((e) => e.actions));

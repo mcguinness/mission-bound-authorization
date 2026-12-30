@@ -25,6 +25,7 @@ import {
   isSubsetEntryUnder,
   isSubsetSetIgnoringCapabilitySources,
   NARROWING_IN_FULL,
+  actionsOf,
   namesActions,
   type NarrowingDeclaration,
   narrowingPermits,
@@ -1105,7 +1106,12 @@ function intersectDelegation(
  * untouched.
  */
 export function entriesMayOverlap(a: AuthorityEntry, b: AuthorityEntry): boolean {
-  if (!a.actions.some((action) => b.actions.includes(action))) return false;
+  // @spec mission#other-types (D1497 F2): an entry naming no action may carry
+  // any action, so no shared action proves the two disjoint: they are
+  // compared by resource and constraints alone.
+  const aActions = actionsOf(a);
+  const bActions = actionsOf(b);
+  if (aActions !== undefined && bActions !== undefined && !aActions.some((action) => bActions.includes(action))) return false;
   if (!resourceWithin(a, b) && !resourceWithin(b, a)) return false;
   const aVendors = a.constraints?.vendors;
   const bVendors = b.constraints?.vendors;
@@ -1161,7 +1167,12 @@ function intersectForProjection(
   // the reference, or where one side has none, yields no fragment, since no
   // fragment is a subset of both. The common reference is carried below.
   if (!sameResourceContract(candidate.resource_contract, effective.resource_contract)) return null;
-  const actions = candidate.actions.filter((a) => effective.actions.includes(a));
+  // @spec mission#other-types (D1497 F4): a side naming no action has no
+  // action to intersect, so the pairing yields no fragment.
+  const candidateActions = actionsOf(candidate);
+  const effectiveActions = actionsOf(effective);
+  if (candidateActions === undefined || effectiveActions === undefined) return null;
+  const actions = candidateActions.filter((a) => effectiveActions.includes(a));
   if (actions.length === 0) return null;
   // A constraint key this projection cannot intersect makes the pairing
   // unprovable in BOTH directions: keeping it could widen past the effective

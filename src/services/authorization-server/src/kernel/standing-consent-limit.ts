@@ -11,7 +11,7 @@
  * so a later raise or removal of the deployment's ceiling cannot lift it.
  */
 
-import { type ActivationPolicyRef, type ActivationPolicySnapshot, unsupportedActionFamily } from "@mission/core";
+import { type ActivationPolicyRef, type ActivationPolicySnapshot, actionsOf, unsupportedActionFamily } from "@mission/core";
 import { within } from "./approved-audience.js";
 import { entriesMayOverlap } from "./derive.js";
 import type { AuthorityEntry } from "./types.js";
@@ -440,7 +440,8 @@ export function childGrantDisclosures(
               : [UNRETAINED_PER_CHILD_STATEMENT]
             : [undisclosed];
     out.push({
-      label: `${entry.resource}: ${entry.actions.join(", ")}`,
+      // @spec mission#other-types (D1497 F4): an entry naming no action says so.
+      label: `${entry.resource}: ${actionsOf(entry)?.join(", ") ?? "names no action"}`,
       lines: [
         grant.max_children === undefined
           ? "Concurrent children: no limit is set on concurrently non-terminal child Missions."

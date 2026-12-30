@@ -1205,14 +1205,26 @@ export function narrowedCeiling(
   retire: readonly string[],
 ): AuthorityEntry[] {
   if (retire.length === 0) return ceiling;
+  // @spec mission#other-types (D1497 F4): a held entry naming no action holds
+  // no action by name.
   const holds = (e: AuthorityEntry, action: string): boolean =>
-    held.some((h) => h.type === e.type && h.resource === e.resource && h.actions.includes(action));
+    held.some((h) => h.type === e.type && h.resource === e.resource && actionsOf(h)?.includes(action) === true);
   let changed = false;
   const out: AuthorityEntry[] = [];
   for (const e of ceiling) {
-    const actions = e.actions.filter((a) => !retire.includes(a) || holds(e, a));
-    if (actions.length !== e.actions.length) changed = true;
-    if (actions.length > 0) out.push(actions.length === e.actions.length ? e : { ...e, actions });
+    const named = actionsOf(e);
+    // A ceiling entry naming no action cannot lose a retired action alone: it
+    // stays only where the successor holds an entry of its type and resource
+    // that also names none (so holds whatever it may carry), and otherwise
+    // leaves the ceiling whole, which only narrows.
+    if (named === undefined) {
+      if (held.some((h) => h.type === e.type && h.resource === e.resource && actionsOf(h) === undefined)) out.push(e);
+      else changed = true;
+      continue;
+    }
+    const actions = named.filter((a) => !retire.includes(a) || holds(e, a));
+    if (actions.length !== named.length) changed = true;
+    if (actions.length > 0) out.push(actions.length === named.length ? e : { ...e, actions });
   }
   return changed ? out : ceiling;
 }
@@ -1317,7 +1329,8 @@ function authorizesPoint(
   action: string,
   vendor: string | undefined,
 ): boolean {
-  if (s.type !== c.type || s.resource !== c.resource || !s.actions.includes(action)) return false;
+  // @spec mission#other-types (D1497 F4): a successor entry naming no action authorizes none by name.
+  if (s.type !== c.type || s.resource !== c.resource || actionsOf(s)?.includes(action) !== true) return false;
   const vendors = s.constraints?.vendors;
   if (vendors && (vendor === undefined || !vendors.includes(vendor))) return false;
   const sCap = s.constraints?.max_amount;
@@ -1384,7 +1397,11 @@ function chainRestrictions(chain: readonly MissionRecord[]): ContainmentSelector
 function overlaps(entry: AuthorityEntry, restricted: ContainmentSelector): boolean {
   if (!selectorOverlapsEntry(restricted, entry)) return false;
   if (!restricted.actions) return true;
-  return entry.actions.some((a) => (restricted.actions as string[]).includes(a));
+  // @spec mission#other-types (D1497 F4): an entry naming no action may carry
+  // any action, so a restriction at its resource overlaps it.
+  const actions = actionsOf(entry);
+  if (actions === undefined) return true;
+  return actions.some((a) => (restricted.actions as string[]).includes(a));
 }
 
 /**

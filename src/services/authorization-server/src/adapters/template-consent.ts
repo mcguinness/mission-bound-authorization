@@ -26,6 +26,7 @@
  */
 import { randomBytes } from "node:crypto";
 import {
+  actionsOf,
   type ActivationPolicyRef,
   type AuthorityEntry,
   canonicalize,
@@ -415,7 +416,10 @@ export function actionApprovalLine(
   }
   const authorizing = body.ceiling
     .map((entry, index) => ({ entry, index }))
-    .filter(({ entry }) => entry.actions.includes(terms.operation));
+    // @spec mission#other-types (D1497 F4): an entry naming no action grants
+    // no payment by name; a standing-payment ceiling holding one is refused
+    // at consent (standing-payment.ts).
+    .filter(({ entry }) => actionsOf(entry)?.includes(terms.operation) === true);
   const requiring = authorizing.filter(({ entry }) => entry.constraints?.requires_action_approval === true);
   if (authorizing.length > 0 && requiring.length === authorizing.length) {
     return `Action-bound approval for each payment: required, from ${from}, bound to that payment's exact parameters (every Template Ceiling entry that can authorize it sets requires_action_approval).`;
