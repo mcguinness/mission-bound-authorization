@@ -31,6 +31,7 @@ const RESOURCE = CANONICAL_RESOURCE;
 const REPORTS = "http://localhost:4410/api";
 const EXPIRES_AT = "2027-01-01T00:00:00Z"; // date-literal: controlled-clock
 const CLIENT = "template-entries-agent";
+const REDIRECT_URI = "http://localhost:9999/cb";
 /** A deployment-defined type keyed by `resource`, whose definition admits any entry, one naming no action included. */
 const TYPE = "urn:example:limits:records";
 /** A resource with no contract and no catalog action. */
@@ -68,9 +69,9 @@ beforeAll(async () => {
     testClients: [
       {
         client_id: CLIENT,
-        grant_types: [MISSION_DISPATCH_GRANT_TYPE],
-        response_types: [],
-        redirect_uris: [],
+        grant_types: ["authorization_code", MISSION_DISPATCH_GRANT_TYPE],
+        response_types: ["code"],
+        redirect_uris: [REDIRECT_URI],
         token_endpoint_auth_method: "private_key_jwt",
         token_endpoint_auth_signing_alg: "ES256",
         jwks: { keys: [{ ...(await exportJWK(keys.publicKey)), kid: `${CLIENT}-auth`, alg: "ES256" }] },
@@ -85,6 +86,18 @@ afterAll(async () => {
   await new Promise((resolve) => server.close(resolve));
   controlledClock.restore();
 });
+
+/** The client's assertion of its key, for the token endpoint and PAR. */
+const clientAssertion = () =>
+  new SignJWT({})
+    .setProtectedHeader({ alg: "ES256", kid: `${CLIENT}-auth` })
+    .setIssuer(CLIENT)
+    .setSubject(CLIENT)
+    .setAudience(issuer)
+    .setIssuedAt()
+    .setExpirationTime("2m")
+    .setJti(crypto.randomUUID())
+    .sign(clientKey);
 
 /** POST /token as the client with a DPoP proof, retrying once with a server nonce: the status and the body, JSON where it parses. */
 async function token(params: Record<string, string>): Promise<{ status: number; body: Record<string, unknown> }> {
@@ -101,15 +114,7 @@ async function token(params: Record<string, string>): Promise<{ status: number; 
       },
       body: new URLSearchParams({
         ...params,
-        client_assertion: await new SignJWT({})
-          .setProtectedHeader({ alg: "ES256", kid: `${CLIENT}-auth` })
-          .setIssuer(CLIENT)
-          .setSubject(CLIENT)
-          .setAudience(issuer)
-          .setIssuedAt()
-          .setExpirationTime("2m")
-          .setJti(crypto.randomUUID())
-          .sign(clientKey),
+        client_assertion: await clientAssertion(),
         client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
       }).toString(),
     });
@@ -219,5 +224,62 @@ describe("a template ceiling entry of a deployment-defined type naming no action
     }
     const leftAsItStands = { created: [201, undefined, "created"], dispatched: [200, undefined, [HR_ENTRY]] };
     expect(outcomes, said.join("\n")).toEqual({ "absent actions": leftAsItStands, "empty actions": leftAsItStands });
+  });
+});
+
+describe("a template ceiling entry's type is one the deployment supports, as at proposal intake (@spec mission#other-types, mission#authority-proposal, D1494)", () => {
+  /** What PAR answers for a proposal carrying `entry` alone: the proposal intake's refusal. */
+  async function intakeAnswer(entry: Record<string, unknown>): Promise<[number, unknown, unknown]> {
+    const res = await fetch(`${issuer}/request`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: CLIENT,
+        response_type: "code",
+        redirect_uri: REDIRECT_URI,
+        resource: RESOURCE,
+        code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+        code_challenge_method: "S256",
+        mission_intent: JSON.stringify({ intent: { goal: "Read Acme invoices", target_resources: [RESOURCE], expires_at: EXPIRES_AT } }),
+        authorization_details: JSON.stringify([entry]),
+        client_assertion: await clientAssertion(),
+        client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      }).toString(),
+    });
+    const body = (await res.json()) as { error?: string; error_description?: string };
+    return [res.status, body.error, body.error_description];
+  }
+
+  it("refuses invalid_authorization_details, with the intake's description, a ceiling entry with no type, a misspelled type or a type the deployment does not register, naming actions or not, and creates no template", async () => {
+    const cases: Array<[string, Record<string, unknown>]> = [
+      ["no type, no actions", { resource: RESOURCE }],
+      ["no type, actions", { resource: RESOURCE, actions: ["payments:invoice.read"] }],
+      ["misspelled type, no actions", { type: "mission_resource_acess", resource: RESOURCE }],
+      ["misspelled type, actions", { type: "mission_resource_acess", resource: RESOURCE, actions: ["payments:invoice.read"] }],
+      ["unregistered type, no actions", { type: "https://x.example/types/unregistered", resource: RESOURCE }],
+      ["unregistered type, actions", { type: "https://x.example/types/unregistered", resource: RESOURCE, actions: ["payments:invoice.read"] }],
+    ];
+    const outcomes: Record<string, unknown> = {};
+    const expected: Record<string, unknown> = {};
+    const said: string[] = [];
+    for (const [label, entry] of cases) {
+      const body = readOnlyTemplateBody();
+      const at = (body.ceiling as unknown[]).length;
+      const created = await createTemplate({ ...body, ceiling: [...(body.ceiling as unknown[]), entry] });
+      said.push(`${label}: ${created.status} ${created.text.slice(0, 200)}`);
+      const stored = as.templateStore.getByApprovalEvent(body.approval_event_id as string) !== undefined;
+      const [status, error, description] = await intakeAnswer(entry);
+      said.push(`${label} at PAR: ${status} ${String(error)} ${String(description)}`);
+      const said_ = String(description).replace(/ \(authorization details index 0\)$/, "");
+      const parsed = JSON.parse(created.text.startsWith("{") ? created.text : "{}") as { error_description?: string };
+      outcomes[label] = { created: [created.status, created.error, parsed.error_description], stored, intake: [status, error] };
+      expected[label] = { created: [400, "invalid_authorization_details", `ceiling[${at}] ${said_}`], stored: false, intake: [400, "invalid_authorization_details"] };
+    }
+    expect(outcomes, said.join("\n")).toEqual(expected);
+  });
+
+  it("control: a ceiling entry of mission_resource_access and one of a type the deployment registers are accepted", async () => {
+    const created = await createTemplate({ ...readOnlyTemplateBody(), ceiling: [HR_ENTRY, ...(readOnlyTemplateBody().ceiling as unknown[])] });
+    expect([created.status, created.error], created.text.slice(0, 200)).toEqual([201, undefined]);
   });
 });
