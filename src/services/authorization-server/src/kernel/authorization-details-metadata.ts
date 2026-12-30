@@ -516,6 +516,23 @@ export function delegationLimitViolation(
 }
 
 /**
+ * @spec mission#other-types, mission#authority-proposal (D1494): an entry's
+ * `type` is a non-empty string naming a type this server supports, the check
+ * oidc-provider's checkRar applies to a proposal (lib/shared/check_rar.js
+ * 9.10.0). One rule, read at a token request and a pushed submission
+ * (checkRequestedRar) and by a template ceiling's checks, each with the types
+ * it supports. Returns the violation, or undefined.
+ */
+export function entryTypeViolation(entry: object, supported: (type: string) => boolean): string | undefined {
+  const type = (entry as { type?: unknown }).type;
+  if (typeof type !== "string" || type.length === 0) {
+    return "authorization_details parameter members' type attribute must be a non-empty string";
+  }
+  if (!supported(type)) return "unsupported authorization details type value";
+  return undefined;
+}
+
+/**
  * @spec resource-access#entry-validation (#1376, D1494): the
  * `mission_resource_access` entry names the operations it grants in
  * `actions`, a non-empty array of strings; absent or empty, it names none.

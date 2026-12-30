@@ -69,7 +69,12 @@ import { CreationIdempotencyStore, type CreationReservation, creationFingerprint
 import { deriveAuthoritySetWithProvenance, isSubsetSet } from "./derive.js";
 import type { RetainedOrigin } from "./eligibility-provenance.js";
 import { IntentError } from "./intent.js";
-import { actionsViolation, MISSION_RESOURCE_ACCESS_TYPE } from "./authorization-details-metadata.js";
+import {
+  actionsViolation,
+  entryTypeViolation,
+  MISSION_RESOURCE_ACCESS_TYPE,
+  type DeploymentDefinedTypes,
+} from "./authorization-details-metadata.js";
 import { assembleResourceContracts, assertCarriedContractsResolvable } from "./resource-contract.js";
 import type { MissionKernel } from "./kernel.js";
 import { newMissionId } from "./mission-id.js";
@@ -252,15 +257,28 @@ function assertDispatchersAndRecipients(input: TemplateProposalBody): void {
  * @spec mission-template#the-mission-template, mission-template#template-consent:
  * the checks on a template body that need no approver, refused at a
  * proposal and again at consent: the same body is refused at both.
+ * `deploymentTypes` are the deployment-defined types this server registers
+ * ({@link MissionKernel.deploymentTypes}); absent, it registers none.
  */
-export function assertTemplateBody(input: TemplateProposalBody): void {
+export function assertTemplateBody(input: TemplateProposalBody, deploymentTypes?: DeploymentDefinedTypes): void {
   if (!Array.isArray(input.ceiling) || input.ceiling.length === 0) {
     throw new TemplateError("template ceiling must be non-empty");
   }
-  // @spec resource-access#entry-validation (#1278, D457): a template ceiling
-  // entry carrying `locations`, whatever its value, is refused at consent,
-  // naming the entry, rather than stored and refused only at dispatch.
   input.ceiling.forEach((entry, i) => {
+    // @spec mission#other-types, mission#authority-proposal (D1494): the type
+    // rule proposal intake applies, refused as there, so an entry whose type
+    // is absent, empty or one this server does not support is never stored
+    // and never read as "another type" by a rule gated on the type.
+    const typeRefusal = entryTypeViolation(
+      entry,
+      (type) => type === MISSION_RESOURCE_ACCESS_TYPE || (deploymentTypes !== undefined && Object.hasOwn(deploymentTypes, type)),
+    );
+    if (typeRefusal !== undefined) {
+      throw new IntentError("invalid_authorization_details", `ceiling[${i}] ${typeRefusal}`);
+    }
+    // @spec resource-access#entry-validation (#1278, D457): a template ceiling
+    // entry carrying `locations`, whatever its value, is refused at consent,
+    // naming the entry, rather than stored and refused only at dispatch.
     const member = refusedEntryMember(entry);
     if (member !== undefined) {
       throw new TemplateError(`ceiling[${i}] carries ${member}, which the mission_resource_access type does not use`);
@@ -475,9 +493,15 @@ export function createTemplate(
      * Absent, nothing is current.
      */
     resourceContracts?: ResourceContractDeclarations;
+    /**
+     * @spec mission#other-types (D1494): the deployment-defined types this
+     * server registers, a ceiling entry of another type refused
+     * ({@link assertTemplateBody}). Absent, it registers none.
+     */
+    deploymentTypes?: DeploymentDefinedTypes | undefined;
   },
 ): MissionTemplate {
-  assertTemplateBody(input);
+  assertTemplateBody(input, options.deploymentTypes);
 
   // @spec mission#approval-event (step 3), mission#authority-sources (#829) ,
   // the approver is a principal of this deployment's issuer namespace, checked

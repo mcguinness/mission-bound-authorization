@@ -903,6 +903,7 @@ import { ID_JAG_TOKEN_TYPE, IN_PROCESS_NON_ACCEPTANCE, type DestinationClientReg
 import {
   authorizationDetailsTypesMetadata,
   delegationLimitViolation,
+  entryTypeViolation,
   malformedMatcherInRequest,
   refusedMemberInRequest,
   validateMissionResourceAccessSchema,
@@ -2896,16 +2897,15 @@ export function buildProvider(opts: AdapterOptions): Provider {
       if (!detail || typeof detail !== "object" || Array.isArray(detail)) {
         throw new errors.InvalidRequest("authorization_details parameter members should be a JSON object");
       }
-      const d = detail as Record<string, unknown>;
-      if (typeof d.type !== "string" || !d.type.length) {
-        throw new InvalidAuthorizationDetails(
-          `authorization_details parameter members' type attribute must be a non-empty string (authorization details index ${i})`,
-        );
+      const d = detail as Record<string, unknown> & { type: string };
+      // @spec mission#other-types (D1494): the type rule a template ceiling's
+      // checks read too (entryTypeViolation), a type supported where it has a
+      // configuration here, as in checkRar.
+      const typeRefusal = entryTypeViolation(d, (type) => Boolean(types[type]));
+      if (typeRefusal !== undefined) {
+        throw new InvalidAuthorizationDetails(`${typeRefusal} (authorization details index ${i})`);
       }
-      const config = types[d.type];
-      if (!config) {
-        throw new InvalidAuthorizationDetails(`unsupported authorization details type value (authorization details index ${i})`);
-      }
+      const config = types[d.type] as (typeof types)[string];
       if (client?.authorizationDetailsTypes?.includes(d.type) === false) {
         throw new InvalidAuthorizationDetails(`authorization details type '${d.type}' is not allowed for this client`);
       }
@@ -7744,6 +7744,8 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           // @spec resource-access#resource-contract (#249, D875): no consent page,
           // so the ceiling's references are assembled at this commit only.
           resourceContracts: kernel.resourceContracts(),
+          // @spec mission#other-types (D1494): the types this deployment registers.
+          deploymentTypes: kernel.deploymentTypes(),
           ...(opts.dispatchPolicies ? { dispatchPolicies: opts.dispatchPolicies } : {}),
           // @spec mission#transformation-capabilities (D733): retained at consent.
           entryAudiences: (entries) => kernel.mappedEntryAudiences(entries),
@@ -7790,8 +7792,14 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           },
         };
       } catch (e) {
-        if (e instanceof IntentError) throw intentErrorToOidc(e);
-        if (e instanceof TemplateError) {
+        if (e instanceof IntentError) {
+          // @spec mission#other-types (D1494): answered as proposal intake
+          // answers it, the code at its status and the description in a JSON
+          // error response, never a body carrying the code alone.
+          const refused = intentErrorToOidc(e) as unknown as { statusCode: number; error: string };
+          ctx.status = refused.statusCode;
+          ctx.body = { error: refused.error, error_description: e.message };
+        } else if (e instanceof TemplateError) {
           ctx.status = 400;
           ctx.body = { error: "invalid_request", error_description: e.message };
         } else {
@@ -7824,7 +7832,8 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
       }
       try {
         const proposed = { ...body, issuer: opts.issuer } as unknown as TemplateProposalBody;
-        assertTemplateBody(proposed);
+        // @spec mission#other-types (D1494): the types this deployment registers.
+        assertTemplateBody(proposed, kernel.deploymentTypes());
         // @spec capability-binding#conformance: the ceiling as the template
         // will commit it, caller-supplied bindings discarded and the trusted
         // ones resolved, so the consent page renders what approval commits.
@@ -8091,6 +8100,8 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           {
             ...kernel.authoritySourceOptions(),
             resourceContracts: kernel.resourceContracts(),
+            // @spec mission#other-types (D1494): the types this deployment registers.
+            deploymentTypes: kernel.deploymentTypes(),
             ...(opts.dispatchPolicies ? { dispatchPolicies: opts.dispatchPolicies } : {}),
             // @spec mission#transformation-capabilities (D733): retained at consent.
             entryAudiences: (entries) => kernel.mappedEntryAudiences(entries),
