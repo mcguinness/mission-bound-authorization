@@ -43,6 +43,7 @@ import {
   loadProgressiveProfile,
   PROGRESSIVE_PROFILE,
   TRUSTED_TOOL_CATALOGS,
+  USERS,
 } from "@mission/demo-data";
 import {
   authorityHash,
@@ -588,9 +589,14 @@ beforeAll(async () => {
     // The child actor, registered as a client issued refresh tokens (D1411).
     testClients: [...testClients, ...actorClients("subagent-extractor")],
     // The public client is a client of Alice's delegated source, as ap-agent is.
-    // Dana, who holds the approver role but does not approve for Alice, may
-    // activate it, so a write-bearing re-consent has a distinct Approver
-    // other than the fixture's Bob (D37, D1497).
+    // Dana, who holds the approver role, may activate it and approves for
+    // Alice here, so a write-bearing re-consent has a distinct, authorized
+    // Approver other than the fixture's Bob (D37, D1497). Carol approves for
+    // another Subject only.
+    approverApprovesFor: new Map([
+      ...USERS.map((u) => [u.sub, new Set(u.sub === "dana" ? [...u.approves_for, "alice"] : u.approves_for)] as const),
+      ["carol", new Set(["agt_ledger_reconciler"])] as const,
+    ]),
     authoritySources: {
       ...AUTHORITY_SOURCES,
       entries: AUTHORITY_SOURCES.entries.map((e) =>
@@ -3088,11 +3094,12 @@ describe("the expansion deferral page's refusals (@spec expansion#completion-mod
 
   it("a principal who may not decide for the Subject sees no disclosure and cannot decide: another Approver's Subject, or a Subject other than the predecessor's", async () => {
     const { code } = await pending();
-    const dana = browserApprovalHeaders(store(), code, { sub: "dana", acr: "mfa", auth_time: FIXTURE_LOGIN_TIME }, "");
-    const refused = await page(code, dana.cookie);
+    // Carol approves for another Subject only (Dana approves for Alice in this stack).
+    const carol = browserApprovalHeaders(store(), code, { sub: "carol", acr: "mfa", auth_time: FIXTURE_LOGIN_TIME }, "");
+    const refused = await page(code, carol.cookie);
     expect(refused.status).toBe(403);
     expect(refused.html).not.toContain("successor-authority");
-    const decided = await decide(code, dana, { decision: "approve" });
+    const decided = await decide(code, carol, { decision: "approve" });
     expect(decided.status).toBe(403);
     expect(decided.json.error).toBe("approval_forbidden");
     const elsewhere = browserApprovalHeaders(store(), code, { ...BOB, subject: "acme-accounts-payable" }, "");

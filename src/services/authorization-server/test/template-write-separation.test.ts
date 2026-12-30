@@ -378,14 +378,25 @@ describe("D37 at the template consent routes, and the token endpoint's Subject (
     expect(proposed.status).toBe(201);
     const headers = browserApprovalHeaders(SESSIONS, id, { sub: "bob" }, "");
     const decided = await post(`/templates/proposals/${id}/decide`, { decision: "approve", render_revision: await renderedTemplateRevision(issuer, id, headers) }, headers);
-    expect({ status: decided.status, body: await decided.json(), created: as.templateStore.getByApprovalEvent(`apev_${id}`) }).toEqual({
-      status: 403,
+    // The status first: a refusal answered in another shape fails here, on the assertion.
+    expect(decided.status).toBe(403);
+    expect({ body: await decided.json(), created: as.templateStore.getByApprovalEvent(`apev_${id}`) }).toEqual({
       body: { error: "access_denied", error_description: "write-bearing missions require a distinct approver" },
       created: undefined,
     });
     // Still pending: only a pending proposal takes a decision.
     const denied = await post(`/templates/proposals/${id}/decide`, { decision: "deny" }, headers);
     expect([denied.status, await denied.json()]).toEqual([200, { proposal_id: id, state: "denied" }]);
+  });
+
+  it("control: at the human consent a distinct Approver holding the role, who approves for the listed Subject, consents the same write-bearing ceiling (Bob for Alice), creating the template", async () => {
+    const proposed = await post("/templates/proposals", templateBody(undefined, ["alice"]));
+    const { proposal_id: id } = (await proposed.json()) as { proposal_id: string };
+    expect(proposed.status).toBe(201);
+    const bob = browserApprovalHeaders(SESSIONS, id, { sub: "bob" }, "");
+    const decided = await post(`/templates/proposals/${id}/decide`, { decision: "approve", render_revision: await renderedTemplateRevision(issuer, id, bob) }, bob);
+    expect(decided.status, await decided.clone().text()).toBe(201);
+    expect(as.templateStore.getByApprovalEvent(`apev_${id}`)?.approver.sub).toBe("bob");
   });
 
   it("dispatches through the token endpoint a write-bearing template a distinct Approver consented for its sole listed Subject, the instance acting for that Subject", async () => {
