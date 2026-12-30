@@ -76,6 +76,7 @@ import {
   entryTypeViolation,
   MISSION_RESOURCE_ACCESS_TYPE,
   type DeploymentDefinedTypes,
+  validateMissionResourceAccessSchema,
 } from "./authorization-details-metadata.js";
 import { assembleResourceContracts, assertCarriedContractsResolvable } from "./resource-contract.js";
 import type { MissionKernel } from "./kernel.js";
@@ -269,6 +270,11 @@ export function assertTemplateBody(input: TemplateProposalBody, deploymentTypes?
     throw new TemplateError("template ceiling must be non-empty");
   }
   input.ceiling.forEach((entry, i) => {
+    // @spec mission#authority-proposal (D1497): an entry that is not a JSON
+    // object is refused with the intake's own description, never read.
+    if ((entry as unknown) === null || typeof entry !== "object" || Array.isArray(entry)) {
+      throw new IntentError("invalid_authorization_details", `ceiling[${i}] authorization_details parameter members should be a JSON object`);
+    }
     // @spec mission#other-types, mission#authority-proposal (D1494): the type
     // rule proposal intake applies, refused as there, so an entry whose type
     // is absent, empty or one this server does not support is never stored
@@ -349,6 +355,16 @@ export function assertTemplateBody(input: TemplateProposalBody, deploymentTypes?
   input.ceiling.forEach((entry, i) => {
     const violation = entryDelegateMatcherViolation(entry);
     if (violation !== undefined) throw new TemplateError(`ceiling[${i}] ${violation}`);
+  });
+  // @spec resource-access#entry-validation, mission#authority-proposal
+  // (D1497): last, the schema proposal intake applies to the type, so a
+  // member the checks above do not read, such as a null `constraints` or
+  // `delegation` or a null inside them, is refused, never stored.
+  input.ceiling.forEach((entry, i) => {
+    const schemaRefusal = entry.type === MISSION_RESOURCE_ACCESS_TYPE ? validateMissionResourceAccessSchema(entry) : undefined;
+    if (schemaRefusal !== undefined) {
+      throw new IntentError("invalid_authorization_details", `ceiling[${i}] ${schemaRefusal}`);
+    }
   });
   if (input.per_instance_lifetime_s <= 0 || !Number.isFinite(input.per_instance_lifetime_s)) {
     throw new TemplateError("per_instance_lifetime_s must be a positive number of seconds");
