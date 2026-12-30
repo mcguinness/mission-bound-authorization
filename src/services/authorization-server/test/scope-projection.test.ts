@@ -1463,17 +1463,31 @@ describe("refresh preserved on a projection refusal (@spec mission#scope-project
 
   it("a refresh naming only OIDC values explicitly asks for no resource value: refused invalid_scope at a scope-only target without consuming the token, which then inherits its full granted scope", async () => {
     // The read alone: an `openid` request is approved by its Subject, who may
-    // not approve the consequential write for itself (D37, D1498).
-    const first = await issue([entry([READ])], "openid");
-    expect(first.status, JSON.stringify(first.body)).toBe(200);
-    expect(first.body.scope).toBe("openid reports.read");
-    const rt = first.body.refresh_token as string;
-    const oidcOnly = await refresh(rt, first.keys, "openid");
-    expect(oidcOnly.status, JSON.stringify(oidcOnly.body)).toBe(400);
-    expect(oidcOnly.body.error).toBe("invalid_scope");
-    const inherited = await refresh(rt, first.keys);
-    expect(inherited.status, JSON.stringify(inherited.body)).toBe(200);
-    expect(inherited.body.scope).toBe("openid reports.read");
+    // not approve the consequential write for itself (D37, D1498). So the
+    // grant still holds two resource values, and a partial inheritance
+    // shows, the mapping adds a second value the read makes safe.
+    await withPlain(
+      {
+        ...structuredClone(SHIPPED_PLAIN),
+        version: "two-reads-1",
+        scopes: {
+          ...structuredClone((SHIPPED_PLAIN as { scopes: Record<string, unknown> }).scopes),
+          "reports.view": { rights: rights([READ]), mandatory_controls: {} },
+        },
+      },
+      async () => {
+        const first = await issue([entry([READ])], "openid");
+        expect(first.status, JSON.stringify(first.body)).toBe(200);
+        expect(first.body.scope).toBe("openid reports.read reports.view");
+        const rt = first.body.refresh_token as string;
+        const oidcOnly = await refresh(rt, first.keys, "openid");
+        expect(oidcOnly.status, JSON.stringify(oidcOnly.body)).toBe(400);
+        expect(oidcOnly.body.error).toBe("invalid_scope");
+        const inherited = await refresh(rt, first.keys);
+        expect(inherited.status, JSON.stringify(inherited.body)).toBe(200);
+        expect(inherited.body.scope).toBe("openid reports.read reports.view");
+      },
+    );
   });
 
   it("a refresh naming only OIDC values at an authorization_details target is granted exactly them, with no scope on the token", async () => {
