@@ -1577,6 +1577,7 @@ Decisions confirmed with Karl on 2026-07-20:
 | D1492 | Stage 4 plan proposed (2026-12-29): W3 in seven slices and W4 in six, reconciled at #2095 `b0fa9669d`; nine exit gates; 14 calls, five needed to start; D1491's conformance statement corrected (#2095 `cdc7f6f5c`); PR stays draft; nothing built, merged or published | **The Stage 4 plan is a proposal awaiting Karl's calls; nothing is built.** Correction to D1491: Stage 3's conformance gate closed with recorded residue, not one deviation: the five Status rows D1466 keeps partial (`status.auth.client-no-shared-secret` and `status.idempotency.reason-aware-conflict` are tested on main under the same id), Status's other open rows (32 AS), the introspection deviation (D1490), and B63's Containment and Discharge release text, which W2 did not do; D1475's durable provider storage joins the open follow-ups (record and PR description corrected, `cdc7f6f5c`). Reconciliation: two read-only passes over every stream-map item for W3 (36) and W4 (35: 26 whole, 9 split) plus Stage 3's added items, at `b0fa9669d`; spot-checked (the D37 order at provider.ts:9782 against the floor at :9833, the unguarded `actions.every` at resource-contract-declarations.ts:661 and :733, no HTTP listener in `services/ras`, the ledger counts). W3: drafts barely moved; every creation path withholds every Mission member. W4: nothing done; the Resource AS is an in-process library. Ledger: Issuance Grant 0 of 76 tested, Cross-Domain 0 of 43 (20 on main), Expansion 25 of 72, Child Delegation 63 of 101. Corrections: "decision 4" names the narrowing-before-release acceptance case (B65, W4) and D1438's Join Assertion enrollment; B99 is partial; two tested-on-main rows fell back (`device-authorization.discovery.explicit-support-before-sending` partial, `template.handoff.empty-selector-omitted` absent, disposition unverified); stated obligations lack rows (Issuance Grant minting rules 1 and 2, its no-count rule, Cross-Domain's counting sentences, base 1082-1084); O-3, O-36, O-38 resolved, O-5 stale, O-19 to O-23 M9-era. W3 slices: (1) D37 over the consented ceiling at four sites (by reading, not reproduced; blocking per D1438) and one guard for absent or empty `actions` (a 500 today); (2) O-45, O-46, T-F3; (3) routing table and exchange selection; (4) device and deferral represented grants, DTR -01 review, #2098; (5) Expansion, Child Delegation, Continuation rows; (6) Binding Profile, standing approval, advertisement path by path; (7) Transaction Authorization refusal text and D1455's `purpose` rows. W4 slices: (1) Join Assertion and Resource AS readers without registrations (by reading); (2) an HTTP Resource AS on the carrying token, the 20 Cross-Domain rows per requirement, `mission.subject` only under Origin Principal (a reference defect: the RAS requires it on every grant); (3) the commit/recover channel, every ending cause before redemption, recovery over HTTP, the cross-issuer window; (4) MAS mint and direct redemption; (5) PAR carriage; (6) the decision 4 acceptance case, both two-issuer paths on real endpoints, framework Section 5.3 step 7 (steps 3 and 5 at a second AS within a window including prior identity assertions), O-48. Order: slice 0 housekeeping, then W3-1 and W4-1, then the two tracks in parallel (shared surface provider.ts: W4-2 after W3-3). Estimate: W3 three to four rounds, W4 four. Calls to start: approve slices, order and gates; #2095 as the vehicle; D37 scope; refuse entries without actions; mutual TLS for the decision channel (recommended: lift D1429/D1441's certificate deferral for W4-3 alone with a test-only CA; `cnf.x5t#S256` stays unsupported). At their slice: each W3 path's destination, companion edits, #2098, B134's path, the direct-grant redeemer, Continuation's ID-JAG as a second profile, Issuance Grant gating, new rows, owners (O-48 W4-6, O-47 W5, Status's open rows W6). Plan and reconciliations: `notes/audits/2026-12-29-stage4/` (local). |
 | D1493 | D1492 corrected (2026-12-29): the Resource AS's `mission.subject` requirement is a profile-only reference, not a defect; Progressive moves to tested and withheld; exit gate 3 names its check; Status counts stated once; a known CI flake recorded; #2095 at `9984fabdf`; PR stays draft; nothing built | **Four corrections to D1492; the plan stays a proposal.** (1) The RAS requires `mission.subject` on every grant (`ras/src/index.ts:288-297`) and is annotated `cross-domain#origin-principal-mapping` throughout: it implements only the Origin Principal profile, which the draft makes REQUIRED on a credential claiming it, while the draft keeps a baseline for deployments that do not. D1492 called this a reference defect; it is a scope choice, now call 15 (recommended: keep the reference profile-claiming and record the baseline as not implemented). (2) Progressive cannot be verified in Stage 4: `progressive.ceiling-test.declaration-evaluated` and `progressive.audit.resource-declaration-digest` are AS MUST rows gated on `progressive.ceiling-drawdown` and blocked on #1469 (roadmap). Call 6 now has it tested and withheld; verified: Template, Deferred Approval, policy adjudication, Device, Expansion, Child Delegation. (3) Exit gate 3: the advertisement gate reads only the six member documents, so W3-6 extends it to each verified path's draft, keyed by the capability gating its advertisement. (4) Status's open rows are 39 (32 AS, 5 verifier, 1 RS, 1 client), D1466's five among them (four AS, one client); D1492's "five plus 32 AS" double-counted (record `9984fabdf`, PR description and plan corrected). Also: W4-3's baseline adds that the RAS witnesses an elapsed carried `expires_at`. CI at `cdc7f6f5c` failed once on the known wall-clock boundary flake in `base-only-independent.test.ts` ("the clock is already past 1793622549", its second recorded occurrence on the enforcement-window witness) and passed on rerun. The refactored introspection test type-checks with no error in its changed lines (two baseline errors at 663 and 687). |
 | D1494 | Karl's ruling on D1492's five start calls (2026-12-29, pasted): all five approved with scope and safeguards; slice 0, then W3-1 and W4-1 in parallel; investigation results come back before the larger implementation slices; #2095 stays draft; nothing merged or published | **All five approved.** (1) Plan, order and exit gates: all 13 slices and nine exit gates adopted; housekeeping first. (2) Vehicle: continue on #2095, draft only; no merge or publication. (3) Self-approval: check both the derived authority and the consented ceiling at all four sites. (4) Missing `actions`: approved for operation-based resource contracts; other authorization-detail types are preserved. (5) Mutual TLS: approved only for the cross-issuer release decision channel in W4-3. **Implementation direction.** D37: reproduce the self-approval problem before changing the implementation. The decisive test shows a read-only initial approval followed by a write-bearing drawdown without fresh approval, with a legitimate read-only control. If the investigation disproves the defect, the test stays and the report says why. Missing `actions`: one shared validation rule for contracted resources, covering initial approval and carried authority; absent and empty arrays refused `invalid_authorization_details`; independently defined authorization-detail types keep the ability to omit `actions`, as RFC 9396 Section 2.2 permits. Mutual TLS: a test-only CA; both issuers authenticated against their configured identities; missing, untrusted and wrong-issuer certificates tested; certificate-bound access tokens, Lifecycle and operator mutual TLS stay deferred (RFC 8705 lets client authentication and certificate-bound tokens be implemented independently). **Stage 4 boundaries.** The minimum-core architecture stays frozen. Progressive stays unadvertised while #1469 blocks its requirements. The Stage 3 residue is preserved explicitly, including the outstanding Containment and Discharge text. Coverage is restored against `main` requirement by requirement; aggregate test counts alone are insufficient. Decisions 6 to 15 stay open until their slices. |
+| D1495 | Stage 4 slice 0 (2026-12-29): housekeeping recorded; O-3, O-5, O-36 and O-38 closed (R-28 to R-31); O-19 to O-23 marked for W4-2; coverage compared with `main` requirement by requirement (#2095 record `2026-12-29-stage4-coverage-against-main.md`); W3-1 and W4-1 started | **Records (D1492 section 2).** (1) "Decision 4" names two things: the acceptance case B65 (the #2093 plan's decision 4, placed in W4 by D1421 and D1422, built in W4-6) and D1438's item 4, Join Assertion enrollment (W4-1). (2) Stage 3 residue, preserved: B63's Containment and Discharge release text was not done in W2 and is owned by W4-6; D1466's five Status rows stay partial; the D1490 introspection deviation stands (#2100). (3) B99 is partial, not remaining: Cross-Domain has the federated example. (4) Obligations stated without rows (Issuance Grant minting rules 1 and 2; "No refusal counts or creates a grant"; Cross-Domain's counting sentences; base 1082-1084) get rows in their slices (call 13, open). (5) Size: W3 three to four rounds, W4 four. **Open items.** O-3 (resolved by PR #353), O-5 (Expansion built; its draft's rows carry what remains, owned by W3-5), O-36 (resolved by PR #354) and O-38 (resolved by PR #370 and D49/D50; the cross-issuer case it left deferred is not closed) move to Resolved as R-28 to R-31, their text kept. O-19 to O-23 (M9-era Resource AS items) are marked for re-disposition against the carrying token in W4-2. **Coverage against `main` (D1494 boundary).** 56 rows tested on `main` are not tested on #2095 at `9984fabdf`. Each was read at its anchor on both refs: 26 retired by a ruled text change (each with a successor or an owner), 2 renamed, 28 regressed under the same id, 0 missing (no obligation `main` tested is still stated without a row). Owners: W4-2 the 20 Cross-Domain rows; W4-4 three Issuance Grant rows; W3-3 two `core.issuance-gating` rows and `core.grant-binding.no-binding-by-consent-reuse`; W3-4 `device-authorization.discovery.explicit-support-before-sending`, a reference gap (the demo device client checks `mission_bound_authorization_supported` at `src/demo/src/device-mission-client.ts:98`; the draft requires `mission_binding_profile_supported`); W6 (call 14, open) the Status rows; `core.introspection.composite-active` stays the D1490 residue. `template.handoff.empty-selector-omitted` is settled: D1386 replaced the parameter and the replacement is tested. The table is committed on #2095 at `notes/reviews/pr2095/2026-12-29-stage4-coverage-against-main.md`; each slice updates its rows. **Started.** W3-1 (`s4/w3-1`) and W4-1 (`s4/w4-1`) build in parallel from `9984fabdf`, each reproducing before fixing; results come back before the larger slices. |
 
 - **#1385** (#1377, Part of) is the reference capability inventory, corrected per D538: a structural matcher comparison, no whole-relation claim, and the ruled route. It declares nothing.
 - **#1388** (#1376, Part of) adds entry validation, `absolute-URI`, and the action-family guidance with its residual. Its merge-forward promoted `resource-access.entry-validation.matcher-members` to tested, citing #1386's and #1398's AS witnesses and a new PAR test.
@@ -2238,20 +2239,6 @@ resolution and date; never delete them.
 
 ### Open
 
-- **O-3. DTR draft fidelity.** Fetch `draft-gerber-oauth-deferred-token-response`
-  and pin parameter names, error codes (`authorization_pending`, `slow_down`,
-  `expired_token`), and the deferred grant URN before M7.
-  Disposition (2026-07-26): pinned to `-00` (PR #350) — parameter names, the
-  deferred grant URN, and the error vocabulary verified/aligned (`invalid_grant`
-  routing for unknown/already-redeemed fixed).
-  Resolved (2026-07-28, PR #353): the residual is closed — `slow_down` /
-  `expired_token` backoff added to `deferred.ts` (RFC 8628: advertises
-  `interval+5`, 600s lifetime), and the deferred grant is wired onto the real
-  `/token` endpoint via `registerGrantType`. Redemption mints a resource-bound
-  JWT mission token (not opaque), DPoP-bound (`cnf.jkt` from the request proof),
-  TTL clamped by `approved_until`, carrying the active Mission unchanged (D42).
-  Initiation is folded into the grant type (deviation S-14). SPEC_VERSIONS row
-  51 updated; real-HTTP coverage in `dtr-endpoint.test.ts`.
 - **O-4. Transaction challenge draft fidelity.** Fetch
   `draft-rosomakho-oauth-txn-challenge` and pin the challenge JWS claims
   (`txn`, `authorization_details`, `iss`, `aud`, `reason`), the
@@ -2263,9 +2250,6 @@ resolution and date; never delete them.
   `parameter_digest` gap is logged as S-10; the in-process/transport
   simplifications (401→`access_challenge`, `Accept-Txn-Challenge`, form-vs-JSON,
   `txn_challenge_jwks_uri` served) as S-11.
-- **O-5. Expansion lifecycle detail.** Read the expansion draft closely: successor
-  mission state transitions, predecessor disposition, and how the AROP-issued
-  token's `mission` claim references the successor. Needed for M7.
 - **O-6. Per-payment cap placement.** FGA condition vs PDP overlay for the
   per-payment cap. (Cumulative caps are deferred to the metering follow-on
   per D28.) Decide during M3 with a spike; record the rationale here.
@@ -2329,22 +2313,27 @@ resolution and date; never delete them.
   URN match; the grant now carries the REQUIRED `client_id` (§3.1, PR #352).
   Single-use is conformant-to-companion (S-13); the RAS client-match gap is
   logged as an accepted deviation (S-12). SPEC_VERSIONS row 55 pinned `-04`.
+  Re-disposition owed (2026-12-29, D1495): the Resource AS moves to the carrying token in W4-2, which re-disposes this item against it.
 - **O-20. EMA metadata surface.** Pin exactly how the SaaS MCP server
   "declares the extension in its authorization metadata" (member name and
   shape); the extension is young, so track the MCP spec revision we
   implement against. Before M9.
+  Re-disposition owed (2026-12-29, D1495): the Resource AS moves to the carrying token in W4-2, which re-disposes this item against it.
 - **O-21. Catalog status for id_jag connections.** The mission-derived
   `status` mapping (O-12) assumed the internal domain; for the SaaS service
   it also depends on issuer-side projection policy. Extend the mapping.
   Decide in M9.
+  Re-disposition owed (2026-12-29, D1495): the Resource AS moves to the carrying token in W4-2, which re-disposes this item against it.
 - **O-22. Audience-scoped projection derivation.** How the Mission AS
   decides which Authority Set entries a given RAS is authoritative for
   (the resource-to-AS mapping seed), per cross-domain § audience-scope.
   Decide in M9.
+  Re-disposition owed (2026-12-29, D1495): the Resource AS moves to the carrying token in W4-2, which re-disposes this item against it.
 - **O-23. SaaS-side audit registration.** Whether the RAS registers grant
   redemptions in our Transparency Service (cross-domain producers) or the
   audit feed stays internal-side only, with the revocation lease documented
   in the demo. Decide in M9/M10.
+  Re-disposition owed (2026-12-29, D1495): the Resource AS moves to the carrying token in W4-2, which re-disposes this item against it.
 - **O-24. act.cnf semantics.** Filed upstream as actor-profile issue #4
   (github.com/mcguinness/draft-mcguinness-oauth-actor-profile/issues/4):
   base profile leaves `act.cnf` semantics undefined, receipts prohibit it in
@@ -2410,60 +2399,12 @@ resolution and date; never delete them.
   projection (status draft § introspection-projection): the `mission`
   member's contents, how the PDP authenticates as a caller, and how the
   observation is recorded in Decision Evidence. Before M3.
-- **O-36. AROP DTR derivation double-count.** On a deferred-grant redemption the
-  kernel gates twice — `DeferralStore.redeem()` calls `gateDerivation` (to
-  refuse a mission revoked between approval and redemption) and the token
-  formatter's `extraTokenClaims` gates again via `grantId` — so
-  `derivation_count` increments twice per issuance. Latent: no `max_derivations`
-  is configured in `config/`/`demo/`/`evals/`, so nothing observes it today; a
-  capped mission would spend two derivations per AROP redemption and could hit
-  `derivation_cap_exhausted` a redemption early. Fix (deferred): have `redeem()`
-  read the mission via `kernel.get()` for the subset re-check and let
-  `extraTokenClaims` be the single authoritative gate — a kernel-contract change
-  asserted against by `arop.test.ts`, out of scope for PR #353 (which wired DTR
-  onto `/token`). Surfaced 2026-07-28.
-  Resolved (2026-07-28, PR #354): `redeem()` now does a read-only active check
-  (`kernel.get` + `applyExpiry`, the pattern `open()` uses) and refuses a
-  non-active Mission with `access_denied`; `extraTokenClaims` is the single
-  authoritative gate + increment at mint. `dtr-endpoint.test.ts` case 10 asserts
-  exactly one increment per redemption (verified failing `expected 2 to be 1`
-  against the pre-fix code); no `arop.test.ts` assertion depended on the removed
-  gate.
 - **O-37. Orchestration `privileged_administration` action class.** The
   orchestration reversibility floor (PR #369) maps runtime action classes to a
   minimum reversibility, but `privileged_administration` has no corresponding
   runtime class in `services/pdp/src/policy.ts` (only `irreversible_action` /
   `external_commitment` exist). Mapped in the package with a documented gap; a
   real runtime class is deferred. Surfaced 2026-08-02.
-- **O-38. Child-delegation (parent→child sub-missions) not implemented.** The
-  `draft-mcguinness-mission-orchestration` shipped in PR #369 is the
-  saga/unwinding+compensation profile. Parent→child sub-agent delegation — a
-  child Mission with its own `mission_id`/lifecycle/approval, authority ⊆ parent,
-  cascade termination via the existing `cascaded` state, a separate child actor
-  hop — is a DISTINCT draft (`oauth-mission-child-delegation`), still
-  unimplemented, and is what "orchestrator agent" colloquially means (D20 /
-  scenario 13). A future AS-kernel increment. Surfaced 2026-08-02.
-  Resolved (2026-08-03, PR #370): implemented as `kernel/child-delegation.ts`
-  (`createChildMission`): a child Mission with its own `mission_id`/actor/`act`
-  chain, `parent` lineage (`ParentRef` + `depth` cap), authority proven ⊆ parent
-  (derive-then-`isSubsetSet`, refusing over-broad with `not_strict_subset` per
-  §strict-subset — NOT silent narrowing), `expires_at` clamped ≤ parent, the
-  delegation event as the child's approval. Parent TERMINAL transitions cascade
-  active descendants to `cascaded` via `cascadeChildren` fired on the `setState`
-  terminal path (+ `supersedeOnRedemption`), so the Status List + Signals
-  propagate for free. Suspend is deliberately NOT cascaded (§cascade makes it the
-  one reversible trigger — suspend-projection/restore deferred). Deferred: PAR
-  wire params + child grant issuance, fan-out accounting + the
-  `AuthorityEntry.delegation` core extension (S-15), child evidence, discovery
-  metadata, cross-issuer. 240 tests green.
-  Deferrals closed (2026-08-05, stacked PRs, see D49): fan-out accounting + the
-  `delegation` extension/S-15 (#371, #375), child evidence (#375),
-  suspend-projection/restore + ancestor-active gate (#373), and PAR wire params +
-  child grant issuance + discovery (#374). Child redemption at `/token` (RFC 7523
-  JWT-bearer, #376) and creation relocated to a `/token` grant retiring `POST
-  /child-missions` (#377) then closed the wiring (see D50). Remaining deferred:
-  cross-issuer only (the draft defers it; `child.issuer = parent.issuer` holds).
-  Final gate 278 passed / 0 skipped.
 - **O-39. Attenuation leaf-constraint enforcement is action-level.** The PEP leaf
   guard (PR #367) denies an in-Mission action outside the leaf's tool set
   (`out_of_authority`), but a leaf that TIGHTENS a constraint (e.g. lowers the
@@ -2679,6 +2620,75 @@ resolution and date; never delete them.
   upgraded from a pin list to a traceability matrix with `@spec` code
   tags, seeded in the M0 PR with the mission-core row and the spike pins
   (decision D41).
+- **R-28 (2026-12-29). O-3 closed: DTR draft fidelity.** Closed (2026-12-29, D1495, Stage 4 slice 0): resolved by PR #350 and PR #353 as recorded below; the remaining DTR work is the review against DTR -01 and #2098, owned by W3-4 (D1492, D1494).
+  The open entry, as it stood: Fetch `draft-gerber-oauth-deferred-token-response`
+  and pin parameter names, error codes (`authorization_pending`, `slow_down`,
+  `expired_token`), and the deferred grant URN before M7.
+  Disposition (2026-07-26): pinned to `-00` (PR #350) — parameter names, the
+  deferred grant URN, and the error vocabulary verified/aligned (`invalid_grant`
+  routing for unknown/already-redeemed fixed).
+  Resolved (2026-07-28, PR #353): the residual is closed — `slow_down` /
+  `expired_token` backoff added to `deferred.ts` (RFC 8628: advertises
+  `interval+5`, 600s lifetime), and the deferred grant is wired onto the real
+  `/token` endpoint via `registerGrantType`. Redemption mints a resource-bound
+  JWT mission token (not opaque), DPoP-bound (`cnf.jkt` from the request proof),
+  TTL clamped by `approved_until`, carrying the active Mission unchanged (D42).
+  Initiation is folded into the grant type (deviation S-14). SPEC_VERSIONS row
+  51 updated; real-HTTP coverage in `dtr-endpoint.test.ts`.
+- **R-29 (2026-12-29). O-5 closed: Expansion lifecycle detail.** Closed (2026-12-29, D1495, Stage 4 slice 0): Expansion is built and its draft's rows now carry the question. Tested on #2095: `expansion.predecessor-active.refused-invalid-request`, `expansion.predecessor-active.base-members`, `expansion.request-binding.resolve-from-subject-token`, `expansion.request-binding.predecessor-cross-check`, `expansion.completion.decline-untouched`, `child-delegation.carryover.expansion-atomicity`. What remains (for example `expansion.superseded-state.refusal-mission-error` partial, `expansion.successor.subject-source-preserved` partial, `expansion.lineage.related-to-record-only` todo) is owned by W3-5.
+  The open entry, as it stood: Read the expansion draft closely: successor
+  mission state transitions, predecessor disposition, and how the AROP-issued
+  token's `mission` claim references the successor. Needed for M7.
+- **R-30 (2026-12-29). O-36 closed: AROP DTR derivation double-count.** Closed (2026-12-29, D1495, Stage 4 slice 0): resolved by PR #354 as recorded below.
+  The open entry, as it stood: On a deferred-grant redemption the
+  kernel gates twice — `DeferralStore.redeem()` calls `gateDerivation` (to
+  refuse a mission revoked between approval and redemption) and the token
+  formatter's `extraTokenClaims` gates again via `grantId` — so
+  `derivation_count` increments twice per issuance. Latent: no `max_derivations`
+  is configured in `config/`/`demo/`/`evals/`, so nothing observes it today; a
+  capped mission would spend two derivations per AROP redemption and could hit
+  `derivation_cap_exhausted` a redemption early. Fix (deferred): have `redeem()`
+  read the mission via `kernel.get()` for the subset re-check and let
+  `extraTokenClaims` be the single authoritative gate — a kernel-contract change
+  asserted against by `arop.test.ts`, out of scope for PR #353 (which wired DTR
+  onto `/token`). Surfaced 2026-07-28.
+  Resolved (2026-07-28, PR #354): `redeem()` now does a read-only active check
+  (`kernel.get` + `applyExpiry`, the pattern `open()` uses) and refuses a
+  non-active Mission with `access_denied`; `extraTokenClaims` is the single
+  authoritative gate + increment at mint. `dtr-endpoint.test.ts` case 10 asserts
+  exactly one increment per redemption (verified failing `expected 2 to be 1`
+  against the pre-fix code); no `arop.test.ts` assertion depended on the removed
+  gate.
+- **R-31 (2026-12-29). O-38 closed: Child-delegation not implemented.** Closed (2026-12-29, D1495, Stage 4 slice 0): resolved by PR #370 and the stacked PRs #371 onward (D49, D50) as recorded below. Child Delegation's open rows on #2095 are owned by W3-5; the cross-issuer case left deferred below follows the Child Delegation draft and is not closed here.
+  The open entry, as it stood: The
+  `draft-mcguinness-mission-orchestration` shipped in PR #369 is the
+  saga/unwinding+compensation profile. Parent→child sub-agent delegation — a
+  child Mission with its own `mission_id`/lifecycle/approval, authority ⊆ parent,
+  cascade termination via the existing `cascaded` state, a separate child actor
+  hop — is a DISTINCT draft (`oauth-mission-child-delegation`), still
+  unimplemented, and is what "orchestrator agent" colloquially means (D20 /
+  scenario 13). A future AS-kernel increment. Surfaced 2026-08-02.
+  Resolved (2026-08-03, PR #370): implemented as `kernel/child-delegation.ts`
+  (`createChildMission`): a child Mission with its own `mission_id`/actor/`act`
+  chain, `parent` lineage (`ParentRef` + `depth` cap), authority proven ⊆ parent
+  (derive-then-`isSubsetSet`, refusing over-broad with `not_strict_subset` per
+  §strict-subset — NOT silent narrowing), `expires_at` clamped ≤ parent, the
+  delegation event as the child's approval. Parent TERMINAL transitions cascade
+  active descendants to `cascaded` via `cascadeChildren` fired on the `setState`
+  terminal path (+ `supersedeOnRedemption`), so the Status List + Signals
+  propagate for free. Suspend is deliberately NOT cascaded (§cascade makes it the
+  one reversible trigger — suspend-projection/restore deferred). Deferred: PAR
+  wire params + child grant issuance, fan-out accounting + the
+  `AuthorityEntry.delegation` core extension (S-15), child evidence, discovery
+  metadata, cross-issuer. 240 tests green.
+  Deferrals closed (2026-08-05, stacked PRs, see D49): fan-out accounting + the
+  `delegation` extension/S-15 (#371, #375), child evidence (#375),
+  suspend-projection/restore + ancestor-active gate (#373), and PAR wire params +
+  child grant issuance + discovery (#374). Child redemption at `/token` (RFC 7523
+  JWT-bearer, #376) and creation relocated to a `/token` grant retiring `POST
+  /child-missions` (#377) then closed the wiring (see D50). Remaining deferred:
+  cross-issuer only (the draft defers it; `child.issuer = parent.issuer` holds).
+  Final gate 278 passed / 0 skipped.
 
 ## 8. Spec Feedback Log
 
