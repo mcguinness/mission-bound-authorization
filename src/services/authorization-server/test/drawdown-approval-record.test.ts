@@ -172,6 +172,12 @@ const drawdownOn = (
     }),
   );
 
+/** The drawdown policy a predecessor committed, which every fixture here consents: the gate's deciding policy. */
+const decidingOf = (pred: MissionRecord): NonNullable<MissionRecord["drawdown_policy"]> => {
+  if (!pred.drawdown_policy) throw new Error(`${pred.id} committed no drawdown policy`);
+  return pred.drawdown_policy;
+};
+
 /** The fallback reason a drawdown commit refuses with, or "activated". */
 const outcome = (fn: () => unknown): string => {
   try {
@@ -444,7 +450,7 @@ describe("the eligibility gate over the whole successor (@spec approval-governan
     const consent = consentProvenanceOf(kernel, pred);
     if (!consent) throw new Error("no consent provenance");
     const rule = parseDrawdownRecordingRule(RULE.content);
-    const facts = { deciding: pred.drawdown_policy, consent, authority: [...reads(["payments:invoice.read"]), schedule], decided_at: iso(T0 + HOUR) };
+    const facts = { deciding: decidingOf(pred), consent, authority: [...reads(["payments:invoice.read"]), schedule], decided_at: iso(T0 + HOUR) };
     expect(drawdownGovernanceGate(ISS, rule, facts)).toEqual({ ok: false, reason: "governance_consent_ineligible" });
     // Control: the same self-consent of a read-only ceiling draws a read down.
     clockMs = T0;
@@ -472,7 +478,7 @@ describe("the eligibility gate over the whole successor (@spec approval-governan
     // The gate alone, over the same consent: the rule's record of Bob without write refuses it.
     const consent = consentProvenanceOf(kernel, pred);
     if (!consent) throw new Error("no consent provenance");
-    const facts = { deciding: pred.drawdown_policy, consent, authority: reads(["payments:invoice.read", "payments:invoice.list"]), decided_at: iso(T0 + HOUR) };
+    const facts = { deciding: decidingOf(pred), consent, authority: reads(["payments:invoice.read", "payments:invoice.list"]), decided_at: iso(T0 + HOUR) };
     expect(drawdownGovernanceGate(ISS, parseDrawdownRecordingRule(noRole.content), facts)).toEqual({ ok: false, reason: "governance_consent_ineligible" });
     expect(drawdownGovernanceGate(ISS, parseDrawdownRecordingRule(RULE.content), facts)).toEqual({ ok: true });
   });
@@ -484,7 +490,7 @@ describe("the eligibility gate over the whole successor (@spec approval-governan
     if (!consent) throw new Error("no consent provenance");
     const rule = parseDrawdownRecordingRule(RULE.content);
     const at = iso(T0 + HOUR);
-    const base = { deciding: pred.drawdown_policy, consent, authority: reads(["payments:invoice.read"]), decided_at: at };
+    const base = { deciding: decidingOf(pred), consent, authority: reads(["payments:invoice.read"]), decided_at: at };
     expect(drawdownGovernanceGate(ISS, rule, base)).toEqual({ ok: true });
     // Another version or digest than the consent committed.
     const other = { ...(pred.drawdown_policy as NonNullable<MissionRecord["drawdown_policy"]>), digest: "sha-256:47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU" };
@@ -517,7 +523,7 @@ describe("the eligibility gate over the whole successor (@spec approval-governan
     const consent = consentProvenanceOf(kernel, pred);
     if (!consent) throw new Error("no consent provenance");
     const rule = parseDrawdownRecordingRule(RULE.content);
-    const base = { deciding: pred.drawdown_policy, consent, authority: reads(["payments:invoice.read"]), decided_at: iso(T0 + HOUR) };
+    const base = { deciding: decidingOf(pred), consent, authority: reads(["payments:invoice.read"]), decided_at: iso(T0 + HOUR) };
     const { actions: _none, ...absent } = { ...execute() };
     const withEntry = (entry: unknown) => drawdownGovernanceGate(ISS, rule, { ...base, authority: [...base.authority, entry as AuthorityEntry] });
     expect({ control: drawdownGovernanceGate(ISS, rule, base), empty: withEntry({ ...execute(), actions: [] }), absent: withEntry(absent) }).toEqual({

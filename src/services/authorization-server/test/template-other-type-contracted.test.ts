@@ -132,7 +132,7 @@ describe("a template ceiling entry of a deployment-defined type at a contracted,
     const created = (await res.json()) as { template_id?: string; error_description?: string };
     expect(res.status, JSON.stringify(created)).toBe(201);
     const stored = as.templateStore.get(created.template_id as string);
-    const consented = stored?.ceiling.find((e) => e.type === TYPE) as Record<string, unknown> | undefined;
+    const consented = stored?.ceiling.find((e) => (e as { type: string }).type === TYPE) as Record<string, unknown> | undefined;
     const d = await token({
       grant_type: MISSION_DISPATCH_GRANT_TYPE,
       template_id: created.template_id as string,

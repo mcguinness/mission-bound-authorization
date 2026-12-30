@@ -365,7 +365,7 @@ describe("an Expansion successor entry with absent or empty actions is write-bea
       }
       const code = opened.body.deferral_code as string;
       // Carried as requested: no contract is recorded in another type's entry.
-      const carried = as.expansionDeferrals.pendingReview(code)?.successor.filter((e) => e.type === KEYED);
+      const carried = as.expansionDeferrals.pendingReview(code)?.successor.filter((e) => (e as { type: string }).type === KEYED);
       const before = as.kernel.allMissions().length;
       const res = await fetch(`${issuer}/expansions/deferrals/${code}/decide`, {
         method: "POST",
