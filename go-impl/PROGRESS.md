@@ -55,6 +55,9 @@ A trace, fake, green experiment or planned test is not closure.
     whole-set refusal, independent containment, and separate EUR100 Acme and
     EUR300 Globex ceilings. Focused kernel tests passed. No issuer wiring,
     public API change, or AR-01/AR-07 closure.
+  - **Private commitment evidence.** `TestResourceSetCommitments` checks both
+    Acme USD 100/500 orderings. Distinct proposal commitments yield the same
+    USD 100 candidate commitment. Neither input changes. No approval is implied.
 - **AR-02 | Open, first repair after AR-01.** C19 `287e94aa2` hardwires
   `issuer/pending.go` to public `ValidatePaymentProposal` in `kernel/payment_proposal.go`
   with rewritten CEL source. Replace that dependency with deployment-selected
@@ -99,9 +102,10 @@ A trace, fake, green experiment or planned test is not closure.
   identify a working payment baseline by commit or reproducible patch and record
   its passing suite. Show the inspectable `code_review` delta in the same patch
   or the immediately following separately scoped proof, with no intervening
-  production expansion. Only artifacts, declarative registration and tests may
-  change: **zero generic production Go changes**. Neither baseline nor delta may
-  hide domain logic in host or test callbacks, registration code or adapter branches.
+  production expansion. A distinct type may add private native rules alongside
+  artifacts, registration and tests. Keep shared Mission orchestration, the
+  first implementation and its tests unchanged. Do not hide domain logic in
+  host or test callbacks, registration code or adapter branches.
   Run both models through the same real path. Require exact successes and refusals,
   including refusal with the second registration absent and with a missing operation.
   Rerun the first suite unchanged and green. Keep both in the normal suite across
