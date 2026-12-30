@@ -95,6 +95,15 @@ A trace, fake, green experiment or planned test is not closure.
   `0788b4dc` comparisons per boundary, approved differences and retained Go
   refusals, raw/JCS goldens, numeric and budget edges including the deprecated
   whole-record gate. Preserve the [cutover ledger](#payment-cutover-ledger-artifacts-are-the-default).
+  - **Submission comparison, AR-02/04/07.** `interop/check.sh` and
+    `TestSubmissionInterop` check 24 present proposals against frozen TS and
+    d6ba390c8 (also fetched main). Three configured payment differences remain
+    visible in the [submission cases](interop/submissions.json). Omission is
+    tested separately by `TestPendingProposalOmissionIsNotAnEmptyArray`.
+    In disposable copies removing the action schema rule let a write pass,
+    and allowing all tenants let an unauthorized tenant pass. Both failed the
+    expected subtests. Supplying 85a5ed2d2 as current TS failed the tenant and
+    decimal cases. No issuer switch, compatibility approval or gate closure.
 - **AR-05 | Withdrawn, untracked C23a.** Exclude `kernel/payment_ceiling*.go`
   from acceptance. Before loading ceilings, test configured policy admission
   without `ParsePaymentCeiling`, typed projection or passing the entry's own

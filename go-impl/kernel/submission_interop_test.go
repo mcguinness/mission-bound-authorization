@@ -1,0 +1,91 @@
+package kernel
+
+import (
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"errors"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/santhosh-tekuri/jsonschema/v6"
+)
+
+// The same wires exercise the shipped payment helper and the private host.
+// Only the test deployment knows how to interpret tenant_id.
+func TestSubmissionInterop(t *testing.T) {
+	data, err := os.ReadFile("../interop/submissions.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Name     string         `json:"name"`
+		Frozen   string         `json:"frozen"`
+		Current  string         `json:"current"`
+		Proposal jsontext.Value `json:"proposal"`
+	}
+	if err := json.Unmarshal(data, &cases, json.RejectUnknownMembers(true)); err != nil {
+		t.Fatal(err)
+	}
+	artifact, err := os.ReadFile("../interop/vendor-records.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var model struct {
+		Type   string         `json:"type"`
+		Target string         `json:"target"`
+		Policy string         `json:"policy"`
+		Schema jsontext.Value `json:"schema"`
+	}
+	if err := json.Unmarshal(artifact, &model, json.RejectUnknownMembers(true)); err != nil {
+		t.Fatal(err)
+	}
+	tenant := submissionConfig{
+		Type: model.Type, TargetMember: model.Target, Policy: model.Policy,
+		MaxInputBytes: authorityCELInputLimit,
+		Schema:        `{"properties":{"proposal":` + string(model.Schema) + `}}`,
+	}
+	host, err := newSubmissionAdmission([]submissionConfig{paymentSubmissionTestConfig(t), tenant})
+	if err != nil {
+		t.Fatal(err)
+	}
+	targets := []string{"http://localhost:4403/mcp"}
+	seen := map[string]bool{}
+	for _, c := range cases {
+		if c.Name == "" || seen[c.Name] || len(c.Proposal) == 0 {
+			t.Fatalf("invalid or duplicate case %q", c.Name)
+		}
+		seen[c.Name] = true
+		t.Run(c.Name, func(t *testing.T) {
+			original := string(c.Proposal)
+			check := func(path, want string, err error) {
+				t.Helper()
+				if string(c.Proposal) != original {
+					t.Fatalf("%s changed the submitted bytes", path)
+				}
+				var schema *jsonschema.ValidationError
+				if err != nil && !errors.As(err, &schema) && !errors.Is(err, errSubmissionDenied) &&
+					!strings.Contains(err.Error(), "denied by payment intake policy") &&
+					!strings.Contains(err.Error(), "unsupported submission type") &&
+					!strings.Contains(err.Error(), "not an exact Intent target") {
+					t.Fatalf("%s unexpected failure: %v", path, err)
+				}
+				if (want != "accept" && want != "reject") || (err == nil) != (want == "accept") {
+					t.Errorf("%s want %s, error = %v", path, want, err)
+				}
+			}
+			check("payment", c.Frozen, ValidatePaymentProposal(t.Context(), c.Proposal, targets))
+			want := c.Current
+			if want == "ts-only" {
+				t.Log("known difference: TS accepts, configured Go rejects")
+				want = "reject"
+			}
+			check("configured", want, host.validate(t.Context(), c.Proposal, targets))
+		})
+	}
+	for _, name := range []string{"payment", "tenant", "tenant-first", "tenant-last", "tenant-wrong", "unknown-last", "malformed-last"} {
+		if !seen[name] {
+			t.Errorf("missing required case %q", name)
+		}
+	}
+}

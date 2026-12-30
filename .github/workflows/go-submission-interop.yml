@@ -1,0 +1,33 @@
+name: Go submission interoperability
+on:
+  pull_request:
+    paths: ['go-impl/**', 'src/**', '.github/workflows/go-submission-interop.yml']
+  push:
+    branches: [main, 'go-port-*']
+    paths: ['go-impl/**', 'src/**', '.github/workflows/go-submission-interop.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go-impl/go.mod
+          cache-dependency-path: go-impl/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.15.1
+      # Check the merged TS tree on PRs and the latest main on Go branch pushes.
+      - run: go-impl/interop/check.sh "${{ github.event_name == 'pull_request' && 'HEAD' || 'origin/main' }}"
