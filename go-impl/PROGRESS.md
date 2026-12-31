@@ -112,6 +112,18 @@ per U. Undeclared transforms require canonical identity. TestDerivationInterop
 covers 36 cases. The private limit is 64 pairs for one target. Q3 and Q4 still
 need the regional proof and trusted selection. No approval or execution is wired.
 
+### Phase 5.5 Regional derivation
+
+Q3 uses issuer readback and a separately supplied ceiling in TestRegionalDerivation.
+East alone leaves west uncovered and vice versa. Distinct proposals can yield
+the same candidate while their original bytes and recomputed anchors stay distinct.
+Omission and `[]` both map. A nonempty proposal cannot fall back to mapping.
+TestRegionalDerivationChecksBothBounds injects a widened second result against
+each bound separately. Either failure discards all output. The test adapter
+groups by Intent target order and limits aggregate pairing to 64 evaluations.
+This proves coverage for the exact inspect fixture only. Policy selection,
+revision binding, approval and execution remain open. No production API changed.
+
 ## Architecture remediation register
 
 The [decisions of record](ARCHITECTURE.md#decisions-of-record) originally put

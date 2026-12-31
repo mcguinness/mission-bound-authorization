@@ -15,7 +15,10 @@ Pending data stays in memory for the issuer's lifetime. Use a bounded workload a
 | Opt-in M3 (`c615935ef`) | Submit and read back east and west. Mixed payment and review admission is tested separately. Discovery metadata remains private. |
 
 [Phase 5.4](PROGRESS.md#phase-54-intake-and-private-derivation) rejects `success_criteria` on new Intents. In private derivation, both omission and `[]` can produce candidates from trusted policy. Submit preserves the distinction and grants no authority.
-**Next** Demonstrate that an independent east-only ceiling leaves west unsatisfied in the two-region task.
+
+Run `GOEXPERIMENT=jsonv2 go test -v ./kernel -run '^TestRegionalDerivation'` for the [private proof](kernel/regions_test.go). An east-only ceiling leaves west uncovered. The test reports that gap without approving the task.
+
+**Next** Bind trusted policy selection, revision and transform declarations to derivation (Q4).
 
 ## Keep schema extensions compatible
 
