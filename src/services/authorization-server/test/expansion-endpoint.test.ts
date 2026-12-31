@@ -3401,6 +3401,116 @@ describe("the release fence on the expansion deferral's deferred grant and its r
   });
 });
 
+describe("an Expansion's approval event identifier is allocated at the decision and persisted, never computed from the deferral code its client holds (@spec commitments#disclosure, mission#approval-event, expansion#completion-modes, D1478)", () => {
+  const WIDE = ["payments:invoice.read", "payments:remittance.send"];
+
+  /** Bob's approval of `code` on its decision surface, under `revision`. */
+  const postDecision = async (code: string, headers: Record<string, string>, revision: string | null) => {
+    const decision = await fetch(`${ISSUER}/expansions/deferrals/${code}/decide`, {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ decision: "approve", render_revision: revision }),
+    });
+    return { status: decision.status, body: (await decision.json()) as { approval_event_id?: string; state?: string; error?: string } };
+  };
+
+  /** Render the deferral's approval page as Bob and approve it: the decision and a retry of the same decision. */
+  const decideThroughPage = async (code: string) => {
+    const headers = floorApprovalHeaders(FLOOR_SESSIONS, code, "");
+    const page = await fetch(`${ISSUER}/expansions/deferrals/${code}`, { headers: { cookie: headers.cookie as string } });
+    expect(page.status, await page.clone().text()).toBe(200);
+    const revision = page.headers.get("x-approval-render-revision");
+    return { ...(await postDecision(code, headers, revision)), retry: () => postDecision(code, headers, revision) };
+  };
+
+  /** Complete `code`'s first poll under a failpoint after the activation commits and before its release: a crash window. */
+  const pollIntoCrashWindow = async (code: string) => {
+    const kernelAny = as.kernel as unknown as {
+      opts: { onLifecycleCommit?: (c: { id: string; event_id?: string; committed_at: string }) => void };
+    };
+    const realHook = kernelAny.opts.onLifecycleCommit;
+    kernelAny.opts.onLifecycleCommit = () => {
+      throw new Error("failpoint: crash before publication");
+    };
+    try {
+      expect((await pollExpansion(code)).status).not.toBe(200);
+    } finally {
+      kernelAny.opts.onLifecycleCommit = realHook;
+    }
+    expect(as.kernel.db.prepare("SELECT redeemed, completion_released FROM expansion_deferrals WHERE deferral_code = ?").get(code)).toEqual({
+      redeemed: 1,
+      completion_released: 0,
+    });
+  };
+
+  it("the decision answers an approval_event_id that neither is nor contains the deferral code, and the successor carries exactly it", async () => {
+    const pred = await issuePredecessor(["payments:invoice.read"]);
+    const code = ((await (await expandViaExchange(pred.accessToken, "Widen to add remittance", WIDE)).json()) as { deferral_code: string })
+      .deferral_code;
+    const decided = await decideThroughPage(code);
+    expect(decided.status, JSON.stringify(decided.body)).toBe(200);
+    const approvalEventId = decided.body.approval_event_id as string;
+    expect(approvalEventId.startsWith("apev_"), approvalEventId).toBe(true);
+    expect(approvalEventId).not.toBe(`apev_${code}`);
+    expect(approvalEventId).not.toContain(code);
+    expect(approvalEventId).not.toContain(code.slice("xdfr_".length));
+    const done = await pollExpansion(code);
+    const body = (await done.json()) as { mission_id?: string };
+    expect(done.status, JSON.stringify(body)).toBe(200);
+    expect(as.kernel.get(body.mission_id as string)?.approval_event_id).toBe(approvalEventId);
+    expect(as.kernel.findByApprovalEvent(approvalEventId)?.id).toBe(body.mission_id);
+  });
+
+  it("a recovered completion and a retried initiation return the successor under the identifier the decision answered; a retried decision is refused and changes nothing", async () => {
+    const pred = await issuePredecessor(["payments:invoice.read"]);
+    const creationRequestId = crypto.randomUUID();
+    const goal = "Widen to add remittance, recovered";
+    const code = ((await (await expandViaExchange(pred.accessToken, goal, WIDE, creationRequestId)).json()) as { deferral_code: string })
+      .deferral_code;
+    const decided = await decideThroughPage(code);
+    expect(decided.status, JSON.stringify(decided.body)).toBe(200);
+    const approvalEventId = decided.body.approval_event_id as string;
+    const again = await decided.retry();
+    expect(again.status, JSON.stringify(again.body)).not.toBe(200);
+    expect(again.body.approval_event_id).toBeUndefined();
+    await pollIntoCrashWindow(code);
+    const successor = as.kernel.successorByApprovalEvent(pred.missionId, approvalEventId);
+    expect(successor).toBeDefined();
+    const recovered = await pollExpansion(code);
+    const recoveredBody = (await recovered.json()) as { mission_id?: string };
+    expect(recovered.status, JSON.stringify(recoveredBody)).toBe(200);
+    expect(recoveredBody.mission_id).toBe(successor?.id);
+    expect(as.kernel.get(recoveredBody.mission_id as string)?.approval_event_id).toBe(approvalEventId);
+    const retried = await expandViaExchange(pred.accessToken, goal, WIDE, creationRequestId);
+    const retriedBody = (await retried.json()) as { mission_id?: string };
+    expect(retried.status, JSON.stringify(retriedBody)).toBe(200);
+    expect(retriedBody.mission_id).toBe(successor?.id);
+    expect(as.kernel.get(retriedBody.mission_id as string)?.approval_event_id).toBe(approvalEventId);
+    expect(as.expansionDeferrals.retainedCommittedExpansions().find((r) => r.deferralCode === code)?.approvalEventId).toBe(approvalEventId);
+  });
+
+  it("control: a deferral approved under the stored old form, apev_ and its code, completes, recovers and is found under that form, which nothing rewrites", async () => {
+    const pred = await issuePredecessor(["payments:invoice.read"]);
+    const code = ((await (await expandViaExchange(pred.accessToken, "Widen to add remittance, old form", WIDE)).json()) as { deferral_code: string })
+      .deferral_code;
+    const legacy = `apev_${code}`;
+    as.expansionDeferrals.approve(code, {
+      approver: { iss: ISSUER, sub: "bob" },
+      authentication: FIXTURE_BROWSER_LOGIN,
+      approvalEventId: legacy,
+      approvedUntil: FAR_EXP,
+    });
+    await pollIntoCrashWindow(code);
+    const recovered = await pollExpansion(code);
+    const body = (await recovered.json()) as { mission_id?: string };
+    expect(recovered.status, JSON.stringify(body)).toBe(200);
+    expect(as.kernel.get(body.mission_id as string)?.approval_event_id).toBe(legacy);
+    expect(as.kernel.findByApprovalEvent(legacy)?.id).toBe(body.mission_id);
+    expect(as.kernel.successorByApprovalEvent(pred.missionId, legacy)?.id).toBe(body.mission_id);
+    expect(as.expansionDeferrals.retainedCommittedExpansions().find((r) => r.deferralCode === code)?.approvalEventId).toBe(legacy);
+  });
+});
+
 /** The AROP deferrals the deployment has opened. */
 const aropDeferrals = (): number => (as.deferrals.db.prepare("SELECT COUNT(*) AS n FROM deferrals").get() as { n: number }).n;
 
