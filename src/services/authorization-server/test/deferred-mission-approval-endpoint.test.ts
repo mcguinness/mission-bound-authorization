@@ -966,6 +966,23 @@ describe("deferred Mission approval front channel (@spec deferred-approval#front
     expect(missionCount()).toBe(before);
   });
 
+  it("a second redemption of the code after the approval and before its delivery cancels the approval and ends the Mission it created, which nothing can now reach (@spec deferred-approval#approved-pending, RFC 6749 Section 4.1.2, D1460)", async () => {
+    useRoot(rootDoc());
+    const keys = await newKeys();
+    const fc = await frontChannel();
+    const first = await redeem(fc.code as string, keys);
+    const deferralCode = first.body.deferral_code as string;
+    const done = await as.missionApprovalDeferrals?.completeByPolicy(deferralCode);
+    if (done?.outcome !== "approved") throw new Error("not approved");
+    const replay = await redeem(fc.code as string, keys);
+    expect(replay.status).toBe(400);
+    expect(replay.body.error).toBe("invalid_grant");
+    expect(as.kernel.get(done.mission.id)).toMatchObject({ state: "terminated", termination: { reason: "revoked" }, grant_id: null });
+    const polled = await poll(deferralCode, keys);
+    expect(polled.body.error).toBe("access_denied");
+    expect(polled.body).not.toHaveProperty("access_token");
+  });
+
   it("establishes the Subject on the issuer side, never from client input", async () => {
     useRoot(rootDoc());
     const keys = await newKeys();
