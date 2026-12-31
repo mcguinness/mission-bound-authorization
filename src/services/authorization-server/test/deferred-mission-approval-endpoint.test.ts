@@ -1455,6 +1455,36 @@ describe(
     expect(delivered.body.mission_id).toBe(done.mission.id);
   });
 
+  it("control: a resolving poll whose mint fails while the Mission stays active keeps the provider Grant it bound, and the next poll delivers under it, its refresh token usable (@spec deferred-approval#approved-pending, mission-base#token-response, D1460)", async () => {
+    useRoot(rootDoc());
+    const keys = await newKeys();
+    const deferralCode = await openDeferral(keys);
+    // The mint fails once after the Mission's Grant is bound, for a reason
+    // other than the Mission ending: a token store fault.
+    const failing = vi
+      .spyOn(as.provider.AccessToken.prototype, "save")
+      .mockRejectedValueOnce(new Error("token store unavailable"));
+    let failed: Awaited<ReturnType<typeof poll>>;
+    try {
+      failed = await poll(deferralCode, keys);
+    } finally {
+      failing.mockRestore();
+    }
+    expect(failed.body).not.toHaveProperty("access_token");
+    const missionId = deferredMissionId(deferralCode);
+    expect(as.kernel.get(missionId)?.state).toBe("active");
+    const grantId = as.kernel.get(missionId)?.grant_id as string;
+    expect(grantId).toEqual(expect.any(String));
+    expect(await as.provider.Grant.find(grantId)).toBeDefined();
+    const delivered = await poll(deferralCode, keys);
+    expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
+    expect(delivered.body.mission_id).toBe(missionId);
+    expect(as.kernel.get(missionId)?.grant_id).toBe(grantId);
+    const refreshed = await tokenRequest({ grant_type: "refresh_token", refresh_token: delivered.body.refresh_token as string }, keys);
+    expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200);
+    expect((decodeJwt(refreshed.body.access_token as string) as { mission?: { id?: string } }).mission?.id).toBe(missionId);
+  });
+
   it("a delivery that confirms before a cancellation stands: the token is sent, the Mission stays active and keeps issuing, and the late cancellation reverses nothing (@spec deferred-approval#approved-pending, D1460)", async () => {
     useRoot(rootDoc());
     const keys = await newKeys();
