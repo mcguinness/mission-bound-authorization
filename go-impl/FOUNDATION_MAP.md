@@ -1,6 +1,6 @@
 # Frozen foundation map: C01–C11
 
-Inspection only, not executed TS tests, implemented Go capability or a conformance claim. Every reference below means commit `0788b4dc172b817c8677b4ebc8c6fbcebb4e7945`, never current checkout source. Donor regressions supplement this map; they do not define reference completeness.
+Inspection only, not executed TS tests, implemented Go capability or a conformance claim. Except in the reconciled evidence section, references mean commit `0788b4dc172b817c8677b4ebc8c6fbcebb4e7945`, never current checkout source. Donor regressions supplement the frozen reference.
 
 ## Exact source/test paths
 
@@ -82,7 +82,27 @@ Decision-only/denial output forbids authority values; successful value-bearing o
 4. D-05 keeps this scope direct/core. Parent/template/evidence/containment/discharge and other companion forms require later inventoried slices; refuse unsupported acceptance forms until implemented. Do not claim whole-MissionRecord parity from the subset.
 5. Reference source authority establishment, policy clamp, rechecking expiry at commit, state transitions, counters, stores and trust checks still require later implementation. A structurally consistent record or detached snapshot does not authenticate the approver or confer authority.
 
+## Reconciled foundation evidence
+
+The foundation schedule above stays pinned to frozen TS
+`0788b4dc172b817c8677b4ebc8c6fbcebb4e7945`. Current TS comparison is separately
+pinned to `d6ba390c848e77091c9781eb44a5d47a00c62105`. The
+[reconciled Go checkpoint](PROGRESS.md#reconciled-checkpoint) records the donor
+and replay hashes and the limits of the opt-in M3 path.
+
+- Frozen TS and Go allow an empty `success_criteria` array. The current TS
+  probe refused it with `invalid_request`. Decide new intake behavior while
+  preserving historical parse, presence, original bytes and commitment checks.
+- Frozen and current TS derivation probes mapped omitted and explicitly empty
+  proposals alike for the selected policy. Keep presence and stored commitment
+  tests separate from derivation results.
+- The TS probes exercised selected functions directly. Go pair/set, storage
+  and submission witnesses cover their stated paths. Full TS suites, live PDP
+  and browser scenarios were outside the reconciliation run.
+
 ## Open coverage and evidence limits
+
+These are the original C00 limits. See the [coverage plan](COVERAGE_PLAN.md) and [evidence log](PROGRESS.md) for the current schedule and results.
 
 - Implementation status lives in PROGRESS.md; this map describes acceptance and evidence sources, not inherited completion. Scenario IDs 0–14 remain not-started. No TS runner or integration deployment was executed for the foundation map.
 - Strict Unicode/overflow, Go marshalers, exhaustive Intent boundaries, self-contained record validation and alias-isolation tests need explicit new Go assertions. Track them as gaps until those slices demonstrate them; do not inherit donor green status.

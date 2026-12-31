@@ -6,13 +6,44 @@ C22 (`1a3e1845c`) is the accepted baseline for the architecture review.
 The register records subsequent private proofs separately from integrated capabilities.
 Historical “next” notes below the register describe the checkpoint at the time.
 
+## Reconciled checkpoint
+
+- Preserved donor `go-port-01n` ended at `4d3c8f2f0ad36b4a6dedac74fc492ab3dfb0b8ec`.
+  All 55 commits were replayed on `d6ba390c848e77091c9781eb44a5d47a00c62105`,
+  ending at `c615935efeb286d75a44fbcc0a570b95df471636` on
+  `go-port-reconciled`. At these checkpoints the Go trees and interop
+  workflow blobs match. Earlier entries retain their original commit IDs.
+- M3 ships on this branch through opt-in `NewWithSubmissions`, `Submit` and
+  `Submission`. Request retention and detached readback are in-memory and
+  issuer-scoped. The interaction ID carries no disclosure authority.
+  Legacy construction and payment intake remain available. Discovery
+  metadata and native derivation remain private. Trusted requester and Subject
+  binding, approval, durable pending state and enforcement remain open.
+- Next evidence is characterization of stored bytes, implied anchors,
+  empty `success_criteria`, proposal presence and pair/set failure stages.
+  Then use the existing two-region request with a separately trusted east-only
+  ceiling in a private proof. Verify the exact candidate and both containment
+  checks, report missing task coverage, and preserve the original pending bytes
+  and commitments. West-only, wrong target, no overlap and failed evaluation
+  need explicit assertions. See the [roadmap](PORT_PLAN.md#roadmap).
+
+### Phase 4 plan verification
+
+The [coverage plan](COVERAGE_PLAN.md) assigns all 130 behavior IDs, 39 donor
+controls, F01–F19, U1–U7 and S00–S15. These counts measure planning coverage.
+The eight [reconciliation decisions](PORT_PLAN.md#open-decisions) remain open.
+With `GOEXPERIMENT=jsonv2 GOWORK=off GOFLAGS=-mod=readonly`, `go test -count=1 ./...`
+and `go vet ./...` passed in both Go modules. The external
+`TestRegionalSubmission` passed separately. Phase 4 changed documentation only.
+The Phase 3 run covered 311 selected U tests, not the full TS suites.
+
 ## Architecture remediation register
 
-Against [decisions of record](ARCHITECTURE.md#decisions-of-record). This order
-supersedes historical next steps and experiment handoffs: AR-01 private proof
-with AR-07, then **immediately AR-02**, before further approval work. AR-03
-and AR-04 gate trust and cutover independently. AR-05/06 withdraw directions,
-not files.
+The [decisions of record](ARCHITECTURE.md#decisions-of-record) originally put
+AR-02 immediately after the AR-01/07 private proof. The M3 opt-in path meets
+the configured submission need for the next private derivation proof. AR-02
+and AR-04 still gate any legacy intake cutover. AR-03 gates trusted creation,
+recovery and CAS. AR-05/06 retain the withdrawn experiment records.
 
 Stop at an unmet deadline. To close, retain the ID here and cite the accepted
 checkpoint, changed paths, named tests, commands/results and a negative control

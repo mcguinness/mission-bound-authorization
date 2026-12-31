@@ -8,13 +8,13 @@
 
 Pending data stays in memory for the issuer's lifetime. Use a bounded workload and authorize disclosure in the host. The ID is not a credential. A nil proposal is absent; the bytes `[]` request an explicit empty array.
 
-| State on `go-port-01n` | What you can rely on |
+| State on `go-port-reconciled` | What you can rely on |
 | --- | --- |
-| Accepted foundation through C22 (`1a3e1845c`) | Intent parsing, commitments, [snapshot persistence](issuer/README.md) and parts of approver authentication. Storing a record does not approve it. |
-| Committed private proofs through `d3753a2a4` | Narrow Resource Access entries and check the result against both inputs. A test-only `code_review` model exercises the same host. |
-| Private submission proofs (adfdd180c, db6941a22) | Validate payment or infrastructure proposals and mixed payment/review arrays. Tests cover exact Intent targets and refusal of a bad second entry. No issuer switch. |
+| Foundation through C22 (`5b009cc19`) | Intent parsing, commitments, [snapshot persistence](issuer/README.md) and private approver checks. Storing a record does not approve it. |
+| Private derivation through `48be6b7dd` | Narrow Resource Access entries for one target and check both inputs. A test-only `code_review` model exercises the same host. |
+| Opt-in M3 (`c615935ef`) | Submit and read back east and west. Mixed payment and review admission is tested separately. Discovery metadata remains private. |
 
-**Next:** Derive an east-only candidate from the retained two-region proposal and a separate trusted policy ceiling.
+**Next** Follow the [implementation queue](PORT_PLAN.md#implementation-queue). First capture differences in empty Intent criteria and currency handling. Then derive an east-only candidate from the retained proposal and an independent ceiling. A one-region result cannot complete the comparison.
 
 ## Keep schema extensions compatible
 
@@ -31,7 +31,7 @@ Go tests also run offline with cached Go dependencies.
 - `ts-only` marks three open differences. Current TS accepts empty vendor lists,
   duplicate vendors and an undeclared action that the private payment fixture rejects.
 
-CI checks the pinned TS baseline and the candidate on Go or TS changes.
+CI checks the frozen tree and the reviewed current pin. It also checks the PR merge result or fetched main when that candidate differs from the current pin.
 When behavior changes, preserve the failing example and resolve the difference
 before updating expectations. A pass covers proposal admission only. Issuer retention is checked in Go; later operations are outside this comparison.
 
@@ -43,7 +43,7 @@ An infrastructure developer asks to inspect two regions. Policy permits only one
 
 ## Where to look
 
-- [Roadmap](PORT_PLAN.md#roadmap): milestones and how to demonstrate each one.
+- [Roadmap](PORT_PLAN.md#roadmap) and [coverage plan](COVERAGE_PLAN.md) for milestones, decisions and acceptance tests.
 - [Architecture](ARCHITECTURE.md#implemented-boundaries-and-gaps): who checks what, including the proposed client-side Mission Shaper.
 - [Evidence](PROGRESS.md#architecture-remediation-register): tests, refusals and remaining integration checks. [Foundation map](FOUNDATION_MAP.md) is historical.
 

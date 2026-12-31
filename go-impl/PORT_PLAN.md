@@ -4,7 +4,7 @@
 
 ## Roadmap
 
-Each row describes a developer outcome and the evidence needed to claim it. These are milestones, not a feature list. Build the external example incrementally, starting with the first public boundary.
+Continue on `go-port-reconciled` in `.worktrees/go-port-reconciled`. Start from the [working M3 example](README.md#where-we-are). Each milestone describes an outcome. Use the [implementation queue](#implementation-queue) for order and the [coverage plan](COVERAGE_PLAN.md) for the behaviors that must be accounted for before completion.
 
 | Milestone | Demonstration |
 | --- | --- |
@@ -18,7 +18,7 @@ Each row describes a developer outcome and the evidence needed to claim it. Thes
 | M8 Enforcement | Permit one region and refuse the other before any side effect. Check business permissions independently. |
 | M9 Companions | Exercise delegation, attenuation, containment, signals and evidence across trust boundaries. |
 | M10 External application | Complete the [two-region example](README.md#what-success-looks-like) from a separate package using only documented APIs. No payment fixtures or private helpers. |
-| M11 Coverage | Account for all frozen capabilities and scenarios. Track reference parity separately from draft conformance. |
+| M11 Coverage | Account for every frozen and current capability and scenario. Track each reference separately from draft conformance and Go-specific guarantees. |
 
 For each operation identify the trusted configuration, independent host checks and second model. Follow the [integration gates](ARCHITECTURE.md#learning-sequence-and-integration-gates), not milestone numbering, for implementation order.
 
@@ -42,31 +42,62 @@ bytes before deployment. See PROGRESS.md for approved differences and frozen
 comparison evidence. Neither admission nor matching commitments establish
 source authenticity, approval or runtime permission.
 
-This plan supersedes the abandoned R00–R10 reconstruction, not the full-port destination. The branch starts with documentation only; current implementation and review status live in PROGRESS.md.
-
 ## Independent pins
 
-| Input | Identity / role |
+| Role | Git identity and use |
 |---|---|
-| BASE: clean Git starting point | `ce6f3e72483946f9786a092b0522380508d095a4`, fetched `origin/main`; no `go-impl/` tree |
-| Frozen TS behavioral reference | `0788b4dc172b817c8677b4ebc8c6fbcebb4e7945`; `src/` tree `27fb0be7ae9a51d74a3d598a3e77dc5992e1820e` |
-| Committed Go donor | `donor/go-port-before-reconstruction` at `3b3fd36dbd10518d6068a34b8c251ef287b94d95` |
-| Abandoned attempt | `go-learning-reconstruction` at `9feac0463`, plus uncommitted R01 source/tests/docs in its own worktree |
-| Historical roadmap/decisions | `91a0ffc312a2f56801f1639f092d7b0e731aeffd:go-impl/{PORT_PLAN,PROGRESS}.md`; read on demand, never copy its completion claims |
+| F, frozen TS | `0788b4dc172b817c8677b4ebc8c6fbcebb4e7945`. The same `src` tree `27fb0be7ae9a51d74a3d598a3e77dc5992e1820e` is available at `85a5ed2d2`. Preserve regressions and explain differences. |
+| U, reviewed main and Git base | `d6ba390c848e77091c9781eb44a5d47a00c62105`. Use this revision for current behavior, configuration, root vectors and tests. |
+| Go donor | `go-port-01n` at `4d3c8f2f0ad36b4a6dedac74fc492ab3dfb0b8ec`. Keep this reference intact. |
+| Reconciled starting point | `c615935efeb286d75a44fbcc0a570b95df471636`. All 55 donor patches replayed on U. Go tree and submission workflow match the donor. Earlier checkpoint IDs in the evidence log retain their original meaning. |
 
-The Git base and TS reference serve different purposes. Read frozen code, tests and draft sections explicitly through Git at the reference SHA, not from this checkout's newer source. Baseline advancement is a separate decision. Label claims as draft requirement, reference behavior or narrative; record intentional differences, including stricter malformed-input refusal.
+The full port includes the Acme payment flow through execution, delegation, revocation and evidence, plus the external two-region application. Keep every F obligation visible when U changes or retires it. For each change, compare the same input at the same boundary in F, U and Go. Record the observed result, refusal stage, state change, test and decision. A draft rule, parser result and running service each require their own evidence. A valid digest alone grants no authority.
 
-Build the complete Go reimplementation of the frozen reference, not just the headless kernel. Use one Acme invoice/payment example through intent, approval, bounded authority, execution, delegation, revocation and evidence. An intent or unkeyed hash alone grants no authority. Learning determines order, not reduced scope.
+## Implementation queue
 
-## C00: prove the clean starting point
+Phase 3 reviewed the 9,413 commits in `F..U` and grouped the work into 130 capabilities. File matches guide investigation. Close a row only with named evidence at its receiving boundary, or record the approved difference and remaining risk. The local Phase 3 register provides source paths and history leads by ID. The [coverage plan](COVERAGE_PLAN.md) carries the obligations independently of those local notes.
 
-1. Preserve both old worktrees, donor refs and uncommitted files. No stash, reset, rebase, deletion, automatic WIP commit or main replacement.
-2. Fetch origin immediately before setup and resolve BASE. If upstream moved from the reviewed pin, inspect intervening changes and recheck the no-Go premise; stop if it changed. Do not repin the TS reference.
-3. Create `go-port-clean` directly from BASE, never local main or a Go donor. Actual worktree: `/Users/jakub/devel/mission-bound-authorization/.worktrees/go-port-clean`. It was moved, still empty, from the proposed sibling location because file tools could not create files outside the writable workspace root. `.worktrees/.gitignore` contains `*` as local placement metadata, not a patch file.
-4. Before adding files, prove `HEAD == BASE`, empty `git diff BASE HEAD`, empty `git status --porcelain`, and no `git ls-tree HEAD -- go-impl` entry. Any failure stops setup.
-5. Add only this short PORT_PLAN.md, fresh PROGRESS.md of at most 40 lines and FOUNDATION_MAP.md of at most 80 lines. No historical ledger, source, tests, go.mod or go.sum. Total C00 additions plus deletions must be below 400.
-6. The fresh checkpoint records pins, placement, capability status, checks and next patch. All implementation and scenarios start not-started; no donor verification or learner understanding is inherited. The foundation map ties every scheduled C01–C11 capability to exact frozen source/test paths, acceptance/refusal behavior and dependencies before C01.
-7. Review the complete diff, `git log --oneline BASE..HEAD` and ancestry. C00 must be documentation-only with no inherited Go commits. Commit only when asked; stop before C01.
+| Order | Work | Evidence before advancing |
+|---|---|---|
+| Q0 Preserve M3 | Keep the opt-in issuer and legacy entry points. Run [interop](interop/check.sh) and both Go modules. | Keep 30 present proposals per pin, metadata, four current registrations, 24 URI cases and the regional example. Check issuer readback and refusal without insertion separately. |
+| Q1 M1/M3 | Characterize Intent admission, original bytes and anchors before changing behavior. | See [first patch](#first-patch). Distinguish an omitted proposal, explicit `[]` and invalid present bytes through readback and commitments. |
+| Q2 M2 | Characterize pair and set failure using [der-01](../vectors/mission-resource-access/derivation.json) and [TestResourceAmounts](kernel/resource_set_test.go). | Try EUR 500 proposed against USD 500 alone, then with EUR 100 in either order. F retains the USD ceiling, U refuses the request, private Go reports no overlap alone and retains EUR 100 with USD first. Check reverse order, disjoint actions, malformed siblings, missing restrictions, cancellation and no partial output on failure. |
+| Q3 M2/M3 | Use [the retained two exact URIs](interop/regions.json) and a separately supplied east-only ceiling in a private proof. | Return exactly east, independently verify both bounds, leave pending bytes intact and flag missing west. A west-only ceiling yields west alone. Check no overlap, wrong target and failure. Distinct proposals may yield the same candidate while retaining distinct commitments. No activation or public API. |
+| Q4 M2/M4 | Establish trusted policy selection, revision and transform declarations before discovery and shaping. | Exercise U canonical identity-only behavior for undeclared transforms. Reject unavailable policy. Preserve the private host's total cost bound across targets. Demonstrate the same review shape from submission through derivation with `pr` and `paths` intact (AR-07). |
+| Q5 M5/M6 | Design authenticated disclosure, approval and durable state together. | Check requester, Subject and approver independently. Bind candidate and revisions, commit once, reopen and race both stores. AR-03 applies before trusted writes or recovery. |
+| Q6 M7/M8 | Connect real OAuth issuance to enforcement. | East succeeds once. West, drift, replay, stale status and wrong caller have zero protected effects. Test concurrent first issuance, contract and lease together. |
+| Q7 M9–M11 | Finish companions, external application and coverage review. | Run frozen S00–S14 and current S15. Resolve skipped or excluded cases, product scope and remaining differences individually. Keep live PDP and browser results separate from collection. |
+
+### First patch
+
+Start with characterization only. Read `src/services/authorization-server/src/kernel/intent.ts` at both pins and [TestIntentTypedDecodingKeepsPresentEmptyContext](kernel/intent_json_test.go). Hold a valid Intent constant and vary only `success_criteria` across omitted, empty array, nonempty array and null. F and Go accept the empty array. U returns `invalid_request`. Capture exact bytes and verification of previously accepted commitments separately from new input acceptance.
+
+Scope the first review to focused fixtures, tests and a short evidence entry (estimate 100–180 changed lines). Preserve the previous Go acceptance until D01 is resolved. Split proposal presence into a separate test patch if needed. Explain why enforcing a current intake restriction while loading historical records could invalidate a previously valid Mission.
+
+### Open decisions
+
+These are proposals for owner review. They do not change runtime behavior. Record the decision, scope, evidence and affected IDs in [PROGRESS.md](PROGRESS.md) before relying on it. D01–D08 below are reconciliation IDs distinct from historical D-01 and upstream PLAN numbers.
+
+| ID | Boundary | Proposed treatment and remaining choice |
+|---|---|---|
+| D01 | New Intent | Follow U on empty success criteria. Preserve historical verification. Decide whether callers need selectable F intake. |
+| D02 | Derivation | Follow U on whole-request currency refusal. Decide empty versus omitted mapping, missing or empty ceilings and unsupported transforms before integration. Both TS probes mapped omitted and empty alike for one policy. Preserve presence independently. |
+| D03 | Identity | Require authenticated requester and client binding and trusted Subject selection. Define self-approval, workload representatives, freshness and disclosure. |
+| D04 | Durable approval | Specify model and policy pins, implied fields, legacy reads, event atomicity and recovery. Reject unavailable pins. |
+| D05 | Extensibility | Keep schema and boolean CEL checks, native transformation and independent containment. Choose the shared review shape and aggregate pair budget. Require a real consumer before exporting metadata or derivation. |
+| D06 | Legacy migration | Keep both constructors. Current TS accepts empty vendors, duplicate vendors and unknown action where configured Go refuses. Those differences were accepted for opt-in only. Require new evidence and approval before any legacy change. |
+| D07 | Release scope | Decide governed and standing policy, progressive drawdown, device, deferral, join, provenance and AAuth separately. Scheduling later leaves the obligation open. |
+| D08 | Following main | Review each complete increment as below. Decide when to promote the reviewed current pin independently of Git ancestry. |
+
+### Following main
+
+1. Fetch origin, record the candidate SHA and verify U is its ancestor. For diverged history, identify both sides and inspect replacements before proceeding. Enumerate `git rev-list U..candidate` with actual SHAs, including side commits and merges. Inspect merge resolutions, draft and decision changes as well as code, tests, configuration and vectors.
+2. Route each change to existing coverage IDs or add a new obligation. Compare affected tests at U and the candidate, keep F regressions, and run `go-impl/interop/check.sh <candidate>`. Record skips, differences and required Go work separately. Preserve prior receipts.
+3. Rebase the development branch at a reviewed checkpoint, preserving the donor. Check range-diff, Go and workflow changes, then rerun both Go modules and interop. A clean replay cannot establish behavioral compatibility. Update the reviewed U pin here and in the runner together only after disposition of the delta.
+
+### Historical setup
+
+C00 started `go-port-clean` at `ce6f3e72483946f9786a092b0522380508d095a4`. Its setup instructions are preserved at `c615935ef:go-impl/PORT_PLAN.md`. The earlier donor `3b3fd36db`, abandoned reconstruction `9feac0463` and historical decisions at `91a0ffc31` are research references. Do not restart C00 or import earlier completion claims.
 
 ## Patch and learning gates
 
@@ -75,11 +106,11 @@ Build the complete Go reimplementation of the frozen reference, not just the hea
 - One runnable capability, its trust-boundary tests and a short progress update per patch. No inherited scaffolding just to remove it later.
 - Before writing code, state the question, exact pinned reading, supported/refused/deferred inputs, observable acceptance, file scope and estimated additions plus deletions.
 - Keep the Mission envelope and Intent concrete in Go. Configure actions and reusable constraints as data. Isolate distinct authority types behind private, consumer-owned interfaces. No domain dispatch in shared code, request-supplied policy or public plugin API. Preserve original JSON and presence for commitments; comment trust boundaries.
-- Target 100–300 changed lines; hard ceiling 400, including tests, fixtures, documentation, generated/new/untracked files and deletions. Provisional estimates below are not exceptions.
+- Target 100–300 changed lines. The hard ceiling is 400, including tests, fixtures, documentation, generated/new/untracked files and deletions. Estimates are subject to this limit.
 - A small standalone private sub-capability qualifies if fully safe within scope: validate inputs and outputs, test success and refusal, and explicitly reject unsupported semantics. This is not AR-01 closure. If it will not fit, stop before implementation and propose a coherent split or request an explicit exception. Never drop checks to meet a line target.
 - Measure the entire patch from the last approved checkpoint, not the last edit. Review the combined tracked/staged delta to that checkpoint plus complete untracked files; count actual additions plus deletions for that same file set. Ordinary working-tree numstat misses new files. Reject binaries unless separately approved.
 - The eventual commit must contain exactly the reviewed file set/content. Changes after approval require renewed review/checks. One accepted patch per commit; no combined 800-line checkpoint, donor merge/cherry-pick or blanket donor-directory restore.
-- Also inspect the cumulative diff from BASE and each intervening commit's full stat. Report cumulative size separately: the port grows, but net diffs must not hide oversized intermediate imports or removals.
+- Also inspect the cumulative diff from the current Git base and each intervening commit's full stat. Report cumulative size separately: the port grows, but net diffs must not hide oversized intermediate imports or removals.
 - Default: stop for review, commit when asked, then start the next patch only when authorized. No new uncommitted code on an unreviewed slice. A separately saved approved patch is possible only by explicit agreement.
 - For code checkpoints, use the declared Go toolchain: `go -C go-impl test -count=1 ./...`, `go -C go-impl vet ./...`, formatting and whitespace checks. Add race/integration/browser checks at the relevant boundaries. Prove regression tests fail for the relevant defect and pass after the fix; a build failure is not coverage.
 - Keep code review, verification, commit state and learning confirmation separate. Give pinned reading, inspectable inputs/outputs, a refusal case and one explain-back question per slice. Never infer learner understanding from green tests.
@@ -122,6 +153,8 @@ C10 was split into C10a–C10c after the learner rejected the uncommitted map-dr
 
 ## Declarative authority gate before C11
 
+Historical design record. The selected schema and CEL adapters now run in Go. See the [regression controls](COVERAGE_PLAN.md#regression-controls) for the obligations carried forward.
+
 The pre-C10d production checkpoint was `ea9fc9f8f210c32d689aa48dc64bc009258b33f3`, not the prototype. C00-C10c-2 remain historical capabilities, not retroactively artifact-based implementations. C10d refines P1a-02/MOD-01 before ownership; later derivation/projection, source trust, request matching, runtime and companions stay at their existing stages.
 
 GO-to-implement permits the bounded private C10d-1 seam. GO-to-replace is separate: before switching or removing each boundary, require executed parity comparisons, compatibility evidence and retained Go regressions (AR-04). The owner selected CEL plus JSON Schema; specific Go libraries/versions and production integration remain implementation decisions. OPA remains historical comparison evidence, not a planned dependency. The nine-case frozen runner passed at the pinned reference. See PROGRESS.md for the separate stored-record comparison.
@@ -134,21 +167,9 @@ Output contract: a decision has a boolean allow; successful value-bearing operat
 
 Memory/CPU isolation and interruption of schema/native helper work are unproven. The experimental decimal helper's necessity is unproven; neither it nor the prototype decoder is automatically production-ready. Preflight any code move/import with the full tests/artifacts/dependencies/deletions/docs count; the 400-line ceiling remains unchanged. See local notes/authority-feasibility/{REPORT,INVENTORY}.md for executed versus inspected evidence and deferred boundaries.
 
-## Remaining port: full scope, planned just in time
+## Continuing obligations
 
-After C11, map each donor source/test/module difference to capabilities and equivalent named assertions. Do not require tree equality or copy missing files wholesale. Behavioral deviations need approval; donor evidence supplements the TS reference. Large Go commits must never become ancestors of this branch.
-
-Expand each stage into individually budgeted capability patches before beginning it:
-
-1. Mission IDs, lifecycle/generation/expiry rules, then persistence and real store failure/concurrency behavior without speculative interfaces.
-2. Submission envelope/evidence, proposed authority carriage, authenticated approval, approved ceilings and provenance. Hash validity never substitutes for approval.
-3. Authorization server and real HTTP/OAuth issuance, caller binding, token/claim verification and lifecycle gates; test receiving surfaces.
-4. PDP decisions, PEP enforcement, downstream calls and agent execution; distinguish Mission ceiling from user business permissions.
-5. Every implemented companion capability: delegation/attenuation, replay, revocation/containment, status/signals, evidence/receipts, offline/cross-domain verification. Enumerate exact frozen capabilities before scheduling; these groups permit no omissions.
-6. Browser/BFF sessions, CSRF and real workflows. Browser JavaScript may be reused; illustrative React sketches do not establish runnable-demo parity.
-7. All 15 headless scenarios (0–14), evaluation/operational surfaces and complete reference-parity/draft-conformance accounting. Add scenario coverage as prerequisites become available, not just at the end.
-
-Phase 0 inventory closure and D-01 acceptance remain open. Preserve D-02/D-03 decisions and D-05 direct/core record scope via pinned historical records. No silently skipped dependencies, implicit conformance claims or unapproved parity deviations. No push, main cutover or upstream write without separate authorization.
+Retain CORE, INT, MOD, STACK and SPEC evidence alongside the coverage IDs. Preserve D-02/D-03 and D-05 direct/core record scope. The historical D-01 acceptance and broad coverage closure still need evidence. Track browser/BFF sessions, CSRF, operational surfaces and evaluations throughout delivery. Reused browser code must run against Go. Keep original tests and document approved differences. No push, main cutover or upstream write without separate authorization.
 
 ## Checkpoint updates
 

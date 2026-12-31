@@ -35,7 +35,7 @@ are independent of implementation progress.
 | C12–C17 | IDs, state decisions, expiry before refusal, restart recovery and conditional writes against exact bytes (`issuer/internal/transition/transition.go:18-54`). | Authenticated lifecycle operations, permanent ID nonreuse, descendants, atomic event and terminal records, delivery and retry. |
 | C18–C22 | The issuer retains the request, authenticates the headless approver independently, checks explicit approval, entitlement and authentication strength/freshness (`issuer/pending.go`, `issuer/approval_credentials.go`). | Evidence intake, effective disclosure, source trust, write governance, consuming approval, creating an approved Mission or issuing tokens. |
 | AR-01/07 | `TestResourceSetCommitments` (`0f33149c5`) and `TestReviewPairDeriveSet` (`d3753a2a4`) exercise one private host. Permissions intersect; required checks accumulate. | Public extension API or runtime enforcement. The review rules are test-only. |
-| AR-02A/B | `TestSubmissionPayment`, `TestSubmissionInfrastructure` and `TestSubmissionReview` exercise the private validator with host-selected target fields. | Issuer retention or derivation for all admitted shapes. The review submission requires `pr` and `paths`, which the narrower pair fixture rejects. |
+| M3 (AR-02) | Opt-in `NewWithSubmissions`, `Submit` and `Submission` support configured admission, including payment plus review, and detached original-byte readback in issuer-scoped memory. See `TestIssuerSubmissionInterop`, `TestConfiguredPending` and `TestRegionalSubmission`. | Durable pending state, authenticated requester, evidence and approval. The host authorizes disclosure. The interaction ID identifies the request. |
 
 **Mission Shaper (proposed client boundary).** A client can construct Intent and
 optional proposed authority directly or use a Shaper. Neither path supplies
@@ -43,13 +43,13 @@ trusted issuer policy. If the task requires both regions but only one survives,
 the client must distinguish a valid subset from sufficient task coverage.
 The resource server still has to check the actual operation.
 
-**Where the generic path stops.** `issuer/pending.go:74` calls
-`kernel.ValidatePaymentProposal` directly. `issuer/issuer.go:43-80` accepts an
-already parsed snapshot on creation and uses default admission on recovery;
-`issuer/conditional.go:99-106` also uses the default on revision. A second model
-passing a stored-record test does not prove it can travel through those paths.
-The real CEL adapter returns decisions (`kernel/authority_cel.go:53-87`); the
-model test double is not a production transform (`kernel/authority_model.go:107-139`).
+**Where the paths stop.** The legacy payment helper and `issuer.New` remain
+available. See [interop evidence and opt-in differences](README.md#keep-schema-extensions-compatible).
+Discovery metadata is private. Snapshot creation accepts
+an already admitted snapshot, while recovery and CAS use default admission.
+The configured intake registry does not carry into those operations. CEL
+evaluates bounded boolean decisions. Native rules transform authority.
+The review pair fixture lacks intake's required `pr` and `paths`.
 
 Mixed admission does not establish containment: `kernel/record_admission_test.go:53-65`
 admits entries independently. Local artifact identity checks do not prove which
@@ -61,7 +61,7 @@ complete deployment authentication policy.
 
 These are proposals, not a new public API or an implementation mandate.
 The [remediation register](PROGRESS.md#architecture-remediation-register) tracks
-acceptance. Steps 1–3 are one private proof sequence, not approval integration.
+acceptance. Steps 1–3 record the gates that shaped the existing private proofs.
 
 1. **Derive one candidate privately.** Use native Resource Access rules, one
    target, one validated proposal and one trusted policy entry. A 100 USD Acme
@@ -88,9 +88,12 @@ acceptance. Steps 1–3 are one private proof sequence, not approval integration
    `code_review` uses `repo` and `operations`, not `resource` and `actions`.
    Prove classification, projection, matching and containment separately when
    needed. A missing classifier cannot make `code_review.approve` read-only.
-4. **Gate issuer integration** (AR-02). Compare submission behavior with the
-   frozen reference (AR-04) and agree on configuration and compatibility before
-   switching. Prove both models through the retained request before approval work.
+4. **Connect retained input privately.** Use the exact east/west submission
+   from `TestRegionalSubmission` and a separately trusted east-only ceiling.
+   Expect east only, independently check containment against both inputs,
+   leave the retained bytes intact and flag missing task coverage. Characterize
+   refusal, currency siblings and empty inputs first. Require pinned transforms
+   and one review shape across intake, storage and derivation for mixed-model use.
 5. **Keep set derivation bounded.** Validate all inputs before filtering. For a nonempty
    proposal, intersect each entry with each compatible policy entry. Preserve
    order, fragments and duplicates. Each grant needs a single same-type proposal
@@ -107,10 +110,10 @@ acceptance. Steps 1–3 are one private proof sequence, not approval integration
 Learning order is not runtime order. These are integration requirements to
 prove, not guarantees of the private C22 flow.
 
-1. Before approval, configure intake for both models. Check target containment,
-   reject unregistered models, bind client and presenter to the retained request,
-   and verify applicable submission evidence. Authenticate the approver against
-   deployment and request requirements. Establish the subject and entitlement.
+1. Before approval, bind an authenticated requester, client and presenter to the
+   retained request and verify applicable submission evidence. Select the Subject
+   using trusted issuer inputs independent of the request's `login_hint`.
+   Enforce deployment and request authentication rules and directional entitlement.
 2. Derive and classify the actual candidate. The reference deployment requires
    both a distinct approver and the approver role for writes. Verify authority
    source and activation rights separately: insufficient source coverage means
@@ -153,9 +156,9 @@ Compare the frozen OAuth binding at `:1732-1855,3751-3789` with the reference
   verification against the frozen reference. A retrospective receipt does not
   authorize a live effect or replace submitted approval evidence.
 - **Integration:** browser/BFF session and CSRF controls, agent and downstream
-  workflows, operations, scenarios 0–14 and role-specific parity and conformance
-  evidence remain open. Keep Phase 0 inventory and D-01 open; retain D-02/D-03
-  and D-05 scope. See [remaining port](PORT_PLAN.md#remaining-port-full-scope-planned-just-in-time).
+  workflows, operations, frozen scenarios 0–14, current scenario 15 and role-specific
+  parity and conformance remain open. Preserve historical D-01 review and
+  D-02/D-03 and D-05 scope. See the [coverage plan](COVERAGE_PLAN.md).
 
 ## Decisions still needed
 
@@ -164,11 +167,12 @@ Compare the frozen OAuth binding at `:1732-1855,3751-3789` with the reference
   `derive.ts:222-227` and `kernel/kernel.ts:662-666` treat it as absent, which
   can select configured authority and omit the proposal hash. Decide before
   enabling mapping. This is separate from an empty ceiling or empty result.
-- How should mismatched currencies behave? Frozen `src/services/authorization-server/src/kernel/derive.ts:342-365`
-  selects the ceiling currency, but `src/packages/mission-core/src/authority-subset.ts:278-282`
-  rejects mismatched currencies. Compare the OAuth binding at the same pin
-  (`draft-mcguinness-oauth-mission.md:1222-1227`). Do not treat either behavior
-  as agreed parity. Omitting delegation instead of narrowing it is also unresolved.
+- Characterize empty `success_criteria` on new input separately from historical
+  verification. Frozen TS and Go allow it. Current TS refuses it at intake.
+- Resolve whole-request currency refusal before integration. Frozen TS selects
+  the ceiling currency, current TS refuses the request, and the private Go
+  pair reports no overlap. Test a valid sibling in either order. Delegation
+  omission versus narrowing also remains open.
 - Decide empty-ceiling semantics and catalog coverage before adopting any
   configuration loader. The withdrawn C23a experiment accepted an empty array and checked
   only two known non-amount-bearing actions. The frozen deployment loader
