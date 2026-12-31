@@ -98,6 +98,12 @@ A trace, fake, green experiment or planned test is not closure.
     mutation and failed builds. Current TS registration checks cover additional,
     empty, reserved and transforming types. Frozen TS has no registration hook.
     No public constructor or issuer switch (AR-02/04/07).
+  - **M3 C4 | Private discovery.** Supported keys and detached metadata
+    come from the compiled admission models. Resource Access publishes its
+    built-in subset. Deployment restrictions stay private. Additional types
+    publish their standalone schemas. No CEL, transformation declarations,
+    HTTP endpoint or issuer change. TestSubmissionMetadata and the shared
+    interop cases check mutation isolation and structure versus admission.
 - **AR-03 | Open, before any new trusted consumer of creation, recovery or CAS.**
   C11 `kernel/record_snapshot.go`
   parses and unmarshals with payment defaults. C15 `issuer/issuer.go` accepts
