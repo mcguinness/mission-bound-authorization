@@ -13,14 +13,17 @@ import (
 	"mission-bound-authorization/core"
 )
 
-// Submission configuration is host-owned. CEL sees {proposal,target_resources}.
+// The host supplies a standalone schema for one entry. Only the CEL
+// predicate sees {proposal,target_resources}.
 type submissionConfig struct {
 	Type, TargetMember, Schema, Policy string
 	MaxInputBytes                      int
 }
 
 type submissionModel struct {
-	model        authorityModel
+	pin          authorityBundleDigest
+	schema       authorityJSONSchema
+	policy       authorityCEL
 	limit        int
 	targetMember string
 }
@@ -56,9 +59,12 @@ func newSubmissionAdmission(configs []submissionConfig, limits ...CELCostLimit) 
 		if err != nil {
 			return nil, fmt.Errorf("submission type %q: %w", c.Type, err)
 		}
-		pin := sha256.Sum256(fmt.Appendf(nil, "submission-v1/decide/%s/jsonschema-v6.0.3/adapters-v2 %q %q %d %q %q",
+		pin := sha256.Sum256(fmt.Appendf(nil, "submission-v2/entry-schema/decide/%s/jsonschema-v6.0.3/adapters-v2 %q %q %d %q %q",
 			budget.engineIdentity(), c.Type, c.TargetMember, c.MaxInputBytes, c.Schema, c.Policy))
-		a.models[c.Type] = submissionModel{authorityModel{identity: authorityIdentity{c.Type, pin}, schema: schema, decision: policy}, c.MaxInputBytes, c.TargetMember}
+		a.models[c.Type] = submissionModel{
+			pin: pin, schema: schema, policy: policy,
+			limit: c.MaxInputBytes, targetMember: c.TargetMember,
+		}
 	}
 	return a, nil
 }
@@ -109,19 +115,30 @@ func (a *submissionAdmission) validateEntry(ctx context.Context, entry jsontext.
 	if json.Unmarshal(fields[selected.targetMember], &target) != nil || target == "" || !slices.Contains(targets, target) {
 		return fmt.Errorf("%q is not an exact Intent target", selected.targetMember)
 	}
+	// Use the same compact representation in both adapters. Whitespace in
+	// the original request counts against the wire limit, not the CEL limit.
+	proposal, err := json.Marshal(entry)
+	if err != nil {
+		return err
+	}
 	input, err := json.Marshal(struct {
 		Proposal jsontext.Value `json:"proposal"`
 		Targets  []string       `json:"target_resources"`
-	}{entry, targets})
+	}{proposal, targets})
 	if err != nil {
 		return err
 	}
 	if len(input) > selected.limit {
 		return fmt.Errorf("submission artifact input exceeds configured limit")
 	}
-	allow, _, err := selected.model.evaluate(ctx, selected.model.identity, authorityDecide, string(input))
+	// The context limit applies before either adapter runs. Validate the
+	// entry directly so local references resolve at the deployment's root.
+	if err := selected.schema.Validate(string(proposal)); err != nil {
+		return fmt.Errorf("authority model input schema: %w", err)
+	}
+	allow, err := selected.policy.Decide(ctx, string(input))
 	if err != nil {
-		return err
+		return fmt.Errorf("authority model policy: %w", err)
 	}
 	if !allow {
 		return errSubmissionDenied
