@@ -335,6 +335,16 @@ export class MissionApprovalDeferralStore {
     return this.row(code)?.approval_event_id;
   }
 
+  /**
+   * The provider grant bound to the Mission this approval created, once that
+   * Mission ended: the adapter, which holds the provider, removes it.
+   */
+  endedMissionGrant(code: string): string | undefined {
+    const missionId = this.row(code)?.mission_id;
+    const mission = missionId ? this.kernel.get(missionId) : undefined;
+    return mission?.state === "terminated" && mission.grant_id ? mission.grant_id : undefined;
+  }
+
   /** The recorded reason a policy evaluation or a resolution did not authorize activation. */
   resolutionReason(code: string): string | undefined {
     return this.row(code)?.resolution_reason ?? undefined;

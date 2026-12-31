@@ -443,14 +443,14 @@ async function redeemDeferredCode(
   if (staged.dpop_jkt !== null && staged.dpop_jkt !== verified.proof.jkt) {
     throw new errors.InvalidGrant("DPoP proof key thumbprint does not match dpop_jkt");
   }
-  const replayed = (): Error => {
+  const replayed = async (): Promise<Error> => {
     // RFC 6749 Section 4.1.2: a code used twice is refused, and what it was
     // first redeemed for is revoked where possible.
     const first = codes.get(staged.code)?.deferral_code;
-    if (first) store.cancel(first, clientId);
+    if (first && store.cancel(first, clientId)) await removeEndedMissionGrant(ctx.oidc.provider, store, first);
     return new errors.InvalidGrant("authorization code already used");
   };
-  if (staged.deferral_code !== null) throw replayed();
+  if (staged.deferral_code !== null) throw await replayed();
   // The one audience the delivery will serve; a selection the pending
   // request cannot honor is refused here, consuming nothing.
   let resource: string | undefined;
@@ -464,7 +464,7 @@ async function redeemDeferredCode(
   try {
     pending = codes.openOnce(staged, verified.proof.jkt, resource);
   } catch (e) {
-    if (e instanceof CodeAlreadyRedeemed) throw replayed();
+    if (e instanceof CodeAlreadyRedeemed) throw await replayed();
     if (e instanceof MissionApprovalDeferralError && e.code === "queue_full") {
       // @spec deferred-approval#queue-pressure: refused until the queue
       // drains; the code is not consumed, so a retry may succeed.
@@ -552,10 +552,16 @@ export async function pollMissionApprovalDeferral(
     body = await mintMissionToken(opts, provider, ctx, r.mission, verified.proof.jkt, r.resource);
   } catch (e) {
     store.releaseDelivery(code, r.delivery);
+    // A mint the save-time gate refused because the Mission ended meanwhile
+    // may have bound its grant to the ended Mission.
+    await removeEndedMissionGrant(provider, store, code);
     throw e;
   }
   const settled = store.confirmDelivery(code, r.delivery);
-  if (settled === "cancelled") throw new errors.AccessDenied();
+  if (settled === "cancelled") {
+    await removeEndedMissionGrant(provider, store, code);
+    throw new errors.AccessDenied();
+  }
   if (settled === "superseded") throw new errors.InvalidGrant("unknown or already-redeemed deferral_code");
   ctx.status = 200;
   ctx.body = body;
@@ -662,7 +668,25 @@ export function cancelOnRevocation(store: MissionApprovalDeferralStore) {
     const token = (ctx.oidc.params as Record<string, unknown> | undefined)?.token;
     const clientId = ctx.oidc.client?.clientId;
     if (typeof token === "string" && token.startsWith(MISSION_APPROVAL_DEFERRAL_PREFIX) && clientId) {
-      store.cancel(token, clientId);
+      if (store.cancel(token, clientId)) await removeEndedMissionGrant(ctx.oidc.provider, store, token);
     }
   };
+}
+
+/**
+ * @spec deferred-approval#approved-pending (T-F3, D1460), mission-base#management:
+ * the Mission a winning cancellation ended keeps no provider Grant, as the
+ * Lifecycle endpoint and the record DELETE leave none, so a refresh under it
+ * fails structurally and not only by gating. Removing the Grant is cleanup:
+ * a failure leaves it, and the committed ending still refuses every token
+ * of the lineage.
+ */
+async function removeEndedMissionGrant(provider: Provider, store: MissionApprovalDeferralStore, code: string): Promise<void> {
+  const grantId = store.endedMissionGrant(code);
+  if (!grantId) return;
+  try {
+    await (await provider.Grant.find(grantId))?.destroy();
+  } catch {
+    // The committed ending answers for the lineage.
+  }
 }
