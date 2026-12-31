@@ -119,6 +119,58 @@ func TestSubmissionInfrastructure(t *testing.T) {
 	checkSubmission(t, a, raw, []string{pairBilling}, "exact Intent target")
 }
 
+// Both resources are Intent targets. The deployment still has to bind each
+// action and constraint to its own resource within one Resource Access model.
+// constraints.regions is a Go-only experiment. The TypeScript-compatible
+// example uses separate exact resource URIs for east and west.
+func TestSubmissionSharedResourceAccess(t *testing.T) {
+	const schema = `{"properties":{"proposal":{
+	  "required":["actions","constraints"],
+	  "properties":{
+	    "actions":{"type":"array","minItems":1,"uniqueItems":true,"items":{"type":"string"}},
+	    "constraints":{"type":"object","minProperties":1,"maxProperties":1,"additionalProperties":false,
+	      "properties":{
+	        "regions":{"type":"array","minItems":1,"uniqueItems":true,"items":{"enum":["east","west"]}},
+	        "max_amount":{"type":"object","required":["amount","currency"],"additionalProperties":false,
+	          "properties":{"amount":{"type":"string","pattern":"^[0-9]+(\\.[0-9]{1,2})?$"},"currency":{"const":"USD"}}}
+	      }
+	    }
+	  }
+	}}}`
+	const policy = `(input.proposal.resource == "` + pairBilling + `" &&
+	  input.proposal.actions.all(a, a == "payments:payment.execute") && has(input.proposal.constraints.max_amount)) ||
+	 (input.proposal.resource == "` + pairInfrastructure + `" &&
+	  input.proposal.actions.all(a, a == "inspect") && has(input.proposal.constraints.regions))`
+	a := compileSubmissionTest(t, submissionConfig{MissionResourceAccess, "resource", schema, policy, authorityCELInputLimit})
+	targets := []string{pairBilling, pairInfrastructure}
+	const amount = `"max_amount":{"amount":"100.00","currency":"USD"}`
+	const regions = `"regions":["east","west"]`
+	billing := pairWire(pairBilling, `"payments:payment.execute"`)
+	infra := pairWire(pairInfrastructure, `"inspect"`)
+	pay := pairConstraints(billing, amount)
+	inspect := pairConstraints(infra, regions)
+	for _, tc := range []struct{ name, entries, want string }{
+		{"payment", pay, ""},
+		{"two regions", inspect, ""},
+		{"both", pay + "," + inspect, ""},
+		{"reverse", inspect + "," + pay, ""},
+		{"payment on infrastructure", strings.Replace(inspect, "inspect", "payments:payment.execute", 1), errSubmissionDenied.Error()},
+		{"inspect on billing", strings.Replace(pay, "payments:payment.execute", "inspect", 1), errSubmissionDenied.Error()},
+		{"billing entry retargeted", strings.Replace(pay, pairBilling, pairInfrastructure, 1), errSubmissionDenied.Error()},
+		{"infrastructure entry retargeted", strings.Replace(inspect, pairInfrastructure, pairBilling, 1), errSubmissionDenied.Error()},
+		{"regions on billing", pairConstraints(billing, regions), errSubmissionDenied.Error()},
+		{"amount on infrastructure", pairConstraints(infra, amount), errSubmissionDenied.Error()},
+		{"crossed second action", strings.Replace(inspect, `"inspect"`, `"inspect","payments:payment.execute"`, 1), errSubmissionDenied.Error()},
+		{"crossed second billing action", strings.Replace(pay, `"payments:payment.execute"`, `"payments:payment.execute","inspect"`, 1), errSubmissionDenied.Error()},
+		{"mixed constraints", pairConstraints(infra, regions+","+amount), "input schema"},
+		{"malformed second entry", pay + "," + pairConstraints(infra, `"regions":[]`), "authorization_details[1]: authority model input schema"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checkSubmission(t, a, "["+tc.entries+"]", targets, tc.want)
+		})
+	}
+}
+
 func TestSubmissionConfigurationAndPin(t *testing.T) {
 	base := paymentSubmissionTestConfig(t)
 	for _, tc := range []struct {
