@@ -43,8 +43,13 @@ func TestSubmissionInterop(t *testing.T) {
 	tenant := submissionConfig{
 		Type: model.Type, TargetMember: model.Target, Policy: model.Policy,
 		MaxInputBytes: authorityCELInputLimit,
-		Schema:        `{"properties":{"proposal":` + string(model.Schema) + `}}`,
+		Schema:        string(model.Schema),
 	}
+	// The same standalone schema must enforce its local references even
+	// when the deployment removes every semantic restriction.
+	permissive := tenant
+	permissive.Policy = "true"
+	structure := compileSubmissionTest(t, permissive)
 	host, err := newSubmissionAdmission([]submissionConfig{paymentSubmissionTestConfig(t), tenant})
 	if err != nil {
 		t.Fatal(err)
@@ -80,10 +85,23 @@ func TestSubmissionInterop(t *testing.T) {
 				t.Log("known difference: TS accepts, configured Go rejects")
 				want = "reject"
 			}
-			check("configured", want, host.validate(t.Context(), c.Proposal, targets))
+			err := host.validate(t.Context(), c.Proposal, targets)
+			check("configured", want, err)
+			switch c.Name {
+			case "tenant", "tenant-wrong":
+				check("schema only", "accept", structure.validate(t.Context(), c.Proposal, targets))
+				if c.Name == "tenant-wrong" && !errors.Is(err, errSubmissionDenied) {
+					t.Fatalf("want tenant policy denial, got %v", err)
+				}
+			case "tenant-action", "tenant-missing-actions":
+				var violation *jsonschema.ValidationError
+				if err := structure.validate(t.Context(), c.Proposal, targets); !errors.As(err, &violation) {
+					t.Fatalf("want entry schema refusal with permissive CEL, got %v", err)
+				}
+			}
 		})
 	}
-	for _, name := range []string{"payment", "tenant", "tenant-first", "tenant-last", "tenant-wrong", "unknown-last", "malformed-last"} {
+	for _, name := range []string{"payment", "tenant", "tenant-first", "tenant-last", "tenant-wrong", "tenant-action", "tenant-missing-actions", "unknown-last", "malformed-last"} {
 		if !seen[name] {
 			t.Errorf("missing required case %q", name)
 		}

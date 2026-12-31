@@ -87,6 +87,8 @@ func TestSubmissionPayment(t *testing.T) {
 		config := config
 		config.MaxInputBytes = len(`{"proposal":` + acme + `,"target_resources":["` + target + `"]}`)
 		checkSubmission(t, compileSubmissionTest(t, config), valid, []string{target}, "")
+		padded := strings.Replace(valid, "{", "{"+strings.Repeat(" ", config.MaxInputBytes), 1)
+		checkSubmission(t, compileSubmissionTest(t, config), padded, []string{target}, "")
 		config.MaxInputBytes--
 		checkSubmission(t, compileSubmissionTest(t, config), `[`+badCap+`]`, []string{target}, "configured limit")
 	})
@@ -103,12 +105,29 @@ func TestSubmissionPayment(t *testing.T) {
 	})
 }
 
+func TestSubmissionEntrySchema(t *testing.T) {
+	config := paymentSubmissionTestConfig(t)
+	config.Policy = "true"
+	a := compileSubmissionTest(t, config)
+	targets := []string{pairBilling}
+	const valid = `[{"type":"mission_resource_access","resource":"` + pairBilling + `","actions":["payments:invoice.read"],
+		"delegation":{"max_depth":1,"allowed_delegates":[{"sub":"alice"}]}}]`
+	checkSubmission(t, a, valid, targets, "")
+	checkSubmission(t, a, strings.Replace(valid, `"alice"`, `42`, 1), targets, "input schema")
+
+	// CEL still receives the host's target list beside the validated entry.
+	config.Policy = `input.proposal.resource == input.target_resources[0]`
+	a = compileSubmissionTest(t, config)
+	checkSubmission(t, a, valid, targets, "")
+	checkSubmission(t, a, valid, []string{pairInfrastructure, pairBilling}, errSubmissionDenied.Error())
+}
+
 func TestSubmissionInfrastructure(t *testing.T) {
 	config := submissionConfig{MissionResourceAccess, "resource", `{
-	  "properties":{"proposal":{"required":["actions"],"properties":{
+	  "type":"object","required":["actions"],"properties":{
 	    "resource":{"const":"` + pairInfrastructure + `"},
 	    "actions":{"type":"array","minItems":1,"items":{"const":"inspect"}}
-	  }}}
+	  }
 	}`, `!has(input.proposal.constraints)`, authorityCELInputLimit}
 	targets := []string{pairInfrastructure}
 	raw := `[` + pairWire(pairInfrastructure, `"inspect"`) + `]`
@@ -124,7 +143,7 @@ func TestSubmissionInfrastructure(t *testing.T) {
 // constraints.regions is a Go-only experiment. The TypeScript-compatible
 // example uses separate exact resource URIs for east and west.
 func TestSubmissionSharedResourceAccess(t *testing.T) {
-	const schema = `{"properties":{"proposal":{
+	const schema = `{"type":"object",
 	  "required":["actions","constraints"],
 	  "properties":{
 	    "actions":{"type":"array","minItems":1,"uniqueItems":true,"items":{"type":"string"}},
@@ -136,7 +155,7 @@ func TestSubmissionSharedResourceAccess(t *testing.T) {
 	      }
 	    }
 	  }
-	}}}`
+	}`
 	const policy = `(input.proposal.resource == "` + pairBilling + `" &&
 	  input.proposal.actions.all(a, a == "payments:payment.execute") && has(input.proposal.constraints.max_amount)) ||
 	 (input.proposal.resource == "` + pairInfrastructure + `" &&
@@ -207,7 +226,7 @@ func TestSubmissionConfigurationAndPin(t *testing.T) {
 		}
 	}
 	pin := func(c submissionConfig, budget ...CELCostLimit) authorityBundleDigest {
-		return compileSubmissionTest(t, c, budget...).models[c.Type].model.identity.pin
+		return compileSubmissionTest(t, c, budget...).models[c.Type].pin
 	}
 	want := pin(base)
 	if want == (authorityBundleDigest{}) || pin(base, defaultCELCostLimit) != want || pin(base, 1) == want {

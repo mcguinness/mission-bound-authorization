@@ -73,10 +73,16 @@ A trace, fake, green experiment or planned test is not closure.
     membership failed the respective controls in a disposable copy. No issuer
     wiring or review-model integration.
   - **AR-02B | Private review proof.** `TestSubmissionReview` selects `repo`
-    with the contextual review schema and existing CEL. Mixed inputs pass in
+    with the review entry schema and existing CEL. Mixed inputs pass in
     both orders without byte changes. Focused kernel/issuer and full module
     tests passed. Removing review registration in a disposable copy made the
     valid review fail as unsupported. No issuer wiring or cutover.
+  - **M3 C1 | Private submission.** The v2 submission pin binds a standalone
+    entry schema and a contextual CEL predicate. `TestSubmissionEntrySchema`
+    and `TestSubmissionInterop` exercise local references, schema refusals
+    with permissive CEL and independent predicate denials. The 25 shared
+    cases retain the three known current TS differences. Target ordering
+    and issuer integration remain open under AR-02/04.
 - **AR-03 | Open, before any new trusted consumer of creation, recovery or CAS.**
   C11 `kernel/record_snapshot.go`
   parses and unmarshals with payment defaults. C15 `issuer/issuer.go` accepts

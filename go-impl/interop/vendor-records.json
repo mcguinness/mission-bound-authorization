@@ -5,9 +5,10 @@
   "schema": {
     "type": "object",
     "required": ["resource", "actions", "tenant_id", "resource_match"],
+    "$defs": {"readActions": {"const": ["ledger:vendor.read"]}},
     "properties": {
       "resource": {"type": "string", "minLength": 1},
-      "actions": {"const": ["ledger:vendor.read"]},
+      "actions": {"$ref": "#/$defs/readActions"},
       "tenant_id": {"type": "string", "minLength": 1},
       "resource_match": {"const": "exact"}
     }
