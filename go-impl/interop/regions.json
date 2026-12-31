@@ -1,0 +1,11 @@
+{
+  "intent": {
+    "goal": "Inspect infrastructure in both regions",
+    "target_resources": ["https://ops.example/infrastructure/east", "https://ops.example/infrastructure/west"],
+    "expires_at": "2099-01-01T00:00:00Z"
+  },
+  "proposal": [
+    {"type":"mission_resource_access","resource":"https://ops.example/infrastructure/east","actions":["inspect"]},
+    {"type":"mission_resource_access","resource":"https://ops.example/infrastructure/west","actions":["inspect"]}
+  ]
+}

@@ -4,7 +4,9 @@
 
 ## Where we are
 
-**M3: Submission.** The private validator works across authority types. The [issuer](issuer/pending.go#L74) still calls the payment validator. An external application cannot yet submit and run an infrastructure Mission end to end.
+**M3: Submission.** Run `GOEXPERIMENT=jsonv2 go test -v ./issuer -run '^TestRegionalSubmission$'` here. The [external caller](issuer/regions_test.go) reads [two regions](interop/regions.json), wraps the Intent as `{"intent": ...}` and passes the proposal array separately. `issuer.NewWithSubmissions` compiles the application's rules. `Submit` returns an interaction ID; `Submission` returns both original values. Neither region is authorized yet.
+
+Pending data stays in memory for the issuer's lifetime. Use a bounded workload and authorize disclosure in the host. The ID is not a credential. A nil proposal is absent; the bytes `[]` request an explicit empty array.
 
 | State on `go-port-01n` | What you can rely on |
 | --- | --- |
@@ -12,7 +14,7 @@
 | Committed private proofs through `d3753a2a4` | Narrow Resource Access entries and check the result against both inputs. A test-only `code_review` model exercises the same host. |
 | Private submission proofs (adfdd180c, db6941a22) | Validate payment or infrastructure proposals and mixed payment/review arrays. Tests cover exact Intent targets and refusal of a bad second entry. No issuer switch. |
 
-**Next:** Resolve the payment intake differences below before switching validators (AR-04). Prove the issuer retains the exact validated request for both models (AR-02C/D).
+**Next:** Derive an east-only candidate from the retained two-region proposal and a separate trusted policy ceiling.
 
 ## Keep schema extensions compatible
 
@@ -31,10 +33,9 @@ Go tests also run offline with cached Go dependencies.
 
 CI checks the pinned TS baseline and the candidate on Go or TS changes.
 When behavior changes, preserve the failing example and resolve the difference
-before updating expectations. A pass covers proposal admission only. Extend the
-same cases through issuer retention and later operations as they become available.
+before updating expectations. A pass covers proposal admission only. Issuer retention is checked in Go; later operations are outside this comparison.
 
-**Owner decision:** None needed for the comparison. Before switching, agree how applications configure the issuer, what happens to `issuer.New(store)` and `ValidatePaymentProposal`, and which behavior differences are acceptable.
+**Compatibility:** `issuer.New(store)` and `kernel.ValidatePaymentProposal` remain available. Configured submission is opt-in. The shared cases also check Go issuer retention and refusal without insertion.
 
 ## What success looks like
 

@@ -163,6 +163,11 @@ func TestSubmissionInterop(t *testing.T) {
 				}
 			}
 			switch c.Name {
+			case "tenant-action-outside":
+				var schema *jsonschema.ValidationError
+				if !errors.As(err, &schema) || errors.Is(err, errSubmissionDenied) {
+					t.Fatalf("want schema failure before target check, got %v", err)
+				}
 			case "tenant-wrong-outside", "cap-read-outside":
 				if !errors.Is(err, errSubmissionDenied) {
 					t.Fatalf("want policy denial before target check, got %v", err)

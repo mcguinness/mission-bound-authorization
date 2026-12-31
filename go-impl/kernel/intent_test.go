@@ -137,7 +137,7 @@ func TestMissionIntentGoalAndCardinality(t *testing.T) {
 	}
 }
 
-// D-03: Go absolute-URI rules, with a required HTTP(S) hostname.
+// Intent targets allow HTTP userinfo. Resource Access entries do not.
 func TestMissionIntentResources(t *testing.T) {
 	for _, tc := range []struct {
 		resource string
@@ -147,6 +147,9 @@ func TestMissionIntentResources(t *testing.T) {
 		{"HTTPS://ERP.example.com", true}, {"", false}, {"/relative", false}, {"//erp.example.com", false},
 		{" https://erp.example.com", false}, {"https://erp.example.com ", false}, {"https://erp.example.com/%zz", false},
 		{"http://", false}, {"HTTPS:///path", false}, {"http:opaque", false},
+		{"https://user@ops.example/x", true}, {"HTTPS://@[::1]/x", true},
+		{"https://ops.example/x#fragment", false}, {"urn:example?x=%zz", false},
+		{"https://ops.example/[x]", false}, {"https://ops.example/é", false},
 	} {
 		m := minimalIntent()
 		m.TargetResources = []string{tc.resource}

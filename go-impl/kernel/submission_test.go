@@ -118,6 +118,23 @@ func TestSubmissionPayment(t *testing.T) {
 	})
 }
 
+func TestSubmissionRequestErrors(t *testing.T) {
+	host := compileSubmissionTest(t, paymentSubmissionTestConfig(t))
+	for name, raw := range map[string]string{
+		"missing bytes": "", "malformed": `[{`, "null": `null`, "object": `{}`,
+		"duplicate member": `[{"type":"a","type":"b"}]`,
+		"oversize":         strings.Repeat(" ", maxIntentBytes-1) + `[]`,
+		"too many entries": `[` + strings.Repeat(`{},`, maxAuthorityProposalEntries) + `{}]`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := host.validate(t.Context(), []byte(raw), []string{"urn:test"})
+			if !errors.Is(err, errSubmissionRequest) || errors.Is(err, errSubmissionDetails) {
+				t.Fatalf("expected invalid_request only, got %v", err)
+			}
+		})
+	}
+}
+
 func TestSubmissionEntrySchema(t *testing.T) {
 	config := paymentSubmissionTestConfig(t)
 	config.Policy = "true"

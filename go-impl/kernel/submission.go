@@ -8,7 +8,8 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"net/url"
+	"net/netip"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -16,9 +17,11 @@ import (
 	"mission-bound-authorization/core"
 )
 
-// The host supplies a standalone schema for one entry. Only the CEL
-// predicate sees {proposal,target_resources}.
-type submissionConfig struct {
+// SubmissionConfig defines one trusted intake rule. Schema validates one entry;
+// Policy is a CEL predicate over input.proposal and input.target_resources.
+// MaxInputBytes bounds that combined input (1 to 65536). The target defaults
+// to resource. A custom type's schema and labels are public, its policy is not.
+type SubmissionConfig struct {
 	Type, targetMember, Schema, Policy string
 	MaxInputBytes                      int
 	// Public labels. An additional type's standalone Schema is also public.
@@ -42,9 +45,45 @@ type submissionModel struct {
 	targetMember                       string
 }
 
-type submissionAdmission struct{ models map[string]submissionModel }
+type submissionConfig = SubmissionConfig
 
-// These categories describe entry refusals only. Evaluation failures and
+// WithTarget returns a trusted custom definition requiring this target field
+// in addition to any literal resource. Never select it from request data.
+func (c SubmissionConfig) WithTarget(member string) SubmissionConfig {
+	c.targetMember = member
+	return c
+}
+
+// SubmissionAdmission is a compiled, immutable set of intake rules.
+type SubmissionAdmission struct{ models map[string]submissionModel }
+type submissionAdmission = SubmissionAdmission
+
+// CompileSubmission requires the reserved Resource Access definition first.
+func CompileSubmission(resource SubmissionConfig, additional ...SubmissionConfig) (*SubmissionAdmission, error) {
+	definitions := slices.Clone(additional)
+	for j := range definitions {
+		if definitions[j].targetMember == "" {
+			definitions[j].targetMember = "resource"
+		}
+	}
+	if resource.targetMember == "" {
+		resource.targetMember = "resource"
+	}
+	return newSubmissionAdmission(resource, definitions)
+}
+
+// Validate checks a present proposal against an already parsed Intent's targets.
+// Success does not grant authority.
+func (a *SubmissionAdmission) Validate(ctx context.Context, data []byte, targets []string) error {
+	return a.validate(ctx, data, targets)
+}
+
+var (
+	ErrSubmissionRequest = errSubmissionRequest
+	ErrSubmissionDetails = errSubmissionDetails
+)
+
+// These categories describe request and entry refusals. Evaluation failures and
 // cancellation retain their own causes.
 var (
 	errSubmissionDetails = errors.New("invalid_authorization_details")
@@ -130,17 +169,17 @@ func (a *submissionAdmission) validate(ctx context.Context, data []byte, targets
 		return fmt.Errorf("unconfigured submission admission")
 	}
 	if len(data) > maxIntentBytes {
-		return fmt.Errorf("authorization_details exceeds %d bytes", maxIntentBytes)
+		return fmt.Errorf("authorization_details exceeds %d bytes: %w", maxIntentBytes, errSubmissionRequest)
 	}
 	if _, err := core.ParseStrict(data); err != nil {
-		return fmt.Errorf("authorization_details: %w", err)
+		return fmt.Errorf("authorization_details: %w: %w", errSubmissionRequest, err)
 	}
 	var entries []jsontext.Value
 	if err := json.Unmarshal(data, &entries); err != nil {
-		return fmt.Errorf("authorization_details: %w", err)
+		return fmt.Errorf("authorization_details: %w: %w", errSubmissionRequest, err)
 	}
 	if entries == nil || len(entries) > maxAuthorityProposalEntries {
-		return fmt.Errorf("authorization_details must be an array of at most %d entries", maxAuthorityProposalEntries)
+		return fmt.Errorf("authorization_details must be an array of at most %d entries: %w", maxAuthorityProposalEntries, errSubmissionRequest)
 	}
 	for i, entry := range entries {
 		if err := ctx.Err(); err != nil {
@@ -192,7 +231,7 @@ func (a *submissionAdmission) validateEntry(ctx context.Context, entry jsontext.
 		if err := json.Unmarshal(fields["resource"], &resource); err != nil {
 			return errSubmissionDetails
 		}
-		if !validSubmissionResourceURI(resource) {
+		if !validResourceURI(resource, true) {
 			return fmt.Errorf("invalid Resource Access URI: %w", errSubmissionDetails)
 		}
 	}
@@ -225,22 +264,42 @@ func checkSubmissionTarget(fields map[string]jsontext.Value, member string, targ
 	return nil
 }
 
-// The schema checks the character set and percent escapes. net/url accepts
-// extra raw @ signs in userinfo, so check the original authority separately.
-func validSubmissionResourceURI(resource string) bool {
-	u, err := url.Parse(resource)
-	if err != nil || !u.IsAbs() {
+// RFC 3986 §§3, 4.3. Never decode or normalize an identifier for comparison.
+var (
+	resourceSyntax    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:([A-Za-z0-9._~:/?@!$&'()*+,;=\[\]-]|%[0-9A-Fa-f]{2})*$`)
+	resourceAuthority = regexp.MustCompile(`^([^@\[\]]*@)?(\[[^\[\]@]+\]|[^:@\[\]]*)(:[0-9]*)?$`)
+	resourceIPvFuture = regexp.MustCompile(`^[vV][0-9A-Fa-f]+\.[A-Za-z0-9._~!$&'()*+,;=:-]+$`)
+)
+
+// Only Resource Access entries forbid HTTP(S) userinfo, including an empty user.
+func validResourceURI(resource string, entry bool) bool {
+	if !resourceSyntax.MatchString(resource) {
 		return false
 	}
-	if u.Scheme == "http" || u.Scheme == "https" {
-		return u.Hostname() != "" && u.User == nil
+	scheme, rest, _ := strings.Cut(resource, ":")
+	http := strings.EqualFold(scheme, "http") || strings.EqualFold(scheme, "https")
+	rest, authority := strings.CutPrefix(rest, "//")
+	if !authority {
+		return !http && !strings.ContainsAny(rest, "[]")
 	}
-	if u.User == nil {
+	if end := strings.IndexAny(rest, "/?"); end >= 0 {
+		if strings.ContainsAny(rest[end:], "[]") {
+			return false
+		}
+		rest = rest[:end]
+	}
+	parts := resourceAuthority.FindStringSubmatch(rest)
+	if parts == nil || http && (parts[2] == "" || entry && parts[1] != "") {
+		return false
+	}
+	host := parts[2]
+	if !strings.HasPrefix(host, "[") {
 		return true
 	}
-	_, authority, _ := strings.Cut(resource, "://")
-	if end := strings.IndexAny(authority, "/?"); end >= 0 {
-		authority = authority[:end]
+	literal := host[1 : len(host)-1]
+	if resourceIPvFuture.MatchString(literal) {
+		return true
 	}
-	return strings.Count(authority, "@") == 1
+	addr, err := netip.ParseAddr(literal)
+	return err == nil && addr.Is6() && addr.Zone() == ""
 }

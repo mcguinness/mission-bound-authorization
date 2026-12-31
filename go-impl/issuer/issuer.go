@@ -30,8 +30,9 @@ type Store interface {
 
 // Issuer must not be copied after first use.
 type Issuer struct {
-	store   Store
-	pending pendingInteractions
+	store     Store
+	pending   pendingInteractions
+	admission *kernel.SubmissionAdmission
 
 	approvalCredentials approvalCredentials // nil by default: headless adjudication disabled
 

@@ -71,7 +71,16 @@ func (i *Issuer) admitPending(ctx context.Context, id string, submission, propos
 		return fmt.Errorf("submitted intent: %w", err)
 	}
 	if proposal != nil {
-		if err := kernel.ValidatePaymentProposal(ctx, proposal, intent.TargetResources); err != nil {
+		if i.admission != nil {
+			if len(proposal) > maxSubmissionBytes {
+				return fmt.Errorf("authorization_details exceeds %d bytes: %w", maxSubmissionBytes, kernel.ErrSubmissionRequest)
+			}
+			proposal = slices.Clone(proposal)
+			err = i.admission.Validate(ctx, proposal, intent.TargetResources)
+		} else {
+			err = kernel.ValidatePaymentProposal(ctx, proposal, intent.TargetResources)
+		}
+		if err != nil {
 			return err
 		}
 	}

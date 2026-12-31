@@ -36,6 +36,9 @@ if (reference === "current") {
     deepStrictEqual(violation === undefined, accepted, name);
   }
   console.log("current 4 registration cases checked");
+  const regions = read("regions.json");
+  deepStrictEqual(validateAuthorityProposal(JSON.stringify(regions.proposal), regions.intent.target_resources), regions.proposal);
+  console.log("current east and west proposal checked");
   const uris = read("submission-uris.json");
   for (const { resource, accepted } of uris) {
     const proposal = [{ type: "mission_resource_access", resource, actions: ["inspect"] }];
