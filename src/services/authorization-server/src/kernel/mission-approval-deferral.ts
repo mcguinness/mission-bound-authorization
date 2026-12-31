@@ -576,6 +576,13 @@ export class MissionApprovalDeferralStore {
    * resolved but whose credential was never delivered is redeemed and then
    * cancelled: it delivers nothing, and every later poll is `access_denied`.
    * A credential already delivered is left alone.
+   *
+   * @spec deferred-approval#approved-pending (T-F3, D1460): the redemption
+   * compare-and-set serializes the cancellation with the delivery's
+   * confirmation. A cancellation that wins also ends the Mission the
+   * approval created, which nothing can now reach, `revoked` and attributed
+   * to the cancelling client, in the same transaction. A Mission that
+   * already ended keeps its ending.
    */
   cancel(code: string, clientId: string): boolean {
     const row = this.row(code);
@@ -586,13 +593,20 @@ export class MissionApprovalDeferralStore {
       return this.row(code)?.state === "cancelled";
     }
     if (state !== "approved") return false;
-    return (
-      this.db
-        .prepare(
-          "UPDATE mission_approval_deferrals SET redeemed = 1, resolution_reason = 'cancelled' WHERE deferral_code = ? AND state = 'approved' AND redeemed = 0",
-        )
-        .run(code).changes === 1
-    );
+    return withTransaction(this.db, () => {
+      const won =
+        this.db
+          .prepare(
+            "UPDATE mission_approval_deferrals SET redeemed = 1, resolution_reason = 'cancelled' WHERE deferral_code = ? AND state = 'approved' AND redeemed = 0",
+          )
+          .run(code).changes === 1;
+      const stored = won && row.mission_id ? this.kernel.get(row.mission_id) : undefined;
+      const mission = stored ? this.kernel.applyExpiry(stored) : undefined;
+      if (mission && (mission.state === "active" || mission.state === "suspended")) {
+        this.kernel.transition(mission.id, "revoke", { actingParty: { id: clientId, kind: "client" } });
+      }
+      return won;
+    });
   }
 
   /** True when a pending approval was polled less than the interval ago. */
