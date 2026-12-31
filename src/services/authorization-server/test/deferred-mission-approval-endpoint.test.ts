@@ -436,6 +436,23 @@ async function publicationFailing<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+/** Run `fn`, capturing every refresh token value the provider saves meanwhile. */
+async function capturingRefreshTokens<T>(fn: () => Promise<T>): Promise<{ result: T; saved: string[] }> {
+  const tokens = as.provider.RefreshToken.prototype as unknown as { save: (...a: unknown[]) => Promise<string> };
+  const save = tokens.save;
+  const saved: string[] = [];
+  const spy = vi.spyOn(tokens, "save").mockImplementation(async function (this: unknown, ...args: unknown[]) {
+    const value = await save.apply(this, args);
+    saved.push(value);
+    return value;
+  });
+  try {
+    return { result: await fn(), saved };
+  } finally {
+    spy.mockRestore();
+  }
+}
+
 /** Run `fn` while the next kernel transition fails before its commit. */
 async function transitionFailing<T>(fn: () => Promise<T>): Promise<T> {
   const failing = vi.spyOn(as.kernel, "transition").mockImplementationOnce(() => {
@@ -1039,6 +1056,35 @@ describe("deferred Mission approval front channel (@spec deferred-approval#front
     expect(delivered.body.mission_id).toBe(done.mission.id);
   });
 
+  it("a second redemption of the code after a delivery that minted and never confirmed cancels the approval: the Mission ends revoked, its provider Grant is removed, and the refresh token minted but never sent is refused (@spec deferred-approval#approved-pending, RFC 6749 Section 4.1.2, D1460)", async () => {
+    useRoot(rootDoc());
+    const keys = await newKeys();
+    const fc = await frontChannel();
+    const deferralCode = (await redeem(fc.code as string, keys)).body.deferral_code as string;
+    const store = as.missionApprovalDeferrals as NonNullable<typeof as.missionApprovalDeferrals>;
+    const crashed = vi.spyOn(store, "confirmDelivery").mockImplementationOnce(() => {
+      throw new Error("crash: the delivery is never confirmed");
+    });
+    let minted: string[];
+    try {
+      ({ saved: minted } = await capturingRefreshTokens(() => poll(deferralCode, keys)));
+    } finally {
+      crashed.mockRestore();
+    }
+    const missionId = deferredMissionId(deferralCode);
+    const grantId = as.kernel.get(missionId)?.grant_id as string;
+    expect(await as.provider.Grant.find(grantId)).toBeDefined();
+    const replay = await redeem(fc.code as string, keys);
+    expect(replay.body.error).toBe("invalid_grant");
+    expect(as.kernel.get(missionId)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+    expect(await as.provider.Grant.find(grantId)).toBeUndefined();
+    expect(minted).toHaveLength(1);
+    const refreshed = await tokenRequest({ grant_type: "refresh_token", refresh_token: minted[0] as string }, keys);
+    expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(400);
+    expect(refreshed.body.error).toBe("invalid_grant");
+    expect(refreshed.body).not.toHaveProperty("access_token");
+  });
+
   it("a second redemption of the code after the approval and before its delivery cancels the approval and ends the Mission it created, which nothing can now reach (@spec deferred-approval#approved-pending, RFC 6749 Section 4.1.2, D1460)", async () => {
     useRoot(rootDoc());
     const keys = await newKeys();
@@ -1237,6 +1283,8 @@ describe(
     const missionId = deferredMissionId(deferralCode);
     expect(as.kernel.get(missionId)?.grant_id).toEqual(expect.any(String));
     expect(as.kernel.get(missionId)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+    // F2: the ended Mission keeps no provider Grant.
+    expect(await as.provider.Grant.find(as.kernel.get(missionId)?.grant_id as string)).toBeUndefined();
   });
 
   it("a cancellation that reaches the redemption compare-and-set before the delivery's confirmation wins: no token is sent, and the Mission created for the request, its token minted but never sent, ends revoked (@spec deferred-approval#approved-pending, D1460)", async () => {
@@ -1251,8 +1299,9 @@ describe(
       return confirm(code, delivery);
     });
     let res: Awaited<ReturnType<typeof poll>>;
+    let minted: string[];
     try {
-      res = await poll(deferralCode, keys);
+      ({ result: res, saved: minted } = await capturingRefreshTokens(() => poll(deferralCode, keys)));
     } finally {
       raced.mockRestore();
     }
@@ -1266,6 +1315,75 @@ describe(
     const again = await poll(deferralCode, keys);
     expect(again.body.error).toBe("access_denied");
     expect(again.body).not.toHaveProperty("access_token");
+    // F2: the ended Mission keeps no provider Grant, and the refresh token
+    // minted but never sent is refused.
+    expect(await as.provider.Grant.find(as.kernel.get(missionId)?.grant_id as string)).toBeUndefined();
+    expect(minted).toHaveLength(1);
+    const refreshed = await tokenRequest({ grant_type: "refresh_token", refresh_token: minted[0] as string }, keys);
+    expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(400);
+    expect(refreshed.body.error).toBe("invalid_grant");
+    expect(refreshed.body).not.toHaveProperty("access_token");
+  });
+
+  it("a cancellation that lands while the resolving poll saves the Mission's provider Grant wins: the save-time gate refuses the mint, and no Grant bound to the ended Mission remains (@spec deferred-approval#approved-pending, D1460)", async () => {
+    useRoot(rootDoc());
+    const keys = await newKeys();
+    const deferralCode = await openDeferral(keys);
+    const grants = as.provider.Grant.prototype as unknown as { save: (...a: unknown[]) => Promise<string> };
+    const save = grants.save;
+    let revoked: number | undefined;
+    let boundAtCancel: string | null | undefined;
+    const held = vi.spyOn(grants, "save").mockImplementationOnce(async function (this: unknown, ...args: unknown[]) {
+      revoked = (await revoke(deferralCode)).status;
+      boundAtCancel = as.kernel.get(deferredMissionId(deferralCode))?.grant_id;
+      return save.apply(this, args);
+    });
+    let res: Awaited<ReturnType<typeof poll>>;
+    try {
+      res = await poll(deferralCode, keys);
+    } finally {
+      held.mockRestore();
+    }
+    expect(revoked).toBe(200);
+    expect(boundAtCancel).toBeNull();
+    expect(res.status, JSON.stringify(res.body)).toBe(400);
+    expect(res.body.error).toBe("access_denied");
+    expect(res.body).not.toHaveProperty("access_token");
+    const ended = as.kernel.get(deferredMissionId(deferralCode));
+    expect(ended).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+    expect(ended?.grant_id).toEqual(expect.any(String));
+    expect(await as.provider.Grant.find(ended?.grant_id as string)).toBeUndefined();
+  });
+
+  it("a cancellation at the revocation endpoint after a delivery that minted and never confirmed wins: the Mission ends revoked, its provider Grant is removed, and the refresh token minted but never sent is refused (@spec deferred-approval#approved-pending, D1460)", async () => {
+    useRoot(rootDoc());
+    const keys = await newKeys();
+    const deferralCode = await openDeferral(keys);
+    const store = as.missionApprovalDeferrals as NonNullable<typeof as.missionApprovalDeferrals>;
+    const crashed = vi.spyOn(store, "confirmDelivery").mockImplementationOnce(() => {
+      throw new Error("crash: the delivery is never confirmed");
+    });
+    let lost: Awaited<ReturnType<typeof poll>>;
+    let minted: string[];
+    try {
+      ({ result: lost, saved: minted } = await capturingRefreshTokens(() => poll(deferralCode, keys)));
+    } finally {
+      crashed.mockRestore();
+    }
+    expect(lost.body).not.toHaveProperty("access_token");
+    const missionId = deferredMissionId(deferralCode);
+    const grantId = as.kernel.get(missionId)?.grant_id as string;
+    expect(grantId).toEqual(expect.any(String));
+    expect(await as.provider.Grant.find(grantId)).toBeDefined();
+    expect((await revoke(deferralCode)).status).toBe(200);
+    expect(as.kernel.get(missionId)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+    expect(await as.provider.Grant.find(grantId)).toBeUndefined();
+    expect(minted).toHaveLength(1);
+    const refreshed = await tokenRequest({ grant_type: "refresh_token", refresh_token: minted[0] as string }, keys);
+    expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(400);
+    expect(refreshed.body.error).toBe("invalid_grant");
+    expect(refreshed.body).not.toHaveProperty("access_token");
+    expect((await poll(deferralCode, keys)).body.error).toBe("access_denied");
   });
 
   it("a cancellation at the revocation endpoint whose Mission's end committed but whose lifecycle event's publication failed answers 200: the approval is cancelled, the Mission ended revoked, and the poll answers access_denied (@spec deferred-approval#approved-pending, D1460)", async () => {
