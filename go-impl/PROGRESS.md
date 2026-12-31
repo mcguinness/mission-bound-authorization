@@ -64,7 +64,7 @@ A trace, fake, green experiment or planned test is not closure.
   amount/action conflicts without insertion. Keep omission distinct from `[]`,
   mutation and duplicate-ID tests. Account for the public helper under AR-04.
   - **AR-02A | Private proof.** `kernel/submission.go` pins the host-selected
-    target member and checks exact Intent membership before CEL. Resource Access
+    target member and checks exact Intent membership after CEL. Resource Access
     must use `resource`. The local payment fixture limits cap text, supported
     actions, duplicates and vendor lists; it is not a frozen parity contract.
     `payment-intake.cel` is unchanged. `TestSubmissionPayment`,
@@ -81,8 +81,14 @@ A trace, fake, green experiment or planned test is not closure.
     entry schema and a contextual CEL predicate. `TestSubmissionEntrySchema`
     and `TestSubmissionInterop` exercise local references, schema refusals
     with permissive CEL and independent predicate denials. The 25 shared
-    cases retain the three known current TS differences. Target ordering
-    and issuer integration remain open under AR-02/04.
+    cases retain the three known current TS differences.
+  - **M3 C2 | Private targets.** The v3 submission pin covers definition
+    checks before native membership. Both a configured target and any
+    literal resource must match Intent targets. `TestSubmissionReview`
+    adds a dataset by configuration. The 30 interop cases check TS error
+    codes and configured Go refusals. Current TS and configured payment
+    reject an entry's own `target_resources` before membership. Frozen TS
+    ignores that field. No legacy helper or issuer switch (AR-02/04).
 - **AR-03 | Open, before any new trusted consumer of creation, recovery or CAS.**
   C11 `kernel/record_snapshot.go`
   parses and unmarshals with payment defaults. C15 `issuer/issuer.go` accepts

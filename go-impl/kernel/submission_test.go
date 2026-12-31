@@ -17,7 +17,11 @@ func compileSubmissionTest(t *testing.T, c submissionConfig, budget ...CELCostLi
 }
 
 func paymentSubmissionTestConfig(t *testing.T) submissionConfig {
-	return submissionConfig{MissionResourceAccess, "resource", proposalArtifact(t, "payment-submission", ".schema.json"), paymentIntakePolicy, authorityCELInputLimit}
+	// Native membership follows the definition. The legacy payment helper
+	// keeps its own combined predicate.
+	const policy = `!has(input.proposal.constraints) || !has(input.proposal.constraints.max_amount) ||
+		input.proposal.actions.all(a, !(a in ["payments:invoice.list", "payments:vendor.read"]))`
+	return submissionConfig{MissionResourceAccess, "resource", proposalArtifact(t, "payment-submission", ".schema.json"), policy, authorityCELInputLimit}
 }
 
 func checkSubmission(t *testing.T, a *submissionAdmission, raw string, targets []string, want string) {
@@ -44,7 +48,7 @@ func TestSubmissionPayment(t *testing.T) {
 		{"bad currency text", strings.Replace(valid, `"USD"`, `"usd"`, 1), "input schema"},
 		{"outside target", `[` + outside + `]`, "exact Intent target"},
 		{"null", `null`, "must be an array"}, {"object", acme, "authorization_details:"},
-		{"missing", ``, "authorization_details:"}, {"null entry", `[null]`, "nonempty string type"},
+		{"missing", ``, "authorization_details:"}, {"null entry", `[null]`, "must be an object"},
 		{"non-string type", strings.Replace(valid, `"mission_resource_access"`, `1`, 1), "nonempty string type"},
 		{"unknown type", strings.Replace(valid, `mission_resource_access`, `unknown`, 1), "unsupported submission type"},
 		{"duplicate actions", strings.Replace(valid, `["payments:payment.execute"]`, `["payments:payment.execute","payments:payment.execute"]`, 1), "input schema"},
@@ -80,6 +84,8 @@ func TestSubmissionPayment(t *testing.T) {
 		for _, resource := range []string{target + "/child", "HTTP://localhost:4403/mcp", "http://localhost:4403/%6dcp"} {
 			raw := strings.Replace(valid, `"resource":"`+target+`"`, `"resource":"`+resource+`","repo":"`+target+`"`, 1)
 			checkSubmission(t, allow, raw, targets, "exact Intent target")
+			spoof := strings.Replace(raw, `"repo":`, `"target_resources":["`+resource+`"],"repo":`, 1)
+			checkSubmission(t, allow, spoof, targets, "exact Intent target")
 		}
 		checkSubmission(t, allow, `[{"type":"mission_resource_access","repo":"`+target+`"}]`, targets, "exact Intent target")
 	})
@@ -94,12 +100,12 @@ func TestSubmissionPayment(t *testing.T) {
 	})
 	t.Run("evaluation failure is not denial", func(t *testing.T) {
 		tiny := compileSubmissionTest(t, config, 1)
-		if err := tiny.validate(t.Context(), []byte(valid), targets); !errors.Is(err, ErrCELBudgetExhausted) || errors.Is(err, errSubmissionDenied) {
+		if err := tiny.validate(t.Context(), []byte("["+outside+"]"), targets); !errors.Is(err, ErrCELBudgetExhausted) || errors.Is(err, errSubmissionDetails) || errors.Is(err, errSubmissionRequest) {
 			t.Fatalf("budget failure = %v", err)
 		}
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
-		if err := a.validate(ctx, []byte(valid), targets); !errors.Is(err, context.Canceled) || errors.Is(err, errSubmissionDenied) {
+		if err := a.validate(ctx, []byte(valid), targets); !errors.Is(err, context.Canceled) || errors.Is(err, errSubmissionDetails) || errors.Is(err, errSubmissionRequest) {
 			t.Fatalf("cancellation = %v", err)
 		}
 	})
@@ -198,9 +204,9 @@ func TestSubmissionConfigurationAndPin(t *testing.T) {
 		budget []CELCostLimit
 	}{
 		{"empty type", func(c *submissionConfig) { c.Type = " " }, nil},
-		{"missing target member", func(c *submissionConfig) { c.TargetMember = "" }, nil},
-		{"blank target member", func(c *submissionConfig) { c.TargetMember = " \t" }, nil},
-		{"Resource Access target override", func(c *submissionConfig) { c.TargetMember = "repo" }, nil},
+		{"missing target member", func(c *submissionConfig) { c.targetMember = "" }, nil},
+		{"blank target member", func(c *submissionConfig) { c.targetMember = " \t" }, nil},
+		{"Resource Access target override", func(c *submissionConfig) { c.targetMember = "repo" }, nil},
 		{"missing schema", func(c *submissionConfig) { c.Schema = "" }, nil},
 		{"missing decision", func(c *submissionConfig) { c.Policy = "" }, nil},
 		{"bad schema", func(c *submissionConfig) { c.Schema = `{"type":3}` }, nil},
@@ -245,11 +251,12 @@ func TestSubmissionConfigurationAndPin(t *testing.T) {
 	alternate := submissionConfig{"alternate", "repo", `{}`, `true`, authorityCELInputLimit}
 	const raw = `[{"type":"alternate","resource":"urn:resource","repo":"urn:repo"}]`
 	byRepo := compileSubmissionTest(t, alternate)
-	checkSubmission(t, byRepo, raw, []string{"urn:repo"}, "")
+	checkSubmission(t, byRepo, raw, []string{"urn:repo", "urn:resource"}, "")
+	checkSubmission(t, byRepo, raw, []string{"urn:repo"}, `"resource" is not an exact Intent target`)
 	checkSubmission(t, byRepo, raw, []string{"urn:resource"}, "exact Intent target")
 	checkSubmission(t, byRepo, `[{"type":"alternate","resource":"urn:resource"}]`, []string{"urn:resource"}, "exact Intent target")
 	repoPin := pin(alternate)
-	alternate.TargetMember = "resource"
+	alternate.targetMember = "resource"
 	checkSubmission(t, compileSubmissionTest(t, alternate), raw, []string{"urn:resource"}, "")
 	if pin(alternate) == repoPin {
 		t.Fatal("pin did not bind target member")

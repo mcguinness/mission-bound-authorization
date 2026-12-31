@@ -16,7 +16,7 @@ import (
 // The host supplies a standalone schema for one entry. Only the CEL
 // predicate sees {proposal,target_resources}.
 type submissionConfig struct {
-	Type, TargetMember, Schema, Policy string
+	Type, targetMember, Schema, Policy string
 	MaxInputBytes                      int
 }
 
@@ -30,7 +30,13 @@ type submissionModel struct {
 
 type submissionAdmission struct{ models map[string]submissionModel }
 
-var errSubmissionDenied = errors.New("submission policy denied")
+// These categories describe entry refusals only. Evaluation failures and
+// cancellation retain their own causes.
+var (
+	errSubmissionDetails = errors.New("invalid_authorization_details")
+	errSubmissionRequest = errors.New("invalid_request")
+	errSubmissionDenied  = fmt.Errorf("submission policy denied: %w", errSubmissionDetails)
+)
 
 func newSubmissionAdmission(configs []submissionConfig, limits ...CELCostLimit) (*submissionAdmission, error) {
 	budget, err := resolveCELCostLimit(limits)
@@ -45,8 +51,8 @@ func newSubmissionAdmission(configs []submissionConfig, limits ...CELCostLimit) 
 		if _, exists := a.models[c.Type]; exists || strings.TrimSpace(c.Type) == "" {
 			return nil, fmt.Errorf("empty or duplicate submission type %q", c.Type)
 		}
-		if strings.TrimSpace(c.TargetMember) == "" || c.Type == MissionResourceAccess && c.TargetMember != "resource" {
-			return nil, fmt.Errorf("invalid target member %q for submission type %q", c.TargetMember, c.Type)
+		if strings.TrimSpace(c.targetMember) == "" || c.Type == MissionResourceAccess && c.targetMember != "resource" {
+			return nil, fmt.Errorf("invalid target member %q for submission type %q", c.targetMember, c.Type)
 		}
 		if c.Schema == "" || c.Policy == "" || c.MaxInputBytes < 1 || c.MaxInputBytes > authorityCELInputLimit {
 			return nil, fmt.Errorf("submission type %q requires schema, policy and valid input limit", c.Type)
@@ -59,11 +65,11 @@ func newSubmissionAdmission(configs []submissionConfig, limits ...CELCostLimit) 
 		if err != nil {
 			return nil, fmt.Errorf("submission type %q: %w", c.Type, err)
 		}
-		pin := sha256.Sum256(fmt.Appendf(nil, "submission-v2/entry-schema/decide/%s/jsonschema-v6.0.3/adapters-v2 %q %q %d %q %q",
-			budget.engineIdentity(), c.Type, c.TargetMember, c.MaxInputBytes, c.Schema, c.Policy))
+		pin := sha256.Sum256(fmt.Appendf(nil, "submission-v3/definition-before-targets/decide/%s/jsonschema-v6.0.3/adapters-v2 %q %q %d %q %q",
+			budget.engineIdentity(), c.Type, c.targetMember, c.MaxInputBytes, c.Schema, c.Policy))
 		a.models[c.Type] = submissionModel{
 			pin: pin, schema: schema, policy: policy,
-			limit: c.MaxInputBytes, targetMember: c.TargetMember,
+			limit: c.MaxInputBytes, targetMember: c.targetMember,
 		}
 	}
 	return a, nil
@@ -104,16 +110,16 @@ func (a *submissionAdmission) validate(ctx context.Context, data []byte, targets
 
 func (a *submissionAdmission) validateEntry(ctx context.Context, entry jsontext.Value, targets []string) error {
 	var fields map[string]jsontext.Value
-	var typ, target string
-	if json.Unmarshal(entry, &fields) != nil || json.Unmarshal(fields["type"], &typ) != nil || typ == "" {
-		return fmt.Errorf("submission entry requires a nonempty string type")
+	var typ string
+	if json.Unmarshal(entry, &fields) != nil || fields == nil {
+		return fmt.Errorf("submission entry must be an object: %w", errSubmissionRequest)
+	}
+	if json.Unmarshal(fields["type"], &typ) != nil || typ == "" {
+		return fmt.Errorf("submission entry requires a nonempty string type: %w", errSubmissionDetails)
 	}
 	selected, ok := a.models[typ]
 	if !ok {
-		return fmt.Errorf("unsupported submission type %q", typ)
-	}
-	if json.Unmarshal(fields[selected.targetMember], &target) != nil || target == "" || !slices.Contains(targets, target) {
-		return fmt.Errorf("%q is not an exact Intent target", selected.targetMember)
+		return fmt.Errorf("unsupported submission type %q: %w", typ, errSubmissionDetails)
 	}
 	// Use the same compact representation in both adapters. Whitespace in
 	// the original request counts against the wire limit, not the CEL limit.
@@ -134,7 +140,7 @@ func (a *submissionAdmission) validateEntry(ctx context.Context, entry jsontext.
 	// The context limit applies before either adapter runs. Validate the
 	// entry directly so local references resolve at the deployment's root.
 	if err := selected.schema.Validate(string(proposal)); err != nil {
-		return fmt.Errorf("authority model input schema: %w", err)
+		return fmt.Errorf("authority model input schema: %w: %w", errSubmissionDetails, err)
 	}
 	allow, err := selected.policy.Decide(ctx, string(input))
 	if err != nil {
@@ -142,6 +148,22 @@ func (a *submissionAdmission) validateEntry(ctx context.Context, entry jsontext.
 	}
 	if !allow {
 		return errSubmissionDenied
+	}
+
+	// A deployment can require another target field, but cannot redirect
+	// the independent check on a literal resource supplied by the caller.
+	if _, present := fields["resource"]; present && selected.targetMember != "resource" {
+		if err := checkSubmissionTarget(fields, "resource", targets); err != nil {
+			return err
+		}
+	}
+	return checkSubmissionTarget(fields, selected.targetMember, targets)
+}
+
+func checkSubmissionTarget(fields map[string]jsontext.Value, member string, targets []string) error {
+	var target string
+	if json.Unmarshal(fields[member], &target) != nil || target == "" || !slices.Contains(targets, target) {
+		return fmt.Errorf("%q is not an exact Intent target: %w", member, errSubmissionRequest)
 	}
 	return nil
 }
