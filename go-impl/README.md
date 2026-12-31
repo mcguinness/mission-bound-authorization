@@ -18,7 +18,7 @@ Pending data stays in memory for the issuer's lifetime. Use a bounded workload a
 
 Run `GOEXPERIMENT=jsonv2 go test -v ./kernel -run '^TestRegionalDerivation'` for the [private proof](kernel/regions_test.go). An east-only ceiling leaves west uncovered. The test reports that gap without approving the task.
 
-**Next** Bind trusted policy selection, revision and transform declarations to derivation (Q4).
+[Phase 5.6](PROGRESS.md#phase-56-policy-selection) checks policy revisions and transform declarations privately. **Next** Design authenticated disclosure, approval and durable state together (Q5).
 
 ## Keep schema extensions compatible
 

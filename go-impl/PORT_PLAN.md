@@ -79,7 +79,7 @@ Phase 5.4 implements D01 and the private part of D02. Other choices remain open.
 | ID | Boundary | Proposed treatment and remaining choice |
 |---|---|---|
 | D01 | New Intent | Reject any present `success_criteria` at shared intake. Verify historical records separately. |
-| D02 | Derivation | [Private rules](PROGRESS.md#phase-54-intake-and-private-derivation) cover mapping, conflicts and canonical identity. Q4 still owns policy selection, revision and transform declarations. |
+| D02 | Derivation | [Private rules](PROGRESS.md#phase-54-intake-and-private-derivation) cover mapping, conflicts and canonical identity. See the [Q4 private proof](PROGRESS.md#phase-56-policy-selection) for selection and revision checks. |
 | D03 | Identity | Require authenticated requester and client binding and trusted Subject selection. Define self-approval, workload representatives, freshness and disclosure. |
 | D04 | Durable approval | Specify model and policy pins, implied fields, legacy reads, event atomicity and recovery. Reject unavailable pins. |
 | D05 | Extensibility | Keep schema and boolean CEL checks, native transformation and independent containment. Choose the shared review shape and aggregate pair budget. Require a real consumer before exporting metadata or derivation. |

@@ -124,6 +124,16 @@ groups by Intent target order and limits aggregate pairing to 64 evaluations.
 This proves coverage for the exact inspect fixture only. Policy selection,
 revision binding, approval and execution remain open. No production API changed.
 
+### Phase 5.6 Policy selection
+
+Q4 uses a private host-supplied Subject, client and purpose key. Current TS supplies one deployment policy.
+TestPolicyCatalogSelection checks the ID, version and local revision over the selection context, ordered ceiling,
+type and transform configuration. Only the bounded Resource Access rules can opt into native narrowing.
+TestPolicyCatalogAggregateBudget enforces 64 pairs across targets. TestPolicyReviewSubmissionDerivation
+carries PR and ordered paths through CEL admission and canonical identity derivation (AR-07).
+This proof excludes authentication, deployment loading, qualified domains, model artifact pins and approval.
+Q5 must recheck revisions before committing any decision.
+
 ## Architecture remediation register
 
 The [decisions of record](ARCHITECTURE.md#decisions-of-record) originally put
