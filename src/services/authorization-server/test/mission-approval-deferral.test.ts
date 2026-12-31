@@ -422,6 +422,30 @@ describe("deferred approval store bounds and cancellation (@spec deferred-approv
     expect(store.poll(racing, presenter)).toEqual({ error: "access_denied" });
   });
 
+  it("a human direct approval cancelled by its client before delivery ends the Mission it created revoked, attributed to the client; one already delivered changes nothing (@spec deferred-approval#approved-pending, D1460)", () => {
+    const { kernel, store } = setup();
+    const undelivered = open(store);
+    const ended = store.approveDirect(undelivered, { approver: DANA, subject: SUBJECT });
+    expect(ended.approval_basis.type).toBe("direct");
+    expect(store.cancel(undelivered, "svc-agent")).toBe(true);
+    expect(kernel.get(ended.id)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+    expect(kernel.transitionAttributions(ended.id)).toEqual([
+      expect.objectContaining({ cause: "request", operation: "revoke", actingParty: { id: "svc-agent", kind: "client" } }),
+    ]);
+    expect(store.poll(undelivered, presenter)).toEqual({ error: "access_denied" });
+
+    const delivered = open(store);
+    const kept = store.approveDirect(delivered, { approver: DANA, subject: SUBJECT });
+    const claim = store.poll(delivered, presenter);
+    if (!("delivery" in claim)) throw new Error("no claim");
+    expect(store.confirmDelivery(delivered, claim.delivery)).toBe("confirmed");
+    const version = kernel.get(kept.id)?.version;
+    expect(store.cancel(delivered, "svc-agent")).toBe(false);
+    expect(kernel.get(kept.id)).toMatchObject({ state: "active", version });
+    expect(kernel.transitionAttributions(kept.id)).toEqual([]);
+    expect(store.poll(delivered, presenter)).toEqual({ error: "invalid_grant" });
+  });
+
   it("a cancellation that wins the redemption ends the Mission created for the request revoked, attributed to the cancelling client; one that loses, comes from another client, or finds that Mission already ended changes no Mission (@spec deferred-approval#approved-pending, D1460)", async () => {
     const { kernel, store } = setup();
     const approved = async () => {

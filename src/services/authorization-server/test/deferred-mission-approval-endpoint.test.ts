@@ -1386,6 +1386,41 @@ describe(
     expect((await poll(deferralCode, keys)).body.error).toBe("access_denied");
   });
 
+  it("a human direct approval cancelled at the revocation endpoint before its delivery ends the Mission it created revoked, attributed to the client, and its poll answers access_denied; a delivered one is left as it is (@spec deferred-approval#approved-pending, D1460)", async () => {
+    // No standing consent: only the reviewer's decision resolves the approval.
+    useRoot(rootDoc(), { consent: false });
+    const keys = await newKeys();
+    const human = (code: string) =>
+      (as.missionApprovalDeferrals as NonNullable<typeof as.missionApprovalDeferrals>).approveDirect(code, {
+        approver: { iss: ISSUER, sub: "dana" },
+        subject: { iss: ISSUER, sub: WORKLOAD },
+        authentication: { acr: "mfa", auth_time: Math.floor(clockMs / 1000) - 10, interactive: true },
+      });
+    const undelivered = await openDeferral(keys);
+    const ended = human(undelivered);
+    expect(ended.approval_basis.type).toBe("direct");
+    expect((await revoke(undelivered)).status).toBe(200);
+    expect(as.kernel.get(ended.id)).toMatchObject({ state: "terminated", termination: { reason: "revoked" }, grant_id: null });
+    expect(as.kernel.transitionAttributions(ended.id).at(-1)).toMatchObject({
+      cause: "request",
+      operation: "revoke",
+      actingParty: { id: AGENT, kind: "client" },
+    });
+    const refused = await poll(undelivered, keys);
+    expect(refused.body.error).toBe("access_denied");
+    expect(refused.body).not.toHaveProperty("access_token");
+
+    const deliveredCode = await openDeferral(keys);
+    const kept = human(deliveredCode);
+    const delivered = await poll(deliveredCode, keys);
+    expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
+    expect(delivered.body.mission_id).toBe(kept.id);
+    const version = as.kernel.get(kept.id)?.version;
+    expect((await revoke(deliveredCode)).status).toBe(200);
+    expect(as.kernel.get(kept.id)).toMatchObject({ state: "active", version });
+    expect((await poll(deliveredCode, keys)).body.error).toBe("invalid_grant");
+  });
+
   it("a cancellation at the revocation endpoint whose Mission's end committed but whose lifecycle event's publication failed answers 200: the approval is cancelled, the Mission ended revoked, and the poll answers access_denied (@spec deferred-approval#approved-pending, D1460)", async () => {
     useRoot(rootDoc());
     const keys = await newKeys();
