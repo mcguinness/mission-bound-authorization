@@ -134769,7 +134769,7 @@
      "surface": "approval-ceremony"
     }
    ],
-   "notes": "Device sessions with the same client inputs get distinct values; reused client keys get new values past their horizon. W3-2 (D1478, O-46): the Expansion decision allocates 128 random bits; no approval_event_id is derived from a client-held handle. Mutant: apev_ and the deferral code restored. Two Expansion decisions answer distinct values, neither containing a deferral code (mutant: a constant identifier)."
+   "notes": "Device sessions with the same client inputs get distinct values; reused client keys get new values past their horizon. W3-2 (D1478, O-46): the Expansion decision allocates 128 random bits, so an Expansion's approval_event_id is no longer derived from the deferral code its client holds. Mutant: apev_ and the deferral code restored. Unchanged: interactive approvals derive it from the interaction uid (D1056), which reaches the user agent driving the interaction (device-flow visibility unverified), and template consent from the proposal id, whose proposer is a service token (W3-2 record, open for the owner). Two Expansion decisions answer distinct values, neither containing a deferral code (mutant: a constant identifier)."
   },
   {
    "id": "commitments.approval-event.bind-interaction",
