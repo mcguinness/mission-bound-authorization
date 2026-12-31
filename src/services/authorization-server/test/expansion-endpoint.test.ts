@@ -3522,6 +3522,27 @@ describe("an Expansion's approval event identifier is allocated at the decision 
     expect(as.kernel.findByApprovalEvent(approvalEventId)?.id).toBe(body.mission_id);
   });
 
+  it("two Expansion decisions answer two distinct approval_event_id values, neither containing its own deferral code or the other's", async () => {
+    const decide = async (goal: string) => {
+      const pred = await issuePredecessor(["payments:invoice.read"]);
+      const code = ((await (await expandViaExchange(pred.accessToken, goal, WIDE)).json()) as { deferral_code: string }).deferral_code;
+      const decided = await decideThroughPage(code);
+      expect(decided.status, JSON.stringify(decided.body)).toBe(200);
+      return { code, approvalEventId: decided.body.approval_event_id as string };
+    };
+    const first = await decide("Widen to add remittance, first");
+    const second = await decide("Widen to add remittance, second");
+    expect(first.code).not.toBe(second.code);
+    expect(first.approvalEventId).not.toBe(second.approvalEventId);
+    for (const id of [first.approvalEventId, second.approvalEventId]) {
+      expect(id.startsWith("apev_"), id).toBe(true);
+      for (const code of [first.code, second.code]) {
+        expect(id).not.toContain(code);
+        expect(id).not.toContain(code.slice("xdfr_".length));
+      }
+    }
+  });
+
   it("a recovered completion and a retried initiation return the successor under the identifier the decision answered; a retried decision is refused and changes nothing", async () => {
     const pred = await issuePredecessor(["payments:invoice.read"]);
     const creationRequestId = crypto.randomUUID();
