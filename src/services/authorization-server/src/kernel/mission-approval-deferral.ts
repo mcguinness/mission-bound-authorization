@@ -40,6 +40,7 @@ import {
 } from "./governed-policy-approval.js";
 import { IntentError } from "./intent.js";
 import type { MissionKernel } from "./kernel.js";
+import { LifecycleNotificationError } from "./lifecycle-outbox.js";
 import type {
   AuthorityEntry,
   IntentSubmissionEvidenceEntry,
@@ -593,20 +594,29 @@ export class MissionApprovalDeferralStore {
       return this.row(code)?.state === "cancelled";
     }
     if (state !== "approved") return false;
-    return withTransaction(this.db, () => {
-      const won =
-        this.db
-          .prepare(
-            "UPDATE mission_approval_deferrals SET redeemed = 1, resolution_reason = 'cancelled' WHERE deferral_code = ? AND state = 'approved' AND redeemed = 0",
-          )
-          .run(code).changes === 1;
-      const stored = won && row.mission_id ? this.kernel.get(row.mission_id) : undefined;
-      const mission = stored ? this.kernel.applyExpiry(stored) : undefined;
-      if (mission && (mission.state === "active" || mission.state === "suspended")) {
-        this.kernel.transition(mission.id, "revoke", { actingParty: { id: clientId, kind: "client" } });
-      }
-      return won;
-    });
+    let won = false;
+    try {
+      withTransaction(this.db, () => {
+        won =
+          this.db
+            .prepare(
+              "UPDATE mission_approval_deferrals SET redeemed = 1, resolution_reason = 'cancelled' WHERE deferral_code = ? AND state = 'approved' AND redeemed = 0",
+            )
+            .run(code).changes === 1;
+        const stored = won && row.mission_id ? this.kernel.get(row.mission_id) : undefined;
+        const mission = stored ? this.kernel.applyExpiry(stored) : undefined;
+        if (mission && (mission.state === "active" || mission.state === "suspended")) {
+          this.kernel.transition(mission.id, "revoke", { actingParty: { id: clientId, kind: "client" } });
+        }
+      });
+    } catch (e) {
+      // The cancellation and the Mission's end committed and only the
+      // event's publication failed: the request-path drain retries it, and
+      // the cancellation answers as committed. A failure before the commit
+      // rolled both back and propagates.
+      if (!(e instanceof LifecycleNotificationError)) throw e;
+    }
+    return won;
   }
 
   /** True when a pending approval was polled less than the interval ago. */
