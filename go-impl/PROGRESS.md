@@ -61,6 +61,43 @@ Both Go modules passed uncached tests, race, vet and build with JSON v2.
 known configured differences. Isolated negative controls caught dropped
 criteria, applying retirement at load and treating zero bytes as omission.
 
+### Phase 5.3 Authority derivation
+
+Q2, A02/K04/K05/K07/W14. [36 cases](interop/derivation.json) exercise the
+two TS helpers and [private Go set host](kernel/derivation_interop_test.go).
+Each TS run checks proposal parsing separately, including inputs refused at
+intake. These expectations capture differences. D02 remains open.
+
+| Case | Frozen TS | Current TS | Go private set |
+|---|---|---|---|
+| EUR 500 proposed against USD 500 on the same action | USD ceiling | invalid_authorization_details | No overlap |
+| EUR 500 proposed against USD 500 and EUR 100.00 in either order | Both ceilings in order | Refuses the whole request | Keeps EUR 100.00 alone |
+| USD 500 and EUR 500 proposed in either order against EUR 100.00 | EUR 100.00 twice | Refuses the whole request | Keeps EUR 100.00 once |
+| Disjoint actions with conflicting currencies | Skips that pair | Skips that pair | Skips that pair |
+| Omitted or empty proposal | Maps each targeted ceiling entry once | Same | Invalid input, no mapping mode |
+| Empty ceiling | access_denied for mapping, invalid_authorization_details for a nonempty proposal | Same | Invalid input |
+| Malformed decimal on a disjoint proposal sibling | Intake admits it and derivation skips that pair | Intake refuses it, direct derivation skips that pair | Rejects before intersection |
+
+Both TS versions refuse unsupported constraint keys before filtering. Current
+TS also refuses a relative URI on an unrelated sibling where frozen derivation
+ignores it. Go checks the registered target and both complete inputs first.
+A missing cap on one side preserves the other bound. Empty and absent
+constraint objects yield no constraints in the tested unbounded pairs.
+
+[Transform tests](interop/transforms.mts) distinguish full built-in narrowing
+from undeclared canonical identity. Current TS retains a registered custom
+entry with reordered keys and rejects changed account data. Frozen direct
+calls rebuild the built-in shape even for synthetic custom inputs. This says
+nothing about accepting those inputs at the parser. Go's private native
+rules and test-only review proof remain separate from deployment selection.
+
+Both Go modules passed uncached tests, race, vet and build with JSON v2.
+`interop/check.sh d6ba390c8` preserved all previous comparisons. Temporary
+Go overlays exposed changed currency refusal, bypassed proposal containment
+and leaked partial output after a late failure. Existing TestResourceSet and
+TestResourceSetCancellation still cover budget, failure and cancellation.
+AR-01 and AR-07 remain open. No runtime policy changed.
+
 ## Architecture remediation register
 
 The [decisions of record](ARCHITECTURE.md#decisions-of-record) originally put

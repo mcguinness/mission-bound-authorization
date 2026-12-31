@@ -61,7 +61,7 @@ Phase 3 reviewed the 9,413 commits in `F..U` and grouped the work into 130 capab
 |---|---|---|
 | Q0 Preserve M3 | Keep the opt-in issuer and legacy entry points. Run [interop](interop/check.sh) and both Go modules. | Keep 30 present proposals per pin, metadata, four current registrations, 24 URI cases and the regional example. Check issuer readback and refusal without insertion separately. |
 | Q1 M1/M3 | Characterize Intent admission, original bytes and anchors before changing behavior. | See [first patch](#first-patch). Distinguish an omitted proposal, explicit `[]` and invalid present bytes through readback and commitments. |
-| Q2 M2 | Characterize pair and set failure using [der-01](../vectors/mission-resource-access/derivation.json) and [TestResourceAmounts](kernel/resource_set_test.go). | Try EUR 500 proposed against USD 500 alone, then with EUR 100 in either order. F retains the USD ceiling, U refuses the request, private Go reports no overlap alone and retains EUR 100 with USD first. Check reverse order, disjoint actions, malformed siblings, missing restrictions, cancellation and no partial output on failure. |
+| Q2 M2 | [Characterization results](PROGRESS.md#phase-53-authority-derivation) extend [der-01](../vectors/mission-resource-access/derivation.json) and [TestResourceAmounts](kernel/resource_set_test.go). | Keep both sibling orders on both sides, disjoint actions, malformed siblings, missing restrictions, cancellation and all-or-nothing failures. Resolve D02 before changing behavior. |
 | Q3 M2/M3 | Use [the retained two exact URIs](interop/regions.json) and a separately supplied east-only ceiling in a private proof. | Return exactly east, independently verify both bounds, leave pending bytes intact and flag missing west. A west-only ceiling yields west alone. Check no overlap, wrong target and failure. Distinct proposals may yield the same candidate while retaining distinct commitments. No activation or public API. |
 | Q4 M2/M4 | Establish trusted policy selection, revision and transform declarations before discovery and shaping. | Exercise U canonical identity-only behavior for undeclared transforms. Reject unavailable policy. Preserve the private host's total cost bound across targets. Demonstrate the same review shape from submission through derivation with `pr` and `paths` intact (AR-07). |
 | Q5 M5/M6 | Design authenticated disclosure, approval and durable state together. | Check requester, Subject and approver independently. Bind candidate and revisions, commit once, reopen and race both stores. AR-03 applies before trusted writes or recovery. |
@@ -70,7 +70,7 @@ Phase 3 reviewed the 9,413 commits in `F..U` and grouped the work into 130 capab
 
 ### First patch
 
-[Q1 characterization](PROGRESS.md#phase-52-intent-and-proposal-presence) uses the [same four inputs](interop/intent-presence.json) at both TS pins and in Go. U retired the entire `success_criteria` member in `4453e9fae`. Changing shared validation would also affect historical records. Keep new intake and verification separate. Q2 characterizes currency and set failure before changing derivation.
+[Q1 characterization](PROGRESS.md#phase-52-intent-and-proposal-presence) uses the [same four inputs](interop/intent-presence.json) at both TS pins and in Go. U retired the entire `success_criteria` member in `4453e9fae`. Changing shared validation would also affect historical records. Keep new intake and verification separate. Q2 records observed differences independently of the D02 decision.
 
 ### Open decisions
 
@@ -79,7 +79,7 @@ These are proposals for owner review. They do not change runtime behavior. Recor
 | ID | Boundary | Proposed treatment and remaining choice |
 |---|---|---|
 | D01 | New Intent | Propose rejecting any present `success_criteria` on new current-facing requests, including populated arrays. Preserve historical verification. Decide whether callers need selectable F intake. |
-| D02 | Derivation | Follow U on whole-request currency refusal. Decide empty versus omitted mapping, missing or empty ceilings and unsupported transforms before integration. Both TS probes mapped omitted and empty alike for one policy. Preserve presence independently. |
+| D02 | Derivation | Propose U whole-request refusal when a matching resource and action pair has incompatible currencies. Keep disjoint pairs separate. Decide mapping for absent and explicit empty input, failure on empty ceilings, and which transforms the deployment declares. Keep wire presence distinct and never substitute caller policy for missing trusted policy. |
 | D03 | Identity | Require authenticated requester and client binding and trusted Subject selection. Define self-approval, workload representatives, freshness and disclosure. |
 | D04 | Durable approval | Specify model and policy pins, implied fields, legacy reads, event atomicity and recovery. Reject unavailable pins. |
 | D05 | Extensibility | Keep schema and boolean CEL checks, native transformation and independent containment. Choose the shared review shape and aggregate pair budget. Require a real consumer before exporting metadata or derivation. |

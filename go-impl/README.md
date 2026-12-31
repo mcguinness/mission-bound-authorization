@@ -14,7 +14,7 @@ Pending data stays in memory for the issuer's lifetime. Use a bounded workload a
 | Private derivation through `48be6b7dd` | Narrow Resource Access entries for one target and check both inputs. A test-only `code_review` model exercises the same host. |
 | Opt-in M3 (`c615935ef`) | Submit and read back east and west. Mixed payment and review admission is tested separately. Discovery metadata remains private. |
 
-**Next** Follow the [implementation queue](PORT_PLAN.md#implementation-queue). The [Intent comparison](PROGRESS.md#phase-52-intent-and-proposal-presence) leaves D01 open. Next characterize currency conflicts and sibling handling. Then derive an east-only candidate from the retained proposal and an independent ceiling. A one-region result cannot complete the comparison.
+**Next** Review D01 and D02 in the [implementation queue](PORT_PLAN.md#open-decisions) before changing intake or derivation. The [Intent](PROGRESS.md#phase-52-intent-and-proposal-presence) and [authority](PROGRESS.md#phase-53-authority-derivation) comparisons record the differences. The subsequent private demonstration will derive east alone from an independent ceiling. One region cannot satisfy the two-region task.
 
 ## Keep schema extensions compatible
 
@@ -33,7 +33,14 @@ Go tests also run offline with cached Go dependencies.
 
 CI checks the frozen tree and the reviewed current pin. It also checks the PR merge result or fetched main when that candidate differs from the current pin.
 When behavior changes, preserve the failing example and resolve the difference
-before updating expectations. A pass covers proposal admission only. Issuer retention is checked in Go; later operations are outside this comparison.
+before updating expectations. Issuer retention is checked in Go.
+
+The [derivation cases](interop/derivation.json) compare direct TS calls with
+the private Go set implementation. Each name in an input or output array selects
+one entry. Order and duplicates matter. TS error strings describe derivation
+unless marked as intake errors. Go errors describe private categories.
+[Transform checks](interop/transforms.mts) exercise TS declarations separately.
+These checks do not establish issuer policy selection, approval or enforcement.
 
 **Compatibility:** `issuer.New(store)` and `kernel.ValidatePaymentProposal` remain available. Configured submission is opt-in. The shared cases also check Go issuer retention and refusal without insertion.
 

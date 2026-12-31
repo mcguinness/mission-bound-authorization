@@ -23,8 +23,10 @@ check_ts() (
   git archive --prefix=src/ "$3" | tar -xf - -C "$work/$2"
   cd "$work/$2/src"
   pnpm install --frozen-lockfile --ignore-scripts --reporter=append-only
-  cp "$fixtures/submissions.mts" services/authorization-server/
-  node_modules/.bin/tsx services/authorization-server/submissions.mts "$1" "$fixtures"
+  for suite in submissions derivation transforms; do
+    cp "$fixtures/$suite.mts" services/authorization-server/
+    node_modules/.bin/tsx "services/authorization-server/$suite.mts" "$1" "$fixtures"
+  done
 )
 check_ts frozen "$frozen_tree" "$frozen_tree"
 check_ts current "$baseline" "$baseline:src"
