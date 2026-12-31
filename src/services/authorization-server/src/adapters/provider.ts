@@ -4751,7 +4751,11 @@ async function handleDeferredGrant(
     // does not pre-validate DPoP for custom grants; where the AS requires a
     // nonce, the shared verifier checks it (D1470).
     const proofJws = ctx.get("DPoP");
-    if (!proofJws) throw new errors.InvalidRequest("DPoP proof JWT required");
+    // D1419 (5), D1478: a missing required proof is a failed proof.
+    if (!proofJws) {
+      refuseTokenEndpointProof(ctx, { description: "DPoP proof JWT required" });
+      return;
+    }
     const verified = await verifyTokenEndpointDpop(opts, proofJws);
     if (!verified.ok) {
       refuseTokenEndpointProof(ctx, verified);
@@ -4856,7 +4860,11 @@ async function handleDeferredGrant(
     // request's key, which every poll must prove. Required here because the
     // poll requires it.
     const proofJws = ctx.get("DPoP");
-    if (!proofJws) throw new errors.InvalidRequest("DPoP proof JWT required");
+    // D1419 (5), D1478: a missing required proof is a failed proof.
+    if (!proofJws) {
+      refuseTokenEndpointProof(ctx, { description: "DPoP proof JWT required" });
+      return;
+    }
     const verified = await verifyTokenEndpointDpop(opts, proofJws);
     if (!verified.ok) {
       refuseTokenEndpointProof(ctx, verified);
@@ -5107,7 +5115,11 @@ async function handleChildJwtBearerGrant(
   // 5. DPoP-bind — mirror mintDeferredToken EXACTLY. This proof is the CHILD's own
   //    key; its thumbprint becomes the token's cnf.jkt.
   const proofJws = ctx.get("DPoP");
-  if (!proofJws) throw new errors.InvalidRequest("DPoP proof JWT required");
+  // D1419 (5), D1478: a missing required proof is a failed proof.
+  if (!proofJws) {
+    refuseTokenEndpointProof(ctx, { description: "DPoP proof JWT required" });
+    return;
+  }
   // @spec RFC 9449 Section 4.3 (#1173): a complete, fresh proof, through the
   // shared token-endpoint verifier (iat window and jti replay included).
   const verified = await verifyTokenEndpointDpop(opts, proofJws);
@@ -9013,7 +9025,11 @@ async function handleMissionDispatchGrant(
   // possession verification precedes the Dispatch idempotency lookup, and the
   // verified DPoP key is the fingerprint's `cnf` and the issued token's binding.
   const proofJws = ctx.get("DPoP");
-  if (!proofJws) throw new errors.InvalidRequest("DPoP proof JWT required");
+  // D1419 (5), D1478: a missing required proof is a failed proof.
+  if (!proofJws) {
+    refuseTokenEndpointProof(ctx, { description: "DPoP proof JWT required" });
+    return;
+  }
   // @spec RFC 9449 Section 4.3 (#1173): a complete, fresh proof, through the
   // shared token-endpoint verifier (iat window and jti replay included).
   const verified = await verifyTokenEndpointDpop(opts, proofJws);

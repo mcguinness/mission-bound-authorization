@@ -429,7 +429,12 @@ async function redeemDeferredCode(
   if (redirectUri !== staged.redirect_uri) throw new errors.InvalidGrant("authorization code redirect_uri mismatch");
   if (!pkceS256Matches(params.code_verifier, staged.code_challenge)) throw new errors.InvalidGrant("PKCE verification failed");
   const proofJws = ctx.get("DPoP");
-  if (!proofJws) throw new errors.InvalidRequest("a deferred Mission approval requires a DPoP proof");
+  // D1419 (5), D1478: a missing required proof is a failed proof, answered
+  // as the exchange and handoff legs answer it.
+  if (!proofJws) {
+    refuseTokenEndpointProof(ctx, { description: "a deferred Mission approval requires a DPoP proof" });
+    return;
+  }
   const verified = await verifyTokenEndpointDpop(opts, proofJws);
   if (!verified.ok) {
     refuseTokenEndpointProof(ctx, verified);
@@ -500,7 +505,11 @@ export async function pollMissionApprovalDeferral(
   code: string,
 ): Promise<void> {
   const proofJws = ctx.get("DPoP");
-  if (!proofJws) throw new errors.InvalidRequest("DPoP proof JWT required");
+  // D1419 (5), D1478: a missing required proof is a failed proof.
+  if (!proofJws) {
+    refuseTokenEndpointProof(ctx, { description: "DPoP proof JWT required" });
+    return;
+  }
   const verified = await verifyTokenEndpointDpop(opts, proofJws);
   if (!verified.ok) {
     refuseTokenEndpointProof(ctx, verified);

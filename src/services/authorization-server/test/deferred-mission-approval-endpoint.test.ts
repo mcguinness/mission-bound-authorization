@@ -922,9 +922,9 @@ describe("deferred Mission approval front channel (@spec deferred-approval#front
     expect(wrongRedirect.body.error).toBe("invalid_grant");
     const otherClient = await redeem(code, keys, { client: "ap-agent" });
     expect(otherClient.body.error).toBe("invalid_grant");
-    // No DPoP proof: no key to bind the deferral to.
+    // No DPoP proof: no key to bind the deferral to (D1419 (5), D1478).
     const noProof = await redeem(code, null);
-    expect(noProof.body.error).toBe("invalid_request");
+    expect(noProof.body.error).toBe("invalid_dpop_proof");
     // None of those opened a pending approval or consumed the code.
     const ok = await redeem(code, keys);
     expect(ok.status).toBe(400);
@@ -1048,8 +1048,8 @@ describe(
     expect((await poll(deferralCode, await newKeys())).body.error).toBe("invalid_dpop_proof");
     expect(as.missionApprovalDeferrals?.state(deferralCode)).toBe("pending");
     expect(missionCount()).toBe(before);
-    // No proof at all is refused before the store is touched.
-    expect((await poll(deferralCode, null)).body.error).toBe("invalid_request");
+    // No proof at all is refused before the store is touched (D1419 (5), D1478).
+    expect((await poll(deferralCode, null)).body.error).toBe("invalid_dpop_proof");
     expect((await poll(deferralCode, keys)).status).toBe(200);
   });
 

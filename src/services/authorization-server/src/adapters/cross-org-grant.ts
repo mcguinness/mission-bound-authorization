@@ -243,8 +243,9 @@ export async function handleCrossOrgChainExchange(
 
   // Leaf proof of possession: the request's DPoP key must be the leaf cnf.jwk.
   const proofJws = ctx.get("dpop");
+  // D1419 (5), D1478: a missing required proof is a failed proof.
   if (!proofJws) {
-    fail(ctx, "invalid_request", "DPoP proof of the leaf key is required");
+    refuseTokenEndpointProof(ctx, { description: "DPoP proof of the leaf key is required" });
     return;
   }
   const verifiedProof = await opts.verifyDpop(proofJws);
