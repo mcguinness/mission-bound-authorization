@@ -19,7 +19,7 @@ Historical “next” notes below the register describe the checkpoint at the ti
   Legacy construction and payment intake remain available. Discovery
   metadata and native derivation remain private. Trusted requester and Subject
   binding, approval, durable pending state and enforcement remain open.
-- Next evidence is characterization of stored bytes, implied anchors,
+- The planned checks at this checkpoint covered stored bytes, implied anchors,
   empty `success_criteria`, proposal presence and pair/set failure stages.
   Then use the existing two-region request with a separately trusted east-only
   ceiling in a private proof. Verify the exact candidate and both containment
@@ -36,6 +36,30 @@ With `GOEXPERIMENT=jsonv2 GOWORK=off GOFLAGS=-mod=readonly`, `go test -count=1 .
 and `go vet ./...` passed in both Go modules. The external
 `TestRegionalSubmission` passed separately. Phase 4 changed documentation only.
 The Phase 3 run covered 311 selected U tests, not the full TS suites.
+
+### Phase 5.2 Intent and proposal presence
+
+Q1, K01/A01/A07/K38. The [shared inputs](interop/intent-presence.json) run in
+`TestIntentPresence`, `TestConfiguredSubmitIntentPresence` and both TS parsers.
+Frozen TS and Go admit omission, `[]` and `["done"]` for `success_criteria`.
+Current TS accepts omission alone (4453e9fae). All refuse null. Both pins
+and Go agree on the four raw hashes, even for refused input. D01 remains open.
+
+`TestStoredIntentPresence` preserves exact historical bytes including escaped
+text. Dropping criteria while keeping their hash fails. Go requires recorded
+Intent and authority hashes. Current TS resolves omitted anchors without
+editing the record and refuses conflicts. Resolver success alone cannot
+establish stored-record admission. AR-03 and AR-04 remain open.
+
+`TestConfiguredSubmitProposalPresence` preserves omitted versus explicit empty
+through detached reads. Zero bytes, null and malformed JSON yield no ID or
+insertion. An empty array has a proposal hash but fails Go stored admission
+even when correctly paired. No approval or mapping decision follows (D02).
+
+Both Go modules passed uncached tests, race, vet and build with JSON v2.
+`interop/check.sh d6ba390c8` reproduced both 30-case comparisons and the three
+known configured differences. Isolated negative controls caught dropped
+criteria, applying retirement at load and treating zero bytes as omission.
 
 ## Architecture remediation register
 

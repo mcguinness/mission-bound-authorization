@@ -1,12 +1,48 @@
 // Run inside an isolated TS export. Exercise the real submission parser.
-import { deepStrictEqual } from "node:assert";
+import { deepStrictEqual, throws } from "node:assert";
 import { readFileSync } from "node:fs";
 import { authorizationDetailsTypesMetadata } from "./src/kernel/authorization-details-metadata.js";
-import { IntentError, validateAuthorityProposal } from "./src/kernel/intent.js";
+import { intentHash, proposalHash } from "@mission/core";
+import { IntentError, validateAuthorityProposal, validateMissionIntent } from "./src/kernel/intent.js";
 
 const [reference, dir] = process.argv.slice(2);
 if (reference !== "frozen" && reference !== "current") throw Error("unknown reference");
 const read = (file: string) => JSON.parse(readFileSync(dir + "/" + file, "utf8"));
+// A retained value can still be hashed after its member leaves new intake.
+const presence = read("intent-presence.json");
+deepStrictEqual(presence.cases.map((c: { name: string }) => c.name), ["omitted", "empty", "populated", "null"]);
+const invalidRequest = (e: unknown) => e instanceof IntentError && e.code === "invalid_request";
+for (const { name, intent, hash } of presence.cases) {
+  deepStrictEqual(intentHash(presence.issuer, intent), hash, name);
+  const parse = () => validateMissionIntent(JSON.stringify(intent), { now: new Date("2026-01-01T00:00:00Z") });
+  if (name === "null" || (reference === "current" && name !== "omitted")) {
+    throws(parse, invalidRequest, name);
+  } else {
+    deepStrictEqual(parse(), intent, name);
+  }
+}
+const resources = presence.cases[0].intent.target_resources;
+deepStrictEqual(validateAuthorityProposal(" [ ] ", resources), []);
+deepStrictEqual(proposalHash(presence.issuer, []), presence.emptyProposalHash);
+for (const raw of ["", "null", "["]) {
+  throws(() => validateAuthorityProposal(raw, resources), invalidRequest, JSON.stringify(raw));
+}
+if (reference === "current") {
+  // Exercise the resolver alone. A hashable [] need not be a valid stored proposal.
+  const { resolvedAnchors, AnchorMismatchError } = await import("./src/kernel/anchors.js");
+  const { intent, hash } = presence.cases[2];
+  const entry = { type: "mission_resource_access", resource: resources[0], actions: ["payments:invoice.read"] };
+  const record = Object.freeze({ issuer: presence.issuer, intent, authority_set: [entry] });
+  const implied = resolvedAnchors(record);
+  deepStrictEqual(implied.intent_hash, hash);
+  deepStrictEqual(Object.hasOwn(implied, "proposal_hash"), false);
+  deepStrictEqual(resolvedAnchors({ ...record, proposed_authority: [] }).proposal_hash, presence.emptyProposalHash);
+  throws(() => resolvedAnchors({ ...record, intent_hash: presence.cases[0].hash }), AnchorMismatchError);
+  throws(() => resolvedAnchors({ ...record, proposal_hash: presence.emptyProposalHash }), AnchorMismatchError);
+  console.log("current implied anchors checked");
+}
+console.log(reference, "Intent and proposal presence checked");
+
 const vendor = read("vendor-records.json");
 // The TS extension point takes an application validator. Keep this independent
 // of the Go CEL policy so changes to either implementation are observable.

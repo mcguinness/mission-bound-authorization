@@ -70,9 +70,7 @@ Phase 3 reviewed the 9,413 commits in `F..U` and grouped the work into 130 capab
 
 ### First patch
 
-Start with characterization only. Read `src/services/authorization-server/src/kernel/intent.ts` at both pins and [TestIntentTypedDecodingKeepsPresentEmptyContext](kernel/intent_json_test.go). Hold a valid Intent constant and vary only `success_criteria` across omitted, empty array, nonempty array and null. F and Go accept the empty array. U returns `invalid_request`. Capture exact bytes and verification of previously accepted commitments separately from new input acceptance.
-
-Scope the first review to focused fixtures, tests and a short evidence entry (estimate 100–180 changed lines). Preserve the previous Go acceptance until D01 is resolved. Split proposal presence into a separate test patch if needed. Explain why enforcing a current intake restriction while loading historical records could invalidate a previously valid Mission.
+[Q1 characterization](PROGRESS.md#phase-52-intent-and-proposal-presence) uses the [same four inputs](interop/intent-presence.json) at both TS pins and in Go. U retired the entire `success_criteria` member in `4453e9fae`. Changing shared validation would also affect historical records. Keep new intake and verification separate. Q2 characterizes currency and set failure before changing derivation.
 
 ### Open decisions
 
@@ -80,7 +78,7 @@ These are proposals for owner review. They do not change runtime behavior. Recor
 
 | ID | Boundary | Proposed treatment and remaining choice |
 |---|---|---|
-| D01 | New Intent | Follow U on empty success criteria. Preserve historical verification. Decide whether callers need selectable F intake. |
+| D01 | New Intent | Propose rejecting any present `success_criteria` on new current-facing requests, including populated arrays. Preserve historical verification. Decide whether callers need selectable F intake. |
 | D02 | Derivation | Follow U on whole-request currency refusal. Decide empty versus omitted mapping, missing or empty ceilings and unsupported transforms before integration. Both TS probes mapped omitted and empty alike for one policy. Preserve presence independently. |
 | D03 | Identity | Require authenticated requester and client binding and trusted Subject selection. Define self-approval, workload representatives, freshness and disclosure. |
 | D04 | Durable approval | Specify model and policy pins, implied fields, legacy reads, event atomicity and recovery. Reject unavailable pins. |

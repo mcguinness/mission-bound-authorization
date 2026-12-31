@@ -14,7 +14,7 @@ Pending data stays in memory for the issuer's lifetime. Use a bounded workload a
 | Private derivation through `48be6b7dd` | Narrow Resource Access entries for one target and check both inputs. A test-only `code_review` model exercises the same host. |
 | Opt-in M3 (`c615935ef`) | Submit and read back east and west. Mixed payment and review admission is tested separately. Discovery metadata remains private. |
 
-**Next** Follow the [implementation queue](PORT_PLAN.md#implementation-queue). First capture differences in empty Intent criteria and currency handling. Then derive an east-only candidate from the retained proposal and an independent ceiling. A one-region result cannot complete the comparison.
+**Next** Follow the [implementation queue](PORT_PLAN.md#implementation-queue). The [Intent comparison](PROGRESS.md#phase-52-intent-and-proposal-presence) leaves D01 open. Next characterize currency conflicts and sibling handling. Then derive an east-only candidate from the retained proposal and an independent ceiling. A one-region result cannot complete the comparison.
 
 ## Keep schema extensions compatible
 

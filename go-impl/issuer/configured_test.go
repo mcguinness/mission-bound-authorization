@@ -87,6 +87,94 @@ func TestConfiguredPending(t *testing.T) {
 	}
 }
 
+func TestConfiguredSubmitIntentPresence(t *testing.T) {
+	host, err := NewWithSubmissions(nil, paymentRule(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture struct {
+		Cases []struct {
+			Name   string         `json:"name"`
+			Intent jsontext.Value `json:"intent"`
+		} `json:"cases"`
+	}
+	data := submissionFile(t, "../interop/intent-presence.json")
+	if err := json.Unmarshal([]byte(data), &fixture); err != nil || len(fixture.Cases) != 4 {
+		t.Fatalf("Intent cases: %d, %v", len(fixture.Cases), err)
+	}
+	for _, tc := range fixture.Cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			before := len(host.pending.byID)
+			id, err := host.Submit(t.Context(), []byte(`{"intent":`+string(tc.Intent)+`}`), nil)
+			if tc.Name == "null" {
+				if err == nil || id != "" || len(host.pending.byID) != before {
+					t.Fatalf("null criteria: got %q, %v, pending count %d", id, err, len(host.pending.byID))
+				}
+				return
+			}
+			if err != nil || id == "" {
+				t.Fatalf("submit: %q, %v", id, err)
+			}
+			got, proposal, err := host.Submission(id)
+			if err != nil || string(got) != string(tc.Intent) || proposal != nil {
+				t.Fatalf("readback: %s, %s, %v", got, proposal, err)
+			}
+		})
+	}
+}
+
+func TestConfiguredSubmitProposalPresence(t *testing.T) {
+	host, err := NewWithSubmissions(nil, paymentRule(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	intent := strings.Replace(acmeIntent, "2027-", "2099-", 1)
+	for _, tc := range []struct {
+		name     string
+		proposal []byte
+		wantErr  error
+	}{
+		{"omitted", nil, nil},
+		{"empty array", []byte(" [ ] "), nil},
+		{"zero bytes", []byte{}, kernel.ErrSubmissionRequest},
+		{"null", []byte("null"), kernel.ErrSubmissionRequest},
+		{"malformed JSON", []byte("["), kernel.ErrSubmissionRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			envelope := []byte(`{"intent":` + intent + `}`)
+			wantProposal := string(tc.proposal)
+			wantPresent := tc.proposal != nil
+			before := len(host.pending.byID)
+			id, err := host.Submit(t.Context(), envelope, tc.proposal)
+			if tc.wantErr != nil {
+				if !errors.Is(err, tc.wantErr) || id != "" || len(host.pending.byID) != before {
+					t.Fatalf("want refusal %v without an ID or insertion, got ID %q, error %v, pending count %d (was %d)",
+						tc.wantErr, id, err, len(host.pending.byID), before)
+				}
+				return
+			}
+			if err != nil || id == "" {
+				t.Fatalf("want a pending ID, got %q, %v", id, err)
+			}
+			checkReadback := func() (gotIntent, gotProposal []byte) {
+				t.Helper()
+				gotIntent, gotProposal, err := host.Submission(id)
+				if err != nil || string(gotIntent) != intent || string(gotProposal) != wantProposal || (gotProposal != nil) != wantPresent {
+					t.Fatalf("readback intent %q, proposal %q (present %t), error %v",
+						gotIntent, gotProposal, gotProposal != nil, err)
+				}
+				return gotIntent, gotProposal
+			}
+			gotIntent, gotProposal := checkReadback()
+			clear(envelope)
+			clear(tc.proposal)
+			clear(gotIntent)
+			clear(gotProposal)
+			checkReadback()
+		})
+	}
+}
+
 func TestIssuerSubmissionInterop(t *testing.T) {
 	var vendor struct {
 		Type   string         `json:"type"`

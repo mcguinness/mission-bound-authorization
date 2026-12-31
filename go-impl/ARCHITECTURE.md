@@ -167,8 +167,8 @@ Compare the frozen OAuth binding at `:1732-1855,3751-3789` with the reference
   `derive.ts:222-227` and `kernel/kernel.ts:662-666` treat it as absent, which
   can select configured authority and omit the proposal hash. Decide before
   enabling mapping. This is separate from an empty ceiling or empty result.
-- Characterize empty `success_criteria` on new input separately from historical
-  verification. Frozen TS and Go allow it. Current TS refuses it at intake.
+- Decide whether new Go intake should follow current TS and refuse any present
+  `success_criteria`. Preserve historical verification for empty and populated arrays.
 - Resolve whole-request currency refusal before integration. Frozen TS selects
   the ceiling currency, current TS refuses the request, and the private Go
   pair reports no overlap. Test a valid sibling in either order. Delegation
