@@ -42,6 +42,15 @@ func TestSubmissionInterop(t *testing.T) {
 	if err := json.Unmarshal(artifact, &model, json.RejectUnknownMembers(true)); err != nil {
 		t.Fatal(err)
 	}
+	// The private definition has no transformation setting. Reject unknown
+	// fields at the fixture boundary instead of silently ignoring them.
+	t.Run("transformation registration", func(t *testing.T) {
+		raw := strings.Replace(string(artifact), "{", `{"mission_transformation_capabilities":{},`, 1)
+		copy := model
+		if err := json.Unmarshal([]byte(raw), &copy, json.RejectUnknownMembers(true)); !errors.Is(err, json.ErrUnknownName) {
+			t.Fatalf("unsupported transformation: %v", err)
+		}
+	})
 	tenant := submissionConfig{
 		Type: model.Type, targetMember: model.Target, Policy: model.Policy,
 		MaxInputBytes: authorityCELInputLimit,
@@ -52,7 +61,7 @@ func TestSubmissionInterop(t *testing.T) {
 	permissive := tenant
 	permissive.Policy = "true"
 	structure := compileSubmissionTest(t, permissive)
-	host, err := newSubmissionAdmission([]submissionConfig{paymentSubmissionTestConfig(t), tenant})
+	host, err := newSubmissionAdmission(paymentSubmissionTestConfig(t), []submissionConfig{tenant})
 	if err != nil {
 		t.Fatal(err)
 	}

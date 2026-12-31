@@ -9,7 +9,13 @@ import (
 
 func compileSubmissionTest(t *testing.T, c submissionConfig, budget ...CELCostLimit) *submissionAdmission {
 	t.Helper()
-	a, err := newSubmissionAdmission([]submissionConfig{c}, budget...)
+	resource := c
+	var additional []submissionConfig
+	if c.Type != MissionResourceAccess {
+		resource = paymentSubmissionTestConfig(t)
+		additional = []submissionConfig{c}
+	}
+	a, err := newSubmissionAdmission(resource, additional, budget...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +64,7 @@ func TestSubmissionPayment(t *testing.T) {
 		{"unsupported action", strings.Replace(valid, `payment.execute`, `vendor.delete`, 1), "input schema"},
 		{"duplicate in sibling", `[` + acme + `,` + strings.Replace(acme, `"type":`, `"type":"unknown","type":`, 1) + `]`, "duplicate"},
 		{"valid siblings", `[` + acme + `,` + read + `]`, ""},
-		{"bad sibling", `[` + acme + `,` + badCap + `]`, "authorization_details[1]: authority model input schema"},
+		{"bad sibling", `[` + acme + `,` + badCap + `]`, "authorization_details[1]: Resource Access input schema"},
 		{"count boundary", `[` + strings.Repeat(acme+`,`, 63) + acme + `]`, ""},
 		{"count exceeded", `[` + strings.Repeat(acme+`,`, 64) + acme + `]`, "at most 64"},
 		{"wire size boundary", valid + strings.Repeat(" ", maxIntentBytes-len(valid)), ""},
@@ -76,18 +82,19 @@ func TestSubmissionPayment(t *testing.T) {
 	}
 
 	t.Run("native veto with always allow", func(t *testing.T) {
-		// Even a schema and policy that ignore resource and accept repo cannot redirect the check.
+		// Foreign resources fail membership. Spoof fields fail the built-in schema first.
 		config := config
 		config.Schema, config.Policy = `{}`, `true`
 		allow := compileSubmissionTest(t, config)
 		checkSubmission(t, allow, valid, targets, "")
 		for _, resource := range []string{target + "/child", "HTTP://localhost:4403/mcp", "http://localhost:4403/%6dcp"} {
+			checkSubmission(t, allow, strings.Replace(valid, target, resource, 1), targets, "exact Intent target")
 			raw := strings.Replace(valid, `"resource":"`+target+`"`, `"resource":"`+resource+`","repo":"`+target+`"`, 1)
-			checkSubmission(t, allow, raw, targets, "exact Intent target")
+			checkSubmission(t, allow, raw, targets, "Resource Access input schema")
 			spoof := strings.Replace(raw, `"repo":`, `"target_resources":["`+resource+`"],"repo":`, 1)
-			checkSubmission(t, allow, spoof, targets, "exact Intent target")
+			checkSubmission(t, allow, spoof, targets, "Resource Access input schema")
 		}
-		checkSubmission(t, allow, `[{"type":"mission_resource_access","repo":"`+target+`"}]`, targets, "exact Intent target")
+		checkSubmission(t, allow, `[{"type":"mission_resource_access","repo":"`+target+`"}]`, targets, "Resource Access input schema")
 	})
 	t.Run("contextual byte bound before schema", func(t *testing.T) {
 		config := config
@@ -166,7 +173,13 @@ func TestSubmissionSharedResourceAccess(t *testing.T) {
 	  input.proposal.actions.all(a, a == "payments:payment.execute") && has(input.proposal.constraints.max_amount)) ||
 	 (input.proposal.resource == "` + pairInfrastructure + `" &&
 	  input.proposal.actions.all(a, a == "inspect") && has(input.proposal.constraints.regions))`
-	a := compileSubmissionTest(t, submissionConfig{MissionResourceAccess, "resource", schema, policy, authorityCELInputLimit})
+	// Only this isolated experiment runs without the built-in schema.
+	config := submissionConfig{MissionResourceAccess, "resource", schema, policy, authorityCELInputLimit}
+	model, err := compileSubmissionModel(config, defaultCELCostLimit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &submissionAdmission{models: map[string]submissionModel{config.Type: model}}
 	targets := []string{pairBilling, pairInfrastructure}
 	const amount = `"max_amount":{"amount":"100.00","currency":"USD"}`
 	const regions = `"regions":["east","west"]`
@@ -174,6 +187,7 @@ func TestSubmissionSharedResourceAccess(t *testing.T) {
 	infra := pairWire(pairInfrastructure, `"inspect"`)
 	pay := pairConstraints(billing, amount)
 	inspect := pairConstraints(infra, regions)
+	checkSubmission(t, compileSubmissionTest(t, config), "["+inspect+"]", targets, "Resource Access input schema")
 	for _, tc := range []struct{ name, entries, want string }{
 		{"payment", pay, ""},
 		{"two regions", inspect, ""},
@@ -221,13 +235,14 @@ func TestSubmissionConfigurationAndPin(t *testing.T) {
 			if tc.edit != nil {
 				tc.edit(&c)
 			}
-			if a, err := newSubmissionAdmission([]submissionConfig{c}, tc.budget...); a != nil || err == nil {
+			if a, err := newSubmissionAdmission(c, nil, tc.budget...); a != nil || err == nil {
 				t.Fatalf("invalid selection compiled: %v", err)
 			}
 		})
 	}
-	for _, configs := range [][]submissionConfig{nil, {base, base}} {
-		if a, err := newSubmissionAdmission(configs); a != nil || err == nil {
+	alternateConfig := submissionConfig{"alternate", "repo", `{}`, `true`, authorityCELInputLimit}
+	for _, configs := range [][]submissionConfig{{base}, {alternateConfig, alternateConfig}} {
+		if a, err := newSubmissionAdmission(base, configs); a != nil || err == nil {
 			t.Fatalf("empty or duplicate selection compiled: %v", err)
 		}
 	}
@@ -248,7 +263,7 @@ func TestSubmissionConfigurationAndPin(t *testing.T) {
 			t.Fatalf("pin did not bind changed source or selection")
 		}
 	}
-	alternate := submissionConfig{"alternate", "repo", `{}`, `true`, authorityCELInputLimit}
+	alternate := alternateConfig
 	const raw = `[{"type":"alternate","resource":"urn:resource","repo":"urn:repo"}]`
 	byRepo := compileSubmissionTest(t, alternate)
 	checkSubmission(t, byRepo, raw, []string{"urn:repo", "urn:resource"}, "")

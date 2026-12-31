@@ -89,6 +89,15 @@ A trace, fake, green experiment or planned test is not closure.
     codes and configured Go refusals. Current TS and configured payment
     reject an entry's own `target_resources` before membership. Frozen TS
     ignores that field. No legacy helper or issuer switch (AR-02/04).
+  - **M3 C3 | Private construction.** The configured host requires Resource
+    Access restrictions and compiles decision-only additions into one owned
+    snapshot. Its closed exact-match subset supports actions, amounts, vendors,
+    action approval and basic delegation. Prefixes, other constraints and
+    unimplemented members fail closed. The Go-only regions experiment runs
+    separately. TestSubmissionConstruction checks concurrent reuse, caller
+    mutation and failed builds. Current TS registration checks cover additional,
+    empty, reserved and transforming types. Frozen TS has no registration hook.
+    No public constructor or issuer switch (AR-02/04/07).
 - **AR-03 | Open, before any new trusted consumer of creation, recovery or CAS.**
   C11 `kernel/record_snapshot.go`
   parses and unmarshals with payment defaults. C15 `issuer/issuer.go` accepts

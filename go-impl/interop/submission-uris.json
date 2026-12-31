@@ -1,0 +1,7 @@
+[
+  {"resource":"urn://a@b@c/foo","accepted":false},
+  {"resource":"urn://a@b/foo","accepted":true},
+  {"resource":"urn://a%40b@c/foo","accepted":true},
+  {"resource":"urn://a@b/path@foo?q=@bar","accepted":true},
+  {"resource":"https://user@ops.example/x","accepted":false}
+]

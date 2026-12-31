@@ -26,7 +26,7 @@ func TestSubmissionReview(t *testing.T) {
 		Schema: proposalArtifact(t, "code_review-submission", ".schema.json"),
 		Policy: proposalArtifact(t, "code_review", ".cel"),
 	}
-	a, err := newSubmissionAdmission([]submissionConfig{paymentConfig, reviewConfig})
+	a, err := newSubmissionAdmission(paymentConfig, []submissionConfig{reviewConfig})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestSubmissionReview(t *testing.T) {
 		{"empty revision", strings.Replace(review, `"abc123"`, `""`, 1), "authorization_details[0]", true},
 		{"approval without tests", payment + ",\n" + withoutTests, "authorization_details[1]", true},
 		{"invalid review sibling", payment + ",\n" + badReview, "authorization_details[1]: authority model input schema", false},
-		{"invalid payment sibling", review + ",\n" + badPayment, "authorization_details[1]: authority model input schema", false},
+		{"invalid payment sibling", review + ",\n" + badPayment, "authorization_details[1]: Resource Access input schema", false},
 		{"unknown type", strings.Replace(review, `"code_review"`, `"unknown"`, 1), `unsupported submission type "unknown"`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -72,7 +72,7 @@ func TestSubmissionReview(t *testing.T) {
 			Schema: `{"required":["dataset"],"properties":{"dataset":{"type":"string"}}}`,
 			Policy: "true",
 		}
-		host, err := newSubmissionAdmission([]submissionConfig{paymentConfig, reviewConfig, dataset})
+		host, err := newSubmissionAdmission(paymentConfig, []submissionConfig{reviewConfig, dataset})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -97,7 +97,7 @@ func TestSubmissionReview(t *testing.T) {
 	})
 	t.Run("missing review policy", func(t *testing.T) {
 		reviewConfig.Policy = ""
-		if got, err := newSubmissionAdmission([]submissionConfig{paymentConfig, reviewConfig}); got != nil || err == nil ||
+		if got, err := newSubmissionAdmission(paymentConfig, []submissionConfig{reviewConfig}); got != nil || err == nil ||
 			!strings.Contains(err.Error(), `submission type "code_review" requires schema, policy and valid input limit`) {
 			t.Fatalf("missing review policy must prevent construction, got %v", err)
 		}

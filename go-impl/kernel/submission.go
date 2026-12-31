@@ -3,12 +3,15 @@ package kernel
 import (
 	"context"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"mission-bound-authorization/core"
 )
@@ -20,7 +23,15 @@ type submissionConfig struct {
 	MaxInputBytes                      int
 }
 
+// Exact-match subset. Unsupported Resource Access members fail closed.
+// Deployment restrictions are checked separately to preserve local $refs.
+//
+//go:embed artifacts/submission-resource.schema.json
+var submissionResourceSchema string
+
 type submissionModel struct {
+	resource     *authorityJSONSchema
+	schemaSource string
 	pin          authorityBundleDigest
 	schema       authorityJSONSchema
 	policy       authorityCEL
@@ -38,41 +49,59 @@ var (
 	errSubmissionDenied  = fmt.Errorf("submission policy denied: %w", errSubmissionDetails)
 )
 
-func newSubmissionAdmission(configs []submissionConfig, limits ...CELCostLimit) (*submissionAdmission, error) {
+// The host supplies restrictions for the reserved type and a separate
+// list of decision-only definitions. No caller-owned slice is retained.
+func newSubmissionAdmission(resource submissionConfig, additional []submissionConfig, limits ...CELCostLimit) (*submissionAdmission, error) {
 	budget, err := resolveCELCostLimit(limits)
 	if err != nil {
 		return nil, err
 	}
-	if len(configs) == 0 {
-		return nil, fmt.Errorf("empty submission selection")
+	if resource.Type != MissionResourceAccess {
+		return nil, fmt.Errorf("required Resource Access definition")
 	}
-	a := &submissionAdmission{models: make(map[string]submissionModel, len(configs))}
-	for _, c := range configs {
-		if _, exists := a.models[c.Type]; exists || strings.TrimSpace(c.Type) == "" {
-			return nil, fmt.Errorf("empty or duplicate submission type %q", c.Type)
+	base, err := compileAuthoritySchema(submissionResourceSchema)
+	if err != nil {
+		return nil, err
+	}
+	a := &submissionAdmission{models: make(map[string]submissionModel, 1+len(additional))}
+	for _, c := range append([]submissionConfig{resource}, additional...) {
+		if _, exists := a.models[c.Type]; exists || !utf8.ValidString(c.Type) || strings.TrimSpace(c.Type) == "" {
+			return nil, fmt.Errorf("empty, invalid or duplicate submission type %q", c.Type)
 		}
-		if strings.TrimSpace(c.targetMember) == "" || c.Type == MissionResourceAccess && c.targetMember != "resource" {
-			return nil, fmt.Errorf("invalid target member %q for submission type %q", c.targetMember, c.Type)
-		}
-		if c.Schema == "" || c.Policy == "" || c.MaxInputBytes < 1 || c.MaxInputBytes > authorityCELInputLimit {
-			return nil, fmt.Errorf("submission type %q requires schema, policy and valid input limit", c.Type)
-		}
-		schema, err := compileAuthoritySchema(c.Schema)
+		model, err := compileSubmissionModel(c, budget)
 		if err != nil {
-			return nil, fmt.Errorf("submission type %q: %w", c.Type, err)
+			return nil, err
 		}
-		policy, err := budget.compile(c.Policy)
-		if err != nil {
-			return nil, fmt.Errorf("submission type %q: %w", c.Type, err)
+		if c.Type == MissionResourceAccess {
+			model.resource = &base
+			model.pin = sha256.Sum256(fmt.Appendf(nil, "submission-v4/exact-resource/%x/%q", model.pin, submissionResourceSchema))
 		}
-		pin := sha256.Sum256(fmt.Appendf(nil, "submission-v3/definition-before-targets/decide/%s/jsonschema-v6.0.3/adapters-v2 %q %q %d %q %q",
-			budget.engineIdentity(), c.Type, c.targetMember, c.MaxInputBytes, c.Schema, c.Policy))
-		a.models[c.Type] = submissionModel{
-			pin: pin, schema: schema, policy: policy,
-			limit: c.MaxInputBytes, targetMember: c.targetMember,
-		}
+		a.models[c.Type] = model
 	}
 	return a, nil
+}
+
+func compileSubmissionModel(c submissionConfig, budget CELCostLimit) (submissionModel, error) {
+	if !utf8.ValidString(c.targetMember) || strings.TrimSpace(c.targetMember) == "" || c.Type == MissionResourceAccess && c.targetMember != "resource" {
+		return submissionModel{}, fmt.Errorf("invalid target member %q for submission type %q", c.targetMember, c.Type)
+	}
+	if c.Schema == "" || len(c.Schema) > authorityCELInputLimit || c.Policy == "" || c.MaxInputBytes < 1 || c.MaxInputBytes > authorityCELInputLimit {
+		return submissionModel{}, fmt.Errorf("submission type %q requires schema, policy and valid input limit", c.Type)
+	}
+	schema, err := compileAuthoritySchema(c.Schema)
+	if err != nil {
+		return submissionModel{}, fmt.Errorf("submission type %q: %w", c.Type, err)
+	}
+	policy, err := budget.compile(c.Policy)
+	if err != nil {
+		return submissionModel{}, fmt.Errorf("submission type %q: %w", c.Type, err)
+	}
+	pin := sha256.Sum256(fmt.Appendf(nil, "submission-v3/definition-before-targets/decide/%s/jsonschema-v6.0.3/adapters-v2 %q %q %d %q %q",
+		budget.engineIdentity(), c.Type, c.targetMember, c.MaxInputBytes, c.Schema, c.Policy))
+	return submissionModel{
+		pin: pin, schema: schema, schemaSource: c.Schema, policy: policy,
+		limit: c.MaxInputBytes, targetMember: c.targetMember,
+	}, nil
 }
 
 // Validate a present proposal against targets from an already validated Intent.
@@ -139,6 +168,18 @@ func (a *submissionAdmission) validateEntry(ctx context.Context, entry jsontext.
 	}
 	// The context limit applies before either adapter runs. Validate the
 	// entry directly so local references resolve at the deployment's root.
+	if selected.resource != nil {
+		if err := selected.resource.Validate(string(proposal)); err != nil {
+			return fmt.Errorf("Resource Access input schema: %w: %w", errSubmissionDetails, err)
+		}
+		var resource string
+		if err := json.Unmarshal(fields["resource"], &resource); err != nil {
+			return errSubmissionDetails
+		}
+		if !validSubmissionResourceURI(resource) {
+			return fmt.Errorf("invalid Resource Access URI: %w", errSubmissionDetails)
+		}
+	}
 	if err := selected.schema.Validate(string(proposal)); err != nil {
 		return fmt.Errorf("authority model input schema: %w: %w", errSubmissionDetails, err)
 	}
@@ -166,4 +207,24 @@ func checkSubmissionTarget(fields map[string]jsontext.Value, member string, targ
 		return fmt.Errorf("%q is not an exact Intent target: %w", member, errSubmissionRequest)
 	}
 	return nil
+}
+
+// The schema checks the character set and percent escapes. net/url accepts
+// extra raw @ signs in userinfo, so check the original authority separately.
+func validSubmissionResourceURI(resource string) bool {
+	u, err := url.Parse(resource)
+	if err != nil || !u.IsAbs() {
+		return false
+	}
+	if u.Scheme == "http" || u.Scheme == "https" {
+		return u.Hostname() != "" && u.User == nil
+	}
+	if u.User == nil {
+		return true
+	}
+	_, authority, _ := strings.Cut(resource, "://")
+	if end := strings.IndexAny(authority, "/?"); end >= 0 {
+		authority = authority[:end]
+	}
+	return strings.Count(authority, "@") == 1
 }
