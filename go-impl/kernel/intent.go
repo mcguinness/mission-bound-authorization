@@ -26,7 +26,6 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"math"
-	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -156,8 +155,7 @@ func (m MissionIntent) validate(now time.Time) error {
 		return fmt.Errorf("target_resources must contain 1–64 strings")
 	}
 	for _, resource := range m.TargetResources {
-		u, err := url.Parse(resource)
-		if err != nil || !u.IsAbs() || (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() == "" {
+		if !validResourceURI(resource, false) {
 			return fmt.Errorf("target_resources contains an invalid absolute URI")
 		}
 	}

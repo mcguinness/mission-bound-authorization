@@ -113,9 +113,28 @@ func TestSubmissionResourceURIs(t *testing.T) {
 		t.Fatal(err)
 	}
 	host := compileSubmissionTest(t, submissionConfig{Type: MissionResourceAccess, targetMember: "resource", Schema: `{}`, Policy: "true", MaxInputBytes: authorityCELInputLimit})
+	for resource, target := range map[string]string{
+		"https://%65xample.com/": "https://example.com/",
+		"https://[::1]/x":        "https://[0:0:0:0:0:0:0:1]/x",
+	} {
+		raw := "[" + pairWire(resource, `"inspect"`) + "]"
+		if err := host.validate(t.Context(), []byte(raw), []string{target}); !errors.Is(err, errSubmissionRequest) {
+			t.Errorf("%q must not match %q: %v", resource, target, err)
+		}
+	}
 	for _, tc := range cases {
+		targets := []string{tc.Resource}
+		if tc.Accepted {
+			intent := minimalIntent()
+			intent.TargetResources = targets
+			parsed, err := ParseMissionIntent(encodeIntent(t, intent), intentNow)
+			if err != nil {
+				t.Fatalf("Intent rejected %q: %v", tc.Resource, err)
+			}
+			targets = parsed.TargetResources
+		}
 		raw := "[" + pairWire(tc.Resource, `"inspect"`) + "]"
-		err := host.validate(t.Context(), []byte(raw), []string{tc.Resource})
+		err := host.validate(t.Context(), []byte(raw), targets)
 		if tc.Accepted && err != nil || !tc.Accepted && !errors.Is(err, errSubmissionDetails) {
 			t.Errorf("%s: accepted=%v, got %v", tc.Resource, tc.Accepted, err)
 		}

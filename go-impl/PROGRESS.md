@@ -122,8 +122,13 @@ A trace, fake, green experiment or planned test is not closure.
   `0788b4dc` comparisons per boundary, approved differences and retained Go
   refusals, raw/JCS goldens, numeric and budget edges including the deprecated
   whole-record gate. Preserve the [cutover ledger](#payment-cutover-ledger-artifacts-are-the-default).
+  - **M3 D1 through D3b | Opt-in submission complete locally.** `NewWithSubmissions`,
+    `Submit` and `Submission` retain pending requests in memory, not approved authority.
+    `TestConfiguredPending` covers mixed payment and review. `TestRegionalSubmission`
+    covers public readback of east and west. The M3 hold was retired for this
+    opt-in path only. Legacy constructor and payment helper remain unchanged.
   - **Submission comparison, AR-02/04/07.** `interop/check.sh` and
-    `TestSubmissionInterop` check 24 present proposals against frozen TS and
+    `TestSubmissionInterop` check 30 present proposals against frozen TS and
     d6ba390c8 (also fetched main). Three configured payment differences remain
     visible in the [submission cases](interop/submissions.json). Omission is
     tested separately by `TestPendingProposalOmissionIsNotAnEmptyArray`.
