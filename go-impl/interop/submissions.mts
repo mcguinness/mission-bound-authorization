@@ -1,6 +1,7 @@
 // Run inside an isolated TS export. Exercise the real submission parser.
 import { deepStrictEqual } from "node:assert";
 import { readFileSync } from "node:fs";
+import { authorizationDetailsTypesMetadata } from "./src/kernel/authorization-details-metadata.js";
 import { IntentError, validateAuthorityProposal } from "./src/kernel/intent.js";
 
 const [reference, dir] = process.argv.slice(2);
@@ -11,7 +12,7 @@ const vendor = read("vendor-records.json");
 // of the Go CEL policy so changes to either implementation are observable.
 const types = {
   [vendor.type]: {
-    metadata: { schema: vendor.schema, version: "1", description: "Tenant-scoped vendor reads" },
+    metadata: { schema: vendor.schema, version: vendor.version, description: vendor.description },
     validate(e: Record<string, unknown>) {
       if (typeof e.resource !== "string" || e.resource_match !== "exact" ||
           !Array.isArray(e.actions) || e.actions.length !== 1 ||
@@ -48,6 +49,20 @@ if (reference === "current") {
   }
   console.log("current", uris.length, "Resource Access URI cases checked");
 }
+const resourceType = "mission_resource_access";
+const metadata = reference === "frozen"
+  ? authorizationDetailsTypesMetadata()
+  : authorizationDetailsTypesMetadata(undefined, types);
+const expectedKeys = reference === "frozen" ? [resourceType] : [resourceType, vendor.type];
+deepStrictEqual(Object.keys(metadata).sort(), expectedKeys.sort());
+deepStrictEqual(metadata[resourceType].version, "1");
+deepStrictEqual(Boolean(metadata[resourceType].description), true);
+deepStrictEqual(metadata[resourceType].schema.required, ["type", "resource", "actions"]);
+if (reference === "current") {
+  deepStrictEqual(metadata[vendor.type], types[vendor.type].metadata);
+  deepStrictEqual(metadata[vendor.type].schema.$defs, { readActions: { const: ["ledger:vendor.read"] } });
+}
+console.log(reference, "metadata checked", expectedKeys);
 const cases = read("submissions.json");
 const targets = ["http://localhost:4403/mcp"];
 for (const test of cases) {
@@ -59,6 +74,7 @@ for (const test of cases) {
       ? validateAuthorityProposal(wire, targets)
       : validateAuthorityProposal(wire, targets, types);
     deepStrictEqual(parsed, test.proposal, test.name);
+    for (const entry of parsed) deepStrictEqual(Object.hasOwn(metadata, entry.type), true, test.name);
   } catch (error) {
     if (!(error instanceof IntentError)) throw error;
     result = "reject";

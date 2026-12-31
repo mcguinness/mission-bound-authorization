@@ -27,7 +27,7 @@ func paymentSubmissionTestConfig(t *testing.T) submissionConfig {
 	// keeps its own combined predicate.
 	const policy = `!has(input.proposal.constraints) || !has(input.proposal.constraints.max_amount) ||
 		input.proposal.actions.all(a, !(a in ["payments:invoice.list", "payments:vendor.read"]))`
-	return submissionConfig{MissionResourceAccess, "resource", proposalArtifact(t, "payment-submission", ".schema.json"), policy, authorityCELInputLimit}
+	return submissionConfig{Type: MissionResourceAccess, targetMember: "resource", Schema: proposalArtifact(t, "payment-submission", ".schema.json"), Policy: policy, MaxInputBytes: authorityCELInputLimit}
 }
 
 func checkSubmission(t *testing.T, a *submissionAdmission, raw string, targets []string, want string) {
@@ -136,12 +136,12 @@ func TestSubmissionEntrySchema(t *testing.T) {
 }
 
 func TestSubmissionInfrastructure(t *testing.T) {
-	config := submissionConfig{MissionResourceAccess, "resource", `{
+	config := submissionConfig{Type: MissionResourceAccess, targetMember: "resource", Schema: `{
 	  "type":"object","required":["actions"],"properties":{
 	    "resource":{"const":"` + pairInfrastructure + `"},
 	    "actions":{"type":"array","minItems":1,"items":{"const":"inspect"}}
 	  }
-	}`, `!has(input.proposal.constraints)`, authorityCELInputLimit}
+	}`, Policy: `!has(input.proposal.constraints)`, MaxInputBytes: authorityCELInputLimit}
 	targets := []string{pairInfrastructure}
 	raw := `[` + pairWire(pairInfrastructure, `"inspect"`) + `]`
 	checkSubmission(t, compileSubmissionTest(t, paymentSubmissionTestConfig(t)), raw, targets, "input schema")
@@ -174,7 +174,7 @@ func TestSubmissionSharedResourceAccess(t *testing.T) {
 	 (input.proposal.resource == "` + pairInfrastructure + `" &&
 	  input.proposal.actions.all(a, a == "inspect") && has(input.proposal.constraints.regions))`
 	// Only this isolated experiment runs without the built-in schema.
-	config := submissionConfig{MissionResourceAccess, "resource", schema, policy, authorityCELInputLimit}
+	config := submissionConfig{Type: MissionResourceAccess, targetMember: "resource", Schema: schema, Policy: policy, MaxInputBytes: authorityCELInputLimit}
 	model, err := compileSubmissionModel(config, defaultCELCostLimit)
 	if err != nil {
 		t.Fatal(err)
@@ -221,6 +221,8 @@ func TestSubmissionConfigurationAndPin(t *testing.T) {
 		{"missing target member", func(c *submissionConfig) { c.targetMember = "" }, nil},
 		{"blank target member", func(c *submissionConfig) { c.targetMember = " \t" }, nil},
 		{"Resource Access target override", func(c *submissionConfig) { c.targetMember = "repo" }, nil},
+		{"invalid version", func(c *submissionConfig) { c.Version = "\xff" }, nil},
+		{"invalid description", func(c *submissionConfig) { c.Description = "\xff" }, nil},
 		{"missing schema", func(c *submissionConfig) { c.Schema = "" }, nil},
 		{"missing decision", func(c *submissionConfig) { c.Policy = "" }, nil},
 		{"bad schema", func(c *submissionConfig) { c.Schema = `{"type":3}` }, nil},
@@ -240,7 +242,7 @@ func TestSubmissionConfigurationAndPin(t *testing.T) {
 			}
 		})
 	}
-	alternateConfig := submissionConfig{"alternate", "repo", `{}`, `true`, authorityCELInputLimit}
+	alternateConfig := submissionConfig{Type: "alternate", targetMember: "repo", Schema: `{}`, Policy: `true`, MaxInputBytes: authorityCELInputLimit}
 	for _, configs := range [][]submissionConfig{{base}, {alternateConfig, alternateConfig}} {
 		if a, err := newSubmissionAdmission(base, configs); a != nil || err == nil {
 			t.Fatalf("empty or duplicate selection compiled: %v", err)

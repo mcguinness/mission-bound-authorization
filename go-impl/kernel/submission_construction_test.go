@@ -10,8 +10,8 @@ import (
 )
 
 func TestSubmissionConstruction(t *testing.T) {
-	resource := submissionConfig{MissionResourceAccess, "resource", `{}`, "true", authorityCELInputLimit}
-	custom := submissionConfig{"audit_read", "stream", `{"required":["tenant"]}`, `input.proposal.tenant == "acme"`, authorityCELInputLimit}
+	resource := submissionConfig{Type: MissionResourceAccess, targetMember: "resource", Schema: `{}`, Policy: "true", MaxInputBytes: authorityCELInputLimit}
+	custom := submissionConfig{Type: "audit_read", targetMember: "stream", Schema: `{"required":["tenant"]}`, Policy: `input.proposal.tenant == "acme"`, MaxInputBytes: authorityCELInputLimit}
 	additional := []submissionConfig{custom}
 	budget := []CELCostLimit{defaultCELCostLimit}
 	host, err := newSubmissionAdmission(resource, additional, budget...)
@@ -78,7 +78,7 @@ func TestSubmissionConstruction(t *testing.T) {
 }
 
 func TestSubmissionResourceFloor(t *testing.T) {
-	c := submissionConfig{MissionResourceAccess, "resource", `{}`, "true", authorityCELInputLimit}
+	c := submissionConfig{Type: MissionResourceAccess, targetMember: "resource", Schema: `{}`, Policy: "true", MaxInputBytes: authorityCELInputLimit}
 	host := compileSubmissionTest(t, c)
 	entry := pairWire(pairInfrastructure, `"inspect"`)
 	targets := []string{pairInfrastructure}
@@ -112,7 +112,7 @@ func TestSubmissionResourceURIs(t *testing.T) {
 	if err := json.Unmarshal(data, &cases, json.RejectUnknownMembers(true)); err != nil {
 		t.Fatal(err)
 	}
-	host := compileSubmissionTest(t, submissionConfig{MissionResourceAccess, "resource", `{}`, "true", authorityCELInputLimit})
+	host := compileSubmissionTest(t, submissionConfig{Type: MissionResourceAccess, targetMember: "resource", Schema: `{}`, Policy: "true", MaxInputBytes: authorityCELInputLimit})
 	for _, tc := range cases {
 		raw := "[" + pairWire(tc.Resource, `"inspect"`) + "]"
 		err := host.validate(t.Context(), []byte(raw), []string{tc.Resource})

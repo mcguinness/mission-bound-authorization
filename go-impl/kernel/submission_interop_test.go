@@ -5,6 +5,8 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"os"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -34,10 +36,12 @@ func TestSubmissionInterop(t *testing.T) {
 		t.Fatal(err)
 	}
 	var model struct {
-		Type   string         `json:"type"`
-		Target string         `json:"target"`
-		Policy string         `json:"policy"`
-		Schema jsontext.Value `json:"schema"`
+		Type        string         `json:"type"`
+		Version     string         `json:"version"`
+		Description string         `json:"description"`
+		Target      string         `json:"target"`
+		Policy      string         `json:"policy"`
+		Schema      jsontext.Value `json:"schema"`
 	}
 	if err := json.Unmarshal(artifact, &model, json.RejectUnknownMembers(true)); err != nil {
 		t.Fatal(err)
@@ -52,7 +56,8 @@ func TestSubmissionInterop(t *testing.T) {
 		}
 	})
 	tenant := submissionConfig{
-		Type: model.Type, targetMember: model.Target, Policy: model.Policy,
+		Type: model.Type, Version: model.Version, Description: model.Description,
+		targetMember: model.Target, Policy: model.Policy,
 		MaxInputBytes: authorityCELInputLimit,
 		Schema:        string(model.Schema),
 	}
@@ -64,6 +69,32 @@ func TestSubmissionInterop(t *testing.T) {
 	host, err := newSubmissionAdmission(paymentSubmissionTestConfig(t), []submissionConfig{tenant})
 	if err != nil {
 		t.Fatal(err)
+	}
+	published, err := host.metadata()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(published) != 2 || !slices.Equal(host.supportedTypes(), []string{MissionResourceAccess, tenant.Type}) {
+		t.Fatalf("unexpected advertised types: %v", host.supportedTypes())
+	}
+	schemas := make(map[string]authorityJSONSchema)
+	for typ, source := range map[string]string{MissionResourceAccess: submissionResourceSchema, tenant.Type: tenant.Schema} {
+		entry := published[typ]
+		want, err := decodeAuthoritySchemaJSON(source)
+		if err != nil || !reflect.DeepEqual(entry.Schema, want) || entry.Version != "1" || entry.Description == "" {
+			t.Fatalf("incorrect published definition for %q: %v", typ, err)
+		}
+		raw, err := json.Marshal(entry.Schema)
+		if err != nil {
+			t.Fatal(err)
+		}
+		schemas[typ], err = compileAuthoritySchema(string(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if published[tenant.Type].Description != "Tenant-scoped vendor reads" {
+		t.Fatal("vendor description differs from the shared definition")
 	}
 	targets := []string{"http://localhost:4403/mcp"}
 	seen := map[string]bool{}
@@ -97,6 +128,26 @@ func TestSubmissionInterop(t *testing.T) {
 			}
 			err := host.validate(t.Context(), c.Proposal, targets)
 			check("configured", want, err)
+			// A structurally valid entry can still fail private policy.
+			if err == nil || c.Name == "tenant-wrong" || c.Name == "tenant-action" || c.Name == "bad-amount" {
+				var entries []jsontext.Value
+				if err := json.Unmarshal(c.Proposal, &entries); err != nil {
+					t.Fatal(err)
+				}
+				for _, raw := range entries {
+					var entry struct {
+						Type string `json:"type"`
+					}
+					if err := json.Unmarshal(raw, &entry); err != nil {
+						t.Fatal(err)
+					}
+					schema, ok := schemas[entry.Type]
+					malformed := c.Name == "tenant-action" || c.Name == "bad-amount"
+					if !ok || (schema.Validate(string(raw)) != nil) != malformed {
+						t.Fatalf("published schema mismatch for %s", raw)
+					}
+				}
+			}
 			// Frozen TS has no deployment-defined types. Its codes are
 			// checked by the TS runner, not inferred from the legacy helper.
 			if c.Current == "reject" {

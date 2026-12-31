@@ -21,6 +21,9 @@ import (
 type submissionConfig struct {
 	Type, targetMember, Schema, Policy string
 	MaxInputBytes                      int
+	// Public labels. An additional type's standalone Schema is also public.
+	// Resource Access restrictions and every CEL predicate remain private.
+	Version, Description string
 }
 
 // Exact-match subset. Unsupported Resource Access members fail closed.
@@ -30,13 +33,13 @@ type submissionConfig struct {
 var submissionResourceSchema string
 
 type submissionModel struct {
-	resource     *authorityJSONSchema
-	schemaSource string
-	pin          authorityBundleDigest
-	schema       authorityJSONSchema
-	policy       authorityCEL
-	limit        int
-	targetMember string
+	resource                           *authorityJSONSchema
+	publicSchema, version, description string
+	pin                                authorityBundleDigest
+	schema                             authorityJSONSchema
+	policy                             authorityCEL
+	limit                              int
+	targetMember                       string
 }
 
 type submissionAdmission struct{ models map[string]submissionModel }
@@ -74,7 +77,10 @@ func newSubmissionAdmission(resource submissionConfig, additional []submissionCo
 		}
 		if c.Type == MissionResourceAccess {
 			model.resource = &base
+			model.publicSchema = submissionResourceSchema
 			model.pin = sha256.Sum256(fmt.Appendf(nil, "submission-v4/exact-resource/%x/%q", model.pin, submissionResourceSchema))
+		} else {
+			model.publicSchema = c.Schema
 		}
 		a.models[c.Type] = model
 	}
@@ -96,10 +102,20 @@ func compileSubmissionModel(c submissionConfig, budget CELCostLimit) (submission
 	if err != nil {
 		return submissionModel{}, fmt.Errorf("submission type %q: %w", c.Type, err)
 	}
+	if !utf8.ValidString(c.Version) || !utf8.ValidString(c.Description) {
+		return submissionModel{}, fmt.Errorf("invalid submission metadata for %q", c.Type)
+	}
+	if c.Version == "" {
+		c.Version = "1"
+	}
+	if c.Description == "" {
+		c.Description = "Submission entry for " + c.Type
+	}
 	pin := sha256.Sum256(fmt.Appendf(nil, "submission-v3/definition-before-targets/decide/%s/jsonschema-v6.0.3/adapters-v2 %q %q %d %q %q",
 		budget.engineIdentity(), c.Type, c.targetMember, c.MaxInputBytes, c.Schema, c.Policy))
 	return submissionModel{
-		pin: pin, schema: schema, schemaSource: c.Schema, policy: policy,
+		pin: pin, schema: schema, policy: policy,
+		version: c.Version, description: c.Description,
 		limit: c.MaxInputBytes, targetMember: c.targetMember,
 	}, nil
 }
