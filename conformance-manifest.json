@@ -13263,9 +13263,21 @@
      "name": "token endpoint: the Expansion poll race and Child Delegation's event allocation (@spec mission#approval-idempotency, #1915) > two child creations under one parent with different creation_request_id values carry two different approval_event_id values the AS minted; a retry of either keeps its own (@spec mission#approval-idempotency, #1915)",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "an Expansion's approval event identifier is allocated at the decision and persisted, never computed from the deferral code its client holds (@spec commitments#disclosure, mission#approval-event, expansion#completion-modes, D1478) > the decision answers an approval_event_id that neither is nor contains the deferral code, and the successor carries exactly it",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "an Expansion's approval event identifier is allocated at the decision and persisted, never computed from the deferral code its client holds (@spec commitments#disclosure, mission#approval-event, expansion#completion-modes, D1478) > a recovered completion and a retried initiation return the successor under the identifier the decision answered; a retried decision is refused and changes nothing",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#1915 event identity (D1056). Mutation proof for uniqueness: the existing #1608 proof (dropping UNIQUE from the missions DDL with the lookups disabled commits a second Mission). The request-key witnesses assert a different value after a reuse of the same key, which a value derived from the key would repeat. #1915 gap witnesses: two device sessions get distinct apev_<uid> values and two child creations distinct dlg_ values (mutation: a constant identifier refuses the second device decision 403 and fails the second child creation)."
+   "notes": "#1915 event identity (D1056). Mutation proof for uniqueness: the existing #1608 proof (dropping UNIQUE from the missions DDL with the lookups disabled commits a second Mission). The request-key witnesses assert a different value after a reuse of the same key, which a value derived from the key would repeat. #1915 gap witnesses: two device sessions get distinct apev_<uid> values and two child creations distinct dlg_ values (mutation: a constant identifier refuses the second device decision 403 and fails the second child creation). W3-2 (O-46): the Expansion deferral's decision allocates the identifier and the store persists it; completion and recovery read it back, and a deferral stored with the old apev_<code> form completes, recovers and is found under it, unrewritten."
   },
   {
    "id": "core.mission-record.approval-event-id-direct-interaction",
@@ -33016,7 +33028,7 @@
    "tests": [
     {
      "file": "src/services/authorization-server/test/cross-org-grant-endpoint.test.ts",
-     "name": "leaf proof of possession (@spec cross-org-delegation#projection-exchange) > refuses a missing DPoP proof (invalid_request)",
+     "name": "leaf proof of possession (@spec cross-org-delegation#projection-exchange) > refuses a missing DPoP proof invalid_dpop_proof, minting nothing and recording no derivation; the same exchange under the leaf's proof then succeeds (D1419 (5), D1478)",
      "level": "endpoint",
      "surface": "token-endpoint"
     },
@@ -33039,7 +33051,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1173. Step 8 of the destination verification list, whose lead-in carries the MUST. The proof is complete and fresh (RFC 9449 Section 4.3) through the shared token-endpoint verifier. #1759: step 8 names a mechanism per surface; this row is the projection exchange's, whose request checks are cross-org.projection-exchange.dpop-checks. Direct invocation is cross-org.verification.direct-invocation (todo)."
+   "notes": "#1173. Step 8 of the destination verification list, whose lead-in carries the MUST. The proof is complete and fresh (RFC 9449 Section 4.3) through the shared token-endpoint verifier. #1759: step 8 names a mechanism per surface; this row is the projection exchange's, whose request checks are cross-org.projection-exchange.dpop-checks. Direct invocation is cross-org.verification.direct-invocation (todo). W3-2 (D1419 (5), D1478, O-45): a missing proof is invalid_dpop_proof, as at the exchange and handoff legs (was invalid_request), minting nothing and recording no derivation; the same exchange under the leaf's proof then succeeds. Mutant: invalid_request restored."
   },
   {
    "id": "cross-org.actor.credential-validation",
@@ -66994,7 +67006,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1163 review P1 (RFC 9449 Section 4.3); the same verifyTokenEndpointDpop as the exchange. Every proof failure at redemption is invalid_dpop_proof (the child redemption, whose block this was copied from, answers invalid_request for an invalid proof). A private `d` is also refused by jose itself; the symmetric case (an HS256 proof under an oct key, which jose would verify) is the check's own witness. Proved by disabling the check (dispatch-handoff mutation harnesses, #1158 and the #1163 review). D1419 (5), D1470: a redemption without a proof is invalid_dpop_proof, as at the exchange leg, where it was invalid_request; the witness asserts the same grant then redeems. Proved by mutation: the missing proof answered invalid_request again was caught."
+   "notes": "#1163 review P1 (RFC 9449 Section 4.3); the same verifyTokenEndpointDpop as the exchange. Every proof failure at redemption is invalid_dpop_proof. A private `d` is also refused by jose itself; the symmetric case (an HS256 proof under an oct key, which jose would verify) is the check's own witness. Proved by disabling the check (dispatch-handoff mutation harnesses, #1158 and the #1163 review). D1419 (5), D1470: a redemption without a proof is invalid_dpop_proof, as at the exchange leg, where it was invalid_request; the witness asserts the same grant then redeems. Proved by mutation: the missing proof answered invalid_request again was caught."
   },
   {
    "id": "template.handoff.self-dispatch-skips",
@@ -88231,7 +88243,7 @@
      "surface": "token-endpoint"
     }
    ],
-   "notes": "#1185 specification PR (D387, D390, D413). #1185 implementation (kernel, default off: MissionKernel option governedPolicyApproval). #1185 wire path (capability deferred-approval, default off): PAR completion_mode=deferred, the pending-request code, the mdfr_ poll that runs the policy completion, and cancellation by revocation. #1300 review (D474)."
+   "notes": "#1185 specification PR (D387, D390, D413). #1185 implementation (kernel, default off: MissionKernel option governedPolicyApproval). #1185 wire path (capability deferred-approval, default off): PAR completion_mode=deferred, the pending-request code, the mdfr_ poll that runs the policy completion, and cancellation by revocation. #1300 review (D474). W3-2 (D1478, O-45): the cited poll test asserts invalid_dpop_proof for a poll without a proof."
   },
   {
    "id": "deferred-approval.policy-completion.refusal-no-mission",
@@ -88810,9 +88822,15 @@
      "name": "deferred Mission approval front channel (@spec deferred-approval#front-channel) > binds the pending-request code to the client, its PKCE challenge, its redirect URI and the substrate's opt-in",
      "level": "endpoint",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
+     "name": "a deferred Mission approval request without a DPoP proof is refused invalid_dpop_proof, taking nothing (@spec deferred-approval#deferred-sequencing, RFC 9449 Section 4.3, D1419 (5), D1478) > a pending-request code redeemed without a proof is refused invalid_dpop_proof with neither Mission member, opening no pending approval and leaving the code unconsumed; the same redemption with a proof then defers",
+     "level": "endpoint",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "#1185 wire path (capability deferred-approval, default off)."
+   "notes": "#1185 wire path (capability deferred-approval, default off). W3-2 (D1478, O-45): a redemption without a proof is invalid_dpop_proof, taking nothing. Mutant: invalid_request restored."
   },
   {
    "id": "deferred-approval.deferral.subject-not-client-input",
@@ -88860,7 +88878,7 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "a revocation of the deferral code by the client it is bound to cancels the pending approval; another client's revocation changes nothing; a cancelled approval is never completed or delivered, and its polls return access_denied",
-    "local": "Cancellation is a revocation at the RFC 7009 endpoint (DTR -00); an approval resolved but not yet delivered is redeemed and then cancelled and delivers nothing; a second redemption of the front channel's code cancels the approval the first opened."
+    "local": "Cancellation is a revocation at the RFC 7009 endpoint (DTR -00); an approval resolved but not yet delivered is redeemed and then cancelled and delivers nothing; a second redemption of the front channel's code cancels the approval the first opened, and the Mission it created is ended `revoked` (W3-2, T-F3)."
    },
    "level": "endpoint",
    "coverage": "tested",
@@ -88980,10 +88998,10 @@
    "assertion": "concurrency",
    "observation": {
     "normative": "cancellation of an approved, undelivered request and the release of its credential are serialized: exactly one takes effect, a cancellation that wins delivers nothing, and a release that wins is not undone by the cancellation",
-    "local": "The deferral store serializes the two through its row: cancel() marks an approved, undelivered row redeemed and cancelled only where it is not yet redeemed, and confirmDelivery() redeems it only where it is not, so a delivery claim in flight cannot confirm after a cancellation (src/services/authorization-server/src/kernel/mission-approval-deferral.ts)."
+    "local": "The deferral store serializes the two through its row: cancel() marks an approved, undelivered row redeemed and cancelled only where it is not yet redeemed, and confirmDelivery() redeems it only where it is not, so a delivery claim in flight cannot confirm after a cancellation (src/services/authorization-server/src/kernel/mission-approval-deferral.ts). A cancellation that wins the compare-and-set before the delivery's confirmation sends no token and ends the Mission; a delivery that confirms first stands and the cancellation changes nothing."
    },
    "level": "unit",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
@@ -89002,9 +89020,39 @@
      "name": "deferred approval store bounds and cancellation (@spec deferred-approval#queue-pressure, deferred-approval#state-machine) > treats a cancellation after approval but before delivery as redeemed and then cancelled",
      "level": "unit",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
+     "name": "deferred Mission approval state, lifetime, cancellation and queue (@spec deferred-approval#state-machine, deferred-approval#pending-staleness, deferred-approval#queue-pressure) > a cancellation that reaches the redemption compare-and-set before the delivery's confirmation wins: no token is sent, and the Mission created for the request, its token minted but never sent, ends revoked (@spec deferred-approval#approved-pending, D1460)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
+     "name": "deferred Mission approval state, lifetime, cancellation and queue under the Mission Record policy with token-revocation off, whose revocation endpoint is the cancellation (@spec deferred-approval#state-machine, deferred-approval#pending-staleness, deferred-approval#queue-pressure, mission-base#lifecycle, D1460) > a cancellation that reaches the redemption compare-and-set before the delivery's confirmation wins: no token is sent, and the Mission created for the request, its token minted but never sent, ends revoked (@spec deferred-approval#approved-pending, D1460)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
+     "name": "deferred Mission approval state, lifetime, cancellation and queue (@spec deferred-approval#state-machine, deferred-approval#pending-staleness, deferred-approval#queue-pressure) > a delivery that confirms before a cancellation stands: the token is sent, the Mission stays active and keeps issuing, and the late cancellation reverses nothing (@spec deferred-approval#approved-pending, D1460)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
+     "name": "deferred Mission approval state, lifetime, cancellation and queue under the Mission Record policy with token-revocation off, whose revocation endpoint is the cancellation (@spec deferred-approval#state-machine, deferred-approval#pending-staleness, deferred-approval#queue-pressure, mission-base#lifecycle, D1460) > a delivery that confirms before a cancellation stands: the token is sent, the Mission stays active and keeps issuing, and the late cancellation reverses nothing (@spec deferred-approval#approved-pending, D1460)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/mission-approval-deferral.test.ts",
+     "name": "deferred approval store bounds and cancellation (@spec deferred-approval#queue-pressure, deferred-approval#state-machine) > a cancellation that wins the redemption ends the Mission created for the request revoked, attributed to the cancelling client; one that loses, comes from another client, or finds that Mission already ended changes no Mission (@spec deferred-approval#approved-pending, D1460)",
+     "level": "unit",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "D1460 (T-F3): row recorded now; the fix is assigned to W3. The store test interleaves a cancellation with an in-flight delivery claim and with a confirmed delivery. The wire test (D1460) holds a revocation at the endpoint inside the resolving poll's mint, after its delivery claim and before the confirmation: the claim cannot confirm, no token is sent and later polls answer access_denied, on both assemblies. Partial until W3 settles what a cancellation that wins does with the Mission (cancel-ends-unreachable-mission)."
+   "notes": "D1460 (T-F3): row recorded now; the fix is assigned to W3. The store test interleaves a cancellation with an in-flight delivery claim and with a confirmed delivery. The wire test (D1460) holds a revocation at the endpoint inside the resolving poll's mint, after its delivery claim and before the confirmation: the claim cannot confirm, no token is sent and later polls answer access_denied, on both assemblies. Partial until W3 settles what a cancellation that wins does with the Mission (cancel-ends-unreachable-mission). W3-2: tested. The in-mint wire test now ends at the save-time gate (access_denied, mission_error revoked) because the Mission ends before the save; the compare-and-set tests witness the serialization itself (mutant: the Mission ended although the compare-and-set was lost)."
   },
   {
    "spec": "draft-mcguinness-oauth-mission-approval.md",
@@ -89022,12 +89070,61 @@
    "assertion": "output-bound",
    "observation": {
     "normative": "when cancellation wins over final release, a Mission the approval created for this request and no credential reaches is ended",
-    "local": "Not met. cancel() marks the approval redeemed and cancelled and leaves the Mission it created active, with no grant and no token (the store test asserts grant_id is null for it); nothing ends it."
+    "local": "cancel() ends the Mission the approval created, `revoked` and attributed to the cancelling client, in the transaction whose redemption compare-and-set it won, whether the revocation endpoint or a second redemption of the front channel's code cancels; a cancellation that loses, comes from another client, or finds that Mission already ended changes no Mission."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1460 (T-F3): the missing requirement, recorded now; the fix and its tests are assigned to W3. The independent review's scratch run (2026-12-21) showed the Mission active with no grant after an approved-then-cancelled request. D1460: the wire test `cancels at the revocation endpoint for the bound client only, and never delivers a cancelled approval` pins the current behavior on both assemblies (the Mission stays active with no grant bound); it is not cited here, and W3 changes that assertion."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
+     "name": "deferred Mission approval state, lifetime, cancellation and queue (@spec deferred-approval#state-machine, deferred-approval#pending-staleness, deferred-approval#queue-pressure) > cancels at the revocation endpoint for the bound client only, and never delivers a cancelled approval",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
+     "name": "deferred Mission approval state, lifetime, cancellation and queue under the Mission Record policy with token-revocation off, whose revocation endpoint is the cancellation (@spec deferred-approval#state-machine, deferred-approval#pending-staleness, deferred-approval#queue-pressure, mission-base#lifecycle, D1460) > cancels at the revocation endpoint for the bound client only, and never delivers a cancelled approval",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
+     "name": "deferred Mission approval state, lifetime, cancellation and queue (@spec deferred-approval#state-machine, deferred-approval#pending-staleness, deferred-approval#queue-pressure) > a cancellation that reaches the redemption compare-and-set before the delivery's confirmation wins: no token is sent, and the Mission created for the request, its token minted but never sent, ends revoked (@spec deferred-approval#approved-pending, D1460)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
+     "name": "deferred Mission approval state, lifetime, cancellation and queue under the Mission Record policy with token-revocation off, whose revocation endpoint is the cancellation (@spec deferred-approval#state-machine, deferred-approval#pending-staleness, deferred-approval#queue-pressure, mission-base#lifecycle, D1460) > a cancellation that reaches the redemption compare-and-set before the delivery's confirmation wins: no token is sent, and the Mission created for the request, its token minted but never sent, ends revoked (@spec deferred-approval#approved-pending, D1460)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
+     "name": "deferred Mission approval state, lifetime, cancellation and queue (@spec deferred-approval#state-machine, deferred-approval#pending-staleness, deferred-approval#queue-pressure) > serializes a cancellation with the resolving poll's release: a revocation that lands while the delivery is in flight leaves the claim unable to confirm, so no token is sent and every later poll answers access_denied (@spec deferred-approval#state-machine, D1460)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
+     "name": "deferred Mission approval state, lifetime, cancellation and queue under the Mission Record policy with token-revocation off, whose revocation endpoint is the cancellation (@spec deferred-approval#state-machine, deferred-approval#pending-staleness, deferred-approval#queue-pressure, mission-base#lifecycle, D1460) > serializes a cancellation with the resolving poll's release: a revocation that lands while the delivery is in flight leaves the claim unable to confirm, so no token is sent and every later poll answers access_denied (@spec deferred-approval#state-machine, D1460)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
+     "name": "deferred Mission approval front channel (@spec deferred-approval#front-channel) > a second redemption of the code after the approval and before its delivery cancels the approval and ends the Mission it created, which nothing can now reach (@spec deferred-approval#approved-pending, RFC 6749 Section 4.1.2, D1460)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/mission-approval-deferral.test.ts",
+     "name": "deferred approval store bounds and cancellation (@spec deferred-approval#queue-pressure, deferred-approval#state-machine) > a cancellation that wins the redemption ends the Mission created for the request revoked, attributed to the cancelling client; one that loses, comes from another client, or finds that Mission already ended changes no Mission (@spec deferred-approval#approved-pending, D1460)",
+     "level": "unit",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "D1460 (T-F3); W3-2 fix (src/services/authorization-server/src/kernel/mission-approval-deferral.ts, cancel). The wire test that pinned the Mission active with no grant now asserts it ends; the in-mint race ends at the save-time gate (access_denied with mission_error revoked). Mutants killed by assertion: the revoke dropped, the acting party dropped or replaced, the compare-and-set ignored, the active-or-suspended guard dropped."
   },
   {
    "spec": "draft-mcguinness-oauth-mission-approval.md",
@@ -89045,12 +89142,49 @@
    "assertion": "no-side-effect",
    "observation": {
     "normative": "a cancellation that wins ends no Mission that existed before this request",
-    "local": "Not witnessed: no test cancels a deferral whose request concerns a Mission that already existed."
+    "local": "An Expansion deferral concerns a Mission that already existed: a cancellation that wins over an approved deferral, at the revocation endpoint or at the completion's redemption compare-and-set, creates no successor and leaves the predecessor active; a cancellation after a completion committed but before its release leaves the predecessor's supersession and the successor standing, since the same-fingerprint retry still reaches the successor, so it is not otherwise unreachable. A Mission approval always creates its Mission."
    },
    "level": "endpoint",
-   "coverage": "todo",
-   "tests": [],
-   "notes": "D1460 (T-F3): recorded with the cancellation paragraph; assigned to W3 with the unreachable-Mission fix."
+   "coverage": "tested",
+   "tests": [
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "the deferred token response substrate for expansion (@spec expansion#completion-modes, #creation-revalidation, DTR -00, #1177) > cancels a approved deferral at the revocation endpoint: its next poll answers access_denied and no successor exists",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "the deferred token response substrate for expansion under the Mission Record policy with token-revocation off, whose revocation endpoint is the cancellation (@spec expansion#completion-modes, #creation-revalidation, mission-base#lifecycle, DTR -00, #1177, D1460) > cancels a approved deferral at the revocation endpoint: its next poll answers access_denied and no successor exists",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "the deferred token response substrate for expansion (@spec expansion#completion-modes, #creation-revalidation, DTR -00, #1177) > a cancellation that reaches an approved deferral at its completion's redemption compare-and-set wins: the poll answers access_denied, no successor is created, and the existing Mission stays active (@spec deferred-approval#approved-pending, D1460)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "the deferred token response substrate for expansion under the Mission Record policy with token-revocation off, whose revocation endpoint is the cancellation (@spec expansion#completion-modes, #creation-revalidation, mission-base#lifecycle, DTR -00, #1177, D1460) > a cancellation that reaches an approved deferral at its completion's redemption compare-and-set wins: the poll answers access_denied, no successor is created, and the existing Mission stays active (@spec deferred-approval#approved-pending, D1460)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "the deferred token response substrate for expansion (@spec expansion#completion-modes, #creation-revalidation, DTR -00, #1177) > a cancellation after a completion committed but before its release leaves the existing Mission's supersession and the successor standing: the successor stays reachable through the same-fingerprint retry, so it is not otherwise unreachable and is not ended (@spec deferred-approval#approved-pending, expansion#creation-recovery, D1460)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "the deferred token response substrate for expansion under the Mission Record policy with token-revocation off, whose revocation endpoint is the cancellation (@spec expansion#completion-modes, #creation-revalidation, mission-base#lifecycle, DTR -00, #1177, D1460) > a cancellation after a completion committed but before its release leaves the existing Mission's supersession and the successor standing: the successor stays reachable through the same-fingerprint retry, so it is not otherwise unreachable and is not ended (@spec deferred-approval#approved-pending, expansion#creation-recovery, D1460)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    }
+   ],
+   "notes": "D1460 (T-F3), W3-2. The Expansion cancel needed no change. Mutants killed by assertion: an Expansion cancellation that revokes the predecessor, and one after a committed completion that revokes the successor."
   },
   {
    "spec": "draft-mcguinness-oauth-mission-approval.md",
@@ -89068,19 +89202,37 @@
    "assertion": "no-side-effect",
    "observation": {
     "normative": "a cancellation that arrives after the credential's release changes nothing: the delivered credential and its Mission stand",
-    "local": "After a confirmed delivery cancel() changes nothing and the approval answers invalid_grant. No test checks that the delivered credential and the Mission are still usable after the late cancellation."
+    "local": "After a confirmed delivery cancel() changes nothing: the token is sent, the Mission stays active at the same version and its refresh token still issues, and the approval answers invalid_grant."
    },
    "level": "unit",
-   "coverage": "partial",
+   "coverage": "tested",
    "tests": [
     {
      "file": "src/services/authorization-server/test/mission-approval-deferral.test.ts",
      "name": "deferred approval store bounds and cancellation (@spec deferred-approval#queue-pressure, deferred-approval#state-machine) > treats a cancellation after approval but before delivery as redeemed and then cancelled",
      "level": "unit",
      "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
+     "name": "deferred Mission approval state, lifetime, cancellation and queue (@spec deferred-approval#state-machine, deferred-approval#pending-staleness, deferred-approval#queue-pressure) > a delivery that confirms before a cancellation stands: the token is sent, the Mission stays active and keeps issuing, and the late cancellation reverses nothing (@spec deferred-approval#approved-pending, D1460)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/deferred-mission-approval-endpoint.test.ts",
+     "name": "deferred Mission approval state, lifetime, cancellation and queue under the Mission Record policy with token-revocation off, whose revocation endpoint is the cancellation (@spec deferred-approval#state-machine, deferred-approval#pending-staleness, deferred-approval#queue-pressure, mission-base#lifecycle, D1460) > a delivery that confirms before a cancellation stands: the token is sent, the Mission stays active and keeps issuing, and the late cancellation reverses nothing (@spec deferred-approval#approved-pending, D1460)",
+     "level": "endpoint",
+     "surface": "token-endpoint"
+    },
+    {
+     "file": "src/services/authorization-server/test/mission-approval-deferral.test.ts",
+     "name": "deferred approval store bounds and cancellation (@spec deferred-approval#queue-pressure, deferred-approval#state-machine) > a cancellation that wins the redemption ends the Mission created for the request revoked, attributed to the cancelling client; one that loses, comes from another client, or finds that Mission already ended changes no Mission (@spec deferred-approval#approved-pending, D1460)",
+     "level": "unit",
+     "surface": "token-endpoint"
     }
    ],
-   "notes": "D1460 (T-F3): recorded with the cancellation paragraph; the end-to-end witness is assigned to W3."
+   "notes": "D1460 (T-F3): recorded with the cancellation paragraph; the end-to-end witness is assigned to W3. W3-2: tested end to end (mutant: the Mission ended although the compare-and-set was lost)."
   },
   {
    "id": "child-delegation.carryover.no-progressive-drawdown",
@@ -134471,9 +134623,15 @@
      "name": "Child Delegation: the creation_request_id horizon (@spec mission#approval-idempotency, #1915) > retains the key 1 ms before and exactly at reservation + horizon (recovering the child and its approval_event_id) and frees it 1 ms after (a new child, a new approval_event_id) (@spec mission#approval-idempotency, #1915)",
      "level": "endpoint",
      "surface": "approval-ceremony"
+    },
+    {
+     "file": "src/services/authorization-server/test/expansion-endpoint.test.ts",
+     "name": "an Expansion's approval event identifier is allocated at the decision and persisted, never computed from the deferral code its client holds (@spec commitments#disclosure, mission#approval-event, expansion#completion-modes, D1478) > the decision answers an approval_event_id that neither is nor contains the deferral code, and the successor carries exactly it",
+     "level": "endpoint",
+     "surface": "approval-ceremony"
     }
    ],
-   "notes": "Device sessions with the same client inputs get distinct values; reused client keys get new values past their horizon. Only the expansion deferral derives the value from a client-held handle."
+   "notes": "Device sessions with the same client inputs get distinct values; reused client keys get new values past their horizon. W3-2 (D1478, O-46): the Expansion decision allocates 128 random bits; no approval_event_id is derived from a client-held handle. Mutant: apev_ and the deferral code restored."
   },
   {
    "id": "commitments.approval-event.bind-interaction",
