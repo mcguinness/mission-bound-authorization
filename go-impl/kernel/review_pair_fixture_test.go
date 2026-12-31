@@ -62,9 +62,9 @@ func (reviewPairRules) validateProposal(p proposalEntry, target string) error {
 	return validateReviewTarget(p.authorityJSON, target)
 }
 
-func (reviewPairRules) validateCeiling(c ceilingEntry) error {
-	_, err := decodeReviewPair(c.authorityJSON)
-	return err
+func (reviewPairRules) validateCeiling(c ceilingEntry) (string, error) {
+	e, err := decodeReviewPair(c.authorityJSON)
+	return e.Repo, err
 }
 
 func (reviewPairRules) validateCandidate(c candidateEntry, target string) error {

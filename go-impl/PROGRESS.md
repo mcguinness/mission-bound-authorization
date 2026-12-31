@@ -98,6 +98,20 @@ and leaked partial output after a late failure. Existing TestResourceSet and
 TestResourceSetCancellation still cover budget, failure and cancellation.
 AR-01 and AR-07 remain open. No runtime policy changed.
 
+### Phase 5.4 Intake and private derivation
+
+D01 follows U. New wire and programmatic Intents reject any `success_criteria`.
+TestIntentPresence and TestConfiguredSubmitIntentPresence cover admission.
+TestStoredIntentPresence retains historical bytes and commitment checks.
+
+D02 follows both pins. Omission and `[]` map each matching ceiling entry once.
+Keep original submissions distinct. Missing policy fails. Empty policy refuses
+mapping. Nonempty proposals never fall back to mapping. Native narrowing rejects
+the whole result on conflicting currencies for overlapping resource and action
+per U. Undeclared transforms require canonical identity. TestDerivationInterop
+covers 36 cases. The private limit is 64 pairs for one target. Q3 and Q4 still
+need the regional proof and trusted selection. No approval or execution is wired.
+
 ## Architecture remediation register
 
 The [decisions of record](ARCHITECTURE.md#decisions-of-record) originally put
@@ -135,7 +149,7 @@ A trace, fake, green experiment or planned test is not closure.
     `TestResourceSet` and `TestResourceSetCancellation` passed with `go test -race -count=1 ./...` and `go vet ./...`.
   - **Private monetary bounds | Reviewed proof.** `kernel/resource_pair.go`
     takes the exact smaller cap, retaining proposal text on ties. Incompatible
-    currencies skip that pair only. `TestResourceAmounts` covers malformed
+    currencies originally skipped a pair (superseded by Phase 5.4). `TestResourceAmounts` covers malformed
     siblings, precision, mixed ceilings and dropped or widened bounds. Race
     suite and vet passed. No issuer wiring or frozen-reference parity claim.
   - **Private scoped string sets | Bounded proof.** One trusted resource/action/key

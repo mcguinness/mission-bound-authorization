@@ -37,7 +37,7 @@ func TestMissionIntentContextPresenceAndCommitment(t *testing.T) {
 					}
 				}
 				raw := encodeIntent(t, obj)
-				got, err := ParseMissionIntent(raw, intentNow)
+				got, err := parseMissionIntent(raw, intentNow, true)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -46,10 +46,10 @@ func TestMissionIntentContextPresenceAndCommitment(t *testing.T) {
 						t.Fatalf("%s presence lost: %#v", fields[i], got)
 					}
 				}
-				if err := got.Validate(intentNow); err != nil {
+				if err := got.validateAt(intentNow, true); err != nil {
 					t.Fatal(err)
 				}
-				again, err := ParseMissionIntent(encodeIntent(t, got), intentNow)
+				again, err := parseMissionIntent(encodeIntent(t, got), intentNow, true)
 				if err != nil || !reflect.DeepEqual(got, again) {
 					t.Fatalf("roundtrip = %#v, %v; want %#v", again, err, got)
 				}
@@ -79,7 +79,7 @@ func TestMissionIntentContextPresenceAndCommitment(t *testing.T) {
 					} else {
 						changed[name] = values[i]
 					}
-					altered, err := ParseMissionIntent(encodeIntent(t, changed), intentNow)
+					altered, err := parseMissionIntent(encodeIntent(t, changed), intentNow, true)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -112,7 +112,7 @@ func TestMissionIntentContextTypesAndBounds(t *testing.T) {
 			for _, count := range []int{0, 1, 64, 65} {
 				obj := intentObject(t)
 				obj[field] = make([]string, count) // Empty strings are valid prose elements.
-				_, err := ParseMissionIntent(encodeIntent(t, obj), intentNow)
+				_, err := parseMissionIntent(encodeIntent(t, obj), intentNow, true)
 				if (err == nil) != (count <= 64) {
 					t.Fatalf("array length %d: %v", count, err)
 				}
@@ -134,8 +134,11 @@ func TestMissionIntentProgrammaticContext(t *testing.T) {
 			case "success_criteria":
 				m.SuccessCriteria = &items
 			}
+			if field == "success_criteria" && m.Validate(intentNow) == nil {
+				t.Fatal("new Intent accepted retired criteria")
+			}
 			invalid := text == "\xff" || text == "\ufdd0" || text == "\U0010ffff"
-			if err := m.Validate(intentNow); (err != nil) != invalid {
+			if err := m.validateAt(intentNow, true); (err != nil) != invalid {
 				t.Fatalf("%s text %q: %v", field, text, err)
 			}
 		}
@@ -149,7 +152,7 @@ func TestMissionIntentProgrammaticContext(t *testing.T) {
 			} else {
 				m.SuccessCriteria = &items
 			}
-			if err := m.Validate(intentNow); (err == nil) != (count <= 64) {
+			if err := m.validateAt(intentNow, true); (err == nil) != (count <= 64) {
 				t.Fatalf("programmatic array length %d: %v", count, err)
 			}
 		}
@@ -157,12 +160,12 @@ func TestMissionIntentProgrammaticContext(t *testing.T) {
 	m := minimalIntent()
 	var nilSlice []string
 	m.TaskBounds, m.SuccessCriteria = &nilSlice, &nilSlice
-	got, err := ParseMissionIntent(encodeIntent(t, m), intentNow)
+	got, err := parseMissionIntent(encodeIntent(t, m), intentNow, true)
 	if err != nil || got.TaskBounds == nil || got.SuccessCriteria == nil || len(*got.TaskBounds) != 0 || len(*got.SuccessCriteria) != 0 {
 		t.Fatalf("present nil slices must encode as empty arrays: %#v, %v", got, err)
 	}
 	long := strings.Repeat("x", maxIntentBytes)
-	m.Purpose = &long
+	m.Purpose, m.SuccessCriteria = &long, nil
 	if err := m.Validate(intentNow); err != nil {
 		t.Fatalf("context has no semantic string-length/wire cap: %v", err)
 	}

@@ -39,7 +39,7 @@ func validateRecordConsistency[A, P any](r MissionRecord, authority []A, proposa
 	// The original-JSON gate already preserved all Intent fields, including
 	// null/omission facts. Reuse Validate at CREATION, not today's intake time.
 	// Validate has no transport byte cap and still checks all semantic members.
-	if err := r.Intent.Validate(created); err != nil {
+	if err := r.Intent.validateAt(created, true); err != nil {
 		return fmt.Errorf("intent: %w", err)
 	}
 	requested, err := recordTime(r.Intent.ExpiresAt)

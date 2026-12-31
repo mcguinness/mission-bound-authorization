@@ -105,10 +105,11 @@ func TestConfiguredSubmitIntentPresence(t *testing.T) {
 	for _, tc := range fixture.Cases {
 		t.Run(tc.Name, func(t *testing.T) {
 			before := len(host.pending.byID)
-			id, err := host.Submit(t.Context(), []byte(`{"intent":`+string(tc.Intent)+`}`), nil)
-			if tc.Name == "null" {
-				if err == nil || id != "" || len(host.pending.byID) != before {
-					t.Fatalf("null criteria: got %q, %v, pending count %d", id, err, len(host.pending.byID))
+			body := []byte(`{"intent":` + string(tc.Intent) + `}`)
+			id, err := host.Submit(t.Context(), body, nil)
+			if tc.Name != "omitted" {
+				if !errors.Is(err, kernel.ErrSubmissionRequest) || id != "" || len(host.pending.byID) != before {
+					t.Fatalf("retired criteria: got %q, %v, pending count %d", id, err, len(host.pending.byID))
 				}
 				return
 			}
@@ -120,6 +121,21 @@ func TestConfiguredSubmitIntentPresence(t *testing.T) {
 				t.Fatalf("readback: %s, %s, %v", got, proposal, err)
 			}
 		})
+	}
+}
+
+func TestRetiredCriteriaBeforeProposal(t *testing.T) {
+	host, err := NewWithSubmissions(nil, paymentRule(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	intent := strings.Replace(acmeIntent, "2027-", "2099-", 1)
+	for _, value := range []string{`[]`, `["done"]`, `null`, `false`} {
+		body := []byte(`{"intent":{"success_\u0063riteria":` + value + "," + intent[1:] + "}")
+		id, err := host.Submit(t.Context(), body, []byte(`[{}]`))
+		if id != "" || !errors.Is(err, kernel.ErrSubmissionRequest) || len(host.pending.byID) != 0 {
+			t.Fatalf("%s: expected Intent refusal before proposal, got %q, %v", value, id, err)
+		}
 	}
 }
 

@@ -13,6 +13,7 @@ import (
 const pairLimit = 1024
 
 var (
+	errPairConflict    = errors.New("incompatible authority bounds")
 	errPairInvalid     = errors.New("invalid authority pair input")
 	errPairUnsupported = errors.New("unsupported authority pair semantics")
 	errPairEvaluation  = errors.New("authority pair evaluation failed")
@@ -27,7 +28,7 @@ type candidateEntry struct{ authorityJSON }
 
 type pairRules interface {
 	validateProposal(proposalEntry, string) error
-	validateCeiling(ceilingEntry) error
+	validateCeiling(ceilingEntry) (target string, err error)
 	intersect(proposalEntry, ceilingEntry) (string, error)
 	validateCandidate(candidateEntry, string) error
 	contains(authorityJSON, candidateEntry) (bool, error)
@@ -89,13 +90,34 @@ func (h pairHost) derive(ctx context.Context, target string, submitted submitted
 type proposalSet []submittedJSON
 type ceilingSet []policyJSON
 
-var errNoOverlap = errors.New("no authority overlap")
+var (
+	errNoOverlap     = errors.New("no authority overlap")
+	errMappingDenied = errors.New("no mapped authority for target")
+)
 
-// Private single-target proof. Nonempty inputs only, no configured mapping.
-// Bound the Cartesian product before allocating or executing rules.
 const maxPairEvaluations = 64
 
-func (h pairHost) deriveSet(ctx context.Context, target string, submitted proposalSet, policy ceilingSet) (out []candidateEntry, err error) {
+// The host supplies these choices independently of submitted JSON. Without
+// a narrowing declaration only canonically identical pairs may pass.
+type narrowingMode uint8
+
+const (
+	identityOnly narrowingMode = iota
+	nativeNarrowing
+)
+
+// The original private proof explicitly exercises native intersection of
+// two nonempty sets. Never turn its missing operands into a mapping request.
+func (h pairHost) deriveSet(ctx context.Context, target string, submitted proposalSet, policy ceilingSet) ([]candidateEntry, error) {
+	if len(submitted) == 0 || len(policy) == 0 {
+		return nil, errPairInvalid
+	}
+	return h.deriveWithPolicy(ctx, target, submitted, policy, nativeNarrowing)
+}
+
+// A nil ceiling means no trusted policy was supplied. An explicitly empty
+// ceiling is a policy that grants nothing. Neither can yield a candidate.
+func (h pairHost) deriveWithPolicy(ctx context.Context, target string, submitted proposalSet, policy ceilingSet, mode narrowingMode) (out []candidateEntry, err error) {
 	if ctx == nil {
 		return nil, errPairEvaluation
 	}
@@ -107,10 +129,13 @@ func (h pairHost) deriveSet(ctx context.Context, target string, submitted propos
 	if context.Cause(ctx) != nil || !h.configured() {
 		return nil, errPairEvaluation
 	}
-	if target == "" || len(target) > pairLimit || len(submitted) == 0 || len(policy) == 0 || len(submitted) > maxAuthorityProposalEntries {
+	if policy == nil || mode != identityOnly && mode != nativeNarrowing {
+		return nil, errPairEvaluation
+	}
+	if target == "" || len(target) > pairLimit || len(submitted) > maxAuthorityProposalEntries {
 		return nil, errPairInvalid
 	}
-	if len(policy) > maxPairEvaluations/len(submitted) {
+	if len(policy) > maxPairEvaluations/max(1, len(submitted)) {
 		return nil, fmt.Errorf("%w: pair budget exceeded", errPairEvaluation)
 	}
 	proposals := make([]proposalEntry, len(submitted))
@@ -122,18 +147,38 @@ func (h pairHost) deriveSet(ctx context.Context, target string, submitted propos
 			return nil, err
 		}
 	}
-	ceilings := make([]ceilingEntry, len(policy))
-	for i, raw := range policy {
-		if ceilings[i].authorityJSON, err = h.parse(string(raw)); err == nil {
-			err = h.rules.validateCeiling(ceilings[i])
+	mapping := len(submitted) == 0
+	ceilings := make([]ceilingEntry, 0, len(policy))
+	for _, raw := range policy {
+		entry, err := h.parse(string(raw))
+		if err != nil {
+			return nil, err
 		}
+		c := ceilingEntry{entry}
+		key, err := h.rules.validateCeiling(c)
 		if err != nil || context.Cause(ctx) != nil {
 			return nil, err
 		}
+		if mapping {
+			if key != target {
+				continue
+			}
+			p := proposalEntry{entry}
+			if err := h.rules.validateProposal(p, target); err != nil || context.Cause(ctx) != nil {
+				return nil, err
+			}
+			proposals = append(proposals, p)
+		}
+		ceilings = append(ceilings, c)
 	}
-	for _, p := range proposals {
-		for _, c := range ceilings {
-			candidate, err := h.derivePair(ctx, target, p, c)
+	for i, p := range proposals {
+		bounds := ceilings
+		if mapping {
+			// Each selected policy entry maps once, never against its siblings.
+			bounds = ceilings[i : i+1]
+		}
+		for _, c := range bounds {
+			candidate, err := h.derivePair(ctx, target, p, c, mode)
 			if err != nil || context.Cause(ctx) != nil {
 				return nil, err
 			}
@@ -143,13 +188,25 @@ func (h pairHost) deriveSet(ctx context.Context, target string, submitted propos
 		}
 	}
 	if len(out) == 0 {
+		if mapping {
+			return nil, errMappingDenied
+		}
 		return nil, errNoOverlap
 	}
 	return out, nil
 }
 
-func (h pairHost) derivePair(ctx context.Context, target string, p proposalEntry, c ceilingEntry) (candidateEntry, error) {
+func (h pairHost) derivePair(ctx context.Context, target string, p proposalEntry, c ceilingEntry, mode narrowingMode) (candidateEntry, error) {
+	if mode == identityOnly {
+		if p.canonical != c.canonical {
+			return candidateEntry{}, nil
+		}
+		return h.checkCandidate(target, p, c, p.originalJSON)
+	}
 	raw, err := h.rules.intersect(p, c)
+	if errors.Is(err, errPairConflict) {
+		return candidateEntry{}, err
+	}
 	if err != nil {
 		return candidateEntry{}, fmt.Errorf("%w: %w", errPairEvaluation, err)
 	}

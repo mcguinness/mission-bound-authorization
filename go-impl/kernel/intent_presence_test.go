@@ -48,7 +48,7 @@ func TestIntentPresence(t *testing.T) {
 			if err != nil || !ok {
 				t.Fatalf("original Intent commitment: %v, %v", ok, err)
 			}
-			if tc.Name == "null" {
+			if tc.Name != "omitted" {
 				rejectIntent(t, tc.Intent)
 				return
 			}

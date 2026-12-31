@@ -162,17 +162,9 @@ Compare the frozen OAuth binding at `:1732-1855,3751-3789` with the reference
 
 ## Decisions still needed
 
-- Distinguish an omitted proposal from `[]`. C22 retains both cases separately;
-  `kernel/record_validation.go:28-29` refuses a present empty proposal. Frozen
-  `derive.ts:222-227` and `kernel/kernel.ts:662-666` treat it as absent, which
-  can select configured authority and omit the proposal hash. Decide before
-  enabling mapping. This is separate from an empty ceiling or empty result.
-- Decide whether new Go intake should follow current TS and refuse any present
-  `success_criteria`. Preserve historical verification for empty and populated arrays.
-- Resolve whole-request currency refusal before integration. Frozen TS selects
-  the ceiling currency, current TS refuses the request, and the private Go
-  pair reports no overlap. Test a valid sibling in either order. Delegation
-  omission versus narrowing also remains open.
+- [Phase 5.4](PROGRESS.md#phase-54-intake-and-private-derivation) separates new intake from historical verification and resolves private mapping and currency conflicts.
+  Decide how durable approval commits an explicit `[]`. C22 still refuses it.
+  Delegation omission versus narrowing remains open.
 - Decide empty-ceiling semantics and catalog coverage before adopting any
   configuration loader. The withdrawn C23a experiment accepted an empty array and checked
   only two known non-amount-bearing actions. The frozen deployment loader

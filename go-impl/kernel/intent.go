@@ -63,7 +63,7 @@ type MissionIntent struct {
 	// interpretation that two requests mean roughly the same thing.
 	// Pointers with omitzero omit nil without discarding present empty values.
 	TaskBounds *[]string `json:"task_bounds,omitzero"`
-	// SuccessCriteria describe completion to a human, never authorize an action.
+	// SuccessCriteria preserves historical commitments. New Intents must omit it.
 	SuccessCriteria *[]string `json:"success_criteria,omitzero"`
 	// Purpose is a configured-mapping lookup key, not permission. It is inert
 	// after approval. The draft calls this a URI; the frozen validator accepts
@@ -91,14 +91,18 @@ func ParseMissionIntent(data []byte, now time.Time) (MissionIntent, error) {
 	if len(data) > maxIntentBytes {
 		return MissionIntent{}, fmt.Errorf("intent exceeds %d bytes", maxIntentBytes)
 	}
-	return parseMissionIntent(data, now)
+	return parseMissionIntent(data, now, false)
 }
 
-func parseMissionIntent(data []byte, now time.Time) (MissionIntent, error) {
-	// The generic core gate checks I-JSON, not the Intent schema. Its decoded
-	// value is deliberately unused: struct fields below own the domain types.
-	if _, err := core.ParseStrict(data); err != nil {
+func parseMissionIntent(data []byte, now time.Time, recorded bool) (MissionIntent, error) {
+	value, err := core.ParseStrict(data)
+	if err != nil {
 		return MissionIntent{}, err
+	}
+	// Check decoded names before typed decoding can conflate null and absence.
+	obj, _ := value.(map[string]any)
+	if _, present := obj["success_criteria"]; present && !recorded {
+		return MissionIntent{}, fmt.Errorf("%w: unknown Intent member success_criteria", errSubmissionRequest)
 	}
 	var intent MissionIntent
 	// Keep the schema in MissionIntent's tags. Typed hooks reject null before
@@ -123,11 +127,15 @@ func parseMissionIntent(data []byte, now time.Time) (MissionIntent, error) {
 // a large internal value can be valid without being admissible as a submission.
 // No validation result authenticates a caller or grants authority.
 func (m MissionIntent) Validate(now time.Time) error {
+	return m.validateAt(now, false)
+}
+
+func (m MissionIntent) validateAt(now time.Time, recorded bool) error {
 	data, err := json.Marshal(m)
 	if err != nil {
 		return err
 	}
-	_, err = parseMissionIntent(data, now)
+	_, err = parseMissionIntent(data, now, recorded)
 	return err
 }
 

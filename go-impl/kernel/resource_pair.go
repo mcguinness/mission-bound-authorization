@@ -63,6 +63,7 @@ type resourcePairEntry struct {
 
 var pairDecimal = regexp.MustCompile(`^[0-9]+(\.[0-9]{1,18})?$`)
 var pairCurrency = regexp.MustCompile(`^[A-Z]{3}$`)
+var errPairCurrencyConflict = fmt.Errorf("%w: amount currencies differ", errPairConflict)
 
 // Keep the wire value for output. Parse only the comparison value, never a float.
 func (e resourcePairEntry) amount() (*big.Rat, string, error) {
@@ -104,8 +105,12 @@ func (r resourcePairRules) validateProposal(p proposalEntry, target string) erro
 	return r.validate(p.authorityJSON, target)
 }
 
-func (r resourcePairRules) validateCeiling(c ceilingEntry) error {
-	return r.validate(c.authorityJSON, "")
+func (r resourcePairRules) validateCeiling(c ceilingEntry) (string, error) {
+	var e resourcePairEntry
+	if json.Unmarshal([]byte(c.originalJSON), &e) != nil {
+		return "", errPairInvalid
+	}
+	return e.Resource, r.validateEntry(e, "")
 }
 
 func (r resourcePairRules) validateCandidate(c candidateEntry, target string) error {
@@ -114,7 +119,14 @@ func (r resourcePairRules) validateCandidate(c candidateEntry, target string) er
 
 func (r resourcePairRules) validate(entry authorityJSON, target string) error {
 	var e resourcePairEntry
-	if json.Unmarshal([]byte(entry.originalJSON), &e) != nil || e.Type != MissionResourceAccess ||
+	if json.Unmarshal([]byte(entry.originalJSON), &e) != nil {
+		return errPairInvalid
+	}
+	return r.validateEntry(e, target)
+}
+
+func (r resourcePairRules) validateEntry(e resourcePairEntry, target string) error {
+	if e.Type != MissionResourceAccess ||
 		!slices.Contains(r.targets[:], e.Resource) || e.Resource == "" ||
 		target != "" && e.Resource != target || len(e.Actions) < 1 || len(e.Actions) > 4 {
 		return fmt.Errorf("%w: invalid resource entry fields or target", errPairInvalid)
@@ -182,10 +194,10 @@ func (r resourcePairRules) intersect(p proposalEntry, c ceilingEntry) (string, e
 	if err != nil {
 		return "", err
 	}
-	cap := a.Constraints["max_amount"]
 	if requested != nil && ceiling != nil && unit != policyUnit {
-		return "", nil
+		return "", errPairCurrencyConflict
 	}
+	cap := a.Constraints["max_amount"]
 	if requested == nil || ceiling != nil && requested.Cmp(ceiling) > 0 {
 		cap = b.Constraints["max_amount"]
 	}

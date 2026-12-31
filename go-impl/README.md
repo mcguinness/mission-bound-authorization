@@ -14,7 +14,8 @@ Pending data stays in memory for the issuer's lifetime. Use a bounded workload a
 | Private derivation through `48be6b7dd` | Narrow Resource Access entries for one target and check both inputs. A test-only `code_review` model exercises the same host. |
 | Opt-in M3 (`c615935ef`) | Submit and read back east and west. Mixed payment and review admission is tested separately. Discovery metadata remains private. |
 
-**Next** Review D01 and D02 in the [implementation queue](PORT_PLAN.md#open-decisions) before changing intake or derivation. The [Intent](PROGRESS.md#phase-52-intent-and-proposal-presence) and [authority](PROGRESS.md#phase-53-authority-derivation) comparisons record the differences. The subsequent private demonstration will derive east alone from an independent ceiling. One region cannot satisfy the two-region task.
+[Phase 5.4](PROGRESS.md#phase-54-intake-and-private-derivation) rejects `success_criteria` on new Intents. In private derivation, both omission and `[]` can produce candidates from trusted policy. Submit preserves the distinction and grants no authority.
+**Next** Demonstrate that an independent east-only ceiling leaves west unsatisfied in the two-region task.
 
 ## Keep schema extensions compatible
 

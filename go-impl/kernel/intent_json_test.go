@@ -25,7 +25,7 @@ func TestIntentTypedDecodingRefusesNullBeforeConversion(t *testing.T) {
 		{`"success_criteria":["",null]`, "string must not be null"},
 	} {
 		t.Run(tc.member, func(t *testing.T) {
-			got, err := ParseMissionIntent([]byte(base+","+tc.member+"}"), intentNow)
+			got, err := parseMissionIntent([]byte(base+","+tc.member+"}"), intentNow, true)
 			if err == nil || !strings.Contains(err.Error(), tc.reason) || !reflect.DeepEqual(got, MissionIntent{}) {
 				t.Fatalf("parse = %#v, %v; want zero Intent and %q refusal", got, err, tc.reason)
 			}
@@ -38,7 +38,7 @@ func TestIntentTypedDecodingRefusesNullBeforeConversion(t *testing.T) {
 func TestIntentTypedDecodingKeepsPresentEmptyContext(t *testing.T) {
 	base := strings.TrimSuffix(string(encodeIntent(t, minimalIntent())), "}")
 	data := []byte(base + `,"purpose":"","task_bounds":[""],"success_criteria":[]}`)
-	got, err := ParseMissionIntent(data, intentNow)
+	got, err := parseMissionIntent(data, intentNow, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestIntentTypedDecodingKeepsPresentEmptyContext(t *testing.T) {
 	}
 	// Existing C06 tests also compare canonical bytes and commitments for all
 	// omission/presence combinations. This checks the repaired path roundtrips.
-	again, err := ParseMissionIntent(encodeIntent(t, got), intentNow)
+	again, err := parseMissionIntent(encodeIntent(t, got), intentNow, true)
 	if err != nil || !reflect.DeepEqual(got, again) {
 		t.Fatalf("roundtrip = %#v, %v; want %#v", again, err, got)
 	}

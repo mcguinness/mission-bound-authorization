@@ -28,7 +28,7 @@ func TestMissionIntentLanguageRoundtrip(t *testing.T) {
 			obj["goal_lang"] = tag
 			// All optional members must survive together, not only in isolation.
 			obj["purpose"], obj["task_bounds"] = "urn:acme:pay", []string{}
-			obj["success_criteria"], obj["requested_derivation_limit"] = []string{"Invoices reconciled"}, 200
+			obj["requested_derivation_limit"] = 200
 			raw := encodeIntent(t, obj)
 			got, err := ParseMissionIntent(raw, intentNow)
 			if err != nil || got.GoalLang == nil || *got.GoalLang != tag {

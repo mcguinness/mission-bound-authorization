@@ -7,6 +7,7 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"mission-bound-authorization/core"
@@ -42,12 +43,22 @@ func TestResourceAmounts(t *testing.T) {
 		}
 	}
 	p := proposalSet{submittedJSON(high)}
-	c := ceilingSet{policyJSON(usd), policyJSON(low)}
-	if got, err := h.deriveSet(t.Context(), pairBilling, p, c[:1]); got != nil || !errors.Is(err, errNoOverlap) {
-		t.Fatalf("mixed units: %#v, %v", got, err)
+	c := ceilingSet{policyJSON(low)}
+	if got, err := h.deriveSet(t.Context(), pairBilling, p, ceilingSet{c[0], policyJSON(usd)}); got != nil ||
+		!errors.Is(err, errPairCurrencyConflict) || errors.Is(err, errNoOverlap) || errors.Is(err, errPairEvaluation) {
+		t.Fatalf("want currency conflict with no candidates: %#v, %v", got, err)
 	}
-	if got, err := h.deriveSet(t.Context(), pairBilling, p, c); err != nil || len(got) != 1 || got[0].originalJSON != low {
-		t.Fatalf("expected only EUR match: %#v, %v", got, err)
+	for _, disjoint := range []string{
+		strings.Replace(usd, pairBilling, pairRepo, 1),
+		strings.Replace(usd, `"pay"`, `"read"`, 1),
+	} {
+		if got, err := h.deriveSet(t.Context(), pairBilling, p, ceilingSet{policyJSON(disjoint)}); got != nil || !errors.Is(err, errNoOverlap) {
+			t.Fatalf("disjoint currencies: %#v, %v", got, err)
+		}
+		got, err := h.deriveSet(t.Context(), pairBilling, p, ceilingSet{policyJSON(disjoint), c[0]})
+		if err != nil || len(got) != 1 || got[0].originalJSON != low {
+			t.Fatalf("want only matching sibling: %#v, %v", got, err)
+		}
 	}
 	for _, raw := range []string{`null`, `{}`, `{"amount":1,"currency":"EUR"}`, `{"amount":"1","currency":"eur"}`,
 		`{"amount":"1","currency":"EUR\n"}`, `{"amount":"1","currency":"EUR","extra":true}`,
