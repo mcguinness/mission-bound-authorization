@@ -356,6 +356,67 @@ describe("an Expansion successor keeps its predecessor's renewal constraints (@s
   });
 });
 
+describe("an Expansion deferral cancelled in its crash window, under a none predecessor (@spec deferred-approval#approved-pending, expansion#creation-recovery, mission-base#lineage, D1460)", () => {
+  it("a cancellation after the completion committed and before its release leaves a none successor reachable: the same-fingerprint retry delivers it, 200 with no refresh token", async () => {
+    const pred = await issueMission(NONE_AGENT, readOnly());
+    const creationRequestId = crypto.randomUUID();
+    const opened = await tokenAs(NONE_AGENT, pred.keys, expansionRequest(pred, creationRequestId));
+    const code = opened.body.deferral_code as string;
+    expect(typeof code, JSON.stringify(opened.body)).toBe("string");
+    const approvalEventId = `apev-renewal-successors-${apev++}`;
+    as.expansionDeferrals.approve(code, {
+      approver: { iss: issuer, sub: "bob" },
+      authentication: FIXTURE_BROWSER_LOGIN,
+      approvalEventId,
+      approvedUntil: FAR_EXP,
+    });
+    // FAILPOINT: publication throws right after the completion commits, before its release.
+    const kernelAny = as.kernel as unknown as {
+      opts: { onLifecycleCommit?: ((c: { id: string; event_id?: string; committed_at: string }) => void) | undefined };
+    };
+    const realHook = kernelAny.opts.onLifecycleCommit;
+    kernelAny.opts.onLifecycleCommit = () => {
+      throw new Error("failpoint: crash before publication");
+    };
+    try {
+      const crashed = await tokenAs(NONE_AGENT, pred.keys, { grant_type: DEFERRED_GRANT_TYPE, deferral_code: code });
+      expect(crashed.status, JSON.stringify(crashed.body)).not.toBe(200);
+    } finally {
+      kernelAny.opts.onLifecycleCommit = realHook;
+    }
+    try {
+      expect(as.kernel.db.prepare("SELECT redeemed, completion_released FROM expansion_deferrals WHERE deferral_code = ?").get(code)).toEqual({
+        redeemed: 1,
+        completion_released: 0,
+      });
+      const successor = as.kernel.successorByApprovalEvent(pred.missionId, approvalEventId);
+      expect(successor?.state).toBe("active");
+      expect(as.kernel.renewalOf(successor?.id as string)?.form).toBe("none");
+      const revoked = await fetch(`${issuer}/token/revocation`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          token: code,
+          token_type_hint: "urn:ietf:params:oauth:token-type:deferral-code",
+          ...(await clientAuth(NONE_AGENT)),
+        }).toString(),
+      });
+      expect(revoked.status).toBe(200);
+      const polled = await tokenAs(NONE_AGENT, pred.keys, { grant_type: DEFERRED_GRANT_TYPE, deferral_code: code });
+      expect(polled.body.error, JSON.stringify(polled.body)).toBe("access_denied");
+      expect(as.kernel.get(pred.missionId)?.termination?.reason).toBe("superseded");
+      const retried = await tokenAs(NONE_AGENT, pred.keys, expansionRequest(pred, creationRequestId));
+      expect(retried.status, JSON.stringify(retried.body)).toBe(200);
+      expect(retried.body.mission_id).toBe(successor?.id);
+      expect(typeof retried.body.access_token).toBe("string");
+      expect(retried.body).not.toHaveProperty("refresh_token");
+      expect(as.kernel.get(successor?.id as string)?.state).toBe("active");
+    } finally {
+      as.kernel.publishPendingCommits();
+    }
+  });
+});
+
 describe("a Child Mission is evaluated for the child's own client (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411)", () => {
   it("a child client issued no refresh tokens that the policy lets end its own Missions redeems its child grant 200 with no refresh token (@spec mission-base#creation-paths, #2095, D1411)", async () => {
     const parent = await issueMission(SHIPPED);
