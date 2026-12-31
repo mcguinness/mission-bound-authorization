@@ -3285,6 +3285,67 @@ describe(
       as.kernel.publishPendingCommits();
     }
   });
+
+  it("a cancellation that reaches an approved deferral at its completion's redemption compare-and-set wins: the poll answers access_denied, no successor is created, and the existing Mission stays active (@spec deferred-approval#approved-pending, D1460)", async () => {
+    const { pred, code } = await openDeferral();
+    approveDeferral(code);
+    const store = as.expansionDeferrals;
+    const clientId = (as.kernel.db.prepare("SELECT client_id FROM expansion_deferrals WHERE deferral_code = ?").get(code) as { client_id: string })
+      .client_id;
+    const redeem = store.redeem.bind(store);
+    let cancelled: boolean | undefined;
+    const raced = vi.spyOn(store, "redeem").mockImplementationOnce((deferralCode, activation) => {
+      cancelled = store.cancel(deferralCode, clientId);
+      return redeem(deferralCode, activation);
+    });
+    const missionCountBefore = as.kernel.allMissions().length;
+    let polled: Awaited<ReturnType<typeof read>>;
+    try {
+      polled = await read(await pollExpansion(code));
+    } finally {
+      raced.mockRestore();
+    }
+    expect(cancelled).toBe(true);
+    expect(polled.status, JSON.stringify(polled)).toBe(400);
+    expect(polled.error).toBe("access_denied");
+    expect(polled.access_token).toBeUndefined();
+    expect(as.kernel.allMissions().length).toBe(missionCountBefore);
+    expect(as.kernel.get(pred.missionId)?.state).toBe("active");
+  });
+
+  it("a cancellation after a completion committed but before its release leaves the existing Mission's supersession and the successor standing: the successor stays reachable through the same-fingerprint retry, so it is not otherwise unreachable and is not ended (@spec deferred-approval#approved-pending, expansion#creation-recovery, D1460)", async () => {
+    const { pred, creationRequestId, code } = await openDeferral();
+    approveDeferral(code);
+    const kernelAny = as.kernel as unknown as {
+      opts: { onLifecycleCommit?: (c: { id: string; event_id?: string; committed_at: string }) => void };
+    };
+    const realHook = kernelAny.opts.onLifecycleCommit;
+    kernelAny.opts.onLifecycleCommit = () => {
+      throw new Error("failpoint: crash before publication");
+    };
+    try {
+      expect((await pollExpansion(code)).status).not.toBe(200);
+    } finally {
+      kernelAny.opts.onLifecycleCommit = realHook;
+    }
+    try {
+      const approvalEventId = (as.kernel.db.prepare("SELECT approval_event_id FROM expansion_deferrals WHERE deferral_code = ?").get(code) as {
+        approval_event_id: string;
+      }).approval_event_id;
+      const successor = as.kernel.successorByApprovalEvent(pred.missionId, approvalEventId);
+      expect(successor?.state).toBe("active");
+      expect((await revokeDeferral(code)).status).toBe(200);
+      expect((await read(await pollExpansion(code))).error).toBe("access_denied");
+      expect(as.kernel.get(successor?.id as string)?.state).toBe("active");
+      expect(as.kernel.get(pred.missionId)?.termination?.reason).toBe("superseded");
+      const retried = await initiate(pred.accessToken, creationRequestId, "deferred");
+      expect(retried.status, JSON.stringify(retried)).toBe(200);
+      expect(retried.mission_id).toBe(successor?.id);
+      expect(typeof retried.access_token).toBe("string");
+    } finally {
+      as.kernel.publishPendingCommits();
+    }
+  });
   },
 );
 }

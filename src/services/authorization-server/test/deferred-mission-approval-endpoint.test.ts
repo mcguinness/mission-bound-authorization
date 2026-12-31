@@ -404,6 +404,14 @@ async function resolve(deferralCode: string, keys: Keys, client: string = AGENT)
 
 const missionCount = () => as.kernel.allMissions().length;
 
+/** The Mission the approval behind `deferralCode` created. */
+const deferredMissionId = (deferralCode: string): string =>
+  (
+    as.missionApprovalDeferrals?.db
+      .prepare("SELECT mission_id FROM mission_approval_deferrals WHERE deferral_code = ?")
+      .get(deferralCode) as { mission_id: string }
+  ).mission_id;
+
 const RECORD_POLICY_PORT = 14303;
 /** The Mission lifetime a request carries on the record-policy assembly, which requires it; empty elsewhere. */
 let recordPolicyLifetime: Record<string, string> = {};
@@ -1086,12 +1094,20 @@ describe(
     const r = await poll(approved, keys);
     expect(r.body.error).toBe("access_denied");
     expect(r.body).not.toHaveProperty("access_token");
-    // The approval created its Mission and nothing was delivered for it: no
-    // grant is bound. Ending that unreachable Mission is T-F3's, assigned to
-    // W3 (D1460); until then it stays active.
+    // @spec deferred-approval#approved-pending (T-F3, D1460): the approval
+    // created its Mission and nothing was delivered for it, so the winning
+    // cancellation ends it `revoked`, attributed to the cancelling client.
     if (done?.outcome !== "approved") throw new Error("not approved");
     expect(missionCount()).toBe(before + 1);
-    expect(as.kernel.get(done.mission.id)).toMatchObject({ state: "active", grant_id: null });
+    expect(as.kernel.get(done.mission.id)).toMatchObject({ state: "terminated", termination: { reason: "revoked" }, grant_id: null });
+    expect(as.kernel.transitionAttributions(done.mission.id).at(-1)).toMatchObject({
+      cause: "request",
+      operation: "revoke",
+      actingParty: { id: AGENT, kind: "client" },
+    });
+    const later = await poll(approved, keys);
+    expect(later.body.error).toBe("access_denied");
+    expect(later.body).not.toHaveProperty("access_token");
   });
 
   it("serializes a cancellation with the resolving poll's release: a revocation that lands while the delivery is in flight leaves the claim unable to confirm, so no token is sent and every later poll answers access_denied (@spec deferred-approval#state-machine, D1460)", async () => {
@@ -1123,6 +1139,75 @@ describe(
     expect(again.body.error).toBe("access_denied");
     expect(again.body).not.toHaveProperty("access_token");
     expect(missionCount()).toBe(before + 1);
+    // @spec deferred-approval#approved-pending (T-F3): the cancellation won,
+    // so the Mission the poll created, though the mint bound its grant, ends.
+    const missionId = deferredMissionId(deferralCode);
+    expect(as.kernel.get(missionId)?.grant_id).toEqual(expect.any(String));
+    expect(as.kernel.get(missionId)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+  });
+
+  it("a cancellation that reaches the redemption compare-and-set before the delivery's confirmation wins: no token is sent, and the Mission created for the request, its token minted but never sent, ends revoked (@spec deferred-approval#approved-pending, D1460)", async () => {
+    useRoot(rootDoc());
+    const keys = await newKeys();
+    const deferralCode = await openDeferral(keys);
+    const store = as.missionApprovalDeferrals as NonNullable<typeof as.missionApprovalDeferrals>;
+    const confirm = store.confirmDelivery.bind(store);
+    let cancelled: boolean | undefined;
+    const raced = vi.spyOn(store, "confirmDelivery").mockImplementationOnce((code, delivery) => {
+      cancelled = store.cancel(code, AGENT);
+      return confirm(code, delivery);
+    });
+    let res: Awaited<ReturnType<typeof poll>>;
+    try {
+      res = await poll(deferralCode, keys);
+    } finally {
+      raced.mockRestore();
+    }
+    expect(cancelled).toBe(true);
+    expect(res.status, JSON.stringify(res.body)).toBe(400);
+    expect(res.body.error).toBe("access_denied");
+    expect(res.body).not.toHaveProperty("access_token");
+    const missionId = deferredMissionId(deferralCode);
+    expect(as.kernel.get(missionId)?.grant_id).toEqual(expect.any(String));
+    expect(as.kernel.get(missionId)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+    const again = await poll(deferralCode, keys);
+    expect(again.body.error).toBe("access_denied");
+    expect(again.body).not.toHaveProperty("access_token");
+  });
+
+  it("a delivery that confirms before a cancellation stands: the token is sent, the Mission stays active and keeps issuing, and the late cancellation reverses nothing (@spec deferred-approval#approved-pending, D1460)", async () => {
+    useRoot(rootDoc());
+    const keys = await newKeys();
+    const deferralCode = await openDeferral(keys);
+    const store = as.missionApprovalDeferrals as NonNullable<typeof as.missionApprovalDeferrals>;
+    const confirm = store.confirmDelivery.bind(store);
+    let cancelled: boolean | undefined;
+    const raced = vi.spyOn(store, "confirmDelivery").mockImplementationOnce((code, delivery) => {
+      const settled = confirm(code, delivery);
+      cancelled = store.cancel(code, AGENT);
+      return settled;
+    });
+    let res: Awaited<ReturnType<typeof poll>>;
+    try {
+      res = await poll(deferralCode, keys);
+    } finally {
+      raced.mockRestore();
+    }
+    expect(cancelled).toBe(false);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(typeof res.body.access_token).toBe("string");
+    const missionId = res.body.mission_id as string;
+    expect(deferredMissionId(deferralCode)).toBe(missionId);
+    const version = as.kernel.get(missionId)?.version;
+    // The wire cancellation after the delivery answers 200 and changes nothing.
+    expect((await revoke(deferralCode)).status).toBe(200);
+    expect(as.kernel.get(missionId)).toMatchObject({ state: "active", version });
+    const again = await poll(deferralCode, keys);
+    expect(again.body.error).toBe("invalid_grant");
+    expect(again.body).not.toHaveProperty("access_token");
+    const refreshed = await tokenRequest({ grant_type: "refresh_token", refresh_token: res.body.refresh_token as string }, keys);
+    expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200);
+    expect((decodeJwt(refreshed.body.access_token as string) as { mission?: { id?: string } }).mission?.id).toBe(missionId);
   });
 
   it("bounds a client's pending approvals and refuses further submissions until the queue drains", async () => {

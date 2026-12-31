@@ -422,6 +422,62 @@ describe("deferred approval store bounds and cancellation (@spec deferred-approv
     expect(store.poll(racing, presenter)).toEqual({ error: "access_denied" });
   });
 
+  it("a cancellation that wins the redemption ends the Mission created for the request revoked, attributed to the cancelling client; one that loses, comes from another client, or finds that Mission already ended changes no Mission (@spec deferred-approval#approved-pending, D1460)", async () => {
+    const { kernel, store } = setup();
+    const approved = async () => {
+      const code = open(store);
+      const done = await store.completeByPolicy(code);
+      if (done.outcome !== "approved") throw new Error(done.outcome);
+      return { code, missionId: done.mission.id };
+    };
+    const ended = (id: string) => kernel.get(id);
+
+    // Before any poll: another client's cancellation changes nothing; the bound client's wins.
+    const idle = await approved();
+    expect(store.cancel(idle.code, "svc-other")).toBe(false);
+    expect(ended(idle.missionId)?.state).toBe("active");
+    expect(store.cancel(idle.code, "svc-agent")).toBe(true);
+    expect(ended(idle.missionId)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+    expect(kernel.transitionAttributions(idle.missionId)).toEqual([
+      expect.objectContaining({ cause: "request", operation: "revoke", actingParty: { id: "svc-agent", kind: "client" } }),
+    ]);
+
+    // While a delivery is claimed: the cancellation wins, the claim cannot confirm.
+    const claimed = await approved();
+    const inFlight = store.poll(claimed.code, presenter);
+    if (!("delivery" in inFlight)) throw new Error("no claim");
+    expect(store.cancel(claimed.code, "svc-agent")).toBe(true);
+    expect(ended(claimed.missionId)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+    expect(store.confirmDelivery(claimed.code, inFlight.delivery)).toBe("cancelled");
+
+    // A suspended Mission is ended too: nothing was delivered for it.
+    const suspended = await approved();
+    kernel.transition(suspended.missionId, "suspend");
+    expect(store.cancel(suspended.code, "svc-agent")).toBe(true);
+    expect(ended(suspended.missionId)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+
+    // The delivery confirmed first: the cancellation loses and the Mission stays active.
+    const delivered = await approved();
+    const claim = store.poll(delivered.code, presenter);
+    if (!("delivery" in claim)) throw new Error("no claim");
+    expect(store.confirmDelivery(delivered.code, claim.delivery)).toBe("confirmed");
+    const version = ended(delivered.missionId)?.version;
+    expect(store.cancel(delivered.code, "svc-agent")).toBe(false);
+    expect(ended(delivered.missionId)).toMatchObject({ state: "active", version });
+    expect(kernel.transitionAttributions(delivered.missionId)).toEqual([]);
+
+    // A Mission that already ended keeps its own ending; the cancellation still settles the approval.
+    const completed = await approved();
+    kernel.transition(completed.missionId, "complete");
+    let settled: boolean | undefined;
+    expect(() => {
+      settled = store.cancel(completed.code, "svc-agent");
+    }).not.toThrow();
+    expect(settled).toBe(true);
+    expect(ended(completed.missionId)).toMatchObject({ state: "terminated", termination: { reason: "completed" } });
+    expect(store.poll(completed.code, presenter)).toEqual({ error: "access_denied" });
+  });
+
   it("refuses a human direct approval of evidence-bearing submissions without verified facts, and records the facts it is given", async () => {
     const { kernel, store } = setup();
     const evidence = [{ type: "urn:test:unregistered-evidence", assertion: "artifact" }];
