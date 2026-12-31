@@ -19,10 +19,12 @@ func TestSubmissionInterop(t *testing.T) {
 		t.Fatal(err)
 	}
 	var cases []struct {
-		Name     string         `json:"name"`
-		Frozen   string         `json:"frozen"`
-		Current  string         `json:"current"`
-		Proposal jsontext.Value `json:"proposal"`
+		Name         string         `json:"name"`
+		Frozen       string         `json:"frozen"`
+		Current      string         `json:"current"`
+		FrozenError  string         `json:"frozenError"`
+		CurrentError string         `json:"currentError"`
+		Proposal     jsontext.Value `json:"proposal"`
 	}
 	if err := json.Unmarshal(data, &cases, json.RejectUnknownMembers(true)); err != nil {
 		t.Fatal(err)
@@ -41,7 +43,7 @@ func TestSubmissionInterop(t *testing.T) {
 		t.Fatal(err)
 	}
 	tenant := submissionConfig{
-		Type: model.Type, TargetMember: model.Target, Policy: model.Policy,
+		Type: model.Type, targetMember: model.Target, Policy: model.Policy,
 		MaxInputBytes: authorityCELInputLimit,
 		Schema:        string(model.Schema),
 	}
@@ -71,8 +73,7 @@ func TestSubmissionInterop(t *testing.T) {
 				var schema *jsonschema.ValidationError
 				if err != nil && !errors.As(err, &schema) && !errors.Is(err, errSubmissionDenied) &&
 					!strings.Contains(err.Error(), "denied by payment intake policy") &&
-					!strings.Contains(err.Error(), "unsupported submission type") &&
-					!strings.Contains(err.Error(), "not an exact Intent target") {
+					!errors.Is(err, errSubmissionDetails) && !errors.Is(err, errSubmissionRequest) {
 					t.Fatalf("%s unexpected failure: %v", path, err)
 				}
 				if (want != "accept" && want != "reject") || (err == nil) != (want == "accept") {
@@ -87,7 +88,25 @@ func TestSubmissionInterop(t *testing.T) {
 			}
 			err := host.validate(t.Context(), c.Proposal, targets)
 			check("configured", want, err)
+			// Frozen TS has no deployment-defined types. Its codes are
+			// checked by the TS runner, not inferred from the legacy helper.
+			if c.Current == "reject" {
+				var got string
+				switch {
+				case errors.Is(err, errSubmissionDetails):
+					got = "invalid_authorization_details"
+				case errors.Is(err, errSubmissionRequest):
+					got = "invalid_request"
+				}
+				if got == "" || got != c.CurrentError {
+					t.Errorf("configured want %s, got %v", c.CurrentError, err)
+				}
+			}
 			switch c.Name {
+			case "tenant-wrong-outside", "cap-read-outside":
+				if !errors.Is(err, errSubmissionDenied) {
+					t.Fatalf("want policy denial before target check, got %v", err)
+				}
 			case "tenant", "tenant-wrong":
 				check("schema only", "accept", structure.validate(t.Context(), c.Proposal, targets))
 				if c.Name == "tenant-wrong" && !errors.Is(err, errSubmissionDenied) {
@@ -101,7 +120,8 @@ func TestSubmissionInterop(t *testing.T) {
 			}
 		})
 	}
-	for _, name := range []string{"payment", "tenant", "tenant-first", "tenant-last", "tenant-wrong", "tenant-action", "tenant-missing-actions", "unknown-last", "malformed-last"} {
+	for _, name := range []string{"payment", "tenant", "tenant-first", "tenant-last", "tenant-wrong", "tenant-action", "tenant-missing-actions",
+		"unknown-last", "malformed-last", "tenant-target", "tenant-wrong-outside", "tenant-action-outside", "cap-read-outside", "unknown-outside", "plain-wrong-target", "wrong-target", "injected-targets"} {
 		if !seen[name] {
 			t.Errorf("missing required case %q", name)
 		}

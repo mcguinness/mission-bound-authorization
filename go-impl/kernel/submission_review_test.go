@@ -22,7 +22,7 @@ func TestSubmissionReview(t *testing.T) {
 	targets := []string{billing, repo}
 	paymentConfig := paymentSubmissionTestConfig(t)
 	reviewConfig := submissionConfig{
-		Type: "code_review", TargetMember: "repo", MaxInputBytes: authorityCELInputLimit,
+		Type: "code_review", targetMember: "repo", MaxInputBytes: authorityCELInputLimit,
 		Schema: proposalArtifact(t, "code_review-submission", ".schema.json"),
 		Policy: proposalArtifact(t, "code_review", ".cel"),
 	}
@@ -32,6 +32,7 @@ func TestSubmissionReview(t *testing.T) {
 	}
 	withoutTests := strings.Replace(review, `["lint", "tests"]`, `["lint"]`, 1)
 	wrongRepo := strings.Replace(review, `"repo": "`+repo+`"`, `"repo": "`+repo+`-other", "resource": "`+repo+`"`, 1)
+	foreignResource := strings.Replace(review, `"repo":`, `"resource":"urn:outside","repo":`, 1)
 	badReview := strings.Replace(review, `"pr": 17`, `"pr": 0`, 1)
 	badPayment := strings.Replace(payment, `"100.00"`, `"NaN"`, 1)
 	for _, tc := range []struct {
@@ -43,6 +44,7 @@ func TestSubmissionReview(t *testing.T) {
 		{"review then payment", review + ",\n" + payment, "", false},
 		{"comment without tests", strings.Replace(withoutTests, `["comment", "approve"]`, `["comment"]`, 1), "", false},
 		{"wrong repo with resource spoof", payment + ",\n" + wrongRepo, `authorization_details[1]: "repo" is not an exact Intent target`, false},
+		{"valid repo with foreign resource", payment + ",\n" + foreignResource, `authorization_details[1]: "resource" is not an exact Intent target`, false},
 		{"empty revision", strings.Replace(review, `"abc123"`, `""`, 1), "authorization_details[0]", true},
 		{"approval without tests", payment + ",\n" + withoutTests, "authorization_details[1]", true},
 		{"invalid review sibling", payment + ",\n" + badReview, "authorization_details[1]: authority model input schema", false},
@@ -62,6 +64,32 @@ func TestSubmissionReview(t *testing.T) {
 			}
 		})
 	}
+	t.Run("additional target by configuration", func(t *testing.T) {
+		// This private deployment requires a dataset target even if a
+		// separate resource is present. CEL imposes no restrictions.
+		dataset := submissionConfig{
+			Type: "dataset_read", targetMember: "dataset", MaxInputBytes: authorityCELInputLimit,
+			Schema: `{"required":["dataset"],"properties":{"dataset":{"type":"string"}}}`,
+			Policy: "true",
+		}
+		host, err := newSubmissionAdmission([]submissionConfig{paymentConfig, reviewConfig, dataset})
+		if err != nil {
+			t.Fatal(err)
+		}
+		const read = `{"type":"dataset_read","dataset":"urn:data:public"}`
+		const both = `{"type":"dataset_read","dataset":"urn:data:public","resource":"` + billing + `"}`
+		all := []string{billing, repo, "urn:data:public"}
+		checkSubmission(t, a, "["+read+"]", all, "unsupported submission type")
+		checkSubmission(t, host, "["+payment+","+review+","+read+"]", all, "")
+		checkSubmission(t, host, "["+both+"]", all, "")
+		checkSubmission(t, host, "["+read+"]", targets, `"dataset" is not an exact Intent target`)
+		checkSubmission(t, host, "["+both+"]", targets, `"dataset" is not an exact Intent target`)
+		checkSubmission(t, host, "["+both+"]", []string{"urn:data:public"}, `"resource" is not an exact Intent target`)
+		for _, invalid := range []string{`null`, `42`, `""`} {
+			raw := strings.Replace(both, `"`+billing+`"`, invalid, 1)
+			checkSubmission(t, host, "["+raw+"]", all, `"resource" is not an exact Intent target`)
+		}
+	})
 	t.Run("missing review registration", func(t *testing.T) {
 		paymentOnly := compileSubmissionTest(t, paymentConfig)
 		checkSubmission(t, paymentOnly, `[`+payment+`]`, targets, "")

@@ -35,7 +35,11 @@ for (const test of cases) {
   } catch (error) {
     if (!(error instanceof IntentError)) throw error;
     result = "reject";
-    if (expected !== result) console.error(test.name, error.message);
+    const expectedError = test[reference + "Error"];
+    if (error.code !== expectedError) {
+      console.error(reference, test.name, "expected", expectedError, "got", error.code, error.message);
+      process.exitCode = 1;
+    }
   }
   if (result !== (expected === "ts-only" ? "accept" : expected)) {
     console.error(reference, test.name, "expected", expected, "got", result);
