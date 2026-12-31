@@ -8486,7 +8486,11 @@ function makeRoutes(provider: Provider, opts: AdapterOptions) {
           return;
         }
       }
-      const approvalEventId = `apev_${code}`;
+      // @spec commitments#disclosure, mission#approval-event (D1478): the
+      // identifier is unguessable and allocated here, never derived from the
+      // deferral code the client holds. The store persists it with the
+      // approval, and completion and recovery read it from there.
+      const approvalEventId = `apev_${randomBytes(16).toString("base64url")}`;
       try {
         const approved = deferrals.approve(code, {
           approver: { iss: opts.issuer, sub: principal.sub },

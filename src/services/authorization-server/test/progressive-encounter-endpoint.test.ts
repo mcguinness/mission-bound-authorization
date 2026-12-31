@@ -1048,13 +1048,16 @@ describe("the encounter's approval page (@spec discovery#adjudication, discovery
       body: JSON.stringify({ decision: "approve", render_revision: revision }),
     });
     expect(decided.status, await decided.clone().text()).toBe(200);
+    const { approval_event_id: approvalEventId } = (await decided.json()) as { approval_event_id: string };
     const polled = await tokenRequest({ grant_type: DEFERRED_GRANT_TYPE, deferral_code: code });
     const body = (await polled.json()) as { mission_id: string };
     expect(polled.status, JSON.stringify(body)).toBe(200);
     const successor = as.kernel.get(body.mission_id) as MissionRecord;
     expect(successor.encounter_id).toBe(facts.encounter_id);
     expect(successor.resource_declaration_digest).toBe(catalogDigest(declaration));
-    expect(successor.approval_event_id).toBe(`apev_${code}`);
+    // D1478: the identifier the decision allocated, never derived from the deferral code.
+    expect(successor.approval_event_id).toBe(approvalEventId);
+    expect(successor.approval_event_id).not.toContain(code);
   });
 
   it("under taint the page states that the session had ingested untrusted content; with no trustworthy report, that its taint state is unknown", async () => {

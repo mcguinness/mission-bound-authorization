@@ -2841,10 +2841,13 @@ describe("the expansion deferral's approval page (@spec expansion#completion-mod
     expect(shown.status, shown.html).toBe(200);
     const decided = await decide(code, headers, { decision: "approve", render_revision: shown.revision, ...extra });
     expect(decided.status, JSON.stringify(decided.json)).toBe(200);
-    expect(decided.json.approval_event_id).toBe(`apev_${code}`);
+    // D1478: allocated at the decision, never derived from the deferral code.
+    const approvalEventId = decided.json.approval_event_id as string;
+    expect(approvalEventId.startsWith("apev_"), approvalEventId).toBe(true);
+    expect(approvalEventId).not.toContain(code);
     const polled = await poll(code);
     expect(polled.status, JSON.stringify(polled.body)).toBe(200);
-    return { html: shown.html, successor: get(polled.body.mission_id as string) };
+    return { html: shown.html, successor: get(polled.body.mission_id as string), approvalEventId };
   };
 
   it("shows a contained capability with the event class that caused it, through an intervening successor; the decision approves exactly the deferral rendered, until the expiry shown", async () => {
@@ -2854,7 +2857,7 @@ describe("the expansion deferral's approval page (@spec expansion#completion-mod
     const next = await drawdown(root.accessToken, crypto.randomUUID(), READ_LIST);
     const code = await openFreshApproval(next.mission_id, next.access_token, [...READ_LIST, CANCEL]);
     const other = await openFreshApproval(next.mission_id, next.access_token, [...READ_LIST, VENDOR]);
-    const { html, successor } = await approveThroughPage(code);
+    const { html, successor, approvalEventId } = await approveThroughPage(code);
     expect(html).toContain("restricted_overlap");
     expect(html).toContain('<li class="restriction-contained" data-event-class="tainted_read">');
     const [contained] = items(html, "restriction-contained");
@@ -2869,7 +2872,7 @@ describe("the expansion deferral's approval page (@spec expansion#completion-mod
     expect(html).toContain(`<p class="deferral-subject"><code>alice</code></p>`);
     // The decision approved this deferral: its successor, from its predecessor, under the expiry shown.
     expect(successor.predecessor).toBe(next.mission_id);
-    expect(successor.approval_event_id).toBe(`apev_${code}`);
+    expect(successor.approval_event_id).toBe(approvalEventId);
     expect(successor.approval_basis.consent_principal).toEqual({ iss: ISSUER, sub: "bob" });
     const shownExpiry = (html.match(/<time class="successor-expires-at" datetime="([^"]+)">/) as RegExpMatchArray)[1];
     expect(successor.expires_at).toBe(shownExpiry);
