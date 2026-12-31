@@ -21,6 +21,33 @@ const types = {
     },
   },
 };
+// The frozen parser predates deployment-defined registrations.
+if (reference === "current") {
+  const { deploymentTypesViolation } = await import("./src/kernel/authorization-details-metadata.js");
+  const definition = types[vendor.type];
+  for (const [name, type, metadata, accepted] of [
+    ["additional", vendor.type, definition.metadata, true],
+    ["empty", "", definition.metadata, false],
+    ["reserved", "mission_resource_access", definition.metadata, false],
+    ["transformation", vendor.type, { ...definition.metadata, mission_transformation_capabilities: {} }, false],
+  ] as const) {
+    const violation = deploymentTypesViolation({ [type]: { ...definition, metadata } });
+    deepStrictEqual(violation === undefined, accepted, name);
+  }
+  console.log("current 4 registration cases checked");
+  const uris = read("submission-uris.json");
+  for (const { resource, accepted } of uris) {
+    const proposal = [{ type: "mission_resource_access", resource, actions: ["inspect"] }];
+    try {
+      deepStrictEqual(validateAuthorityProposal(JSON.stringify(proposal), [resource]), proposal);
+      deepStrictEqual(accepted, true, resource);
+    } catch (error) {
+      if (!(error instanceof IntentError) || accepted) throw error;
+      deepStrictEqual(error.code, "invalid_authorization_details", resource);
+    }
+  }
+  console.log("current", uris.length, "Resource Access URI cases checked");
+}
 const cases = read("submissions.json");
 const targets = ["http://localhost:4403/mcp"];
 for (const test of cases) {
