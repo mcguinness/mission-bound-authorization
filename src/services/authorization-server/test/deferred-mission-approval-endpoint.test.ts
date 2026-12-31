@@ -1151,6 +1151,9 @@ describe(
     expect(revoked).toBe(200);
     expect(res.status, JSON.stringify(res.body)).toBe(400);
     expect(res.body.error).toBe("access_denied");
+    // The cancellation ended the Mission before the save, so the save-time
+    // gate refuses the mint with the Mission's own mission_error.
+    expect(res.body.mission_error).toBe("revoked");
     expect(res.body).not.toHaveProperty("access_token");
     const again = await poll(deferralCode, keys);
     expect(again.body.error).toBe("access_denied");
