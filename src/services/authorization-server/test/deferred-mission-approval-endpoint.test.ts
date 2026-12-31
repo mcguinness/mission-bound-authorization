@@ -412,6 +412,42 @@ const deferredMissionId = (deferralCode: string): string =>
       .get(deferralCode) as { mission_id: string }
   ).mission_id;
 
+/** The approval's redemption bit and resolution reason, as the store holds them. */
+const redemption = (deferralCode: string) =>
+  as.missionApprovalDeferrals?.db
+    .prepare("SELECT redeemed, resolution_reason FROM mission_approval_deferrals WHERE deferral_code = ?")
+    .get(deferralCode) as { redeemed: number; resolution_reason: string | null };
+
+/**
+ * Run `fn` while every lifecycle event's publication fails after its commit
+ * (the failpoint the Expansion crash-window tests use). The commit stands and
+ * its event waits for the drain; the caller publishes it afterwards.
+ */
+async function publicationFailing<T>(fn: () => Promise<T>): Promise<T> {
+  const kernelAny = as.kernel as unknown as { opts: { onLifecycleCommit?: ((c: { id: string }) => void) | undefined } };
+  const real = kernelAny.opts.onLifecycleCommit;
+  kernelAny.opts.onLifecycleCommit = () => {
+    throw new Error("failpoint: publication after the commit");
+  };
+  try {
+    return await fn();
+  } finally {
+    kernelAny.opts.onLifecycleCommit = real;
+  }
+}
+
+/** Run `fn` while the next kernel transition fails before its commit. */
+async function transitionFailing<T>(fn: () => Promise<T>): Promise<T> {
+  const failing = vi.spyOn(as.kernel, "transition").mockImplementationOnce(() => {
+    throw new Error("injected: the transition fails before its commit");
+  });
+  try {
+    return await fn();
+  } finally {
+    failing.mockRestore();
+  }
+}
+
 const RECORD_POLICY_PORT = 14303;
 /** The Mission lifetime a request carries on the record-policy assembly, which requires it; empty elsewhere. */
 let recordPolicyLifetime: Record<string, string> = {};
@@ -966,6 +1002,43 @@ describe("deferred Mission approval front channel (@spec deferred-approval#front
     expect(missionCount()).toBe(before);
   });
 
+  it("a second redemption whose cancellation committed but whose lifecycle event's publication failed is refused invalid_grant: the approval is cancelled, the Mission ended revoked, and the poll answers access_denied (@spec deferred-approval#approved-pending, RFC 6749 Section 4.1.2, D1460)", async () => {
+    useRoot(rootDoc());
+    const keys = await newKeys();
+    const fc = await frontChannel();
+    const deferralCode = (await redeem(fc.code as string, keys)).body.deferral_code as string;
+    const done = await as.missionApprovalDeferrals?.completeByPolicy(deferralCode);
+    if (done?.outcome !== "approved") throw new Error("not approved");
+    try {
+      const replay = await publicationFailing(() => redeem(fc.code as string, keys));
+      expect(replay.status, JSON.stringify(replay.body)).toBe(400);
+      expect(replay.body.error).toBe("invalid_grant");
+      expect(redemption(deferralCode)).toEqual({ redeemed: 1, resolution_reason: "cancelled" });
+      expect(as.kernel.get(done.mission.id)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+      const polled = await poll(deferralCode, keys);
+      expect(polled.body.error).toBe("access_denied");
+      expect(polled.body).not.toHaveProperty("access_token");
+    } finally {
+      as.kernel.publishPendingCommits();
+    }
+  });
+
+  it("control: a second redemption whose cancellation fails before its commit rolls back whole: the approval stays deliverable, the Mission active, and the next poll delivers it (@spec deferred-approval#approved-pending, D1460)", async () => {
+    useRoot(rootDoc());
+    const keys = await newKeys();
+    const fc = await frontChannel();
+    const deferralCode = (await redeem(fc.code as string, keys)).body.deferral_code as string;
+    const done = await as.missionApprovalDeferrals?.completeByPolicy(deferralCode);
+    if (done?.outcome !== "approved") throw new Error("not approved");
+    const replay = await transitionFailing(() => redeem(fc.code as string, keys));
+    expect(replay.body).not.toHaveProperty("access_token");
+    expect(redemption(deferralCode)).toEqual({ redeemed: 0, resolution_reason: null });
+    expect(as.kernel.get(done.mission.id)?.state).toBe("active");
+    const delivered = await poll(deferralCode, keys);
+    expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
+    expect(delivered.body.mission_id).toBe(done.mission.id);
+  });
+
   it("a second redemption of the code after the approval and before its delivery cancels the approval and ends the Mission it created, which nothing can now reach (@spec deferred-approval#approved-pending, RFC 6749 Section 4.1.2, D1460)", async () => {
     useRoot(rootDoc());
     const keys = await newKeys();
@@ -1193,6 +1266,40 @@ describe(
     const again = await poll(deferralCode, keys);
     expect(again.body.error).toBe("access_denied");
     expect(again.body).not.toHaveProperty("access_token");
+  });
+
+  it("a cancellation at the revocation endpoint whose Mission's end committed but whose lifecycle event's publication failed answers 200: the approval is cancelled, the Mission ended revoked, and the poll answers access_denied (@spec deferred-approval#approved-pending, D1460)", async () => {
+    useRoot(rootDoc());
+    const keys = await newKeys();
+    const deferralCode = await openDeferral(keys);
+    const done = await as.missionApprovalDeferrals?.completeByPolicy(deferralCode);
+    if (done?.outcome !== "approved") throw new Error("not approved");
+    try {
+      const revoked = await publicationFailing(() => revoke(deferralCode));
+      expect(revoked.status, await revoked.clone().text()).toBe(200);
+      expect(redemption(deferralCode)).toEqual({ redeemed: 1, resolution_reason: "cancelled" });
+      expect(as.kernel.get(done.mission.id)).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+      const polled = await poll(deferralCode, keys);
+      expect(polled.body.error).toBe("access_denied");
+      expect(polled.body).not.toHaveProperty("access_token");
+    } finally {
+      as.kernel.publishPendingCommits();
+    }
+  });
+
+  it("control: a cancellation at the revocation endpoint whose Mission's end fails before its commit rolls back whole: the approval stays deliverable, the Mission active, and the next poll delivers it (@spec deferred-approval#approved-pending, D1460)", async () => {
+    useRoot(rootDoc());
+    const keys = await newKeys();
+    const deferralCode = await openDeferral(keys);
+    const done = await as.missionApprovalDeferrals?.completeByPolicy(deferralCode);
+    if (done?.outcome !== "approved") throw new Error("not approved");
+    const revoked = await transitionFailing(() => revoke(deferralCode));
+    expect(revoked.status).not.toBe(200);
+    expect(redemption(deferralCode)).toEqual({ redeemed: 0, resolution_reason: null });
+    expect(as.kernel.get(done.mission.id)?.state).toBe("active");
+    const delivered = await poll(deferralCode, keys);
+    expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
+    expect(delivered.body.mission_id).toBe(done.mission.id);
   });
 
   it("a delivery that confirms before a cancellation stands: the token is sent, the Mission stays active and keeps issuing, and the late cancellation reverses nothing (@spec deferred-approval#approved-pending, D1460)", async () => {
