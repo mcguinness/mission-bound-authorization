@@ -3317,7 +3317,7 @@ describe(
     const { pred, creationRequestId, code } = await openDeferral();
     approveDeferral(code);
     const kernelAny = as.kernel as unknown as {
-      opts: { onLifecycleCommit?: (c: { id: string; event_id?: string; committed_at: string }) => void };
+      opts: { onLifecycleCommit?: ((c: { id: string; event_id?: string; committed_at: string }) => void) | undefined };
     };
     const realHook = kernelAny.opts.onLifecycleCommit;
     kernelAny.opts.onLifecycleCommit = () => {
@@ -3487,7 +3487,7 @@ describe("an Expansion's approval event identifier is allocated at the decision 
   /** Complete `code`'s first poll under a failpoint after the activation commits and before its release: a crash window. */
   const pollIntoCrashWindow = async (code: string) => {
     const kernelAny = as.kernel as unknown as {
-      opts: { onLifecycleCommit?: (c: { id: string; event_id?: string; committed_at: string }) => void };
+      opts: { onLifecycleCommit?: ((c: { id: string; event_id?: string; committed_at: string }) => void) | undefined };
     };
     const realHook = kernelAny.opts.onLifecycleCommit;
     kernelAny.opts.onLifecycleCommit = () => {
