@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ApprovalFloorPolicy } from "@mission/demo-data";
+import { APPROVAL_FLOOR, type ApprovalFloorPolicy } from "@mission/demo-data";
 import { withTransaction } from "@mission/store";
 import { type CryptoKey, generateKeyPair } from "jose";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -159,7 +159,9 @@ const approve = (k: MissionKernel, groups: string[][], progressive = false): Mis
 const drawdown = (k: MissionKernel, predecessor: MissionRecord, groups: string[][]): MissionRecord => {
   const current = k.get(predecessor.id) as MissionRecord;
   const requested = k.deriveWithProvenance(intent(), proposal(...groups)).entries;
-  const decision = adjudicateDrawdown(k, ADJUDICATION as never, { predecessor: current, requested, isCrossDomain: () => false });
+  // Bob, who consented the ceiling, holds the approver role (D37, D1497); the
+  // write test reads the floor classification (D1498).
+  const decision = adjudicateDrawdown(k, ADJUDICATION as never, { predecessor: current, requested, isCrossDomain: () => false, writeSeparation: { holdsRole: (sub: string) => sub === "bob", classification: APPROVAL_FLOOR.classification } });
   expect(decision.outcome, JSON.stringify(decision)).toBe("policy");
   return withTransaction(k.db, () =>
     createCeilingDrawdownInCallerTx(k, {
@@ -345,6 +347,9 @@ describe("a Mission Template consent retains the per-child figure it rendered (#
   // The template store is in memory; one store stands in for a durable one
   // across each kernel restart, as the #2026 Template audit does.
   let seq = 0;
+  // The floor classifies no action of this ceiling, so its authority is
+  // write-bearing (D37, D1498): Bob, approving for Alice, holds the approver role.
+  const APPROVER_ROLE: ReadonlySet<string> = new Set(["bob"]);
   const consent = (templates: TemplateStore, k: MissionKernel, retained: boolean) =>
     createTemplate(
       templates,
@@ -366,6 +371,8 @@ describe("a Mission Template consent retains the per-child figure it rendered (#
       {
         ...k.authoritySourceOptions(),
         dispatchPolicies: { dispatch: DISPATCH },
+        approverRoleSubs: APPROVER_ROLE,
+        approverApprovesFor: new Map([["bob", new Set(["alice"])]]),
         // The figure the consent page renders at this instant, as the approval surface retains it.
         ...(retained ? { ceilingChildMaxima: (entries: readonly AuthorityEntry[]) => k.establishedChildMaxima(entries) } : {}),
       },
@@ -380,6 +387,8 @@ describe("a Mission Template consent retains the per-child figure it rendered (#
       subject: { iss: ISS, sub: "alice" },
       policyVersion: "same",
       dispatchPolicies: { dispatch: DISPATCH },
+      approverRoleSubs: APPROVER_ROLE,
+      approverApprovesFor: new Map([["bob", new Set(["alice"])]]),
     }).mission;
 
   it("an instance dispatched after the ceiling is removed or raised under the same policy_version and a restart takes the figure the template consent rendered, and its child records 3", () => {

@@ -606,8 +606,7 @@ export function resolveApprovalSource(
   // cannot answer one (its catalog is validated at load); an injected
   // resolver can, and is refused here, before any record exists.
   if (!isAuthoritySourceType(r.entry.type)) {
-    throw new IntentError(
-      "access_denied",
+    throw new DefinitiveSourceRefusalError(
       `the authority-source resolver answered a source of unrecognized type '${String(r.entry.type)}'`,
     );
   }
@@ -774,6 +773,20 @@ export class ActivationRefusedError extends IntentError {
 }
 
 /**
+ * @spec approval-ceremony#errors, mission#approval-preparation (#2095): a
+ * source refusal no Approver can lift, whoever renders or decides: authority
+ * outside the source's ceiling or governed policy (gate 3), or a source of
+ * unrecognized type. The approval page completes the request with it. Every
+ * other source refusal, an unavailable resolver among them, leaves the request
+ * pending there, so a later rendering can still approve.
+ */
+export class DefinitiveSourceRefusalError extends IntentError {
+  constructor(message: string) {
+    super("access_denied", message);
+  }
+}
+
+/**
  * GATE 3 — the derived Authority Set lies wholly within the source's own
  * authority (for `organizational`, within the governed policy the entry
  * resolves). An assertion that REFUSES; it is never an input to derivation.
@@ -800,8 +813,7 @@ export function assertWithinSourceCeiling(
       ? ceiling.some((c) => entriesEqual(c, candidate))
       : entryWithinCeiling(candidate, builtInCeiling);
   if (!authoritySet.every(within)) {
-    throw new IntentError(
-      "access_denied",
+    throw new DefinitiveSourceRefusalError(
       `the derived Authority Set exceeds the authority of the ${entry.type} source '${entry.id}'`,
     );
   }

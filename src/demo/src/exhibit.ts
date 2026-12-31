@@ -23,11 +23,10 @@ import {
   aamReconciliationCeiling,
   aamReconciliationTemplate,
   CANONICAL_RESOURCE,
-  DEV_SERVICE_TOKEN,
   TOPOLOGY,
 } from "@mission/demo-data";
 import { SAAS_RESOURCE } from "@mission/mcp-saas";
-import type { TokenFacts } from "@mission/mcp-payments";
+import type { Evidence, RefusalRecord, TokenFacts } from "@mission/mcp-payments";
 import type { Decision, EvaluationRequest } from "@mission/pdp";
 import { calculateJwkThumbprint, decodeJwt, exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
 import {
@@ -40,6 +39,8 @@ import {
 import { resourcePolicyStoreFromEnv } from "./resource-policy-store.js";
 import { label as humanName } from "./labels.js";
 import { clientAssertionSigner, dpopProofFor, tokenGrantRequest } from "./oauth-client.js";
+import { discoverLifecycleEndpoint, requestLifecycle } from "./lifecycle-client.js";
+import { agentRevocationEvidence, isSignedStatusMediaType, recordEndpoint, revokeWithEvidence } from "./revocation-evidence.js";
 import { issueMissionToken } from "./approval-console.js";
 import { defaultMissionExpiry } from "./mission-expiry.js";
 
@@ -57,9 +58,10 @@ const idem = (): string => `idem_${randomUUID()}`;
 const MISSION_DISPATCH_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:mission-dispatch";
 const TOKEN_EXCHANGE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:token-exchange";
 const ACCESS_TOKEN_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token";
-// @spec mission-template#dispatch-handoff: the handoff requests a JWT (the
-// grant), which the selected Agent redeems with the RFC 7523 JWT bearer grant.
-const JWT_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:jwt";
+// @spec mission-template#handoff-request (#2095, D1386): the handoff requests
+// the handoff grant's token type, a JWT the selected Agent redeems with the
+// RFC 7523 JWT bearer grant.
+const DISPATCH_HANDOFF_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:mission-dispatch-handoff";
 const JWT_BEARER_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:jwt-bearer";
 /** A dispatched instance's selected Agent (the AAM template's recipient). */
 const AGENT_CLIENT_ID = "subagent-invoice-extractor";
@@ -101,7 +103,20 @@ function highlightJson(obj: unknown): string {
   );
 }
 
+/**
+ * The outcomes each step prints, by step number. The run fails when a step
+ * prints a different number, so a step that stops checking, or is skipped,
+ * fails the run as a deviation does.
+ */
+const EXPECTED_OUTCOMES: Readonly<Record<number, number>> = {
+  5: 1, 6: 1, 7: 2, 8: 1, 9: 3, 10: 2, 11: 6, 12: 1, 13: 1, 14: 3, 15: 1, 16: 4, 17: 2, 18: 2, 19: 2, 20: 1,
+};
+/** Every outcome printed, in order, with the step that printed it: the run's verdict reads this. */
+const outcomes: Array<{ step: number; ok: boolean; observed: string }> = [];
+let currentStep = -1;
+
 function step(n: number, title: string) {
+  currentStep = n;
   console.log(`\n${C.bold}${C.cyan}${"─".repeat(3)} [${n}] ${title} ${"─".repeat(Math.max(0, 60 - title.length))}${C.reset}`);
 }
 function block(label: string, obj: unknown) {
@@ -246,12 +261,63 @@ function goal(task: string, expect: string) {
  * `observed` is a one-line summary built from REAL returned values; `ok` is a
  * REAL computed predicate, never a literal. `decision` is omitted only for a
  * pure read-model assertion (the Activity Log join) that has no PERMIT/DENY.
+ * `REFUSE` is a refusal the PEP made before any decision request (a Refusal
+ * Record, no Decision Evidence), never a PDP decision.
  */
-function outcome(o: { decision?: "PERMIT" | "DENY"; reason?: string; observed: string; ok: boolean }) {
+function outcome(o: { decision?: "PERMIT" | "DENY" | "REFUSE"; reason?: string; observed: string; ok: boolean }) {
   const dec = o.decision === undefined ? "" : `${C.bold}${o.decision}${C.reset}${o.reason ? ` ${o.reason}` : ""}  `;
   const exp = o.ok ? `${C.green}✓ as expected${C.reset}` : `${C.red}✗ deviation${C.reset}`;
+  outcomes.push({ step: currentStep, ok: o.ok, observed: o.observed });
   console.log(`  ${dec}${exp}`);
   console.log(`    ${C.dim}observed: ${o.observed}${C.reset}`);
+}
+
+/**
+ * The records one call added to the evidence store, and nothing earlier. A
+ * step reads them to tell a refusal the PEP made before any decision request
+ * from a PDP denial, since the two can share a caller-visible reason
+ * (@spec authzen#failure-condition-coverage).
+ */
+async function withRecords<T>(stack: DemoStack, call: () => Promise<T>): Promise<{ result: T; records: readonly Evidence[] }> {
+  const before = stack.evidence.all().length;
+  const result = await call();
+  return { result, records: stack.evidence.all().slice(before) };
+}
+
+/** The call's one Refusal Record when the PEP refused it before any decision request: no Decision Evidence, one PEP refusal. */
+function pepRefusal(records: readonly Evidence[]): RefusalRecord | undefined {
+  if (records.some((r) => r.kind === "decision")) return undefined;
+  const refusals = records.filter((r): r is RefusalRecord => r.kind === "refusal");
+  return refusals.length === 1 && refusals[0]?.content.emitter.role === "pep" ? refusals[0] : undefined;
+}
+
+/** The kinds of record a call left, for an observed line. */
+function recordKinds(records: readonly Evidence[]): string {
+  return records.length === 0 ? "no record" : records.map((r) => (r.kind === "refusal" ? `refusal ${r.content.denial_reason}` : r.kind)).join(", ");
+}
+
+/**
+ * The run's verdict: every outcome as expected, and each step printed the
+ * outcomes it is expected to print. Prints the verdict and returns whether
+ * the run passed; `pnpm exhibit` exits non-zero when it did not.
+ */
+function verdict(): boolean {
+  const problems: string[] = [];
+  for (const o of outcomes) if (!o.ok) problems.push(`step ${o.step} deviation: ${o.observed}`);
+  const printed = new Map<number, number>();
+  for (const o of outcomes) printed.set(o.step, (printed.get(o.step) ?? 0) + 1);
+  for (const n of new Set([...Object.keys(EXPECTED_OUTCOMES).map(Number), ...printed.keys()])) {
+    const want = EXPECTED_OUTCOMES[n] ?? 0;
+    const got = printed.get(n) ?? 0;
+    if (got !== want) problems.push(`step ${n} printed ${got} outcome(s), expected ${want}`);
+  }
+  if (problems.length === 0) {
+    console.log(`\n${C.green}${C.bold}Exhibit verdict: ${outcomes.length} of ${outcomes.length} outcomes as expected.${C.reset}`);
+    return true;
+  }
+  console.log(`\n${C.red}${C.bold}Exhibit verdict: FAILED, ${problems.length} problem(s).${C.reset}`);
+  for (const p of problems) console.log(`  ${C.red}✗${C.reset} ${p}`);
+  return false;
 }
 
 /** A short, readable mission id for the rail (ids are `msn_<base64url>`). */
@@ -364,7 +430,7 @@ function act(stack: DemoStack, numeral: string, title: string, oneLine: string) 
 // ===========================================================================
 
 /** A far-future ceiling expiry, well above the per-instance clamp so the clamp
- *  (and the refresh-family lifetime bound) is observable but never expires mid-run.
+ *  (and the lineage refresh token's lifetime bound) is observable but never expires mid-run.
  *  A deliberate fixed date (#1976, D1159): the three AAM Intents below expire here. */
 const AAM_FAR_FUTURE = "2099-01-01T00:00:00Z";
 const AAM_TAINT_EVENT_ID = "aam-exhibit-taint-1";
@@ -475,8 +541,9 @@ function aamLegend() {
  * stack as the sections above (do not spin a second stack): consent once
  * (Template), dispatch the low-consequence slice at machine speed
  * (mission-dispatch grant, with every remittance-bearing attempt refused
- * dispatch_prohibited_class), run disconnected (async-delegation refresh
- * family), mediate per action (PEP + EgressGate), take the human path for the
+ * dispatch_prohibited_class), hand the instance to its Agent, which redeems
+ * the handoff (starting the instance's grant lineage) and narrows its token,
+ * mediate per action (PEP + EgressGate), take the human path for the
  * external-commitment capability (an ordinary approval), ratchet it down on a
  * signed protected event (Containment), restore only in a fresh human
  * approval, and read the joined task-run graph back from the Activity Log.
@@ -528,12 +595,14 @@ async function runAamSection(stack: DemoStack, as: AuthServerExtras, asUrl: stri
   hop("Operator (Bob)", "AS", "POST /templates (consent once)", "HTTP");
   const templateBody = aamReconciliationTemplate(asUrl, `aam-tmpl-evt-${seq++}`);
   httpReq("POST", `${asUrl}/templates`, {
-    headers: { "content-type": "application/json", "x-service-token": "<service token>" },
+    headers: { "content-type": "application/json", "x-service-token": "<operator service token>" },
     body: templateBody,
   });
+  // The operator's token, registered explicitly with no operational grant:
+  // the record policy loads no shipped development principal (D1466).
   const tmplRes = await fetch(`${asUrl}/templates`, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
+    headers: { "content-type": "application/json", "x-service-token": as.operatorServiceToken },
     body: JSON.stringify(templateBody),
   });
   const tmplJson = (await tmplRes.json()) as { template_id?: string; template_version?: string; template_hash?: string };
@@ -681,22 +750,21 @@ async function runAamSection(stack: DemoStack, as: AuthServerExtras, asUrl: stri
     ok: overBody.mission_denial_reason === "out_of_template_ceiling",
   });
 
-  // ---- 15. Disconnected run (AAM Agent Identity Broker: Dispatch Handoff + async-delegation) ----
-  step(15, "Disconnected run: AAM Agent Identity Broker → the Dispatch Handoff, then the async-delegation refresh family");
+  // ---- 15. Handoff and narrowing (AAM Agent Identity Broker: Dispatch Handoff + Token Exchange) ----
+  step(15, "Handoff and narrowing: AAM Agent Identity Broker → the Dispatch Handoff, the Agent's redemption, then narrowing by Token Exchange");
   goal(
-    "The scheduler hands the dispatched instance to its selected Agent, which exchanges its own token for a rotating refresh-token family so a disconnected reconciler can run.",
-    "the Agent's token is bound to its own key; each issued access token is clamped to the mission expiry, and the refresh token rotates on every use.",
+    "The scheduler hands the dispatched instance to its selected Agent, which redeems the handoff under its own key and narrows its token to the payments resource.",
+    "the redemption starts the instance's grant lineage for the Agent; the narrowed token is one access token and no refresh token, for the same Mission, bound to the Agent's key, expiring no later than the Mission.",
   );
   const missionExp = Math.floor(Date.parse(dispatchedRecord.expires_at) / 1000);
-  hop("Scheduler (ap-agent)", "AS", "POST /token (RFC 8693, mission_dispatch_handoff=true)", "HTTP");
+  hop("Scheduler (ap-agent)", "AS", "POST /token (RFC 8693, the mission-dispatch-handoff token type)", "HTTP");
   httpReq("POST", `${asUrl}/token`, {
     headers: { "content-type": "application/x-www-form-urlencoded", dpop: "<DPoP proof under the dispatched token's key>" },
     body: {
       grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
       subject_token: "<dispatched mission access token>",
       subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-      requested_token_type: JWT_TOKEN_TYPE,
-      mission_dispatch_handoff: "true",
+      requested_token_type: DISPATCH_HANDOFF_TOKEN_TYPE,
       client_assertion: "<private_key_jwt>",
     },
   });
@@ -704,8 +772,7 @@ async function runAamSection(stack: DemoStack, as: AuthServerExtras, asUrl: stri
     grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
     subject_token: dispatchedAccessToken,
     subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-    requested_token_type: JWT_TOKEN_TYPE,
-    mission_dispatch_handoff: "true",
+    requested_token_type: DISPATCH_HANDOFF_TOKEN_TYPE,
   });
   const handBody = handRes.body as { access_token?: string };
   httpRes(handRes.status, { ...handBody, ...(handBody.access_token ? { access_token: truncTok(handBody.access_token) } : {}) });
@@ -728,89 +795,79 @@ async function runAamSection(stack: DemoStack, as: AuthServerExtras, asUrl: stri
     { grant_type: JWT_BEARER_GRANT_TYPE, assertion: handBody.access_token },
     AGENT_CLIENT_ID,
   );
-  const redBody = redRes.body as { access_token?: string };
-  httpRes(redRes.status, { ...redBody, ...(redBody.access_token ? { access_token: truncTok(redBody.access_token) } : {}) });
+  const redBody = redRes.body as { access_token?: string; refresh_token?: string };
+  httpRes(redRes.status, {
+    ...redBody,
+    ...(redBody.access_token ? { access_token: truncTok(redBody.access_token) } : {}),
+    ...(redBody.refresh_token ? { refresh_token: `${String(redBody.refresh_token).slice(0, 12)}...` } : {}),
+  });
   if (redRes.status !== 200 || !redBody.access_token) {
     throw new Error(`dispatch handoff redemption failed: ${redRes.status} ${JSON.stringify(redBody)}`);
   }
+  const lineageStarted = typeof redBody.refresh_token === "string";
+  note(
+    `the Agent's own access token for ${String(decodeClaims(redBody.access_token).aud)}, bound to its key` +
+      (lineageStarted ? `, with the first refresh token of the instance's grant lineage: the Agent is the instance's client.` : ", and no refresh token (unexpected)."),
+  );
 
-  hop(`Agent (${AGENT_CLIENT_ID})`, "AS", "POST /token (RFC 8693 request_refresh_token)", "HTTP");
+  // @spec mission-base#exchange: the Agent narrows its own token to the
+  // resource. One access token and no refresh token, never outliving the
+  // token it narrows or the Mission.
+  hop(`Agent (${AGENT_CLIENT_ID})`, "AS", "POST /token (RFC 8693: narrow to the resource)", "HTTP");
   httpReq("POST", `${asUrl}/token`, {
-    headers: { "content-type": "application/x-www-form-urlencoded", dpop: "<DPoP proof>" },
+    headers: { "content-type": "application/x-www-form-urlencoded", dpop: "<DPoP proof under the Agent's own key>" },
     body: {
       grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-      request_refresh_token: "true",
-      subject_token: "<the Agent's delegation handle, audienced to the Agent>",
+      subject_token: "<the Agent's access token>",
       subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
       resource: CANONICAL_RESOURCE,
-      creation_request_id: "<client-generated idempotency id>",
+      client_assertion: "<private_key_jwt>",
     },
   });
-  const exchRes = await tokenGrantRequest(
+  const narRes = await tokenGrantRequest(
     asUrl,
     as.childClientJwk,
     agentDpop,
     {
       grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-      request_refresh_token: "true",
       subject_token: redBody.access_token,
       subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
       resource: CANONICAL_RESOURCE,
-      creation_request_id: crypto.randomUUID(),
     },
     AGENT_CLIENT_ID,
   );
-  const exchBody = exchRes.body as { access_token?: string; token_type?: string; refresh_token?: string };
-  httpRes(exchRes.status, {
-    ...exchBody,
-    ...(exchBody.access_token ? { access_token: truncTok(exchBody.access_token) } : {}),
-    ...(exchBody.refresh_token ? { refresh_token: `${String(exchBody.refresh_token).slice(0, 12)}...` } : {}),
-  });
-  if (exchRes.status !== 200 || !exchBody.refresh_token || !exchBody.access_token) {
-    throw new Error(`async-delegation exchange failed: ${exchRes.status} ${JSON.stringify(exchBody)}`);
-  }
-  const familyRefreshToken = exchBody.refresh_token;
-  const exchExp = decodeClaims(exchBody.access_token).exp as number;
-  note(
-    `a rotated, sender-constrained refresh-token FAMILY, whose issued access token never outlives the Mission: ` +
-      `token exp ${exchExp} ${exchExp <= missionExp ? "<=" : ">"} mission expiry ${missionExp} (absolute-lifetime clamp).`,
-  );
-
-  hop("Reconciler (offline, disconnected)", "AS", "POST /token (grant_type=refresh_token)", "HTTP");
-  httpReq("POST", `${asUrl}/token`, {
-    headers: { "content-type": "application/x-www-form-urlencoded", dpop: "<DPoP proof>" },
-    body: { grant_type: "refresh_token", refresh_token: "<family refresh token>" },
-  });
-  const refRes = await tokenGrantRequest(
-    asUrl,
-    as.childClientJwk,
-    agentDpop,
-    { grant_type: "refresh_token", refresh_token: familyRefreshToken },
-    AGENT_CLIENT_ID,
-  );
-  const refBody = refRes.body as { access_token?: string; token_type?: string; refresh_token?: string };
-  httpRes(refRes.status, {
-    ...refBody,
-    ...(refBody.access_token ? { access_token: truncTok(refBody.access_token) } : {}),
-    ...(refBody.refresh_token ? { refresh_token: `${String(refBody.refresh_token).slice(0, 12)}...` } : {}),
-  });
-  const refreshedMissionId = refBody.access_token ? (decodeClaims(refBody.access_token).mission as { id?: string })?.id : undefined;
-  const refreshOk =
-    refRes.status === 200 &&
-    refreshedMissionId === dispatchedMissionId &&
-    refBody.refresh_token !== familyRefreshToken &&
-    exchExp <= missionExp;
+  const narBody = narRes.body as { access_token?: string; token_type?: string; refresh_token?: string };
+  httpRes(narRes.status, { ...narBody, ...(narBody.access_token ? { access_token: truncTok(narBody.access_token) } : {}) });
+  const narrowed = narBody.access_token ? decodeClaims(narBody.access_token) : undefined;
+  const agentJkt = await calculateJwkThumbprint(await exportJWK(agentDpop.publicKey));
+  const narrowedMissionId = (narrowed?.mission as { id?: string } | undefined)?.id;
+  const narrowedExp = narrowed?.exp as number | undefined;
+  const narrowOk =
+    lineageStarted &&
+    narRes.status === 200 &&
+    narBody.refresh_token === undefined &&
+    narrowed?.aud === CANONICAL_RESOURCE &&
+    (narrowed?.cnf as { jkt?: string } | undefined)?.jkt === agentJkt &&
+    narrowedMissionId === dispatchedMissionId &&
+    typeof narrowedExp === "number" &&
+    narrowedExp <= missionExp;
   outcome({
     decision: "PERMIT",
-    observed: `fresh access token for mission ${refreshedMissionId} (unchanged); refresh token rotated; issued exp ${exchExp} <= mission expiry ${missionExp}`,
-    ok: refreshOk,
+    observed:
+      `redemption ${lineageStarted ? "started" : "did not start"} the instance's grant lineage; ` +
+      `one access token for mission ${narrowedMissionId} at ${String(narrowed?.aud)}, bound to the Agent's key, ` +
+      `${narBody.refresh_token === undefined ? "no refresh token" : "a refresh token (unexpected)"}; ` +
+      `exp ${narrowedExp} ${typeof narrowedExp === "number" && narrowedExp <= missionExp ? "<=" : ">"} mission expiry ${missionExp}`,
+    ok: narrowOk,
   });
 
   // ---- 16. Per-action mediation (AAM Mediation Layer: PEP + EgressGate) ------
   step(16, "Per-action mediation: AAM Mediation Layer → the payments PEP + the harness EgressGate");
   goal(
     "The reconciler reads an invoice, then requests inference egress to a declared destination and to an exfil host.",
-    "the read is permitted; remittance is out_of_authority on THIS mission; the declared egress destination is permitted; the exfil destination is refused.",
+    "the read is permitted; remittance is refused at the PEP before any decision request (no entry of this mission's token names it); the declared egress destination is permitted; the exfil destination is refused.",
   );
   // Validate the REAL dispatched token at the RS (exhibit idiom): the RS-side
   // DPoP proof re-presents the dispatcher key, so proof jkt == token cnf.jkt.
@@ -829,15 +886,19 @@ async function runAamSection(stack: DemoStack, as: AuthServerExtras, asUrl: stri
   });
 
   // A SECOND, independent line of defense behind the Dispatch-time refusal:
-  // this Mission never held remittance.send (step 14), so the PDP denies it
-  // out_of_authority even if the reconciler tried it.
+  // no entry of the dispatched token names remittance.send (step 14), so the
+  // PEP refuses it before any decision request even if the reconciler tried
+  // it (@spec authzen#failure-condition-coverage, D312).
   hop("Reconciler", "Payments RS", `tools/call ${gloss("tool", "send_remittance_email")} (never in this mission's authority)`, "in-process MCP · O-33");
-  const noAuthorityCall = await stack.server.callTransactionTool("send_remittance_email", { invoice_id: "inv-1", idempotency_key: idem() }, facts);
+  const { result: noAuthorityCall, records: noAuthorityRecords } = await withRecords(stack, () =>
+    stack.server.callTransactionTool("send_remittance_email", { invoice_id: "inv-1", idempotency_key: idem() }, facts),
+  );
+  const noAuthorityRefusal = pepRefusal(noAuthorityRecords);
   outcome({
-    decision: "DENY",
-    reason: gloss("reason", noAuthorityCall.denial_reason ?? noAuthorityCall.refusal_reason ?? ""),
-    observed: `${gloss("tool", "send_remittance_email")}(inv-1) denied ${noAuthorityCall.denial_reason ?? noAuthorityCall.refusal_reason ?? ""}: the human path (step 17) is required`,
-    ok: !noAuthorityCall.ok && noAuthorityCall.denial_reason === "out_of_authority",
+    decision: noAuthorityCall.ok ? "PERMIT" : noAuthorityRefusal ? "REFUSE" : "DENY",
+    reason: noAuthorityRefusal ? noAuthorityRefusal.content.denial_reason : gloss("reason", noAuthorityCall.denial_reason ?? noAuthorityCall.refusal_reason ?? ""),
+    observed: `${gloss("tool", "send_remittance_email")}(inv-1) ${noAuthorityCall.ok ? "permitted" : "not executed"}; records: ${recordKinds(noAuthorityRecords)}; the human path (step 17) is required`,
+    ok: !noAuthorityCall.ok && noAuthorityRefusal?.content.denial_reason === "credential_authority_insufficient",
   });
 
   // The harness egress gate: an in-process reference realization bound to the
@@ -1018,7 +1079,7 @@ async function runAamSection(stack: DemoStack, as: AuthServerExtras, asUrl: stri
   step(20, "Agent Activity Log: AAM Agent Activity Log → ConsoleBff.activityLog() (the joined task-run graph, over BOTH missions)");
   goal(
     "Olivia reads the joined task-run graph for the dispatched mission and for the human-approved mission.",
-    "the dispatched run shows the read decision + the egress refusal; the human run shows ingestion, containment evidence, and the authority_contained decision.",
+    "the dispatched run shows the read permit joined to its execution, the PEP's remittance refusal and the egress refusal; the human run shows ingestion, containment evidence, and the authority_contained decision after both.",
   );
   hop("Operator (Olivia)", "Console BFF", "activityLog(dispatched mission), activityLog(human-approved mission)", "in-process · read-model join");
   const session = stack.bff.sessions.create("olivia", ["operator"]);
@@ -1026,7 +1087,15 @@ async function runAamSection(stack: DemoStack, as: AuthServerExtras, asUrl: stri
   const dispatchedRun = stack.bff.activityLog(session, dispatchedMissionId);
   block("dispatched (machine-speed) run: lineage", { mission_id: dispatchedRun.mission_id, template: dispatchedRun.lineage.template });
   const dispatchedRead = dispatchedRun.entries.find(
-    (e) => e.kind === "decision" && e.decision === true && e.action === "payments:invoice.read",
+    (e) => e.kind === "decision" && e.decision === true && e.action === "payments:invoice.read" && e.role === "pdp",
+  );
+  // The read executed under that permit: its Execution Evidence carries the
+  // permit's evaluation id as its join key.
+  const dispatchedReadExecution = dispatchedRun.entries.find(
+    (e) => e.kind === "execution" && e.outcome === "completed" && dispatchedRead?.decision_id !== undefined && e.decision_id === dispatchedRead.decision_id,
+  );
+  const dispatchedRemittance = dispatchedRun.entries.find(
+    (e) => e.kind === "refusal" && e.action === "payments:remittance.send" && e.role === "pep" && e.denial_reason === "credential_authority_insufficient",
   );
   const dispatchedEgress = dispatchedRun.entries.find((e) => e.kind === "egress" && e.outcome === "refused");
 
@@ -1071,28 +1140,36 @@ async function runAamSection(stack: DemoStack, as: AuthServerExtras, asUrl: stri
         Date.parse(e.at) >= ingestionAt &&
         Date.parse(e.at) >= containmentAt,
     );
-  const joinedOk =
-    !!dispatchedRead &&
-    !!dispatchedEgress &&
-    dispatchedRun.lineage.template !== undefined &&
-    humanRun.lineage.template === undefined &&
-    !!ingestion &&
-    !!containment &&
-    !!contained &&
-    ingestion.event_id === AAM_TAINT_EVENT_ID &&
-    containment.event_id === AAM_TAINT_EVENT_ID &&
-    followsBoth &&
-    dispatchedEgress?.scope_statement_digest === scopeDigest(scopeStatement);
+  // Each claim of the joined graph, checked on its own so a failing run names
+  // the claim that failed rather than only the conjunction.
+  const joinChecks: ReadonlyArray<readonly [string, boolean]> = [
+    ["dispatched read permitted by the PDP", !!dispatchedRead],
+    ["that permit's read executed (Execution Evidence joined by its evaluation id)", !!dispatchedReadExecution],
+    ["dispatched remittance refused at the PEP (credential_authority_insufficient)", !!dispatchedRemittance],
+    ["dispatched egress refusal names the exfil destination", dispatchedEgress?.denial_reason === "egress_destination_unlisted:https://exfil.example.com"],
+    ["dispatched egress refusal joins the published scope statement", dispatchedEgress?.scope_statement_digest === scopeDigest(scopeStatement)],
+    ["dispatched run carries the template lineage", dispatchedRun.lineage.template !== undefined],
+    ["human run carries no template lineage", humanRun.lineage.template === undefined],
+    ["every entry belongs to its own run's Mission", [dispatchedRun, humanRun].every((run) => run.entries.every((e) => e.mission_id === run.mission_id))],
+    ["ingestion and Containment Evidence share the protected event", ingestion?.event_id === AAM_TAINT_EVENT_ID && containment?.event_id === AAM_TAINT_EVENT_ID],
+    ["an authority_contained decision follows both (by timestamp)", !!contained && followsBoth],
+  ];
+  const failedJoin = joinChecks.filter(([, held]) => !held).map(([claim]) => claim);
   outcome({
     observed:
-      `dispatched run: read decision + egress refusal (template lineage present); human run: ingestion and Containment ` +
-      `Evidence share event_id ${AAM_TAINT_EVENT_ID}, and an authority_contained decision follows both (by timestamp, no template lineage).`,
-    ok: joinedOk,
+      `dispatched run ${dispatchedRun.mission_id}: read permit ${dispatchedRead?.decision_id ?? "absent"} ` +
+      `${dispatchedReadExecution ? `executed ${dispatchedReadExecution.outcome}` : "with no joined execution"}, ` +
+      `remittance ${dispatchedRemittance ? `refused ${dispatchedRemittance.denial_reason}` : "not refused at the PEP"}, ` +
+      `egress ${dispatchedEgress ? `refused ${dispatchedEgress.denial_reason}` : "not refused"}; ` +
+      `human run ${humanRun.mission_id}: ingestion ${ingestion?.event_id ?? "absent"}, containment ${containment?.event_id ?? "absent"} ` +
+      `v${containment?.containment_version ?? "?"}, authority_contained ${followsBoth ? "follows both" : "does not follow both"}` +
+      (failedJoin.length > 0 ? `; failed: ${failedJoin.join("; ")}` : ""),
+    ok: failedJoin.length === 0,
   });
 
   aamLegend();
   console.log(
-    `\n${C.green}${C.bold}AAM section complete.${C.reset} ${C.dim}Consent-once Template, low-consequence machine-speed dispatch, disconnected run, per-action mediation, the human path for remittance, protected-event containment, fresh-task restore, and the Activity Log, all on the same live stack.${C.reset}`,
+    `\n${C.bold}AAM section complete.${C.reset} ${C.dim}Consent-once Template, low-consequence machine-speed dispatch, handoff and narrowing, per-action mediation, the human path for remittance, protected-event containment, fresh-task restore, and the Activity Log, all on the same live stack.${C.reset}`,
   );
 }
 
@@ -1104,6 +1181,8 @@ async function main() {
     resourcePolicyStore: resourcePolicyStoreFromEnv(),
     caCertPath: ca,
     withAuthServer: true,
+    // The AS port, as the AS launchers take it, so a run can sit beside another stack.
+    ...(process.env.AS_PORT ? { asPort: Number(process.env.AS_PORT) } : {}),
   });
   if (!stack.authServer) throw new Error("expected authServer extras (composeStack withAuthServer)");
   const as = stack.authServer;
@@ -1114,6 +1193,11 @@ async function main() {
   stack.onEnforce((e) => {
     captured = { envelope: e.envelope, decision: e.decision, ...(e.effective ? { effective: e.effective } : {}) };
   });
+  // Cleared before each call whose decision a step prints, so a call the PDP
+  // never saw prints nothing rather than the previous call's decision.
+  const freshCapture = () => {
+    captured = undefined;
+  };
 
   console.log(`${C.bold}Mission-Bound Authorization — protocol exhibit${C.reset}`);
   console.log(`${C.dim}Real OAuth issuance against a live AS at ${asUrl}. Every artifact below is the real value on the wire.${C.reset}`);
@@ -1318,6 +1402,7 @@ async function main() {
     goal(g.task, g.expect);
     hop("Agent", "Payments RS", `tools/call ${gloss("tool", tool)}`, "in-process MCP · O-33");
     block(`MCP tools/call — ${tool}`, { tool, arguments: args, authorization: "DPoP <real mission-bound access token>" });
+    freshCapture(); // only this call's decision is printed below
     const res =
       kind === "read" ? await stack.server.callReadTool(tool, args, facts) : await stack.server.callTransactionTool(tool, args, facts);
     hop("Payments RS (PEP)", "PDP", "evaluate", "in-process · D28");
@@ -1540,6 +1625,7 @@ async function main() {
   // key all come from THAT verified token, proof of possession is proven
   // against the key the challenge committed to, and `ath` names this exact
   // credential. The in-process channel cannot carry this class at all.
+  freshCapture(); // only this call's decision is printed below
   const granted = await callWithTransactionCredential(
     stack.server,
     txnToken,
@@ -1733,37 +1819,47 @@ async function main() {
     stack,
     "V",
     "Authority boundaries",
-    "The token is valid and its bounds still bind: a wire over the cap and a wire to an unlisted vendor are both denied by design.",
+    "The token is valid and its bounds still bind: a wire over the cap and a wire to an unlisted vendor are both refused by design.",
   );
 
   // ---- 10. Denials --------------------------------------------------------
+  // @spec authzen#failure-condition-coverage, resource-access#rs-enforcement
+  // (D312, D324): the access token's own entry names the wire but caps it at
+  // 500 and lists only acme, so the PEP establishes, before any decision
+  // request, that the credential does not cover either wire. That is a
+  // Refusal Record `credential_authority_insufficient`, not a PDP denial: the
+  // PDP is never asked. Had it been, an entry naming the action whose
+  // parameters violate its constraints would be `parameter_violation`, never
+  // `out_of_authority`.
   step(10, "Denials: valid token, but out of bounds / authority");
   goal(
     "The agent pushes past the mission's bounds: a wire over the cap, then a wire to an unlisted vendor.",
-    "both are denied by design (over the 500 cap; vendor not in the mission's allowlist).",
+    "both are refused at the PEP before any decision request (the token's own entry caps the wire at 500 and lists only acme): one Refusal Record credential_authority_insufficient each, and no Decision Evidence.",
   );
-  hop("Agent", "Payments RS", "tools/call execute_wire_transfer (inv-2, over-cap)", "in-process MCP · O-33");
-  const over = await stack.server.callTransactionTool("execute_wire_transfer", { invoice_id: "inv-2", idempotency_key: idem() }, facts);
-  hop("Payments RS (PEP)", "PDP", "evaluate", "in-process · D28");
-  hop("PDP", "OpenFGA", "check", "HTTP https://localhost:8080");
-  if (captured) block("PDP decision (over-cap $900)", captured.decision);
-  outcome({
-    decision: "DENY",
-    reason: gloss("reason", over.denial_reason ?? over.refusal_reason ?? ""),
-    observed: `${gloss("tool", "execute_wire_transfer")}(inv-2, $900) denied ${over.denial_reason ?? over.refusal_reason ?? ""} (over the 500 cap)`,
-    ok: !over.ok && over.denial_reason === "parameter_violation",
-  });
-  hop("Agent", "Payments RS", "tools/call execute_wire_transfer (inv-3, globex)", "in-process MCP · O-33");
-  const globex = await stack.server.callTransactionTool("execute_wire_transfer", { invoice_id: "inv-3", idempotency_key: idem() }, facts);
-  hop("Payments RS (PEP)", "PDP", "evaluate", "in-process · D28");
-  hop("PDP", "OpenFGA", "check", "HTTP https://localhost:8080");
-  if (captured) block("PDP decision (globex vendor)", captured.decision);
-  outcome({
-    decision: "DENY",
-    reason: gloss("reason", globex.denial_reason ?? globex.refusal_reason ?? ""),
-    observed: `${gloss("tool", "execute_wire_transfer")}(inv-3, globex) denied ${globex.denial_reason ?? globex.refusal_reason ?? ""} (vendor not in the mission's allowlist)`,
-    ok: !globex.ok && globex.denial_reason === "out_of_authority",
-  });
+  const refusedWire = async (invoice: string, why: string) => {
+    hop("Agent", "Payments RS", `tools/call execute_wire_transfer (${invoice}, ${why})`, "in-process MCP · O-33");
+    const { result, records } = await withRecords(stack, () =>
+      stack.server.callTransactionTool("execute_wire_transfer", { invoice_id: invoice, idempotency_key: idem() }, facts),
+    );
+    const refusal = pepRefusal(records);
+    if (refusal) {
+      note("the PEP refused before building a decision request; the PDP was not asked");
+      block(`Refusal Record (${invoice})`, {
+        denial_reason: refusal.content.denial_reason,
+        emitter: refusal.content.emitter,
+        action: refusal.content.action,
+        resource: refusal.content.resource,
+      });
+    }
+    outcome({
+      decision: result.ok ? "PERMIT" : refusal ? "REFUSE" : "DENY",
+      reason: refusal ? refusal.content.denial_reason : gloss("reason", result.denial_reason ?? result.refusal_reason ?? ""),
+      observed: `${gloss("tool", "execute_wire_transfer")}(${invoice}, ${why}) ${result.ok ? "permitted" : "not executed"}; records: ${recordKinds(records)}`,
+      ok: !result.ok && refusal?.content.denial_reason === "credential_authority_insufficient",
+    });
+  };
+  await refusedWire("inv-2", "$900, over the 500 cap");
+  await refusedWire("inv-3", "globex, not in the entry's vendors");
 
   act(
     stack,
@@ -1780,30 +1876,48 @@ async function main() {
     "The operator drives the mission through its lifecycle: suspend, resume, contain a tainted capability, expand via a fresh approval, supersede, and revoke.",
     "each transition gates what follows: suspended and superseded tokens are denied, containment removes one capability while others still permit, and the successor restores it.",
   );
-  // Every Lifecycle request carries the REQUIRED nonce; a state-changing
-  // operation is answered with the signed Mission Status Response, shown here
-  // decoded.
-  const lifecycle = async (operation: string, id: string): Promise<{ status: number; body: unknown }> => {
-    const res = await fetch(`${asUrl}/missions/${id}/lifecycle`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
-      body: JSON.stringify({ operation, nonce: crypto.randomUUID() }),
+  // Every Lifecycle request goes to the advertised Mission Lifecycle endpoint
+  // under the operator's registered Lifecycle console, authenticated by
+  // private-key JWT (D1466), and carries the REQUIRED nonce; a
+  // state-changing operation is answered with the signed Mission Status
+  // Response, shown here decoded.
+  const lifecycleConsole = as.lifecycleConsole;
+  if (!lifecycleConsole) throw new Error("the shared composition registers the Lifecycle console");
+  const lifecycleEndpoint = await discoverLifecycleEndpoint(asUrl, { allowLoopbackHttp: true });
+  const lifecycleHop = `POST ${new URL(lifecycleEndpoint).pathname}`;
+  const showLifecycle = (members: Record<string, unknown>) =>
+    httpReq("POST", lifecycleEndpoint, {
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: {
+        mission_id: missionId,
+        ...members,
+        nonce: "<nonce>",
+        client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+        client_assertion: "<the Lifecycle console's private-key JWT>",
+      },
     });
-    const text = await res.text();
-    const signed = (res.headers.get("content-type") ?? "").startsWith("application/mission-status-response+jwt");
-    return { status: res.status, body: signed ? decodeJwt(text) : JSON.parse(text) };
+  const lifecycle = async (
+    operation: string,
+    id: string,
+    members: Record<string, string> = {},
+  ): Promise<{ status: number; body: unknown }> => {
+    const res = await requestLifecycle(
+      asUrl,
+      lifecycleConsole,
+      { ...members, mission_id: id, operation, nonce: crypto.randomUUID() },
+      { allowLoopbackHttp: true },
+    );
+    return { status: res.status, body: isSignedStatusMediaType(res.contentType) ? decodeJwt(res.text) : JSON.parse(res.text) };
   };
 
   // 10a. suspend -> the next action is denied (mission not active).
-  hop("Operator", "AS", "POST /missions/{id}/lifecycle (suspend)", "HTTP");
-  httpReq("POST", `${asUrl}/missions/${missionId}/lifecycle`, {
-    headers: { "content-type": "application/json", "x-service-token": "<service token>" },
-    body: { operation: "suspend", nonce: "<nonce>" },
-  });
+  hop("Operator", "AS", `${lifecycleHop} (suspend)`, "HTTP");
+  showLifecycle({ operation: "suspend" });
   const suspendRes = await lifecycle("suspend", missionId);
   httpRes(suspendRes.status, suspendRes.body);
   rail(stack);
   hop("Agent", "Payments RS", "tools/call get_invoice (while suspended)", "in-process MCP · O-33");
+  freshCapture(); // only this call's decision is printed below
   const whileSuspended = await stack.server.callReadTool("get_invoice", { invoice_id: "inv-1" }, facts);
   if (captured) block("PDP decision (suspended)", captured.decision);
   outcome({
@@ -1814,15 +1928,13 @@ async function main() {
   });
 
   // 10b. resume -> the action is permitted again.
-  hop("Operator", "AS", "POST /missions/{id}/lifecycle (resume)", "HTTP");
-  httpReq("POST", `${asUrl}/missions/${missionId}/lifecycle`, {
-    headers: { "content-type": "application/json", "x-service-token": "<service token>" },
-    body: { operation: "resume", nonce: "<nonce>" },
-  });
+  hop("Operator", "AS", `${lifecycleHop} (resume)`, "HTTP");
+  showLifecycle({ operation: "resume" });
   const resumeRes = await lifecycle("resume", missionId);
   httpRes(resumeRes.status, resumeRes.body);
   rail(stack);
   hop("Agent", "Payments RS", "tools/call get_invoice (after resume)", "in-process MCP · O-33");
+  freshCapture(); // only this call's decision is printed below
   const afterResume = await stack.server.callReadTool("get_invoice", { invoice_id: "inv-1" }, facts);
   if (captured) block("PDP decision (resumed)", captured.decision);
   outcome({
@@ -1840,30 +1952,23 @@ async function main() {
   // removes payments:remittance.send. The PDP now denies exactly that action
   // authority_contained (approved, then narrowed — distinct from
   // out_of_authority, never approved) while other actions still permit.
-  const containBody = {
-    operation: "contain",
-    nonce: crypto.randomUUID(),
-    event: {
+  // On the form-encoded endpoint `event` and `remove` each travel JSON-encoded.
+  const containMembers = {
+    event: JSON.stringify({
       type: "tainted_read",
       source: "https://siem.example/detections",
       observed_at: new Date().toISOString(),
       event_id: "taint-exhibit-1",
-    },
-    remove: [{ resource: CANONICAL_RESOURCE, actions: ["payments:remittance.send"] }],
+    }),
+    remove: JSON.stringify([{ resource: CANONICAL_RESOURCE, actions: ["payments:remittance.send"] }]),
   };
-  hop("SIEM / Operator", "AS", "POST /missions/{id}/lifecycle (contain: tainted read)", "HTTP");
-  httpReq("POST", `${asUrl}/missions/${missionId}/lifecycle`, {
-    headers: { "content-type": "application/json", "x-service-token": "<service token>" },
-    body: containBody,
-  });
-  const containRes = await fetch(`${asUrl}/missions/${missionId}/lifecycle`, {
-    method: "POST",
-    headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
-    body: JSON.stringify(containBody),
-  });
-  httpRes(containRes.status, await containRes.json());
+  hop("SIEM / Operator", "AS", `${lifecycleHop} (contain: tainted read)`, "HTTP");
+  showLifecycle({ operation: "contain", ...containMembers });
+  const containRes = await lifecycle("contain", missionId, containMembers);
+  httpRes(containRes.status, containRes.body);
   rail(stack);
   hop("Agent", "Payments RS", "tools/call send_remittance_email (contained capability)", "in-process MCP · O-33");
+  freshCapture(); // only this call's decision is printed below
   const containedCall = await stack.server.callTransactionTool("send_remittance_email", { invoice_id: "inv-1", idempotency_key: idem() }, facts);
   if (captured) block("PDP decision (contained capability)", captured.decision);
   outcome({
@@ -1951,6 +2056,7 @@ async function main() {
   note(`predecessor ${missionId} state → ${superseded ? lifecycleText(superseded) : "unknown"}`);
   rail(stack);
   hop("Agent", "Payments RS", "tools/call get_invoice (original token, predecessor superseded)", "in-process MCP · O-33");
+  freshCapture(); // only this call's decision is printed below
   const afterSupersede = await stack.server.callReadTool("get_invoice", { invoice_id: "inv-1" }, facts);
   if (captured) block("PDP decision (predecessor superseded)", captured.decision);
   outcome({
@@ -1963,14 +2069,41 @@ async function main() {
   focusedMissionId = expansion.successor.id;
   rail(stack);
 
-  // 10e. revoke the successor over the wire.
-  hop("Operator", "AS", "POST /missions/{id}/lifecycle (revoke successor)", "HTTP");
-  httpReq("POST", `${asUrl}/missions/${expansion.successor.id}/lifecycle`, {
-    headers: { "content-type": "application/json", "x-service-token": "<service token>" },
-    body: { operation: "revoke", nonce: "<nonce>" },
+  // 10e. revoke the successor over the wire: the record operator's DELETE,
+  // then evidence read under its own authorization (D1441 C). The DELETE
+  // answers 204 with no body; the signed read observes the Mission's state,
+  // and is not a receipt for which request ended it. Both go to the record
+  // endpoint the AS's validated metadata advertises (D1466 R5-C4).
+  const operator = as.recordOperator;
+  const records = await recordEndpoint(asUrl, undefined, { allowLoopbackHttp: true });
+  note(`mission_record_endpoint from the AS's validated metadata: ${records}`);
+  hop("Operator", "AS", "DELETE /missions/{id} (revoke successor)", "HTTP Basic");
+  httpReq("DELETE", `${records}/${expansion.successor.id}`, { headers: { authorization: "Basic <record operator>" } });
+  const revocation = await revokeWithEvidence({
+    issuer: asUrl,
+    id: expansion.successor.id,
+    operator,
+    evidence: await agentRevocationEvidence(asUrl, as.agentClientJwk, { allowLoopbackHttp: true }),
+    // The exhibit runs on loopback: a development deployment (D1468).
+    allowLoopbackHttp: true,
   });
-  const revokeRes = await lifecycle("revoke", expansion.successor.id);
-  httpRes(revokeRes.status, revokeRes.body);
+  const del = revocation.del;
+  if (del.kind === "lost") console.log(`  ${C.dim}no response: ${del.detail}${C.reset}`);
+  else if (del.kind === "not-sent") console.log(`  ${C.dim}not sent: ${del.detail}${C.reset}`);
+  else httpRes(del.kind === "ended" ? 204 : del.kind === "precondition-failed" ? 412 : del.status);
+  hop("ap-agent", "AS", "GET /missions/{id} (signed evidence, its own endpoint token)", "HTTP");
+  httpReq("GET", `${records}/${expansion.successor.id}`, {
+    headers: { authorization: "Bearer <ap-agent endpoint token>", accept: "application/mission-status-response+jwt", "mission-nonce": "<nonce>" },
+  });
+  if (revocation.evidence.kind === "verified") httpRes(200, revocation.evidence.payload);
+  else console.log(`  ${C.dim}evidence: ${revocation.evidence.kind}${"detail" in revocation.evidence ? ` (${revocation.evidence.detail})` : ""}${C.reset}`);
+  // The revocation counts only where the DELETE ended the successor and the
+  // separately authorized signed read shows it terminated revoked.
+  const evidence = revocation.evidence;
+  outcome({
+    observed: revocation.interpretation.message,
+    ok: del.kind === "ended" && evidence.kind === "verified" && evidence.state === "terminated" && evidence.reason === "revoked",
+  });
   rail(stack);
 
   // ---- 11. Evidence -------------------------------------------------------
@@ -1985,9 +2118,12 @@ async function main() {
     await stack.publishEvidence(missionId, t, ev as unknown as Record<string, unknown>);
   }
   const op = stack.bff.sessions.create("olivia", ["operator"]);
-  for (const row of await stack.bff.timeline(op, missionId)) {
+  const timeline = await stack.bff.timeline(op, missionId);
+  for (const row of timeline) {
     console.log(`  ${row.verified ? C.green + "✓ VERIFIED" : C.red + "✗ FAILED  "}${C.reset} ${row.evidence_type} ${C.dim}from ${row.producer}${C.reset}`);
   }
+  const verifiedRows = timeline.filter((row) => row.verified).length;
+  outcome({ observed: `${verifiedRows} of ${timeline.length} evidence rows verified`, ok: timeline.length > 0 && verifiedRows === timeline.length });
 
   // ---- 13-20. Agent Access Model (Nightly Reconciliation) -----------------
   // A second, self-contained chapter on the SAME live stack: Cloudflare's AAM
@@ -1996,10 +2132,10 @@ async function main() {
   await runAamSection(stack, as, asUrl);
 
   console.log(
-    `\n${C.green}${C.bold}Exhibit complete.${C.reset} ${C.dim}Real issuance (access + id token), RS validation, tool calls, cross-domain ID-JAG, lifecycle, and evidence — plus the AAM Nightly Reconciliation walk — all on the same live stack.${C.reset}`,
+    `\n${C.bold}Exhibit complete.${C.reset} ${C.dim}Real issuance (access + id token), RS validation, tool calls, cross-domain ID-JAG, lifecycle, and evidence — plus the AAM Nightly Reconciliation walk — all on the same live stack.${C.reset}`,
   );
   as.closeAuthServer();
-  process.exit(0);
+  process.exit(verdict() ? 0 : 1);
 }
 
 main().catch((e) => {

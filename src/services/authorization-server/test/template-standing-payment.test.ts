@@ -29,6 +29,7 @@ import {
   ChildDelegationError,
   type CreateTemplateInput,
   createChildMission,
+  type DeploymentDefinedTypes,
   createExpansion,
   createTemplate,
   DispatchError,
@@ -51,6 +52,7 @@ import {
   TemplateError,
   TemplateStore,
 } from "../src/index.js";
+import { classifyEntry } from "../src/kernel/approval-floor.js";
 import {
   assertStandingPaymentCeiling,
   type StandingPaymentTerms,
@@ -242,15 +244,27 @@ const body = (over: Partial<CreateTemplateInput> = {}): CreateTemplateInput => (
 });
 
 /** Consent under the capability, with `consent` (a human at the floor unless replaced). */
+/** The principals holding the approver role (D37, D1497): the suite's templates are consented by "human-approver" for "alice". */
+const ROLE = new Set(["human-approver"]);
+/** Each Approver's approve-for set (D1497), given beside ROLE: "human-approver" approves for "alice". */
+const APPROVES_FOR: ReadonlyMap<string, ReadonlySet<string>> = new Map([["human-approver", new Set(["alice"])]]);
+
 const consentTo = (
   over: Partial<CreateTemplateInput> = {},
-  opts: { consent?: TemplateConsentProvenance | null; policies?: DispatchPolicies } = {},
+  opts: {
+    consent?: TemplateConsentProvenance | null;
+    policies?: DispatchPolicies;
+    roles?: ReadonlySet<string>;
+    approvesFor?: ReadonlyMap<string, ReadonlySet<string>>;
+  } = {},
 ) => {
   const input = body(over);
   const consent =
     opts.consent === null ? undefined : (opts.consent ?? humanConsent(input.approver.sub));
   return createTemplate(store, input, {
     ...kernel.authoritySourceOptions(),
+    approverRoleSubs: opts.roles ?? ROLE,
+    approverApprovesFor: opts.approvesFor ?? APPROVES_FOR,
     dispatchPolicies: opts.policies ?? REGISTRY,
     standingPayment: {
       ...(consent ? { consent } : {}),
@@ -291,6 +305,8 @@ const dispatch = (
     dispatchPolicies: REGISTRY,
     dispatchProhibitedActions: DISPATCH_PROHIBITED_ACTIONS,
     standingPayment: { mapping, approvalFloor },
+    approverRoleSubs: ROLE,
+    approverApprovesFor: APPROVES_FOR,
     ...over,
   });
 
@@ -442,13 +458,21 @@ describe("standing-payment consent (@spec mission-template#template-consent, #81
   });
 
   it("refuses a standing-payment template consented by its own Agent, so an agent never approves itself (#813)", () => {
-    expect(() => consentTo({ approver: { iss: ISS, sub: "worker" } })).toThrow(
+    // The Agent holds the approver role and approves for Alice here, so only
+    // its being the Agent refuses (D37 and approve-for pass, D1497).
+    const forAlice = new Map([["worker", new Set(["alice"])]]);
+    expect(() => consentTo({ approver: { iss: ISS, sub: "worker" } }, { roles: new Set(["worker"]), approvesFor: forAlice })).toThrow(
       "the consenting principal worker is a Dispatcher or an Agent; a standing-payment template is consented by a human",
     );
   });
 
   it("refuses a standing-payment template consented by its Dispatcher (#813)", () => {
-    expect(() => consentTo({ approver: { iss: ISS, sub: "orchestrator" } })).toThrow(
+    // The Dispatcher holds the approver role and approves for Alice here, so
+    // only its being the Dispatcher refuses (D1497).
+    const forAlice = new Map([["orchestrator", new Set(["alice"])]]);
+    expect(() =>
+      consentTo({ approver: { iss: ISS, sub: "orchestrator" } }, { roles: new Set(["orchestrator"]), approvesFor: forAlice }),
+    ).toThrow(
       "the consenting principal orchestrator is a Dispatcher or an Agent; a standing-payment template is consented by a human",
     );
   });
@@ -457,6 +481,8 @@ describe("standing-payment consent (@spec mission-template#template-consent, #81
     // Created as the capability-off stand-in would: no standing-payment consent rule ran.
     const t = createTemplate(store, body(), {
       ...kernel.authoritySourceOptions(),
+      approverRoleSubs: ROLE,
+      approverApprovesFor: APPROVES_FOR,
       dispatchPolicies: REGISTRY,
     });
     kernel.standingPayments.bindBudget("sp-policy", TERMS.budget, new Date(clockMs).toISOString());
@@ -664,6 +690,8 @@ describe("standing-payment instance max_budget (@spec metering#bounds, #813 ruli
       }),
       {
         ...kernel.authoritySourceOptions(),
+        approverRoleSubs: ROLE,
+        approverApprovesFor: APPROVES_FOR,
         dispatchPolicies: {
           plain: { version: "1", content_type: "application/json", content: "{}" },
         },
@@ -1151,6 +1179,8 @@ describe("standing-payment dispatch-time re-checks (@spec mission-template#prohi
       body({ dispatch_policy: { id: "sp-no-destinations", version: "1" } }),
       {
         ...kernel.authoritySourceOptions(),
+        approverRoleSubs: ROLE,
+        approverApprovesFor: APPROVES_FOR,
         dispatchPolicies: REGISTRY,
       },
     );
@@ -1165,6 +1195,8 @@ describe("standing-payment dispatch-time re-checks (@spec mission-template#prohi
   it("refuses dispatch_prohibited_class at dispatch a template whose committed Dispatch Policy's budget omits its limit, created before the capability (#813, D877)", () => {
     const t = createTemplate(store, body({ dispatch_policy: { id: "sp-budget-no-limit", version: "1" } }), {
       ...kernel.authoritySourceOptions(),
+      approverRoleSubs: ROLE,
+      approverApprovesFor: APPROVES_FOR,
       dispatchPolicies: REGISTRY,
     });
     tamper(t.id, { consent_provenance_json: JSON.stringify(humanConsent()) });
@@ -1467,5 +1499,132 @@ describe("a same-id floor tightened after consent is not met by the retained con
     clockMs = T0 + 1000 * 1000;
     const { mission } = dispatch(t.id, {}, mappingOf(), APPROVAL_FLOOR);
     expect(mission.state).toBe("active");
+  });
+});
+
+describe("a standing-payment template stored before D37 at consent, or holding an entry naming no action (@spec mission#approval-authentication, mission-template#dispatch, mission-template#prohibited-classes, D37, D1497)", () => {
+  /** What a Dispatch did: committed, or refused with the error's class and code or reason. */
+  const outcomeOf = (run: () => unknown): string => {
+    try {
+      run();
+      return "committed";
+    } catch (e) {
+      if (e instanceof IntentError) return `IntentError ${e.code}`;
+      if (e instanceof DispatchError) return `DispatchError ${e.reason}`;
+      return `${(e as Error).name}: ${(e as Error).message}`;
+    }
+  };
+
+  it("refuses a Dispatch for the Subject who is the template's Approver of record and its consenting human, though that Subject holds the approver role, committing nothing and leaving the template unchanged; the same template consented for Alice by another Approver dispatches", () => {
+    const control = consentTo();
+    const t = consentTo();
+    tamper(t.id, { approver_sub: "alice", consent_provenance_json: JSON.stringify(humanConsent("alice")) });
+    const stored = store.get(t.id);
+    const before = missionCount();
+    const roles = { approverRoleSubs: new Set(["human-approver", "alice"]) };
+    expect({ selfApproved: outcomeOf(() => dispatch(t.id, roles)), created: missionCount() - before, stored: store.get(t.id) }).toEqual({
+      selfApproved: "IntentError access_denied",
+      created: 0,
+      stored,
+    });
+    expect(outcomeOf(() => dispatch(control.id, roles))).toBe("committed");
+  });
+
+  it("refuses dispatch_prohibited_class, never a crash, a Dispatch from a stored standing-payment ceiling holding an entry naming no action, its actions empty or absent, committing nothing", () => {
+    const outcomes: Record<string, unknown> = {};
+    for (const [label, extra] of [
+      ["empty", { type: "mission_resource_access", resource: RESOURCE, actions: [] }],
+      ["absent", { type: "mission_resource_access", resource: RESOURCE }],
+    ] as const) {
+      const t = consentTo();
+      tamper(t.id, { ceiling_json: JSON.stringify([paymentEntry(), extra]) });
+      const before = missionCount();
+      outcomes[label] = [outcomeOf(() => dispatch(t.id)), missionCount() - before];
+    }
+    expect(outcomes).toEqual({ empty: ["DispatchError dispatch_prohibited_class", 0], absent: ["DispatchError dispatch_prohibited_class", 0] });
+  });
+});
+
+describe("a standing payment needs the designated payment operation by name: an entry of another type whose class the floor declares does not stand in for one (@spec mission-template#prohibited-classes, mission#other-types, D1498 ruling 3)", () => {
+  /** A deployment-defined type whose definition admits an entry naming no action, registered at consent. */
+  const VOUCHER = "https://x.example/types/declared-voucher";
+  const TYPES = { [VOUCHER]: { metadata: { schema: { type: "object" } }, validate: () => undefined, resourceKeyed: true } } as unknown as DeploymentDefinedTypes;
+  /** The shipped floor, declaring the voucher type's class at the payments resource: `cls`. */
+  const declaring = (cls: string): ApprovalFloorPolicy => ({
+    ...APPROVAL_FLOOR,
+    classification: [...APPROVAL_FLOOR.classification, { type: VOUCHER, resource: RESOURCE, cross_domain: false, actions: {}, entry_class: cls }] as never,
+  });
+  const voucher = (actions?: unknown[]) => ({ type: VOUCHER, resource: RESOURCE, ...(actions ? { actions } : {}) }) as unknown as AuthorityEntry;
+  /** A human consent of `ceiling` under the capability, the voucher type registered and its class declared `cls`: the template, or the refusal. */
+  const consentOf = (ceiling: AuthorityEntry[], cls: string): string => {
+    const input = body({ ceiling });
+    try {
+      createTemplate(store, input, {
+        ...kernel.authoritySourceOptions(),
+        deploymentTypes: TYPES,
+        approvalFloor: declaring(cls),
+        approverRoleSubs: ROLE,
+        approverApprovesFor: APPROVES_FOR,
+        dispatchPolicies: REGISTRY,
+        standingPayment: { consent: humanConsent(input.approver.sub), budgets: kernel.standingPayments, isClient: (sub) => CLIENTS.includes(sub), now },
+      });
+      return "created";
+    } catch (e) {
+      return `${e instanceof TemplateError ? "TemplateError" : (e as Error).name}: ${(e as Error).message}`;
+    }
+  };
+  /** A Dispatch of a consented standing-payment template whose stored ceiling is `ceiling`, under the floor declaring `cls`: the outcome and the Missions it created. */
+  const dispatchOf = (ceiling: AuthorityEntry[], cls: string): [string, number] => {
+    const t = consentTo();
+    tamper(t.id, { ceiling_json: JSON.stringify(ceiling) });
+    const before = missionCount();
+    let outcome: string;
+    try {
+      dispatch(t.id, {}, mappingOf(), declaring(cls));
+      outcome = "committed";
+    } catch (e) {
+      outcome = e instanceof DispatchError ? `DispatchError ${e.reason}` : `${(e as Error).name}: ${(e as Error).message}`;
+    }
+    return [outcome, missionCount() - before];
+  };
+  const CASES: ReadonlyArray<[label: string, ceiling: () => AuthorityEntry[], cls: string]> = [
+    ["beside the payment, a declared read, actions empty", () => [paymentEntry(), voucher([])], "consequential_read"],
+    ["beside the payment, a declared read, actions absent", () => [paymentEntry(), voucher()], "consequential_read"],
+    ["beside the payment, a declared write, actions empty", () => [paymentEntry(), voucher([])], "consequential_write"],
+    ["beside the payment, a declared write, actions absent", () => [paymentEntry(), voucher()], "consequential_write"],
+    ["only a declared write, actions empty", () => [voucher([])], "consequential_write"],
+  ];
+
+  const templateCount = () => (store.db.prepare("SELECT COUNT(*) AS n FROM templates").get() as { n: number }).n;
+
+  // Every case's declared entry is its last.
+  it("classifies each such entry, actions empty or absent, by the class the floor declares for its type at the payments resource, read or write (the fixture's precondition)", () => {
+    const classified = Object.fromEntries(
+      CASES.map(([label, ceiling, cls]) => [label, ceiling().slice(-1).map((e) => classifyEntry(declaring(cls), e))]),
+    );
+    expect(classified).toEqual(Object.fromEntries(CASES.map(([label, , cls]) => [label, [{ by: "declared", classes: [cls] }]])));
+  });
+
+  it("refuses at consent, never a crash and creating no template, a standing-payment ceiling holding an entry of a registered type naming no action whose class the floor declares, read or write, beside the payment operation or alone", () => {
+    const before = templateCount();
+    const consents = Object.fromEntries(CASES.map(([label, ceiling, cls]) => [label, consentOf(ceiling(), cls)]));
+    const at = (i: number) =>
+      `TemplateError: the Template Ceiling: entry ${i} names no action; a standing-payment ceiling holds entries naming actions`;
+    expect({ consents, created: templateCount() - before }).toEqual({
+      consents: Object.fromEntries(CASES.map(([label, ceiling]) => [label, at(ceiling().length - 1)])),
+      created: 0,
+    });
+  });
+
+  it("refuses, never a crash and committing nothing, a Dispatch from a stored standing-payment ceiling holding such an entry: dispatch_prohibited_class beside the payment operation, read or write, and out_of_template_ceiling alone, the payment the intent asks for not deriving within it", () => {
+    const dispatches = Object.fromEntries(CASES.map(([label, ceiling, cls]) => [label, dispatchOf(ceiling(), cls)]));
+    expect(dispatches).toEqual(
+      Object.fromEntries(
+        CASES.map(([label, ceiling]) => [
+          label,
+          [ceiling().length === 1 ? "DispatchError out_of_template_ceiling" : "DispatchError dispatch_prohibited_class", 0],
+        ]),
+      ),
+    );
   });
 });

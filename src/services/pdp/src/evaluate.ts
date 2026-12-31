@@ -17,6 +17,7 @@
 
 import { type ContextActor, validateContextActor } from "@mission/actor-chain";
 import {
+  actionsOf,
   AUTHORITY_ENTRY_TYP,
   type AuthorityEntry as CoreAuthorityEntry,
   type CollectionMemberFacts,
@@ -2464,9 +2465,11 @@ async function evaluateInner(
   const matched: AuthorityEntry | undefined = candidateAuthoritySet.find(
     (e) => {
       contributions.add(e.type);
+      // @spec mission#other-types (D1497): an entry naming no action
+      // ({@link actionsOf}) matches no action, and never throws.
       return e.type === MISSION_RESOURCE_ACCESS_TYPE &&
       entryMatchesTarget(e, operationTarget) &&
-      e.actions.includes(req.action.name);
+      actionsOf(e)?.includes(req.action.name) === true;
     },
   );
   if (!matched) {
@@ -2482,12 +2485,15 @@ async function evaluateInner(
     // RECOGNIZED-type entry matched above, so skip-not-shortcircuit is
     // unaffected: a mixed authority_set with a valid recognized entry
     // elsewhere for the same resource/actions still permits there.
-    const unrecognizedTypeMatch = candidateAuthoritySet.some(
-      (e) =>
-        e.type !== MISSION_RESOURCE_ACCESS_TYPE &&
-        e.resource === operationTarget &&
-        e.actions.includes(req.action.name),
-    );
+    // @spec mission#other-types (D1497): an entry of another type naming no
+    // action (RFC 9396 Section 2.2 lets its type define its own members) may
+    // carry this action under semantics the PDP cannot evaluate, so at the
+    // target it is the second failure kind, never a throw.
+    const unrecognizedTypeMatch = candidateAuthoritySet.some((e) => {
+      if (e.type === MISSION_RESOURCE_ACCESS_TYPE || e.resource !== operationTarget) return false;
+      const named = actionsOf(e);
+      return named === undefined || named.includes(req.action.name);
+    });
     if (unrecognizedTypeMatch) return deny("unsupported_authorization_type");
     return deny("out_of_authority", "mission");
   }
@@ -2507,7 +2513,7 @@ async function evaluateInner(
   const requestContract = req.resource.properties?.resource_contract as unknown;
   const contracts = opts.resourceContracts ?? RESOURCE_CONTRACTS;
   const applicableEntries = candidateAuthoritySet.filter(
-    (e) => e.type === MISSION_RESOURCE_ACCESS_TYPE && entryMatchesTarget(e, operationTarget) && e.actions.includes(req.action.name),
+    (e) => e.type === MISSION_RESOURCE_ACCESS_TYPE && entryMatchesTarget(e, operationTarget) && actionsOf(e)?.includes(req.action.name) === true,
   );
   const contractApplies =
     requestContract !== undefined ||

@@ -8,8 +8,10 @@
  * never answers, so startup is blocked there after the MAS process is up. A
  * startup that fails releases the same way, and the MAS process shuts itself
  * down when the launcher dies without cleaning up (SIGKILL). The cleanup
- * scope (`startup.ts`) and the MAS process stop are witnessed on their own.
- * None of this needs OpenFGA.
+ * scope (`startup.ts`) and the MAS process stop are witnessed on their own,
+ * as are the tests' own process launchers (`mas-process.ts`,
+ * `as-process.ts`), which stop what they started when it does not start in
+ * time (D1482). None of this needs OpenFGA.
  */
 
 import { type ChildProcess, spawn } from "node:child_process";
@@ -24,6 +26,8 @@ import { afterAll, describe, expect, it } from "vitest";
 import { loadMasPilotConfig } from "../src/mas-pilot/config.js";
 import { launchMasPilot, masPilotLaunchOptions, stopChild } from "../src/mas-pilot/launcher.js";
 import { newStatusClientKey } from "../src/mas-pilot/mas-as.js";
+import { startMasProcess } from "../src/mas-pilot/mas-process.js";
+import { startSeparatedAsProcess } from "../src/as-native-separated/as-process.js";
 import { StartupCancelled, StartupScope } from "../src/mas-pilot/startup.js";
 import { relocateEstate } from "./mas-pilot-support.js";
 
@@ -319,6 +323,49 @@ describe("the MAS process outlives no launcher (#818 slice 5B review)", () => {
       }
     }
   }, 60_000);
+
+  it("the tests' MAS process launcher stops the MAS process it started when it does not start in time (D1482)", async () => {
+    const pdp = await newStatusClientKey("mas-pilot-pdp", { disclose: ["provenance"] });
+    let pid: number | undefined;
+    try {
+      const failure = await startMasProcess({
+        configPath: configFile(14892, 14891),
+        statusClients: [pdp.registration],
+        readyTimeoutMs: 1,
+      }).then(
+        () => undefined,
+        (e: unknown) => e as Error & { pid?: number },
+      );
+      expect(failure?.message).toMatch(/^the MAS process did not start within 1 ms/);
+      pid = failure?.pid;
+      expect(pid).toEqual(expect.any(Number));
+      expect(alive(pid as number)).toBe(false);
+    } finally {
+      if (pid && alive(pid)) process.kill(pid, "SIGKILL");
+    }
+  }, 30_000);
+
+  it("the tests' separated AS process launcher stops the AS process it started when it does not start in time (D1482)", async () => {
+    let pid: number | undefined;
+    try {
+      const failure = await startSeparatedAsProcess({
+        configPath: join(tmpdir(), "as-native-separated-never-read.json"),
+        statusClients: [],
+        recordOperatorSecret: "never-used",
+        approverLogin: {} as never,
+        readyTimeoutMs: 1,
+      }).then(
+        () => undefined,
+        (e: unknown) => e as Error & { pid?: number },
+      );
+      expect(failure?.message).toMatch(/^the AS process did not start within 1 ms/);
+      pid = failure?.pid;
+      expect(pid).toEqual(expect.any(Number));
+      expect(alive(pid as number)).toBe(false);
+    } finally {
+      if (pid && alive(pid)) process.kill(pid, "SIGKILL");
+    }
+  }, 30_000);
 
   it("stopChild escalates to SIGKILL for a MAS process that ignores SIGTERM", async () => {
     const stubborn = spawn(process.execPath, ["-e", "process.on('SIGTERM', () => {}); console.log('up'); setInterval(() => {}, 1000);"], {

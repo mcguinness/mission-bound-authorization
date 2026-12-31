@@ -20,7 +20,8 @@ origin/main `60186e9c`, and each statement about the as-native target and its
 launcher (#1105), or naming a later merged issue (such as #1103 or #1104), at
 `583e3806`, each naming #828 at `e3f4e789`, and §11 and the signing-key and
 restart statements (#1299, #1307) at `73a2e86b`, and each naming #1320 at
-`aebaa812`, and each naming #853 at `1973dedd`. Each cites the function
+`aebaa812`, and each naming #853 at `1973dedd`, and each naming a W2 slice or D1458 at
+`c5a485a24`. Each cites the function
 (`file:line`, read at `60186e9c`, paths relative to `src/`) or the exact test (`describe > it`)
 that shows it. A path with no
 witnessing test says "no test yet". Tests marked [FGA] are skipped without a
@@ -92,21 +93,22 @@ acceptance item witnessed (D436).
 | Persistence | Every store, its transaction or acceptance boundary, and restart and reconciliation behavior | Only the PDP claim domain, the PEP write reservations and, when configured, the AS signing key ring and the Mission kernel (`MISSION_KERNEL_STORE`, §12) are durable files; every other store is in memory (§7). The declared reconciler runs in the launched PEP process; a restarted process cannot reconcile a prior one's claims, a stated bound (§7) | Partial | #250, #831 |
 | Claims | Per-action limits only; execution and transaction handling for applicable operations; no aggregate cap, compromise containment or unattended prohibited-class exception | §8 | Partial | §8 |
 
-**AS capability set (D332).** The target extends the issuance-only floor
-for the remittance approval flow. Its AS runs the always-on issuance profile
-plus exactly the floor's set, whose one optional capability is
-`lifecycle-revoke`, and `transaction-authorization`, where the remittance
-action-bound approval is redeemed (`AS_NATIVE_CAPABILITIES`,
-`demo/src/stack.ts`). The floor's set also keeps `introspection`,
-`revocation-propagation` and `derivation-limits` on: each was part of the
+**AS capability set (D332, as W2 slice 6 amends it).** The target extends
+the issuance-only floor for the remittance approval flow. Its AS runs the
+always-on issuance profile plus `introspection`, `revocation-propagation`
+and `derivation-limits`, which the floor's set keeps on (each was part of the
 always-on profile until #2018 made it a capability, so the served surface is
-unchanged. The AS
+unchanged), and `transaction-authorization`, where the remittance
+action-bound approval is redeemed (`AS_NATIVE_CAPABILITIES`,
+`demo/src/stack.ts`). The target adopts the record policy whole
+(`docs/record-policy-migration.md`), and its record operator ends a Mission
+with the `DELETE` at the Mission Record endpoint. The AS
 reports the set it was built with and whether it armed dev ordinary issuance
 (`BuiltAs.devOrdinaryIssuance` and `BuiltAs.capabilities`,
 `services/authorization-server/src/index.ts:1768-1769`), and neither
 `dev-token` nor dev ordinary issuance is on:
-`the as-native target over HTTP MCP with DPoP, OpenFGA client stubbed (D315) > runs exactly the D332 AS capability set, the issuance profile plus lifecycle-revoke and transaction-authorization, and advertises only that surface`,
-`the as-native target over HTTP MCP with DPoP, OpenFGA client stubbed (D315) > refuses a disabled optional surface with its standard error (token exchange, lifecycle suspend) while lifecycle revoke is served`
+`the as-native target over HTTP MCP with DPoP, OpenFGA client stubbed (D315) > runs exactly the D332 AS capability set as W2 slice 6 amends it, the issuance profile plus introspection, revocation-propagation, derivation-limits and transaction-authorization, and advertises only that surface and the record policy's`,
+`the as-native target over HTTP MCP with DPoP, OpenFGA client stubbed (D315) > refuses a disabled optional surface with its standard error (token exchange, lifecycle suspend), and the record operator's DELETE revokes`
 and
 `the as-native target over HTTP MCP with DPoP, OpenFGA client stubbed (D315) > serves no dev ordinary-token route: the AS arms no dev ordinary issuance, and the route answers 501 temporarily_unavailable and mints nothing`.
 Ordinary-token minting is test-only: `composeStack`'s
@@ -115,32 +117,35 @@ never sets and its launcher refuses (§12), turns on `dev-token` and dev
 ordinary issuance for the baseline-Join refusal, and that composition proves
 nothing about the target's enabled capabilities.
 
-Every other optional capability is off and refuses with its standard error.
-One probe per excluded capability, checked against `ALL_PROVIDER_CAPABILITIES`,
-asserts each refusal and the absence of the metadata it would advertise:
-`the as-native target over HTTP MCP with DPoP, OpenFGA client stubbed (D315) > refuses every optional AS capability outside the D332 set with its standard error: one probe for each of the 15, and no Mission touched`.
+Every other optional capability is off and refuses with its standard error,
+except `token-revocation`: the record policy serves RFC 7009 revocation, at
+which the AS accepts a lineage's refresh token (`mission-base#lifecycle`), so
+`revocation_endpoint` is advertised though the capability is off. The AS
+reports its served set beside the configured one (`servedCapabilities`,
+D1460 T-F2), and the launcher prints both. One probe
+per excluded capability, checked against `ALL_PROVIDER_CAPABILITIES`, asserts
+each refusal and the absence of the metadata it would advertise:
+`the as-native target over HTTP MCP with DPoP, OpenFGA client stubbed (D315) > refuses every optional AS capability outside the D332 set with its standard error, token revocation aside, which the record policy serves: one probe for each of the 13, and no Mission touched`.
 
 | Excluded capability | Refusal on the target |
 |---|---|
-| `async-delegation` | exchange with `request_refresh_token`: `unsupported_grant_type` (shared exchange-grant gate); no `delegated_refresh_token_profile_supported` |
 | `child-delegation` | child-creation exchange: `unsupported_grant_type` (shared gate); the jwt-bearer grant is unregistered and refused; no `mission_child_delegation_supported` |
 | `continuation` | ICA-to-ID-JAG exchange: `unsupported_grant_type` (shared gate); no `identity_continuation_supported` or `identity_chaining_requested_token_types_supported` |
 | `cross-org` | Chain Presentation exchange: `unsupported_grant_type` (shared gate) |
 | `expansion` | access-token exchange: `unsupported_grant_type` (shared gate); the exchange grant is unregistered |
 | `deferred` | deferred grant: unregistered, `unsupported_grant_type` |
 | `templates` | dispatch grant: unregistered, `unsupported_grant_type`; both template admin routes: 501 `temporarily_unavailable` |
-| `containment` | lifecycle `contain`: `invalid_request`, not enabled; protected-event ingestion: 501 `temporarily_unavailable` |
-| `discharge` | lifecycle `discharge`: `invalid_request`, not enabled; `mission_status_signing_alg_values_supported` stays advertised, because `lifecycle-revoke` answers with the signed Mission Status Response |
-| `lifecycle-extended` | lifecycle `suspend`, `resume` and `complete`: `invalid_request`, not enabled |
-| `status` | the Mission Status operation: 404, not served; no `mission_status_endpoint` (the signing algorithms stay advertised for the Lifecycle endpoint) |
+| `containment` | lifecycle `contain`: the Lifecycle endpoint, 404, not served (no Lifecycle operation is enabled); protected-event ingestion: 501 `temporarily_unavailable` |
+| `discharge` | lifecycle `discharge`: the Lifecycle endpoint, 404, not served |
+| `lifecycle-extended` | lifecycle `suspend`, `resume`, `complete` and `revoke`: the Lifecycle endpoint, 404, not served; the development Lifecycle route: 404, not served under the record policy (D1468); no `mission_lifecycle_endpoint` or `mission_status_signing_alg_values_supported` |
+| `status` | no signed Mission Status: no `mission_status_supported`; the retired development Status route answers 404 and no `mission_status_endpoint` is advertised, as on every deployment |
 | `status-list` | the Status List fetch: 404 `not_found` |
 | `dev-token` | the dev ordinary-token route: 501 `temporarily_unavailable`, no token |
 | `oidc` | `openid` at PAR: `invalid_scope`; userinfo and RP-initiated logout: 404; no `userinfo_endpoint` or `end_session_endpoint` |
-| `token-revocation` | RFC 7009 revocation: 404; no `revocation_endpoint` |
 
-The five token-exchange profiles share one gate: with none enabled the
-exchange grant is not registered, so enabling any one of them changes all
-five refusals. `status` and `discharge` share the signing-algorithm metadata
+The token-exchange profiles (`TOKEN_EXCHANGE_CAPABILITIES`) share one gate:
+with none enabled the exchange grant is not registered, so enabling any one
+of them changes every shared-gate refusal above. `status` and `discharge` share the signing-algorithm metadata
 member, and each keeps its own refused surface. The dev route also needs dev
 ordinary issuance, which is off, so the reported set and the dev-route test
 above witness `dev-token` as well.
@@ -226,13 +231,19 @@ capability set, its state source and its witnesses above are unchanged.
   resource side is the assembly the co-located target runs
   (`assemblePaymentsResource`, `demo/src/payments-resource.ts`), composed with
   no kernel (`demo/src/as-native-separated/compose.ts`). It reaches the AS over
-  HTTP alone: tokens under its `jwks_uri`, state at its Mission Status
-  endpoint, and the TAS resolves the resource's challenge keys at the
+  HTTP alone: tokens under its `jwks_uri`, state by the signed `GET` at its
+  Mission Record endpoint, and the TAS resolves the resource's challenge keys at the
   listener the configuration names.
 - **Source and placement.** The PDP owns the read. As the client
   `pdp_client_id`, authenticated by private-key JWT and holding
-  `mission_status` with the `provenance` disclosure, it reads each Mission's
-  signed Mission Status (`ownReadDecide`, `@mission/pdp`). The statement
+  `mission_status` with the `provenance` disclosure, its registration also
+  listing `client_credentials` with a record grant (`mission:read` for its
+  audience), it reads each Mission's signed Mission Status by the signed
+  `GET` with an endpoint token (`ownReadDecide`, `@mission/pdp`). The AS runs under a record policy (W2 slice 5,
+  `docs/record-policy-migration.md`): it serves no Status `POST`, advertises
+  no Lifecycle endpoint, and one record operator ends Missions by `DELETE`
+  (`AS_NATIVE_SEPARATED_RECORD_OPERATOR_SECRET`). The composition refuses an
+  AS that advertises no signed Mission Status. The statement
   declares that source with `placement: "pdp"`; the loader refuses any other
   placement, and the composition refuses a remote PDP hop. The PEP awaits one
   read per enforcement through the same resolver (`statusViewSource`,
@@ -481,7 +492,7 @@ the connector effect, then evidence, then claim settlement.
 | `TransactionEngine` | in memory (`services/mcp-payments/src/transaction.ts:41`) | redemption is three statements, not one transaction | lost, with every redemption record. Every process reuses the constant epoch `demo-epoch` (`demo/src/stack.ts:1055`), so D39's prior-epoch rejection (`transaction.ts:60-61`) never fires: a restarted engine has no record of earlier redemptions. The PEP's `instanceEpoch` is also `demo-epoch` (`stack.ts:1092`) and is never read |
 | Connectors, txn stores | in memory. The connector ledger is the simulated external resource, and its idempotency table is lost with it, so nothing re-presents an operation under the same key after a restart (#821) | one insert per operation key; atomic first use of a `txn` | lost: a transaction token issued before a restart still verifies under a key ring, and the gate refuses it (`invalid_token`) because its pending operation is gone (`txn_unknown`): `the as-native launcher in process, OpenFGA client stubbed (D332) > refuses, after a restart on the same key ring with the kernel and the pending operations in memory, a pre-restart Mission-bound token unknown_mission and a pre-restart transaction token txn_unknown, before any decision and with no effect (#1337)` |
 | Payments store, DPoP replay cache, actor records | in memory, seeded per boot | none | lost or reseeded |
-| Mission kernel (Mission records, lifecycle events, the continuation and delegation-family tables and, under `MISSION_REQUEST_INTAKE=1`, the `mission-request-provenance` replay pairs and acceptance records, #1963) and the provider's grants, codes, pushed requests and refresh tokens | in memory by default; `MISSION_KERNEL_STORE` keeps the kernel in a file, WAL with `synchronous=FULL` on every open (normal locking; exclusive under a recovery witness; #1684), with a key ring (§12). The provider uses oidc-provider's memory adapter (`provider-integration-port.md` §1) | the floor's; a replay reservation is one insert, unique on the pair | without the kernel file, lost: no Mission, grant or refresh token survives (`control-plane-deployment.md`, Restart inventory); with it, the Missions, the committed replay pairs and the acceptance records survive, and the provider's grants, codes, pushed requests and refresh tokens do not (§12) |
+| Mission kernel (Mission records, lifecycle events, the continuation tables and, under `MISSION_REQUEST_INTAKE=1`, the `mission-request-provenance` replay pairs and acceptance records, #1963) and the provider's grants, codes, pushed requests and refresh tokens | in memory by default; `MISSION_KERNEL_STORE` keeps the kernel in a file, WAL with `synchronous=FULL` on every open (normal locking; exclusive under a recovery witness; #1684), with a key ring (§12). The provider uses oidc-provider's memory adapter (`provider-integration-port.md` §1) | the floor's; a replay reservation is one insert, unique on the pair | without the kernel file, lost: no Mission, grant or refresh token survives (`control-plane-deployment.md`, Restart inventory); with it, the Missions, the committed replay pairs and the acceptance records survive, and the provider's grants, codes, pushed requests and refresh tokens do not (§12) |
 | AS signing keys (`as-token`, `as-status`, `as-txn`, `as-continuation`) | a key ring file named by `MISSION_KEY_RING`, or generated per boot under `MISSION_EPHEMERAL_KEYS=1`; the launcher refuses neither or both (§12) | none | kept with a ring, which holds each role's generations through rotation, retirement and compromise (§12); regenerated otherwise. Consumers using `IssuerKeys`, the Signals receiver's Status resynchronization among them (#1810), hold `/jwks` within the freshness it declares (#831) |
 | Evidence keys (the PEP's `ephemeral-pep`, `ephemeral-executor` and `ephemeral-receipt_issuer`, the PDP's `pdp-decision-evidence`) | two evidence key files named by `MISSION_PEP_EVIDENCE_KEYS` and `MISSION_PDP_EVIDENCE_KEYS`, or generated per boot under `MISSION_EPHEMERAL_EVIDENCE_KEYS=1`; the launcher refuses neither or both (§12) | none | kept with the files, so records an earlier boot signed still verify; regenerated otherwise, and they stop verifying (#831) |
 | RAS single-use ID-JAG claims | in memory by default; a SQLite file named by `MISSION_RAS_REDEMPTIONS`, exclusive lock, WAL, `synchronous=FULL`, required with a key ring (§12, #1767) | one claim insert, keyed by issuer and `jti`, before the local token is minted | without the file, lost: an ID-JAG whose signing key survives the restart redeems again; with it, each claim is kept until the grant's `exp` plus 300 s |
@@ -579,56 +590,69 @@ That test uses another member; no test names `max_budget`.
 
 ## 9. Pinned adoption closure
 
-Computed from `family-manifest.json` at `60186e9c`: the start set, its
+Computed at `c5a485a24` from `family-manifest.json`: the start set, its
 `adoption_requires` transitively, and each `requires_when` evaluated for this
-deployment. Each hash is `git log -1 --format=%h -- <draft>.md` at that
-commit. Each pinned draft's bytes there equal its `conformance-manifest.json`
-pin (Signals is pinned at the byte-identical `bdabde89`);
-containment, Status List, attenuation, Architecture and Security Model carry
-no pin.
+deployment. Each revision is the draft's `conformance-manifest.json` pin
+there, and each pinned draft's bytes there equal its bytes at that pin
+(Resource Access is pinned at `29e209dcc`, byte-identical to its last change,
+`c621d31d7`). Architecture and Security Model carry no pin; each is at
+`git log -1 --format=%h -- <draft>.md`.
 
 **Protocol core, relied on normatively:**
 
-| Draft | Hash | Why |
+| Draft | Revision | Why |
 |---|---|---|
-| `draft-mcguinness-oauth-mission.md` (the OAuth binding) | `482970ff` | the floor; Mission-bound issuance |
-| `draft-mcguinness-oauth-mission-resource-access.md` | `4e2f0ea1` | `mission_resource_access`, the statement's only entry type |
-| `draft-mcguinness-mission-substrate.md` | `def29355` | `adoption_requires` of runtime, runtime-oauth, authzen and runtime-evidence |
-| `draft-mcguinness-mission-runtime.md` | `38a7f57d` | the runtime overlay |
-| `draft-mcguinness-mission-runtime-oauth.md` | `1ad300a5` | Runtime OAuth credential validation |
-| `draft-mcguinness-mission-authzen.md` | `38a7f57d` | the decision wire: Decision Base, Transaction Assurance, Runtime Evidence and ARAP; not Obligations, History or Batch |
-| `draft-mcguinness-mission-runtime-evidence.md` | `38a7f57d` | the portable Decision, Execution and Refusal objects |
-| `draft-mcguinness-mission-capability-binding.md` | `2dc6ca1d` | `config/catalog.json` sources every payments action, and the PDP refuses `capability_drift` |
-| `draft-mcguinness-oauth-mission-transaction-authorization.md` | `90d19adc` | the AS `transaction-authorization` capability is on (D332): the remittance approval's resource challenge, its redemption at the transaction endpoint and the transaction token |
+| `draft-mcguinness-oauth-mission.md` (the OAuth binding) | `34b2da9f6` | the floor; Mission-bound issuance |
+| `draft-mcguinness-oauth-mission-base.md` | `41bb2778b` | `adoption_requires` of the OAuth binding: Mission lifetime, grant lineage, and the Mission Record endpoint, its `DELETE` and the RFC 7009 refresh-token revocation on which the record policy relies (§2) |
+| `draft-mcguinness-oauth-mission-resource-access.md` | `29e209dcc` | `mission_resource_access`, the statement's only entry type; Runtime OAuth requires it where the deployment maps that entry |
+| `draft-mcguinness-mission-substrate.md` | `443822f0e` | `adoption_requires` of every runtime draft below |
+| `draft-mcguinness-mission-runtime.md` | `84a4b1a09` | the runtime overlay |
+| `draft-mcguinness-mission-runtime-oauth.md` | `44fc2a4d1` | Runtime OAuth credential validation; the runtime overlay requires it on the OAuth binding |
+| `draft-mcguinness-mission-authzen.md` | `902428bf2` | the decision wire: Decision Base, Transaction Assurance, Runtime Evidence and ARAP; not Obligations, History or Batch |
+| `draft-mcguinness-mission-runtime-evidence.md` | `9a9089c6b` | the portable Decision, Execution and Refusal objects; the AuthZEN profile requires it for the Runtime Evidence feature profile |
+| `draft-mcguinness-mission-capability-binding.md` | `68d0babc9` | `config/catalog.json` sources every payments action, and the PDP refuses `capability_drift` |
+| `draft-mcguinness-oauth-mission-status.md` | `a0e4a3dea` | the `revocation-propagation` capability is on: Revocation Propagation and the `mission_max_stale_seconds` it advertises; also the Effective Authority Set and the lifecycle states |
+| `draft-mcguinness-oauth-mission-transaction-authorization.md` | `b7c28f65d` | the AS `transaction-authorization` capability is on (D332): the remittance approval's resource challenge, its redemption at the transaction endpoint and the transaction token |
 
-**Relied on for terms, not as the wire source:**
-`draft-mcguinness-oauth-mission-status.md` `dece8ac1` defines the Effective
-Authority Set, the lifecycle states, `mission_max_stale_seconds` and the
-floor's `revoke`. Its Mission Status operation is not this co-located
-target's state source (D293, §4). The separated configuration (§4) reads it
-as its PDP's state source, at this pin (#1101).
+**Required by the OAuth binding's adoption, no member advertised:**
+
+| Draft | Revision |
+|---|---|
+| `draft-mcguinness-oauth-mission-intent.md` | `34b2da9f6` |
+| `draft-mcguinness-oauth-mission-approval-ceremony.md` | `60629b021` |
+| `draft-mcguinness-oauth-mission-commitments.md` | `41bb2778b` |
+| `draft-mcguinness-oauth-mission-derivation.md` | `34b2da9f6` |
+| `draft-mcguinness-oauth-mission-binding-profile.md` | `6007310c0` |
+
+The target advertises no Mission request member, so a client reaches it in
+legacy mode ([record-policy-migration.md](record-policy-migration.md),
+AS-native target). These drafts are in the closure because the binding's
+adoption requires them; the target advertises none of their members.
+
+Status's Mission Status operation is not this co-located target's state
+source (D293, §4), and its Lifecycle endpoint is not served (§2). The
+separated configuration (§4) reads the signed Mission Status as its PDP's
+state source (#1101), the AuthZEN profile's condition for requiring Status.
 
 **Conditional, not triggered:**
 
-| Draft | Hash | Why not |
+| Draft | Revision | Why not |
 |---|---|---|
-| `draft-mcguinness-oauth-mission-containment.md` | `8d4b72b7` | `containment` off; the PDP sees an empty delta |
-| `draft-mcguinness-oauth-mission-discharge.md` | `dece8ac1` | `discharge` off |
-| `draft-mcguinness-oauth-mission-signals.md` | `464b8752` | no lifecycle subscriber; not the state source |
-| `draft-mcguinness-oauth-mission-status-list.md` | `dc3d3cc0` | off |
-| `draft-mcguinness-oauth-mission-cross-domain.md` | `cf1df8b8` | no projected credentials or decisions on this path |
-| `draft-mcguinness-oauth-mission-attenuation.md` | `f54872a6` | the AS does not advertise `mission_attenuation_supported` |
-| `draft-mcguinness-mission-authority-server.md` | `f54872a6` | the MAS join route is excluded from this target (#1105) |
+| `draft-mcguinness-oauth-mission-cross-domain.md` | `537a4266e` | no projected credentials or decisions on this path |
+
+No draft in the closure conditions on containment, discharge, Signals,
+Status List, attenuation or the Mission Authority Server, so none is in it.
 
 **Reader bundle, informative:** `draft-mcguinness-mission-architecture.md`
-`63f51f2a`, `draft-mcguinness-mission-control-plane.md` `dc3d3cc0` (kept
+`23d5eed6a`, `draft-mcguinness-mission-control-plane.md` `dc3d3cc0f` (kept
 informative as on the floor; adopting it would pull in Signals and Status),
-and `draft-mcguinness-mission-security-model.md` `65f2f47b`.
+and `draft-mcguinness-mission-security-model.md` `cda11a83c`.
 
 **Deployed components beyond the drafts:** OpenFGA; the AuthZEN ARAP access
 request profile through the in-process `AccessRequestService`; the floor's
 RFC list (`issuance-only-deployment.md` §9), plus RFC 9728 for the resource
-metadata that publishes the Enforcement Scope Statement.
+metadata that publishes the Enforcement Scope Statement and RFC 7009 for the
+refresh-token revocation the record policy serves (§2).
 
 ## 10. Acceptance prerequisites
 
@@ -653,7 +677,7 @@ records that gate met.
 | Valid request | [FGA] `the as-native target over HTTP MCP with DPoP against a live OpenFGA (D315) > carries the AS-issued Mission-bound token with a valid DPoP proof through mcp-payments and the PDP to one permitted read` (one permit on the declared audience and the PDP's Decision Evidence); below the stack: [FGA] `M4 core enforcement tier > scenario 2: happy path -- in-authority read permitted, Decision Evidence recorded` | |
 | Narrowed token | at the PEP: `the credential authority bounds the action the PEP resolved (@spec runtime#input-authority, #825) > narrows by vendor independently of the Mission`; at the PDP: `the PDP enforces the credential bound independently (@spec runtime#input-authority, D312) > holds the credential's vendor constraint for one object and for every member of a collection` and `Remote Decision Channel (@spec runtime#decision-channel) > enforces the credential bound at the remote PDP: an allowing Mission and policy never override a narrower credential (@spec runtime#input-authority, #825 PR 2b)`; on the assembled path: [FGA] `the as-native target over HTTP MCP with DPoP against a live OpenFGA (D315) > refuses an unconsumed transaction token for any other tool, a read or a wire, as txn_action_mismatch, before a decision and with no effect (#253)` | the transaction token is the one credential this target issues narrower than its Mission (Token Exchange is off, §2) |
 | Independent policy revocation | [FGA] `the as-native target's Resource policy over HTTP MCP with DPoP against a live OpenFGA (@spec runtime#input-resource-policy, #828) > an AS-issued DPoP-bound read permits; the administrator's revocation of only Alice's acme entitlement refuses the next read resource_policy with no effect; restoring it permits; and after a restart attached to the same store a revocation made before it still refuses until restored (co-resident)` and `the as-native target's Resource policy over HTTP MCP with DPoP against a live OpenFGA (@spec runtime#input-resource-policy, #828) > an AS-issued DPoP-bound read permits; the administrator's revocation of only Alice's acme entitlement refuses the next read resource_policy with no effect; restoring it permits; and after a restart attached to the same store a revocation made before it still refuses until restored (remote)` | none for revocation on the assembled path; client and tenant policy are witnessed too (D434), and #828 is closed (D436) |
-| Stale or non-active Mission at admission and at each fresh commit-phase decision | the §4 refusal table; `compound-action phases (@spec runtime#compound-actions) > denies the fresh commit Decision when the Mission deactivates after prepare`; on the assembled path: [FGA] `the as-native target over HTTP MCP with DPoP against a live OpenFGA (D315) > refuses the next read mission_inactive once the Mission is revoked at the advertised lifecycle endpoint, with the PDP's deny Decision Evidence and no effect (#253)` and [FGA] `the as-native target over HTTP MCP with DPoP against a live OpenFGA (D315) > refuses the fresh commit decision mission_inactive when the Mission is revoked after a permitted preflight and prepare, and no wire exists (#253)` | stale state cannot arise on this target, whose source is the committed read inside each request (§4); the unit witnesses in §4 cover it |
+| Stale or non-active Mission at admission and at each fresh commit-phase decision | the §4 refusal table; `compound-action phases (@spec runtime#compound-actions) > denies the fresh commit Decision when the Mission deactivates after prepare`; on the assembled path: [FGA] `the as-native target over HTTP MCP with DPoP against a live OpenFGA (D315) > refuses the next read mission_inactive once the record operator revokes the Mission at the Mission Record endpoint, with the PDP's deny Decision Evidence and no effect (#253)` and [FGA] `the as-native target over HTTP MCP with DPoP against a live OpenFGA (D315) > refuses the fresh commit decision mission_inactive when the Mission is revoked after a permitted preflight and prepare, and no wire exists (#253)` | stale state cannot arise on this target, whose source is the committed read inside each request (§4); the unit witnesses in §4 cover it |
 | Run to completion after an earlier valid permit | [FGA] `the as-native target over HTTP MCP with DPoP against a live OpenFGA (D315) > runs an admitted wire to completion once when the Mission is revoked after its permit, with completed Execution Evidence, and refuses the next decision mission_inactive (#253)` (the revocation lands inside the PEP right after the permit); the lease bound: [FGA] `M5 transaction-assurance tier > an expired execution lease is refused as permit_expired, not as a parameter mismatch` | the lease and permit bounds need a controllable clock, which the assembled target has not, so they stay witnessed below the stack; no instantaneous revocation is implied (§4) |
 | Parameter digest mismatch | [FGA] `M4 core enforcement tier > scenario 3: TOCTOU -- invoice mutated between decision and execute -> parameter_mismatch refusal` | |
 | Permit replay | [FGA] `M5 transaction-assurance tier > the SAME evaluation identifier presented again is refused as permit_consumed, and the completed record stands` | |
@@ -669,19 +693,21 @@ the token endpoint, DPoP-bound) and requests over HTTP MCP with DPoP. One
 controlled clock is kept in both processes, and Resource policy is stubbed:
 these witnesses bear on the state source, and the co-located target's
 witnesses above carry Resource policy. Witnessed at `a244464c`; seven guards
-were disabled one at a time, each failing its witness.
+were disabled one at a time, each failing its witness. The PDP reads by the
+signed `GET` since W2 slice 5, and each relayed case asserts that its read
+reached the AS.
 
 | #1101 acceptance | Witness | Bound or gap |
 |---|---|---|
-| A named configuration obtains Mission state over the selected surface, with no in-process kernel | `the separated AS-native configuration: its declared shape (#1101, D1258) > enables status beside the co-located target's capability set, which stays without it, and the AS serves and advertises Mission Status`; `the separated AS-native configuration: its declared shape (#1101, D1258) > declares its state source with the PDP, and the composition holds no kernel`; `the separated AS-native configuration: the AS stops and starts (#1101) > with the AS down, a commit decision denies stale_state though the PEP's read is within its bounds, and an expired read refuses state_unavailable; restarted on its key ring and store, it reads again` | |
-| Wrong issuer or Mission, unauthorized or unauthenticated source, invalid signed Status, malformed or missing state, unknown state, stale observation and unavailable source cannot authorize; no business effect; the evidence carrier | `the separated AS-native configuration: a source that establishes nothing authorizes nothing (#1101) > a Status answer for another Mission establishes no state: state_unavailable before any decision`; `the separated AS-native configuration: a source that establishes nothing authorizes nothing (#1101) > a Mission the AS does not hold is unknown_mission before any decision`; `the separated AS-native configuration: a source that establishes nothing authorizes nothing (#1101) > an unauthenticated read (no client assertion) establishes no state: state_unavailable before any decision`; `the separated AS-native configuration: a source that establishes nothing authorizes nothing (#1101) > a client the AS has not authorized for Mission Status (its Lifecycle console) gets the not-found an unknown Mission gets: unknown_mission before any decision`; `the separated AS-native configuration: a source that establishes nothing authorizes nothing (#1101) > a key the AS never registered establishes no state: state_unavailable before any decision`; `the separated AS-native configuration: the PDP decides on its own signed Status read (#1101) > establishes no state through a Status client the AS grants no provenance: the PDP's view must commit authority_hash, so state_unavailable before any decision`; `the separated AS-native configuration: a source that establishes nothing authorizes nothing (#1101) > a signed Status the AS never published a key for establishes no state: state_unavailable before any decision`; `the separated AS-native configuration: a source that establishes nothing authorizes nothing (#1101) > an issuer answering unavailable or rate_limited establishes no state: state_unavailable before any decision`; `the separated AS-native configuration: a source that establishes nothing authorizes nothing (#1101) > a malformed answer establishes no state: state_unavailable before any decision`; `the separated AS-native configuration: a source that establishes nothing authorizes nothing (#1101) > a source slower than its deadline establishes no state: state_unavailable before any decision, within the deadline`; `the separated AS-native configuration: the AS stops and starts (#1101) > with the AS down, a commit decision denies stale_state though the PEP's read is within its bounds, and an expired read refuses state_unavailable; restarted on its key ring and store, it reads again` | resolver-level, below the stack: a response naming another issuer is refused though the issuer's own Status key signed it, since the expected issuer is the resolver's configuration (`MissionStatusResolver: a response that does not verify establishes nothing (@spec status#mission-status-response) > refuses a response naming another issuer throughout, though the issuer's own Status key signed it: the expected issuer is the resolver's configuration, never the response's (@spec status#mission-status, #1724 D5)`, on `status.response.consumer-issuer-binding`); a missing, malformed or unknown state in a verified response is refused (`MissionStatusResolver: a response that does not verify establishes nothing (@spec status#mission-status-response) > refuses a missing, malformed or unknown state`). Across the process boundary, the malformed witness is a body that is not a signed response |
+| A named configuration obtains Mission state over the selected surface, with no in-process kernel | `the separated AS-native configuration: its declared shape (#1101, D1258) > enables status beside the co-located target's capability set, which stays without it, and the AS serves and advertises signed Mission Status at its Mission Record endpoint`; `the separated AS-native configuration: its declared shape (#1101, D1258) > declares its state source with the PDP, and the composition holds no kernel`; `the separated AS-native configuration: the AS stops and starts (#1101) > with the AS down, a commit decision denies stale_state though the PEP's read is within its bounds, and an expired read refuses state_unavailable; restarted on its key ring and store, it reads again` | |
+| Wrong issuer or Mission, unauthorized or unauthenticated source, invalid signed Status, malformed or missing state, unknown state, stale observation and unavailable source cannot authorize; no business effect; the evidence carrier | `the separated AS-native configuration: a source that establishes nothing authorizes nothing (#1101) > a Status answer for another Mission establishes no state: state_unavailable before any decision`; `the separated AS-native configuration: a source that establishes nothing authorizes nothing (#1101) > a Mission the AS does not hold is unknown_mission before any decision`; `the separated AS-native configuration: a source that establishes nothing authorizes nothing (#1101) > an unauthenticated read (no endpoint token) establishes no state: state_unavailable before any decision`; `the separated AS-native configuration: a source that establishes nothing authorizes nothing (#1101) > a client the AS has not authorized to read this audience's Status (its record grant covers another audience) gets the not-found an unknown Mission gets: unknown_mission before any decision`; `the separated AS-native configuration: a source that establishes nothing authorizes nothing (#1101) > a client whose registration lists no client_credentials obtains no endpoint token: state_unavailable before any decision`; `the separated AS-native configuration: a source that establishes nothing authorizes nothing (#1101) > a key the AS never registered establishes no state: state_unavailable before any decision`; `the separated AS-native configuration: the PDP decides on its own signed Status read (#1101) > establishes no state through a Status client the AS grants no provenance: the PDP's view must commit authority_hash, so state_unavailable before any decision`; `the separated AS-native configuration: a source that establishes nothing authorizes nothing (#1101) > a signed Status the AS never published a key for establishes no state: state_unavailable before any decision`; `the separated AS-native configuration: a source that establishes nothing authorizes nothing (#1101) > an issuer answering unavailable or rate_limited establishes no state: state_unavailable before any decision`; `the separated AS-native configuration: a source that establishes nothing authorizes nothing (#1101) > a malformed answer establishes no state: state_unavailable before any decision`; `the separated AS-native configuration: a source that establishes nothing authorizes nothing (#1101) > a source slower than its deadline establishes no state: state_unavailable before any decision, within the deadline`; `the separated AS-native configuration: the AS stops and starts (#1101) > with the AS down, a commit decision denies stale_state though the PEP's read is within its bounds, and an expired read refuses state_unavailable; restarted on its key ring and store, it reads again` | resolver-level, below the stack: a response naming another issuer is refused though the issuer's own Status key signed it, since the expected issuer is the resolver's configuration (`MissionStatusResolver: a response that does not verify establishes nothing (@spec status#mission-status-response) > refuses a response naming another issuer throughout, though the issuer's own Status key signed it: the expected issuer is the resolver's configuration, never the response's (@spec status#mission-status, #1724 D5)`, on `status.response.consumer-issuer-binding`); a missing, malformed or unknown state in a verified response is refused (`MissionStatusResolver: a response that does not verify establishes nothing (@spec status#mission-status-response) > refuses a missing, malformed or unknown state`). Across the process boundary, the malformed witness is a body that is not a signed response |
 | Status caches keep source freshness and cannot mint a permit past the signed valid-through or a tighter bound | `the separated AS-native configuration: the PDP decides on its own signed Status read (#1101) > permits a read on the signed Status view: the PEP forwards no observation, the decision commits the AS's state, and the permit ends inside the signed window`; `the separated AS-native configuration: the PDP decides on its own signed Status read (#1101) > relies on a cached read at its signed observation point, never re-stamped, and caps every permit on it at the same signed bound`; `the separated AS-native configuration: the PDP decides on its own signed Status read (#1101) > ages each observation against its action class's window, apart from the signed bound: past a 20 s read window the PDP reads again though the signed 60 s window has not passed (test statement)` | the class window is shortened in a test statement, since no shipped non-commit class is shorter than the signed window |
 | Introspection, if selected | not selected for this configuration | introspection keeps its existing purposes |
-| Revocation and suspension observed within the declared bound; a fresh commit-phase decision refuses after prepare | `the separated AS-native configuration: revocation and suspension at the AS (#1101) > observes a revocation at the Lifecycle endpoint within the signed bound: relied on until its fresh_until, then mission_inactive`; `the separated AS-native configuration: revocation and suspension at the AS (#1101) > observes a suspension the same way: then mission_inactive`; `the separated AS-native configuration: revocation and suspension at the AS (#1101) > refuses the commit of a Mission revoked after its prepare: the commit-phase decision reads the AS now, and nothing executes` | suspension is applied through the harness (§4); run to completion is unchanged (§4) |
+| Revocation and suspension observed within the declared bound; a fresh commit-phase decision refuses after prepare | `the separated AS-native configuration: revocation and suspension at the AS (#1101) > observes a revocation by the record DELETE within the signed bound: relied on until its fresh_until, then mission_inactive`; `the separated AS-native configuration: revocation and suspension at the AS (#1101) > observes a suspension the same way: then mission_inactive`; `the separated AS-native configuration: revocation and suspension at the AS (#1101) > refuses the commit of a Mission revoked after its prepare: the commit-phase decision reads the AS now, and nothing executes` | suspension is applied through the harness (§4); run to completion is unchanged (§4) |
 | PDP placement follows its declared ownership with no silent fallback | `the separated AS-native configuration: its declared shape (#1101, D1258) > refuses an undeclared placement at load and a remote PDP hop at composition, before anything connects`; `the separated AS-native configuration: the PDP decides on its own signed Status read (#1101) > permits a read on the signed Status view: the PEP forwards no observation, the decision commits the AS's state, and the permit ends inside the signed window`; `the separated AS-native configuration: the AS stops and starts (#1101) > with the AS down, a commit decision denies stale_state though the PEP's read is within its bounds, and an expired read refuses state_unavailable; restarted on its key ring and store, it reads again` | PEP-forwarded observations stay with #1101 |
 | Source timeout, restart and expired caches; observation freshness apart from authority-view freshness | `the separated AS-native configuration: a source that establishes nothing authorizes nothing (#1101) > a source slower than its deadline establishes no state: state_unavailable before any decision, within the deadline`; `the separated AS-native configuration: the AS stops and starts (#1101) > with the AS down, a commit decision denies stale_state though the PEP's read is within its bounds, and an expired read refuses state_unavailable; restarted on its key ring and store, it reads again`; `the separated AS-native configuration: the PDP decides on its own signed Status read (#1101) > ages each observation against its action class's window, apart from the signed bound: past a 20 s read window the PDP reads again though the signed 60 s window has not passed (test statement)`; `the separated AS-native configuration: the PDP decides on its own signed Status read (#1101) > decides over the Status response's audience-scoped authorization_details: an action the AS contained denies out_of_authority at the PDP though the credential still carries it, and the credential's own authority stays a separate bound` | the authority view is the Status response's effective set, the credential's authority a separate bound |
 | Credential validity and presenter proof stay separately enforced | `the separated AS-native configuration: the credential and its presenter stay separately enforced (#1101) > refuses a token presented under another holder's DPoP key though its Mission is active, before any decision`; `the separated AS-native configuration: the PDP decides on its own signed Status read (#1101) > decides over the Status response's audience-scoped authorization_details: an action the AS contained denies out_of_authority at the PDP though the credential still carries it, and the credential's own authority stays a separate bound` | |
-| Bob for Alice, with and without `openid` | `Approver and Subject stay separate identities (@spec mission#approval-authentication, #826) > refuses openid invalid_scope when the Approver is not the Subject, leaving no Mission, grant, code or session for the Subject` and `Approver and Subject stay separate identities (@spec mission#approval-authentication, #826) > approves for another principal without openid: the token and introspection carry the Subject, the record the Approver, and the provider account and session the Approver`; on the assembled path, without `openid`: [FGA] `the as-native target over HTTP MCP with DPoP against a live OpenFGA (D315) > names the Subject in the token and the Approver in the Mission record: Bob approves for Alice without openid (#253)`; with `openid`, PAR refuses `invalid_scope` because OIDC is off on this target: [FGA] `the as-native target over HTTP MCP with DPoP against a live OpenFGA (D315) > refuses every optional AS capability outside the D332 set with its standard error: one probe for each of the 15, and no Mission touched` | |
+| Bob for Alice, with and without `openid` | `Approver and Subject stay separate identities (@spec mission#approval-authentication, #826) > refuses openid invalid_scope when the Approver is not the Subject, leaving no Mission, grant, code or session for the Subject` and `Approver and Subject stay separate identities (@spec mission#approval-authentication, #826) > approves for another principal without openid: the token and introspection carry the Subject, the record the Approver, and the provider account and session the Approver`; on the assembled path, without `openid`: [FGA] `the as-native target over HTTP MCP with DPoP against a live OpenFGA (D315) > names the Subject in the token and the Approver in the Mission record: Bob approves for Alice without openid (#253)`; with `openid`, PAR refuses `invalid_scope` because OIDC is off on this target: [FGA] `the as-native target over HTTP MCP with DPoP against a live OpenFGA (D315) > refuses every optional AS capability outside the D332 set with its standard error, token revocation aside, which the record policy serves: one probe for each of the 13, and no Mission touched` | |
 | High-risk approval below the published floor | `the published approval-authentication floor at the approval decision (@spec mission#approval-authentication, #826, D425) > refuses high-risk authority approved headlessly, even when the approval service's registration claims mfa` and `the published approval-authentication floor at the approval decision (@spec mission#approval-authentication, #826, D425) > refuses high-risk authority, with no client request, from a browser Approver whose achieved acr the floor does not accept: no Mission, Grant, code or Subject session`; on the assembled path, through the upstream Approver login (#1320): [FGA] `the as-native target over HTTP MCP with DPoP against a live OpenFGA (D315) > refuses a high-risk approval after a password-only login at the upstream provider (acr pwd): access_denied, with no Mission and no code (#1320)`, [FGA] `the as-native target over HTTP MCP with DPoP against a live OpenFGA (D315) > refuses a high-risk approval when the upstream login is older than the floor's 300 seconds at the decision: access_denied, with no Mission and no code (#1320)` and [FGA] `the as-native target over HTTP MCP with DPoP against a live OpenFGA (D315) > refuses a login whose ID Token does not verify against the upstream provider's keys, a password-only login rewritten to claim mfa: no login is recorded, and no Mission or code exists (#1320)`, and the admitted case [FGA] `the as-native target over HTTP MCP with DPoP against a live OpenFGA (D315) > admits a high-risk approval after a fresh login at the upstream provider with Bob's password and the one-time code his device received: the provider asserts mfa, and the AS records that token's acr and auth_time (#1320)` | |
 | Revoke during issuance | below the stack, at the AS, on each path this target issues on: `the release fence: a revocation committed after the save-time gate refuses at release (@spec mission#issuance-gating, #250) > code exchange: a revocation committed after the gate and the signature is refused invalid_grant with mission_error revoked and no token member, where the same exchange without it delivers`, `the release fence: a revocation committed after the save-time gate refuses at release (@spec mission#issuance-gating, #250) > refresh: a revocation committed after the gate and the signature is refused invalid_grant with mission_error revoked and no token member, where the same refresh without it delivers`, `the release fence: a revocation committed after the save-time gate refuses at release (@spec mission#issuance-gating, #250) > a revocation committed while the request-path drain runs, the last awaited step before release, is still refused invalid_grant with mission_error revoked and no token member`, `the release fence at the transaction endpoint (@spec mission#issuance-gating, txn-authorization#challenge-redemption, #250) > a Mission revoked during the transaction token's mint is refused access_denied with no token member, and a later poll is refused too, never served the stored token; the same poll without it delivers` and `the release fence at the transaction endpoint (@spec mission#issuance-gating, txn-authorization#challenge-redemption, #250) > a Mission revoked while the request-path drain runs, after the mint and the issuance record, is refused access_denied with no token member`; a suspension at the same point delivers: `the release fence refuses only an ended Mission (@spec mission#issuance-gating, #250) > a suspension committed at the same point, after the gate and the signature, still delivers the code exchange's tokens` and `the release fence at the transaction endpoint (@spec mission#issuance-gating, txn-authorization#challenge-redemption, #250) > a suspension committed during the mint still delivers the transaction token` | not on the assembled path: a commit placed inside one issuing request needs a hook the launcher does not expose. The guarantee is for one process. Still #250's: a crash after the count, a lost response, the replay of a lost response, the window between the approval commit and the code (#916), the refund of a fenced derivation's count (#935), and multi-process issuance (#641) |
 | Restart and uncertain recovery | the unit-level witnesses in §7; on the assembled path: [FGA] `the as-native target restarted on the same store files against a live OpenFGA (@spec runtime#idempotency, #253) > reopens the PEP's write reservations: a key scheduled before the restart is still recorded completed after it, and the restarted target schedules afresh (co-resident)` | the PDP claim bound across a restart stays at the unit level: a prior process's unsettled claims close indeterminate with an operator alert, a stated bound (§7) |
@@ -727,8 +753,8 @@ Status:
 
 | Claim | Witness | Status | Owner |
 |---|---|---|---|
-| One issuer and trust domain: the launcher composes exactly the target, with the D332 AS capability set and no MAS join route (§2) | `the as-native launcher in process, OpenFGA client stubbed (D332) > composes exactly the target from its own configuration: the D332 capability set, no dev ordinary issuance, no MAS join route and no test fixture` | witnessed | JWKS fetched once at assembly: #831 |
-| Every optional AS capability outside D332 refuses with its standard error (§2) | [FGA] `the as-native target over HTTP MCP with DPoP against a live OpenFGA (D315) > refuses every optional AS capability outside the D332 set with its standard error: one probe for each of the 15, and no Mission touched` | witnessed | none |
+| One issuer and trust domain: the launcher composes exactly the target, with the D332 AS capability set and no MAS join route (§2) | `the as-native launcher in process, OpenFGA client stubbed (D332) > composes exactly the target from its own configuration: the D332 capability set, no dev ordinary issuance, no MAS join route and no test fixture; it requires the record operator's secret, at least 32 characters, and never prints it` | witnessed | JWKS fetched once at assembly: #831 |
+| Every optional AS capability outside D332 refuses with its standard error (§2) | [FGA] `the as-native target over HTTP MCP with DPoP against a live OpenFGA (D315) > refuses every optional AS capability outside the D332 set with its standard error, token revocation aside, which the record policy serves: one probe for each of the 13, and no Mission touched` | witnessed | none |
 | HTTP MCP with a verified DPoP proof only (D315) | [FGA] `the as-native target over HTTP MCP with DPoP against a live OpenFGA (D315) > refuses the AS-issued token with no DPoP proof at the HTTP gate, before the PEP: no evidence and no decision` | witnessed | none |
 | The in-process mediated channel (§8) | none: it verifies no proof of possession (port §5.1) | excluded (D315) | none; `runtime.custody.high-consequence-credential-sender-constrained` stays `todo` |
 | The MAS join route (§2) | `the as-native target excludes the MAS join route at startup (D315) > fails startup, before connecting to anything, when the payments resource is configured governed` | excluded | the second route: #818 |
@@ -737,7 +763,7 @@ Status:
 | Per-action `vendors` (§8) | [FGA] `M4 core enforcement tier > vendor outside constraint denied parameter_violation` | witnessed below the stack | none: no §10 vector |
 | No aggregate cap: an Intent member the issuer does not implement, such as `max_budget`, is refused (§8) | `intent validation (@spec mission#submission-via-par) > rejects unknown top-level members (closed top level)`, with another member | excluded (D284) | #816, parked |
 | Approval promises only the per-action limits (D284 ruling 2) | `approval page per-action limit wording (D284, #1328) > states that the limits apply to each action and impose no total spending cap when a derived entry carries max_amount` and `approval page per-action limit wording (D284, #1328) > does not state the per-action limit wording when no derived entry carries max_amount`, on the default assembly; see below | witnessed below the stack | none: no §10 vector |
-| The local committed read per decision (D293): a revoked Mission refuses the next decision (§4) | [FGA] `the as-native target over HTTP MCP with DPoP against a live OpenFGA (D315) > refuses the next read mission_inactive once the Mission is revoked at the advertised lifecycle endpoint, with the PDP's deny Decision Evidence and no effect (#253)` | witnessed | a separated source: #1101 |
+| The local committed read per decision (D293): a revoked Mission refuses the next decision (§4) | [FGA] `the as-native target over HTTP MCP with DPoP against a live OpenFGA (D315) > refuses the next read mission_inactive once the record operator revokes the Mission at the Mission Record endpoint, with the PDP's deny Decision Evidence and no effect (#253)` | witnessed | a separated source: #1101 |
 | A fresh decision at each commit phase (§4) | [FGA] `the as-native target over HTTP MCP with DPoP against a live OpenFGA (D315) > refuses the fresh commit decision mission_inactive when the Mission is revoked after a permitted preflight and prepare, and no wire exists (#253)` | witnessed | none |
 | Per-class staleness, skew, permit and execution-lease bounds (§4) | `a permit expires no later than the state view it was decided against (@spec runtime#state-freshness) > caps valid_until at the state observation plus the class staleness bound` and [FGA] `M5 transaction-assurance tier > an expired execution lease is refused as permit_expired, not as a parameter mismatch` | witnessed below the stack | none: the target has no controllable clock (§10) |
 | Unavailable state, PDP or decision channel fails closed (§4) | `configured PDP unavailability (@spec runtime#ride-through, authzen#failure-condition-coverage) > refuses a decision function that throws synchronously as pdp_unreachable, with one Refusal Record and no effect` | witnessed below the stack | none |
@@ -799,11 +825,11 @@ target is not evidence for any of them.
 | #873 obligation | Floor resolution | On this target | Witness or owner |
 |---|---|---|---|
 | Revoke during issuance; failure after counting, signing or index acceptance; lost delivery (acceptance 2) | Floor §4, Issuance failure and revocation boundaries: each case has its outcome; a revocation before release is refused by the release fence, witnessed for one process; the others are unsupported under #250, except a failure after counting that the request observes, which returns the count (#935, D772); no kernel reservation witness is cited for the code flow | The same code flow, with the same release fence (§10). A token answered before a revocation commits is refused at its first use after it, because the PEP reads committed state per decision (§4). The transaction endpoint, which the floor does not run, re-runs its completion checks after the fresh decision and immediately before the mint (`services/authorization-server/src/adapters/transaction-authorization.ts:782-786`); a revocation committing during the mint (`:799-814`) or later in the request is refused by the release fence | `the release fence: a revocation committed after the save-time gate refuses at release (@spec mission#issuance-gating, #250) > code exchange: a revocation committed after the gate and the signature is refused invalid_grant with mission_error revoked and no token member, where the same exchange without it delivers`, `the release fence at the transaction endpoint (@spec mission#issuance-gating, txn-authorization#challenge-redemption, #250) > a Mission revoked during the transaction token's mint is refused access_denied with no token member, and a later poll is refused too, never served the stored token; the same poll without it delivers`, `a derivation that fails after admission (@spec mission#issuance-gating, #914 ruling 1) > the provider access-token hook: a code exchange that fails after the count, before the token leaves, returns the count (#935, D772)` and `subject credential liveness and the post-decision fence (@spec txn-authorization#challenge-redemption) > refuses when the credential is revoked DURING the fresh decision, and mints nothing`; the rest: #250 |
-| Every persistence claim states its restart outcome; nothing durable is inferred from a file-backed kernel (acceptance 3) | Floor §4, Restart and recovery: the shipped launcher loses every store; a file-backed kernel restores the kernel only; a restart is not revocation, and with ephemeral keys the key-resolvability rule is unmet across one, while a key ring keeps the key | The kernel, with its continuation and delegation-family tables (#1307), and the provider run in memory, so no Mission, grant or refresh token survives; the AS keys are a key ring or per boot (#1299); only the PDP claims, the PEP reservations and a configured ring are durable (§7) | [FGA] `the as-native target restarted on the same store files against a live OpenFGA (@spec runtime#idempotency, #253) > reopens the PEP's write reservations: a key scheduled before the restart is still recorded completed after it, and the restarted target schedules afresh (co-resident)`; #250, #831 |
+| Every persistence claim states its restart outcome; nothing durable is inferred from a file-backed kernel (acceptance 3) | Floor §4, Restart and recovery: the shipped launcher loses every store; a file-backed kernel restores the kernel only; a restart is not revocation, and with ephemeral keys the key-resolvability rule is unmet across one, while a key ring keeps the key | The kernel, with its continuation tables (#1307), and the provider run in memory, so no Mission, grant or refresh token survives; the AS keys are a key ring or per boot (#1299); only the PDP claims, the PEP reservations and a configured ring are durable (§7) | [FGA] `the as-native target restarted on the same store files against a live OpenFGA (@spec runtime#idempotency, #253) > reopens the PEP's write reservations: a key scheduled before the restart is still recorded completed after it, and the restarted target schedules afresh (co-resident)`; #250, #831 |
 | Every advertised claim cites a test or is a residual; the closure is pinned (acceptance 4) | Floor §1 to §6, §9 | This section and §9 | this section |
 | Scope projection: an `authorization_details` audience gets the entries and the `mission` claim, no `scope` | Floor §3 | Applies: payments is an `authorization_details`, Mission-aware audience. No `scope`-only Resource Server is part of this target, so the mapping-version and refresh-preservation rows hold at the AS unchanged | `scope projection at the token endpoint (@spec mission#scope-projection) > omits scope on a Mission-bound token to an authorization_details audience` |
 | Delegated routing: an `act`-bearing token only to a Mission-aware audience | Floor §3 | Every exchange is off (§2), so the only `act`-bearing credential is a delegated transaction token; payments is Mission-aware | `delegated routing of transaction tokens (@spec mission#rs-enforcement) > refuses invalid_target, opening no approval, an act-bearing transaction token for a Challenge-Issuing Resource not classified Mission-aware, and admits it once the resource is` |
-| Capability exclusions | Floor §8: `lifecycle-revoke` only | D332 adds `transaction-authorization`; every other capability refuses (§2) | [FGA] `the as-native target over HTTP MCP with DPoP against a live OpenFGA (D315) > refuses every optional AS capability outside the D332 set with its standard error: one probe for each of the 15, and no Mission touched` |
+| Capability exclusions | Floor §8 | D332 adds `transaction-authorization`; the record policy's `DELETE` revokes, and no deployment serves a Lifecycle `revoke`; every other capability refuses, `token-revocation` aside, which the record policy serves (§2) | [FGA] `the as-native target over HTTP MCP with DPoP against a live OpenFGA (D315) > refuses every optional AS capability outside the D332 set with its standard error, token revocation aside, which the record policy serves: one probe for each of the 13, and no Mission touched` |
 | JWT-only and fresh-introspection admission bounds; no cancellation of admitted work | Floor §1, §2 | Neither path is this target's state source: the PEP reads committed state per decision (D293) and consumes no introspection (D411). No cancellation carries over as run to completion (§4) | the committed-read and run-to-completion rows above |
 | Final checks and a D-row; no normative text, #424 schema or runtime claim (acceptance 5) | #873 closed (D417) | This review adds no normative text, schema or ledger row | the merging PR's checks |
 
@@ -811,8 +837,10 @@ target is not evidence for any of them.
 
 `pnpm as-native` (`scripts/as-native.mjs`, `demo/src/as-native-serve.ts`)
 assembles this target with `launchAsNative` (`demo/src/as-native.ts:84`): the
-AS on 4400 with the issuance profile plus exactly `lifecycle-revoke` and
-`transaction-authorization` (D332, §2), the `mcp-payments` PEP over HTTP MCP
+AS on 4400 with the issuance profile plus exactly the D332 capability set
+under the record policy (§2), whose record operator, `as-native-record-operator`,
+ends `ap-agent`'s Missions with the `DELETE` at the Mission Record endpoint
+by HTTP Basic, the `mcp-payments` PEP over HTTP MCP
 at `http://localhost:4403/mcp`, the PDP, OpenFGA and the in-process approval
 service, with no MAS join route. That service approves on the AS's browser
 approval surface, because the published approval-authentication floor
@@ -853,10 +881,11 @@ The provider's authentication is witnessed on its own
 nothing here rests on it.
 
 It mints no ordinary token. It prints the issuer, the AS capability set, the
-signing-key source, the resource audience, the PDP mode, the approver
-login provider and the request intake, and needs only `pnpm setup` and `docker compose up -d`
-(OpenFGA). Shutdown and a failed startup, a bind or the AS's construction,
-close the provider's listener too:
+signing-key source, the resource audience, the PDP mode, the record
+operator's identifier (never its secret), the approver login provider and the
+request intake. It needs `pnpm setup`, `docker compose up -d` (OpenFGA) and
+`MISSION_RECORD_OPERATOR_SECRET`. Shutdown and a failed startup, a bind or the
+AS's construction, close the provider's listener too:
 `the as-native launcher in process, OpenFGA client stubbed (D332) > closes every listener it published and releases both store files on shutdown, in co-resident and remote PDP mode`
 and
 `the as-native launcher in process, OpenFGA client stubbed (D332) > refuses startup when the AS port or the declared audience's port is taken, and keeps no port, store file or kernel file open`
@@ -864,8 +893,12 @@ and
 `the as-native launcher in process, OpenFGA client stubbed (D332) > refuses startup when the AS cannot be built, its kernel file a directory, and keeps no listener it opened, the upstream Approver login provider's included (#1320)`.
 
 Its configuration is the OpenFGA connection, the Resource-policy store, the
-PDP mode, the signing-key and evidence-key sources, the kernel's file, the RAS's redemption store and the opt-in request intake from the environment,
+PDP mode, the signing-key and evidence-key sources, the kernel's file, the RAS's redemption store, the opt-in request intake and the record operator's secret from the environment,
 and nothing else (`asNativeLaunchOptions`, `demo/src/as-native.ts`).
+`MISSION_RECORD_OPERATOR_SECRET` is required, at least 32 characters; the
+launcher never generates or prints it, and refuses to start without it.
+This breaks every launch configuration that predates W2 slice 6: each must
+set the secret, and the refusal stays (D1458).
 
 The deployment chooses where the AS's signing keys come from (#831).
 `MISSION_KEY_RING=<absolute path>` signs with a key ring created once by
@@ -889,8 +922,12 @@ applied, a consumer that holds the AS's keys through the refreshing resolver,
 and the Signals receiver's resynchronization; `channel-key-matrix.md`),
 stops accepting the key for a new signature verification within the
 freshness lifetime it cached, 300 s in the reference: when its cached
-`/jwks` set expires, or, for the two Status consumers, sooner when it
-refetches the historical key set, whose compromise it never un-learns. No
+`/jwks` set expires, or, for a Status consumer configured while the
+issuer advertised a historical key set, sooner when it refetches that set,
+whose compromise it never un-learns. A Status consumer configured before
+the first compromise holds no set, reads the issuer's metadata only at
+configuration, and stops at the `/jwks` expiry; it also has no listed key
+for an audit read until it is configured again. No
 reference launcher constructs a Signals receiver; one a deployment wires
 holds its Status keys as the PDP does, `missionStatusIssuer(...).keys`
 (#1810). The bound is for new verifications only; it is not a cutoff for an
@@ -916,6 +953,12 @@ one process on one host. It also requires a recovery witness
 kernel holds its file exclusively and starts only when the store matches the
 witness, so a store restored from before it refuses startup:
 `the as-native launcher in process, OpenFGA client stubbed (D332) > refuses to start on a kernel store restored from before its recovery witness, and starts again once the witnessed store is back (#250 step 3)`.
+And it requires the provider's cookie-signing keys
+(`MISSION_COOKIE_KEYS=<absolute path>`, a file of keys of at least 32
+characters, one per line, the first signing): with keys generated at each
+start, an approval decision delivered again after a restart names no
+interaction the AS can read:
+`the signing key ring file (@spec #831 slice 1) > a kernel kept in a file needs the provider's cookie-signing keys kept with it: MISSION_COOKIE_KEYS is an absolute path to a file of keys of at least 32 characters, one per line, so an approval interaction outlives a restart (@spec mission-base#approval, #2095)`.
 `MISSION_RAS_REDEMPTIONS=<absolute path>` keeps the RAS's single-use ID-JAG
 claims in that file across restarts (#1767), and `MISSION_KEY_RING` requires
 it: with issuer keys that survive a restart, an ID-JAG the RAS redeemed
@@ -976,7 +1019,7 @@ use fails startup with one `as-native: startup failed:` line and exit status
 1, and a failed startup releases what it opened. SIGINT, SIGTERM or SIGHUP
 closes every listener and both store files and exits 0. The launcher refuses
 any composition but the target, the minting fixture included:
-`the as-native launcher in process, OpenFGA client stubbed (D332) > composes exactly the target from its own configuration: the D332 capability set, no dev ordinary issuance, no MAS join route and no test fixture`,
+`the as-native launcher in process, OpenFGA client stubbed (D332) > composes exactly the target from its own configuration: the D332 capability set, no dev ordinary issuance, no MAS join route and no test fixture; it requires the record operator's secret, at least 32 characters, and never prints it`,
 `the as-native launcher in process, OpenFGA client stubbed (D332) > refuses an unusable configuration by name, before anything connects`,
 `the as-native launcher in process, OpenFGA client stubbed (D332) > refuses startup when the AS port or the declared audience's port is taken, and keeps no port, store file or kernel file open`
 and

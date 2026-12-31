@@ -83,7 +83,7 @@ describe("the historical key set's listing and signer (@spec status#historical-k
       now,
     });
     expect(decodeProtectedHeader(jws as string)).toEqual({ alg: "ES256", kid: "as-status-2", typ: "jwk-set+jwt" });
-    // Under the listed key's kid: refused.
+    // The listed key itself: refused.
     await expect(
       signHistoricalKeySet({
         issuer: ISSUER,
@@ -98,6 +98,15 @@ describe("the historical key set's listing and signer (@spec status#historical-k
         issuer: ISSUER,
         withdrawn,
         signer: { key: listed.privateKey, kid: "renamed", publicJwk: { ...listed.publicJwk, kid: "renamed" } },
+        now,
+      }),
+    ).rejects.toThrow(/never signed under a key it lists/);
+    // Other material under the listed key's kid: refused by the kid alone.
+    await expect(
+      signHistoricalKeySet({
+        issuer: ISSUER,
+        withdrawn,
+        signer: { key: signer.privateKey, kid: "as-status", publicJwk: { ...signer.publicJwk, kid: "as-status" } },
         now,
       }),
     ).rejects.toThrow(/never signed under a key it lists/);

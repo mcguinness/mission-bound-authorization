@@ -26,7 +26,8 @@
  * published floor names refuses: like unclassified authority, it fails closed.
  */
 
-import { entryOverlapsResource, resourceWithin } from "@mission/core";
+import { actionsOf, entryOverlapsResource, namesActions, resourceWithin } from "@mission/core";
+import { MISSION_RESOURCE_ACCESS_TYPE } from "./authorization-details-metadata.js";
 import {
   CONSUMPTION_BOUND_CLASS,
   type ApprovalFloor,
@@ -47,17 +48,65 @@ import type { AuthorityEntry } from "./types.js";
  * then applies, so a `prefix` entry that reaches a finer classified resource
  * meets that classification as well. Undefined when no classification
  * contains the entry: its authority is unclassified.
+ *
+ * @spec mission-base#subset (W1a RC2, D1424): an entry of a type another
+ * specification defines can name its audiences by `locations` (RFC 9396
+ * Section 2.2) and carry no `resource`. Each location is then classified as
+ * an exact resource of its own, and every location must be: an entry with an
+ * unclassified location is unclassified as a whole and refused, as today.
+ * The classifications of all its locations apply together, so every action
+ * must be named at each location, and every class named anywhere invokes its
+ * floors, which are conjunctive: the entry meets the strictest floor any of
+ * its locations invokes. An entry that also carries a `resource` is
+ * classified at it as well.
  */
 function classificationsFor(
-  policy: ApprovalFloorPolicy,
+  policy: WriteClassification,
   entry: AuthorityEntry,
 ): ApprovalFloorClassification[] | undefined {
   const sameType = policy.classification.filter((c) => c.type === entry.type);
-  const contains = (c: ApprovalFloorClassification) =>
-    resourceWithin(entry, { resource: c.resource, resource_match: "prefix" }) ||
-    resourceWithin(entry, { resource: c.resource });
-  if (!sameType.some(contains)) return undefined;
-  return sameType.filter((c) => entryOverlapsResource(entry, c.resource));
+  const targets = classifiedTargets(entry);
+  if (targets.length === 0) return undefined;
+  const applicable = new Set<ApprovalFloorClassification>();
+  for (const target of targets) {
+    const contains = (c: ApprovalFloorClassification) =>
+      resourceWithin(target, { resource: c.resource, resource_match: "prefix" }) ||
+      resourceWithin(target, { resource: c.resource });
+    if (!sameType.some(contains)) return undefined;
+    for (const c of sameType) if (entryOverlapsResource(target, c.resource)) applicable.add(c);
+  }
+  return sameType.filter((c) => applicable.has(c));
+}
+
+/**
+ * The resource sets an entry's authority reaches, each classified on its
+ * own: its `resource`, with its `resource_match`, and each of its
+ * `locations` as an exact resource. Empty where the entry names neither, or
+ * names a location that is not a non-empty string, so it is unclassified.
+ */
+function classifiedTargets(entry: AuthorityEntry): { resource: string; resource_match?: unknown }[] {
+  const targets: { resource: string; resource_match?: unknown }[] = [];
+  if (typeof entry.resource === "string") {
+    targets.push({ resource: entry.resource, ...(entry.resource_match !== undefined ? { resource_match: entry.resource_match } : {}) });
+  } else if (entry.resource !== undefined) {
+    return [];
+  }
+  const locations = (entry as { locations?: unknown }).locations;
+  if (locations !== undefined) {
+    if (!Array.isArray(locations) || locations.length === 0) return [];
+    for (const location of locations) {
+      if (typeof location !== "string" || location.length === 0) return [];
+      targets.push({ resource: location });
+    }
+  }
+  return targets;
+}
+
+/** Where an entry's authority is, for a refusal: its `resource`, else its `locations`. */
+function placeOf(entry: AuthorityEntry): string {
+  if (typeof entry.resource === "string") return entry.resource;
+  const locations = (entry as { locations?: unknown }).locations;
+  return Array.isArray(locations) ? `locations ${JSON.stringify(locations)}` : "an entry with no resource or locations";
 }
 
 /**
@@ -86,6 +135,118 @@ export function actionClassesAt(
  */
 export function crossDomainAt(policy: ApprovalFloorPolicy, entry: AuthorityEntry): boolean {
   return (classificationsFor(policy, entry) ?? []).some((c) => c.cross_domain === true);
+}
+
+/**
+ * @spec mission#approval-authentication, mission-template#prohibited-classes,
+ * progressive#fresh-approval, mission#other-types (D1497): how the published
+ * classification classifies one entry. An entry naming actions
+ * ({@link namesActions}) is classified per action, and every action must be
+ * classified. An entry of another type whose `actions` is absent or empty
+ * (RFC 9396 Section 2.2 lets a type define its own members) takes the class
+ * the deployment declares for its type at its resource (`entry_class`, the
+ * Template and Progressive drafts' "equivalent declared classification"):
+ * every applicable classification must declare one. Anything else, including
+ * an operation-based entry naming no action, is unclassifiable.
+ */
+export type EntryClassification =
+  | { by: "actions"; classes: string[] }
+  | { by: "declared"; classes: string[] }
+  | { by: "none"; reason: string };
+
+export function classifyEntry(policy: WriteClassification, entry: AuthorityEntry): EntryClassification {
+  const applicable = classificationsFor(policy, entry) ?? [];
+  if (namesActions(entry)) {
+    const classes = new Set<string>();
+    for (const action of entry.actions) {
+      // Every applicable classification must name the action, and each class
+      // it names applies: two classes for one action both bind, and a
+      // classification silent on it leaves that authority unclassified.
+      const named = applicable.map((c) => (Object.hasOwn(c.actions, action) ? c.actions[action] : undefined));
+      if (named.length === 0 || named.includes(undefined)) {
+        return { by: "none", reason: `the approval-authentication floor's classification does not name ${action} at ${placeOf(entry)}; unclassified authority is refused` };
+      }
+      for (const cls of named) classes.add(cls as string);
+    }
+    return { by: "actions", classes: [...classes] };
+  }
+  const actions = (entry as { actions?: unknown }).actions;
+  const noAction = actions === undefined || (Array.isArray(actions) && actions.length === 0);
+  if (entry.type !== MISSION_RESOURCE_ACCESS_TYPE && noAction && applicable.length > 0 && applicable.every((c) => c.entry_class !== undefined)) {
+    return { by: "declared", classes: [...new Set(applicable.map((c) => c.entry_class as string))] };
+  }
+  return {
+    by: "none",
+    reason: `the approval-authentication floor's classification names no action of the entry at ${placeOf(entry)}; unclassified authority is refused`,
+  };
+}
+
+/** The classes that write nothing: an entry classified only in these is read-only (D37). */
+const READ_CLASSES: ReadonlySet<string> = new Set(["non_consequential", "consequential_read"]);
+
+/**
+ * The classification the write test reads: the approval-authentication
+ * floor's `classification` list, its only member the test reads.
+ */
+export type WriteClassification = Pick<ApprovalFloorPolicy, "classification">;
+
+/**
+ * @spec mission#approval-authentication (Governance D37, D1498): whether
+ * authority is write-bearing, so its approval needs an Approver distinct from
+ * the Subject who may approve writes. An entry is read-only only when
+ * `classification` classifies it ({@link classifyEntry}: by its actions, or
+ * by the class declared for its type) and every class is a read. Anything
+ * else is write-bearing: an unclassifiable entry, an entry of any other
+ * class, and every entry when no classification is given. Unclassified
+ * authority never obtains a less restrictive approval path.
+ */
+export function isWriteBearing(entries: readonly { actions?: unknown }[], classification: WriteClassification | undefined): boolean {
+  return entries.some((e) => {
+    if (!classification) return true;
+    const c = classifyEntry(classification, e as AuthorityEntry);
+    return c.by === "none" || c.classes.some((k) => !READ_CLASSES.has(k));
+  });
+}
+
+/**
+ * @spec approval-governance#re-check (Governance D37, D1498): the write test a
+ * rule version recorded under the write list enforced, kept only to evaluate
+ * such a version by its own bytes (no stored rule is rewritten). An entry
+ * naming actions is write-bearing when it names one of `writes`; an entry
+ * naming no action is unless `floor` declares it a read. Never a live site's
+ * test: those read {@link isWriteBearing}.
+ */
+export function isWriteBearingUnderRecordedWriteList(
+  entries: readonly { actions?: unknown }[],
+  writes: ReadonlySet<string>,
+  floor?: WriteClassification,
+): boolean {
+  return entries.some((e) => {
+    const actions = actionsOf(e);
+    if (actions) return actions.some((a) => writes.has(a));
+    const c = floor ? classifyEntry(floor, e as AuthorityEntry) : undefined;
+    return c?.by !== "declared" || c.classes.some((k) => !READ_CLASSES.has(k));
+  });
+}
+
+/**
+ * @spec mission#approval-authentication (Governance D37, D1497, D1498): the
+ * one write-separation rule every approval site reads (a Mission approval, a
+ * ceiling consent, a deferral, a template consent, a Dispatch, a drawdown,
+ * and the governance gates). An approval by `approver` for `subjects` breaks
+ * it when the authority is write-bearing (`writeBearing`: {@link
+ * isWriteBearing} over the floor classification, or the test a recorded rule
+ * version enforced) and the Approver is one of the Subjects or does not hold
+ * the approver role. Read-only authority may be self-approved.
+ */
+export function violatesWriteSeparation(args: {
+  approver: string;
+  subjects: readonly string[];
+  /** Whether the authority approved is write-bearing: {@link isWriteBearing}, or a recorded rule's own test. */
+  writeBearing: boolean;
+  approverHoldsRole: boolean;
+}): boolean {
+  return args.writeBearing && (args.subjects.includes(args.approver) || !args.approverHoldsRole);
 }
 
 /**
@@ -134,24 +295,14 @@ export function evaluateApprovalFloor(
 ): ApprovalFloorOutcome {
   const invoked = new Set<string>();
   for (const entry of derived) {
-    const applicable = classificationsFor(policy, entry) ?? [];
-    for (const action of entry.actions) {
-      // Every applicable classification must name the action, and each class
-      // it names invokes its floors: two classes for one action both bind
-      // (the floors are conjunctive), and a classification silent on it
-      // leaves that part of the entry's authority unclassified.
-      const classes = applicable.map((c) => (Object.hasOwn(c.actions, action) ? c.actions[action] : undefined));
-      if (classes.length === 0 || classes.includes(undefined)) {
-        return {
-          outcome: "refused",
-          reason: `the approval-authentication floor's classification does not name ${action} at ${entry.resource}; unclassified authority is refused`,
-          unclassified: true,
-        };
-      }
-      for (const cls of classes) {
-        for (const floor of policy.floors) {
-          if (cls !== undefined && floor.applies_to.includes(cls)) invoked.add(floor.id);
-        }
+    // One classifier (D1497): per action, or the class declared for another
+    // type's entry naming no action; anything else is unclassified and
+    // refused. Each class invokes its floors, which are conjunctive.
+    const classified = classifyEntry(policy, entry);
+    if (classified.by === "none") return { outcome: "refused", reason: classified.reason, unclassified: true };
+    for (const cls of classified.classes) {
+      for (const floor of policy.floors) {
+        if ((floor.applies_to as readonly string[]).includes(cls)) invoked.add(floor.id);
       }
     }
   }

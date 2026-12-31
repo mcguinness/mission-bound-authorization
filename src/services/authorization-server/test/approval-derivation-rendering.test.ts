@@ -26,7 +26,6 @@ const render = (children: Record<string, unknown>, held: (ref: typeof REF) => un
     deploymentCeiling,
     authority: [entry(children)],
     held: held as never,
-    asyncDelegation: false,
     progressive: false,
   });
 

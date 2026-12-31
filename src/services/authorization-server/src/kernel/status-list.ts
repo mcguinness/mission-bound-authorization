@@ -17,7 +17,7 @@ import { type MissionState, TERMINAL_STATES } from "./types.js";
 export const STATUS_LIST_TYP = "statuslist+jwt";
 /** Content-Type the whole-list route serves (draft-ietf-oauth-status-list §6). */
 export const STATUS_LIST_MEDIA_TYPE = "application/statuslist+jwt";
-/** Bits per entry. This profile pins 2 (VALID / INVALID / SUSPENDED + reserved). */
+/** Bits per entry. This profile pins 2 (VALID / INVALID / SUSPENDED / UNAVAILABLE). */
 export const STATUS_LIST_BITS = 2;
 /** The single default list id; the route is GET /statuslist/{STATUS_LIST_ID}. */
 export const STATUS_LIST_ID = "missions";
@@ -31,10 +31,18 @@ export const STATUS_LIST_SIZE = 1 << 17;
 /** Default published staleness bound in seconds (both `ttl` and `exp - iat`). */
 export const STATUS_LIST_TTL_SECONDS = 300;
 
-/** 2-bit entry values (draft-ietf-oauth-status-list §7.1). 0x03 is reserved. */
+/** 2-bit entry values (draft-ietf-oauth-status-list §7.1). */
 export const STATUS_VALID = 0x00;
 export const STATUS_INVALID = 0x01;
 export const STATUS_SUSPENDED = 0x02;
+/**
+ * @spec status-list#status-list Mapping (D1488): the application-specific
+ * value (draft-ietf-oauth-status-list §7.1) published for a Mission whose
+ * current lifecycle state the issuer cannot establish. It establishes no
+ * lifecycle transition or termination reason; a consumer treats it as
+ * non-active and re-establishes state at the authoritative surface.
+ */
+export const STATUS_UNAVAILABLE = 0x03;
 
 const ENTRIES_PER_BYTE = 8 / STATUS_LIST_BITS; // 4
 const ENTRY_MASK = (1 << STATUS_LIST_BITS) - 1; // 0b11
@@ -74,8 +82,9 @@ export function statusListUri(issuer: string): string {
  * SUSPENDED (0x02); `terminated` -> INVALID (0x01), whatever its termination
  * reason (the list carries bits only). Callers pass the OBSERVED state, so a
  * Mission past its `expires_at` maps INVALID whether or not its expiry was
- * persisted. Any unrecognized value fails safe to INVALID (non-active). 0x03
- * is never emitted.
+ * persisted. Any unrecognized value fails safe to INVALID (non-active). The
+ * caller publishes 0x03 instead for a lifecycle it cannot establish
+ * ({@link STATUS_UNAVAILABLE}).
  */
 export function stateToBit(state: MissionState): number {
   if (state === "active") return STATUS_VALID;
@@ -175,7 +184,7 @@ export async function verifyStatusListToken(
 }
 
 /**
- * The raw 2-bit wire value at `idx` (VALID / INVALID / SUSPENDED / reserved).
+ * The raw 2-bit wire value at `idx` (VALID / INVALID / SUSPENDED / UNAVAILABLE).
  * The reliance-safe reading is `readStatus`; this primitive is for callers that
  * need the exact published bit (e.g. conformance checks).
  */
@@ -186,7 +195,7 @@ export function readStatusBit(token: StatusListPayload, idx: number): number {
 /**
  * @spec status-list#status-list Consult one entry for reliance. VALID within the
  * token's `exp` reports "active"; anything else (INVALID, SUSPENDED, the
- * reserved 0x03, an unknown or out-of-range index) or an expired list reports
+ * application-specific 0x03, an unknown or out-of-range index) or an expired list reports
  * "non-active". Never fabricates a specific terminal state: which terminal
  * state, the successor, and the version stay on the authoritative surfaces.
  */

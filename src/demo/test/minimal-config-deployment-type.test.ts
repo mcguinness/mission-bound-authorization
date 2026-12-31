@@ -5,7 +5,7 @@
  * for which the AS declares no transformation capability in any carrier
  * (`@spec mission#other-types`, mission#transformation-capabilities).
  *
- * The capability set is the minimal one, `lifecycle-revoke` alone, and the
+ * The capability set is the minimal one, empty, and the
  * Approver logs in for real at the reference upstream provider. The added
  * configuration is the type itself (its metadata entry and documented
  * definition, `additionalAuthorizationDetailsTypes`), the agent's client
@@ -72,7 +72,7 @@ import { CONTROLLED_CLOCK_MS } from "./controlled-clock.helper.js";
 type Json = Record<string, unknown>;
 
 /** The minimal configuration's capability set, as in `minimal-baseline-config.test.ts`. */
-const MINIMAL_CAPABILITIES: ReadonlySet<ProviderCapability> = new Set<ProviderCapability>(["lifecycle-revoke"]);
+const MINIMAL_CAPABILITIES: ReadonlySet<ProviderCapability> = new Set<ProviderCapability>();
 
 /** The deployment-defined type: an identifier this deployment chose, no relation to `mission_resource_access`. */
 const TYPE = "urn:example:mission-reference:vendor-records";
@@ -84,6 +84,8 @@ const MEMBERS = ["type", "resource", "resource_match", "actions", "tenant_id"];
  * `tenant_id`.
  */
 const VENDOR_RECORDS: DeploymentDefinedType = {
+  // Its entries name their resource exactly, by `resource`.
+  resourceKeyed: true,
   metadata: {
     version: "1",
     description: "A deployment-defined type naming vendor-record operations at one resource. No transformation capability is declared for it.",
@@ -241,6 +243,7 @@ beforeAll(async () => {
     capabilities: MINIMAL_CAPABILITIES,
     approvalSessions: new ApprovalSessionStore(),
     approverLogin: {
+      allowLoopbackHttp: true,
       issuer: idp.issuer,
       clientId: idp.client.clientId,
       clientSecret: idp.client.clientSecret,

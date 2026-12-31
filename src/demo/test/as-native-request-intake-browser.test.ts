@@ -74,6 +74,7 @@ const browserDescribe = SKIP_BROWSER ? describe.skip : describe;
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 120_000 });
 
 const AS_PORT = 15171;
+const previousLegacyIssuers = process.env.MISSION_LEGACY_ISSUERS;
 const TYPE = "mission-request-provenance";
 const AGENT = "ap-agent";
 const INSTRUCTION = "Read the approved invoices for Acme, nothing else.";
@@ -131,6 +132,8 @@ async function startThirdPartyPages(): Promise<{ server: Server; port: number }>
 
 beforeAll(async () => {
   if (SKIP_BROWSER) return;
+  // Legacy mode (#2095): this deployment's issuer is in the reference's default configuration.
+  process.env.MISSION_LEGACY_ISSUERS = `http://localhost:${AS_PORT}`;
   try {
     browser = await chromium.launch({ channel: "chrome", headless: true });
   } catch (e) {
@@ -140,7 +143,12 @@ beforeAll(async () => {
   }
   fgaBootstrap = vi.spyOn(Fga, "bootstrap").mockResolvedValue(STUB_BOOTSTRAP as never);
   launched = await launchAsNative({
-    ...asNativeLaunchOptions({ MISSION_REQUEST_INTAKE: "1", MISSION_EPHEMERAL_KEYS: "1", MISSION_EPHEMERAL_EVIDENCE_KEYS: "1" }),
+    ...asNativeLaunchOptions({
+      MISSION_REQUEST_INTAKE: "1",
+      MISSION_EPHEMERAL_KEYS: "1",
+      MISSION_EPHEMERAL_EVIDENCE_KEYS: "1",
+      MISSION_RECORD_OPERATOR_SECRET: `intake-browser-record-operator-${"s".repeat(16)}`,
+    }),
     asPort: AS_PORT,
     claimsFile: join(mkdtempSync(join(tmpdir(), "intake-browser-claims-")), "claims.sqlite"),
     writeReservationsFile: join(mkdtempSync(join(tmpdir(), "intake-browser-reservations-")), "write-reservations.sqlite"),
@@ -156,6 +164,8 @@ afterAll(async () => {
   hoisted.clock.restore();
   if (hoisted.resource === undefined) delete process.env.MCP_PAYMENTS_RESOURCE;
   else process.env.MCP_PAYMENTS_RESOURCE = hoisted.resource;
+  if (previousLegacyIssuers === undefined) delete process.env.MISSION_LEGACY_ISSUERS;
+  else process.env.MISSION_LEGACY_ISSUERS = previousLegacyIssuers;
 }, 120_000);
 
 /** Whether anything accepts a TCP connection at `url`. */
@@ -246,6 +256,8 @@ async function push(intent: Json, entry?: Json): Promise<{ status: number; body:
       resource: CANONICAL_RESOURCE,
       code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
       code_challenge_method: "S256",
+      // The record policy requires a lifetime beside authorization_details (W2 slice 6).
+      mission_expires_in: "3600",
       mission_intent: JSON.stringify(entry ? { intent, evidence: [entry] } : { intent }),
       authorization_details: AUTHORIZATION_DETAILS,
       client_assertion: assertion,

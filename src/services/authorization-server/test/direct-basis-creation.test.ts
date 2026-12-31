@@ -60,7 +60,7 @@ function copyWith(original: MissionRecord, event: string, basis: ApprovalBasisDi
 function create(kernel: MissionKernel, original: MissionRecord, record: MissionRecord): void {
   kernel.insertRecord(record, undefined, {
     source: { inherited: kernel.committedSourceBinding(original.id) },
-    audiences: "fresh",
+    audiences: "fresh", renewal: { form: "refresh" },
   });
 }
 

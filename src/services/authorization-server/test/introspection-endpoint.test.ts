@@ -32,33 +32,26 @@
  *    containment applies, issuer-only members gated by explicit per-principal
  *    disclosure privilege) — NO `authorization_details`;
  *  - individual revocation (@spec mission#541 P1-2) is scoped to the
- *    grant/family that ACTUALLY minted the presented credential, never the
- *    Mission's own approval grant: an async-delegation family's tokens go
- *    inactive when THAT family is destroyed/invalidated, independent of the
- *    Mission (and any sibling family) staying active;
+ *    grant that ACTUALLY minted the presented credential;
  *  - Mission-bound refresh tokens introspect under the SAME composite rule.
  */
 import { floorApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
 import { ApprovalSessionStore } from "../src/index.js";
 const FLOOR_SESSIONS = new ApprovalSessionStore();
 
-import { delegationHandleParams } from "./delegation-handle.helper.js";
 
 import type { Server } from "node:http";
 import { DERIVATION_POLICY, DEV_SERVICE_TOKEN, pinnedToCurrentContract, TOPOLOGY } from "@mission/demo-data";
 import { decodeJwt, exportJWK, generateKeyPair, importJWK, SignJWT, type CryptoKey, type JWK } from "jose";
 import { credentialProfileVectors } from "@mission/core/test-vectors";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import {
-  ACCESS_TOKEN_TOKEN_TYPE,
-  TOKEN_EXCHANGE_GRANT_TYPE,
-} from "../src/adapters/continuation-grant.js";
 import { resourcesForAudiences } from "../src/adapters/provider.js";
 import {
   buildAuthorizationServer,
   type AuthorityEntry,
   type BuiltAs,
   conditionDigest,
+  createChildMission,
   entryDigest,
   type MissionRecord,
 } from "../src/index.js";
@@ -97,7 +90,7 @@ interface FlowResult {
   missionId: string;
   jti: string;
   payload: Record<string, unknown>;
-  /** The DPoP key the flow's access token is bound to (#1157: its delegation handle keeps it). */
+  /** The DPoP key the flow's access token is bound to. */
   dpopKeys: { privateKey: CryptoKey; publicKey: CryptoKey };
 }
 
@@ -915,86 +908,6 @@ describe("active composite + projection matrix (@spec mission#composite-active)"
   });
 });
 
-describe("individual revocation is grant/family-scoped, never Mission-scoped (@spec mission#introspection — issue #541 P1-2)", () => {
-  it("destroying ONLY an async-delegation family leaves ITS tokens active:false while the Mission-grant token stays active", async () => {
-    // #1157: the family is opened through ap-agent's delegation handle, under
-    // the flow token's own key.
-    const actingDpop = flow5.dpopKeys;
-    const actingPub = await exportJWK(actingDpop.publicKey);
-    const dpopProof = async (extra: Record<string, unknown> = {}): Promise<string> =>
-      new SignJWT({ htu: `${ISSUER}/token`, htm: "POST", ...extra })
-        .setProtectedHeader({ alg: "ES256", typ: "dpop+jwt", jwk: actingPub })
-        .setIssuedAt()
-        .setJti(crypto.randomUUID())
-        .sign(actingDpop.privateKey);
-
-    const post = async (params: Record<string, string>, extra: Record<string, unknown> = {}): Promise<Response> =>
-      fetch(`${ISSUER}/token`, {
-        method: "POST",
-        headers: { "content-type": "application/x-www-form-urlencoded", dpop: await dpopProof(extra) },
-        body: new URLSearchParams({
-          ...params,
-          client_assertion: await clientAssertion(),
-          client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
-        }).toString(),
-      });
-    const withNonce = async (params: Record<string, string>): Promise<Response> => {
-      const first = await post(params);
-      const n = first.headers.get("dpop-nonce");
-      return first.status === 400 && n ? post(params, { nonce: n }) : first;
-    };
-    const handleRes = await withNonce(delegationHandleParams(flow5.at, "ap-agent"));
-    const handleBody = (await handleRes.json()) as { access_token: string };
-    expect(handleRes.status, JSON.stringify(handleBody)).toBe(200);
-    const send = async (extra: Record<string, unknown> = {}): Promise<Response> =>
-      fetch(`${ISSUER}/token`, {
-        method: "POST",
-        headers: { "content-type": "application/x-www-form-urlencoded", dpop: await dpopProof(extra) },
-        body: new URLSearchParams({
-          grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-          request_refresh_token: "true",
-          subject_token: handleBody.access_token,
-          subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-          resource: PAYMENTS,
-          creation_request_id: crypto.randomUUID(),
-          client_assertion: await clientAssertion(),
-          client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
-        }).toString(),
-      });
-    let res = await send();
-    const nonce = res.headers.get("dpop-nonce");
-    if (res.status === 400 && nonce) res = await send({ nonce });
-    const exchangeBody = (await res.json()) as { access_token: string };
-    expect(res.status, JSON.stringify(exchangeBody)).toBe(200);
-    const familyAt = exchangeBody.access_token;
-
-    // Sanity: the fresh family access token introspects active BEFORE the
-    // family is touched, and the Mission's approval-grant token is (still)
-    // unaffected by this family's mere existence.
-    expect((await introspect(familyAt, { principal: RS_PAYMENTS })).body.active).toBe(true);
-    expect((await introspect(flow5.at, { principal: RS_PAYMENTS })).body.active).toBe(true);
-
-    // Recover the family's grantId from the delegation-family store the
-    // Mission was rooted in (a real production accessor, not a test hack).
-    const familyGrantId = as.delegationFamilyStore
-      .familiesForMission(flow5.missionId)
-      .find((gid) => as.delegationFamilyStore.resolve(gid) !== undefined);
-    expect(familyGrantId).toBeDefined();
-
-    // Destroy ONLY the family: the Mission itself is untouched and stays
-    // active (unlike Mission-level revocation, which destroys every grant
-    // rooted in it as a side effect).
-    as.delegationFamilyStore.invalidate(familyGrantId as string);
-    expect(as.kernel.get(flow5.missionId)?.state).toBe("active");
-
-    // The family's own access token is now bare inactive...
-    expect((await introspect(familyAt, { principal: RS_PAYMENTS })).body).toEqual({ active: false });
-    // ...but the Mission-grant access token is isolated from that family's
-    // destruction (isolation in BOTH directions).
-    expect((await introspect(flow5.at, { principal: RS_PAYMENTS })).body.active).toBe(true);
-  });
-});
-
 describe("composite non-active: active:false WITH mission.state (@spec mission#composite-active)", () => {
   it("revoked Mission + valid token: only { active, mission }, state terminated with termination revoked, NO top-level or mission authorization_details", async () => {
     as.kernel.transition(flow1.missionId, "revoke");
@@ -1166,6 +1079,91 @@ describe("Mission-bound refresh tokens (@spec mission#introspection)", () => {
     const res = await introspect(flow4.at, { principal: RS_PAYMENTS });
     expect(Object.keys(res.body).sort()).toEqual(["active", "mission"]);
     expect(res.body.mission).toMatchObject({ state: "terminated", termination: { reason: "revoked" } });
+  });
+});
+
+describe("a Mission whose lifecycle cannot be read: bare active:false, no invented lifecycle facts (@spec mission#composite-active, mission#introspection, D1488 item 2)", () => {
+  const setLifecycle = (id: string, state: string, termination: string | null) =>
+    as.kernel.db.prepare("UPDATE missions SET state = ?, termination_json = ? WHERE id = ?").run(state, termination, id);
+  const both = async (flow: FlowResult) => [
+    await introspect(flow.at, { principal: RS_PAYMENTS }),
+    await introspect(flow.rt, { principal: RS_PAYMENTS, hint: "refresh_token" }),
+  ];
+  const flow = () =>
+    runFlow({
+      intent: { goal: "Pay Acme invoices for Q3 (unreadable-lifecycle fixture)", target_resources: [PAYMENTS], expires_at: FIXTURE_EXPIRES_AT },
+      proposal: PAYMENTS_PROPOSAL,
+      resource: PAYMENTS,
+    });
+
+  it("the access token and the refresh token introspect exactly { active: false } while the Mission's own lifecycle cannot be read, an unrecognized state or an unreadable termination; once it reads again both are active", async () => {
+    const f = await flow();
+    expect(f.rt).toBeDefined();
+    for (const [state, termination] of [["corrupt", null], ["terminated", "{not json"], ["active", "[]"]] as const) {
+      setLifecycle(f.missionId, state, termination);
+      for (const res of await both(f)) {
+        expect(res.status, state).toBe(200);
+        expect(res.body, state).toEqual({ active: false });
+      }
+    }
+    setLifecycle(f.missionId, "active", null);
+    for (const res of await both(f)) {
+      expect(res.body.active).toBe(true);
+      expect(res.body.mission).toMatchObject({ id: f.missionId, state: "active" });
+    }
+  });
+
+  // The flow's Mission takes the lineage a real child of a new parent carries
+  // (the reference admits no client of this file as a child actor).
+  const underParent = (f: FlowResult): string => {
+    const record = as.kernel.get(f.missionId) as MissionRecord;
+    const parent = as.kernel.approve({
+      intent: { goal: "Parent of the unreadable-lifecycle fixture", target_resources: [PAYMENTS], expires_at: record.expires_at },
+      subject: record.subject,
+      approver: { iss: ISSUER, sub: "bob" },
+      clientId: "ap-agent",
+      approvalEventId: `apev_${crypto.randomUUID()}`,
+    });
+    const child = createChildMission(as.kernel, {
+      parentId: parent.id,
+      intent: { goal: "Read Q3 invoices", target_resources: [PAYMENTS], expires_at: parent.expires_at },
+      proposedAuthority: parent.authority_set,
+      childActor: { sub: "subagent-invoice-extractor", sub_profile: "ai_agent" },
+    }).child;
+    const lineage = as.kernel.db.prepare("SELECT parent_id, parent_json FROM missions WHERE id = ?").get(child.id) as Record<string, unknown>;
+    as.kernel.db.prepare("UPDATE missions SET parent_id = ?, parent_json = ? WHERE id = ?").run(lineage.parent_id, lineage.parent_json, f.missionId);
+    expect(as.kernel.get(f.missionId)?.parent?.id).toBe(parent.id);
+    return parent.id;
+  };
+
+  it("a Mission under a parent whose lifecycle cannot be read introspects { active: false } for both tokens, never parent_terminated; once the parent reads again both are active", async () => {
+    const f = await flow();
+    const parentId = underParent(f);
+
+    setLifecycle(parentId, "corrupt", null);
+    for (const res of await both(f)) expect(res.body).toEqual({ active: false });
+    expect(as.kernel.get(f.missionId)).toMatchObject({ state: "active" });
+    setLifecycle(parentId, "active", null);
+    for (const res of await both(f)) {
+      expect(res.body.active).toBe(true);
+      expect(res.body.mission).toMatchObject({ id: f.missionId, state: "active" });
+    }
+  });
+
+  it("a Mission under a parent stored terminated whose termination record cannot be read introspects exactly { active: false } for both tokens, the accepted deviation (D1490); once the record reads, active: false with mission.state terminated and reason parent_terminated", async () => {
+    const f = await flow();
+    const parentId = underParent(f);
+
+    // Termination is established (the parent's stored state), its cause is not:
+    // no `mission` member, since `mission.termination` would invent a reason.
+    setLifecycle(parentId, "terminated", "{not json");
+    for (const res of await both(f)) expect(res.body).toEqual({ active: false });
+    expect(as.kernel.get(f.missionId)).toMatchObject({ state: "active" });
+    setLifecycle(parentId, "terminated", JSON.stringify({ reason: "revoked", version: 2 }));
+    for (const res of await both(f)) {
+      expect(res.body.active).toBe(false);
+      expect(res.body.mission).toMatchObject({ id: f.missionId, state: "terminated", termination: { reason: "parent_terminated" } });
+    }
   });
 });
 

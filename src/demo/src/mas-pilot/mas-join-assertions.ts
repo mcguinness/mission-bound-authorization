@@ -12,8 +12,8 @@
  *   introspects the token". An answer that the token is inactive refuses it,
  *   and nothing checks it locally after that. An estate that cannot be asked
  *   (no answer, a timeout, a redirect, any status but the one below, a
- *   malformed answer, any other error) is `unavailable`, with no local
- *   fallback.
+ *   malformed answer, metadata naming another issuer or a destination the
+ *   MAS refuses, any other error) is `unavailable`, with no local fallback.
  * - The estate's own contract for a token type it does not introspect is an
  *   HTTP 400 whose JSON `error` is exactly `unsupported_token_type` (the
  *   reference estate answers so for its JWTs). RFC 7662 defines no such
@@ -48,7 +48,7 @@ import {
   IntrospectionUnavailableError,
   TokenIntrospector,
 } from "@mission/mcp-payments";
-import { IssuerKeys } from "@mission/core";
+import { credentialDestination, IssuerKeys, type IssuerKeysFetch } from "@mission/core";
 import { ownValue } from "@mission/demo-data";
 import { type JWTVerifyGetKey, jwtVerify } from "jose";
 import type { MasPilotConfig } from "./config.js";
@@ -62,6 +62,8 @@ export interface PilotJoinAssertionOptions {
   actorRecords: ActorRecords;
   /** The scope binding ledger its mapping cache reads (#1847, #1866 review); the gateway's own. */
   scopeBindings: ScopeBindingLedger;
+  /** Development only: also accept the estate's surfaces at `http` on a literal loopback host (D1478). */
+  allowLoopbackHttp?: boolean;
   now?: () => Date;
 }
 
@@ -78,19 +80,43 @@ export function pilotJoinAssertions(config: MasPilotConfig, opts: PilotJoinAsser
   const installed = mapping.install(config.mapping_contract);
   if (!installed.ok) throw new Error(installed.reason);
 
-  // The estate's published surfaces, read once it answers.
+  // The estate's published surfaces, read once it answers. @spec
+  // authority-server#join-assertion-request (D1478 K1): the MAS sends its introspection credential and the acting token only to a
+  // destination it accepts. The metadata comes from the configured estate's
+  // metadata URL, with no redirect, and must name that estate as its issuer;
+  // the `jwks_uri` and `introspection_endpoint` it names are then held to
+  // `credentialDestination` (`https`, or `http` at a literal loopback host
+  // where the deployment allows that, and no embedded credentials), and
+  // neither the key retrieval nor the introspection call follows a redirect.
+  const destination = { allowLoopbackHttp: opts.allowLoopbackHttp === true };
+  const withoutRedirect: IssuerKeysFetch = (url, init) => fetch(url, { ...init, redirect: "error" });
   let published: Promise<{ keys: JWTVerifyGetKey; introspector: TokenIntrospector }> | undefined;
   const estateSurfaces = () => {
-    published ??= fetch(`${estate}/.well-known/openid-configuration`, { signal: AbortSignal.timeout(config.introspection.timeout_ms) })
-      .then((r) => r.json() as Promise<{ jwks_uri: string; introspection_endpoint: string }>)
+    published ??= Promise.resolve()
+      .then(() =>
+        fetch(credentialDestination(`${estate}/.well-known/openid-configuration`, "the estate's metadata URL", destination), {
+          signal: AbortSignal.timeout(config.introspection.timeout_ms),
+          redirect: "error",
+        }),
+      )
+      .then((r) => r.json() as Promise<{ issuer?: unknown; jwks_uri?: unknown; introspection_endpoint?: unknown }>)
+      .then((m) => {
+        if (m.issuer !== estate) throw new Error(`the metadata at ${estate} names another issuer`);
+        return {
+          jwksUri: credentialDestination(m.jwks_uri, "the estate's jwks_uri", destination),
+          introspectionEndpoint: credentialDestination(m.introspection_endpoint, "the estate's introspection_endpoint", destination),
+        };
+      })
       .then((m) => ({
         // @spec #831 C2b (D825): the configured estate kids only, never every kid the set holds.
-        keys: new IssuerKeys({ jwksUri: m.jwks_uri, roles: { accessToken: { kids: config.estate.trusted_kids } } }).resolver(
-          "accessToken",
-        ) as unknown as JWTVerifyGetKey,
+        keys: new IssuerKeys({
+          jwksUri: m.jwksUri,
+          roles: { accessToken: { kids: config.estate.trusted_kids } },
+          fetch: withoutRedirect,
+        }).resolver("accessToken") as unknown as JWTVerifyGetKey,
         introspector: new TokenIntrospector(
           {
-            endpoint: m.introspection_endpoint,
+            endpoint: m.introspectionEndpoint,
             clientId: declared.introspection_client_id,
             clientSecret: opts.introspectionSecret,
             timeoutMs: config.introspection.timeout_ms,

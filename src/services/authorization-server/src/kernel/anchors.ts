@@ -36,7 +36,11 @@ export type AnchorMember = "intent_hash" | "authority_hash" | "proposal_hash";
 
 /** Each anchor of a Mission Record, recorded or implied. */
 export interface ResolvedAnchors {
-  intent_hash: string;
+  /**
+   * Present exactly when the record carries `intent` (@spec intent#record,
+   * #2095, D1415): a record without a Mission Intent has no intent anchor.
+   */
+  intent_hash?: string;
   authority_hash: string;
   /** Present exactly when the record carries `proposed_authority`. */
   proposal_hash?: string;
@@ -71,12 +75,16 @@ const MEMBERS: readonly AnchorMember[] = ["intent_hash", "authority_hash", "prop
  * (boundaries 1 and 2); where the record carries the member, the recorded
  * value must equal the computed one, else {@link AnchorMismatchError}
  * (boundary 3). A recorded `proposal_hash` on a record without
- * `proposed_authority` has no implied value to match and is refused too.
- * Returns a new object; the record is not changed (boundary 5).
+ * `proposed_authority` has no implied value to match and is refused too,
+ * as is a recorded `intent_hash` on a record without `intent` (#2095,
+ * D1415): nothing implies an intent anchor for a Mission whose client
+ * submitted no Mission Intent. Returns a new object; the record is not changed (boundary 5).
  */
 export function resolvedAnchors(record: AnchoredRecord): ResolvedAnchors {
   const implied: ResolvedAnchors = {
-    intent_hash: intentHash(record.issuer, record.intent as unknown as JsonValue),
+    ...(record.intent !== undefined
+      ? { intent_hash: intentHash(record.issuer, record.intent as unknown as JsonValue) }
+      : {}),
     authority_hash: authorityHash(record.issuer, record.authority_set as unknown as JsonValue[]),
     ...(record.proposed_authority !== undefined
       ? { proposal_hash: proposalHash(record.issuer, record.proposed_authority as unknown as JsonValue[]) }
@@ -89,7 +97,7 @@ export function resolvedAnchors(record: AnchoredRecord): ResolvedAnchors {
       throw new AnchorMismatchError(
         member,
         implied[member] === undefined
-          ? `the record carries ${member} but no proposed_authority it could commit`
+          ? `the record carries ${member} but no ${member === "intent_hash" ? "intent" : "proposed_authority"} it could commit`
           : `the recorded ${member} is not the anchor over the retained object`,
       );
     }

@@ -7,7 +7,7 @@
  * real authorization server, booted over a copy of the shipped `config/`
  * whose payments read ceiling carries them: PAR intake, derivation at the
  * approval decision, the code exchange, refresh, introspection, and the
- * async-delegation Token Exchange. Every enabled key survives each step
+ * narrowing Token Exchange. Every enabled key survives each step
  * without widening or silent loss: a proposal that omits a ceiling key
  * inherits it, an exchange that drops it is refused, and an intersection
  * that is empty refuses the derivation with no Mission created.
@@ -52,7 +52,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
 import { type AuthorityEntry, type BuiltAs, buildAuthorizationServer } from "../src/index.js";
 import { renderedRevision, TEST_APPROVAL_PRINCIPALS, trustedApprovalHeaders } from "./approval-fixture.js";
-import { delegationHandleParams } from "./delegation-handle.helper.js";
 import { LATER_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const PORT = 14866;
@@ -211,23 +210,20 @@ async function introspect(tokenValue: string, hint?: string): Promise<Json> {
 }
 
 /**
- * The async-delegation Token Exchange over the base token's delegation handle.
- * Each requested entry carries the reference the grant's entries carry: the
- * payments resource requires one, so a fresh approval records the current
- * reference in every entry on it (#249 C.3b, D989), and a request naming the
- * grant's authority names it too.
+ * The narrowing Token Exchange of the base access token, under the key it is
+ * bound to (@spec mission-base#exchange, #2095). Each requested entry carries
+ * the reference the grant's entries carry: the payments resource requires one,
+ * so a fresh approval records the current reference in every entry on it
+ * (#249 C.3b, D989), and a request naming the grant's authority names it too.
  */
 async function exchange(base: string, keys: Keys, requested?: AuthorityEntry[]): Promise<{ status: number; body: Json }> {
-  const handle = await token(delegationHandleParams(base, "ap-agent"), keys);
-  expect(handle.status, JSON.stringify(handle.body)).toBe(200);
   return token(
     {
       grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-      request_refresh_token: "true",
-      subject_token: handle.body.access_token as string,
+      subject_token: base,
       subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
       resource: RESOURCE,
-      creation_request_id: crypto.randomUUID(),
       ...(requested
         ? { authorization_details: JSON.stringify(requested.map((e) => pinnedToCurrentContract(e))) }
         : {}),

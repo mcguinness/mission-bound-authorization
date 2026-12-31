@@ -1,5 +1,22 @@
+import { DERIVATION_POLICY, type DerivationPolicy, TOPOLOGY } from "@mission/demo-data";
 import { APPROVAL_SUBJECT_HEADER, type ApprovalSessionStore, MISSION_APPROVAL_SCOPE, type ServiceTokenPrincipal } from "../src/index.js";
 import { RENDER_REVISION_HEADER } from "../src/adapters/approval-render-revision.js";
+
+/**
+ * The shipped derivation policy with the reports resource's ceiling entry
+ * narrowed to `reports:report.read` (D37, D1498). An Intent-only submission on
+ * the reports resource then derives authority the approval floor classifies a
+ * read, so Alice approves her own Mission in her browser and `openid` stays
+ * available: the Approver is the Subject. Under the shipped policy that
+ * authority holds `reports:report.write`, a consequential write she may not
+ * self-approve.
+ */
+export const REPORTS_READ_ONLY_POLICY: DerivationPolicy = {
+  ...DERIVATION_POLICY,
+  ceiling: DERIVATION_POLICY.ceiling.map((entry) =>
+    entry.resource === TOPOLOGY.resources.plainRs ? { ...entry, actions: ["reports:report.read"] } : entry,
+  ) as DerivationPolicy["ceiling"],
+};
 
 /**
  * A trusted browser approval (#826): the Approver authenticated in THIS user

@@ -226,7 +226,9 @@ const proposal = (
   dispatch_policy: { id: over.policy ?? "sp-batch", version: "1" },
   dispatchers: ["ap-agent"],
   recipients: {
-    subjects: [{ iss: over.issuer ?? ISSUER, sub: over.subject ?? "bob" }],
+    // Bob, holding the approver role, consents for Alice by default: a
+    // standing payment writes, so its Approver is not its Subject (D37, D1497).
+    subjects: [{ iss: over.issuer ?? ISSUER, sub: over.subject ?? "alice" }],
     agents: [over.agent ?? "subagent-invoice-extractor"],
   },
   per_instance_lifetime_s: 900,
@@ -858,7 +860,8 @@ async function aliceInstance(): Promise<{
   accessToken: string;
   missionId: string;
 }> {
-  const templateId = await consented(proposal({ subject: "alice", agent: "ap-agent" }), "alice");
+  // Bob, holding the approver role, consents for Alice (D37, D1497).
+  const templateId = await consented(proposal({ subject: "alice", agent: "ap-agent" }), "bob");
   const { status, body } = await dispatch(templateId);
   expect(status, JSON.stringify(body)).toBe(200);
   const [missionId] = as.kernel.standingPayments.dispatchedInstances(templateId);

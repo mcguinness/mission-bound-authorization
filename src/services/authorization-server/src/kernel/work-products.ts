@@ -11,7 +11,7 @@
  * kernel/child-delegation.ts). It is DISTINCT from both of them, which is the
  * whole reason it exists as its own seam:
  *   - cross-domain.ts (ID-JAG) preserves the SAME Mission across a trust
- *     boundary: the mission claim (id/issuer/authority_hash) is carried
+ *     boundary: the mission claim (id/issuer/expires_at) is carried
  *     unchanged and authority projects to the target. Same Mission, authority
  *     travels.
  *   - child-delegation.ts delegates DOWNWARD within a family: a Child Mission is

@@ -101,7 +101,7 @@ export interface FenceInjection {
  * The release fence's refusal: HTTP 400, `code`, `mission_error` `revoked`,
  * and exactly {@link FENCE_REFUSAL_MEMBERS}, so no token member survives.
  */
-export function expectFenceRefusal(res: { status: number; body: Json }, code: "invalid_grant" | "invalid_request"): void {
+export function expectFenceRefusal(res: { status: number; body: Json }, code: "invalid_grant" | "invalid_request" | "access_denied"): void {
   expect(res.status, JSON.stringify(res.body)).toBe(400);
   expect(res.body.error).toBe(code);
   expect(res.body.mission_error).toBe("revoked");

@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 import { generateKeyPair } from "jose";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { ALL_PROVIDER_CAPABILITIES, mintActivationPolicyRef } from "@mission/authorization-server";
-import { DEV_SERVICE_TOKEN, type StandingPaymentDeployment } from "@mission/demo-data";
+import type { StandingPaymentDeployment } from "@mission/demo-data";
 import { CANONICAL_RESOURCE, credentialAuthorityFrom, type DecisionEvidence, type TokenFacts } from "@mission/mcp-payments";
 import { type BudgetCounterState, budgetCounterId, Fga, RUNTIME_POSTURE, type RuntimePosture } from "@mission/pdp";
 import { APPROVAL_RENDER_REVISION_HEADER, type ApprovalConsole } from "../src/approval-console.js";
@@ -122,7 +122,7 @@ async function propose(stack: DemoStack, t: ProposalTerms = {}) {
   const as = authServer(stack);
   const proposed = await fetch(`${as.asUrl}/templates/proposals`, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-service-token": DEV_SERVICE_TOKEN },
+    headers: { "content-type": "application/json", "x-service-token": as.operatorServiceToken },
     body: JSON.stringify({
       template_version: `sp-shipped-${randomUUID()}`,
       ceiling: [
@@ -135,7 +135,9 @@ async function propose(stack: DemoStack, t: ProposalTerms = {}) {
       ],
       dispatch_policy: { id: POLICY_ID, version: "1" },
       dispatchers: ["ap-agent"],
-      recipients: { subjects: [{ iss: as.asUrl, sub: "bob" }], agents: ["subagent-invoice-extractor"] },
+      // Bob, holding the approver role, consents for Alice: a standing
+      // payment writes, so its Approver is not its Subject (D37, D1497).
+      recipients: { subjects: [{ iss: as.asUrl, sub: "alice" }], agents: ["subagent-invoice-extractor"] },
       per_instance_lifetime_s: t.perInstanceLifetimeS ?? 900,
       max_active: t.maxActive ?? 3,
       rate_per_min: 30,
@@ -161,7 +163,7 @@ async function propose(stack: DemoStack, t: ProposalTerms = {}) {
   return { status: page.status, html, decide };
 }
 
-/** Bob consents, on the approval surface, to a template under the shipped Dispatch Policy; returns its id. */
+/** Bob consents, on the approval surface, to a template under the shipped Dispatch Policy for Alice; returns its id. */
 async function consentTemplate(stack: DemoStack, t: ProposalTerms = {}): Promise<string> {
   const { status, html, decide } = await propose(stack, t);
   expect(status, html).toBe(200);

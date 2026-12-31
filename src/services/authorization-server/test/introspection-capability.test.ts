@@ -1,7 +1,7 @@
 /**
  * #2018: the OAuth binding's optional Introspection capability as a
  * deployment switch (`introspection`, adapters/capabilities.ts). Each
- * assembly here is the minimal configuration (`lifecycle-revoke` only) with
+ * assembly here is the minimal configuration (no optional capability) with
  * or without the switch, so the switch alone decides the surface. The
  * disabled configuration's wire witness is also
  * demo/test/minimal-baseline-config.test.ts; the full introspection
@@ -23,7 +23,7 @@ afterAll(() => controlledClock.restore());
 
 /** The shipped plain-rs introspection principal (config/introspection.json). */
 const RS_PLAIN = INTROSPECTION_PRINCIPALS.find((p) => p.principal_id === "rs-plain") as IntrospectionPrincipal;
-const MINIMAL: ProviderCapability[] = ["lifecycle-revoke"];
+const MINIMAL: ProviderCapability[] = [];
 
 /** POST /introspect, authenticated as `principal` (HTTP Basic), or unauthenticated with `null`. */
 async function introspect(h: SwitchedAs, token: string, principal: IntrospectionPrincipal | null = RS_PLAIN) {

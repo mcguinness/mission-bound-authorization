@@ -31,6 +31,14 @@ normative:
   RFC8414:
   RFC8628:
   RFC9396:
+  I-D.draft-mcguinness-oauth-mission-base:
+    title: "OAuth 2.0 Mission"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
   I-D.draft-mcguinness-oauth-mission:
     title: "Mission-Bound Authorization for OAuth 2.0"
     target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission.html
@@ -109,8 +117,8 @@ exact submission and the requesting client. The user enters the user
 code on a second device, authenticates, and decides over the derived
 authority at a direct approval event. The client's device access
 token request then returns the Mission-bound tokens with the
-Mission's identifier and effective expiry, and the accepted device
-grant roots the Mission's grant lineage.
+Mission's identifier and effective expiry, and that response starts
+the Mission's grant lineage.
 
 This document changes nothing on the authorization-code path and
 defines no endpoint, grant type, or request parameter. It is
@@ -124,8 +132,10 @@ support.
 
 # Relationship to the OAuth Binding {#binding-relationship}
 
-This document depends normatively on the OAuth binding and on
-{{RFC8628}}. It reuses, without restating, the OAuth binding's
+This document depends normatively on the OAuth binding, on OAuth 2.0
+Mission {{I-D.draft-mcguinness-oauth-mission-base}}, which that
+binding applies, and on {{RFC8628}}. It reuses, without restating,
+the OAuth binding's
 Mission Intent, Submission envelope, Submission Processing Order,
 authority proposal, derivation, approval event, integrity anchors,
 Mission Record, grant binding, issuance gating, and token rules, and
@@ -138,8 +148,10 @@ codes. It uses three seams the OAuth binding defines
 - relocation of the approval event relative to code issuance (Section
   "Extensibility"), which Mission Deferred Approval
   {{I-D.draft-mcguinness-oauth-mission-approval}} also uses; and
-- a profile-defined reusable grant as the root of a grant lineage
-  (Section "Binding the Mission to the Grant").
+- a profile-defined reusable grant whose redemption starts a grant lineage
+  (Section "Binding the Mission to the Grant"), as a creation path
+  ({{I-D.draft-mcguinness-oauth-mission-base}}, Section "Other Creation
+  Paths").
 
 # Conventions and Terminology {#conventions}
 
@@ -174,7 +186,7 @@ parameter {{RFC8414}}:
 A client MUST NOT send `mission_intent` in a device authorization
 request unless the AS's metadata, obtained and validated as
 {{Section 3 of RFC8414}} specifies, advertises both
-`mission_bound_authorization_supported` and
+`mission_binding_profile_supported` and
 `mission_device_authorization_supported` as `true` and names the
 `device_authorization_endpoint` the client uses. Advertised support
 for the device grant ({{Section 4 of RFC8628}}) or for the OAuth
@@ -197,6 +209,10 @@ The client sends a device authorization request
 : REQUIRED. The Submission envelope, encoded as the OAuth binding
   encodes it for PAR ({{I-D.draft-mcguinness-oauth-mission}}, Section
   "Submitting a Mission Intent").
+
+`mission_expires_in`:
+: REQUIRED. The requested positive lifetime in seconds, as in the
+  OAuth binding. The AS binds it to the device session.
 
 `authorization_details`:
 : OPTIONAL. An authority proposal
@@ -248,6 +264,8 @@ authenticated, that authentication. No later request supplies or
 changes a bound value: the AS MUST ignore `mission_intent`,
 `authorization_details`, and `scope` presented at the verification
 URI, and `mission_intent` presented on a device access token request.
+The AS MUST ignore `mission_expires_in` at both of those endpoints.
+Only the lifetime bound to the original session applies.
 
 A `user_code` and a `device_code` identify one session together. The
 AS MUST apply an approval decision only to the session whose
@@ -373,23 +391,43 @@ to the Grant").
 
 ## Issuance {#issuance}
 
+For a valid approved code a continuing Mission refusal returns
+`mission_refused` with `mission_refusal` and preserves the code
+until its original deadline. Stop polling. A user can initiate one
+further attempt after the required interval while the code remains
+valid. An expired code takes precedence. For an ended Mission
+return `invalid_grant` with `mission_error`. A successful first
+delivery includes the profile's Intent and Subject confirmations.
+
+
 The success response is a token response ({{Section 5.1 of RFC6749}})
 carrying the Mission-bound access token, the granted
 `authorization_details` ({{Section 7 of RFC9396}}), `mission_id`, and
 `mission_expires_at`. It is the Mission-creating success response of
 the OAuth binding, and the AS MUST include `mission_id` in it beside
-the `mission_expires_at` that binding requires.
+the `mission_expires_at` that binding requires. It also carries
+`mission_intent_hash` and `mission_subject`, and the refresh token
+when the Mission's renewal form is `refresh`. The client
+checks both confirmations before using the tokens.
 
 A `device_code` yields at most one successful token response. The AS
 MUST refuse every later device access token request presenting that
 `device_code`, concurrent requests included, with the `invalid_grant`
-error code.
+error code. A presentation after that response is a replay; a pending
+poll, a presentation of a code that a refusal left unconsumed, and a
+request concurrent with one not yet answered are not.
 
 At the creation commit the AS binds the Mission to the session's
-device grant: the accepted `device_code` is the root of the Mission's
-grant lineage, a profile-defined reusable grant in the OAuth binding's
-sense, and the refresh-token family its redemption emits inherits
-that binding atomically with its issuance. Issuance gating applies to
+device grant: the accepted `device_code` is a profile-defined reusable
+grant in the OAuth binding's sense, its redemption starts the
+Mission's grant lineage, and, under the `refresh` renewal form, the
+lineage's first refresh token inherits that binding atomically with
+its issuance. At that commit the AS also decides the Mission's
+renewal form, and any ending authorization, for its client, as
+OAuth 2.0 Mission requires of a creation path
+({{I-D.draft-mcguinness-oauth-mission-base}}, Sections "Other Creation
+Paths", "Mission Grant Lineage" and "Lifecycle"). Issuance gating
+applies to
 the first redemption as to any later derivation. The OAuth binding's
 token rules apply unchanged ({{I-D.draft-mcguinness-oauth-mission}},
 Section "Mission-Bound Token Issuance"); they require a public client's
@@ -521,6 +559,7 @@ Host: as.example.com
 Content-Type: application/x-www-form-urlencoded
 
 client_id=cli-agent
+&mission_expires_in=86400
 &mission_intent={"intent":{
   "goal":"Reconcile Q3 invoices.",
   "target_resources":["https://erp.example.com"],
@@ -571,6 +610,12 @@ Cache-Control: no-store
     { "type": "mission_resource_access",
       "resource": "https://erp.example.com",
       "actions": ["invoices.read"] } ],
+  "mission_intent_hash":
+    "sha-256:3UXlq3I_St4bMUTUMpzOljaEUs7NtCi6Km9VGitbUSk",
+  "mission_subject": {
+    "iss": "https://as.example.com",
+    "sub": "alice"
+  },
   "mission_id": "msn_4Tq8Lw2Rx7Vn3Kp9Yd6Sb1Ze5Mc0Jh-",
   "mission_expires_at": "2026-12-31T23:59:59Z"
 }
@@ -582,6 +627,12 @@ A further request presenting the same `device_code` receives
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- Changes requirements (#2094). Bind the lifetime to the session
+  and confirm the Intent and Subject on first delivery.
+
+- Changes requirements (#2094). Preserve approved codes on a continuing
+  refusal, and name which re-presentations of a code are replay.
 
 -00
 
@@ -601,4 +652,4 @@ A further request presenting the same `device_code` receives
   rendering; session outcomes, with redemption only of an unexpired,
   unconsumed `device_code` under issuance gating; one-time issuance
   with required `mission_id` and `mission_expires_at`; and the device
-  grant as the root of the Mission's grant lineage.
+  grant's redemption as the start of the Mission's grant lineage.

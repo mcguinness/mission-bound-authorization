@@ -241,6 +241,40 @@ export async function verifyMissionStatusResponse(
 }
 
 /**
+ * @spec status#mission-status-response (consumer checks 1 and 3 to 10): a
+ * signed Mission Status Response verified as the answer to a read the caller
+ * made itself. {@link verifyMissionStatusResponse}, then the requester's own
+ * checks: `sub` is the requesting client (6), `nonce` is the request's (7),
+ * and `iat` is not in the future beyond the tolerance (9's other half). Check
+ * 2's algorithms and check 3's key authorization are the `keys` the caller
+ * passes: only the keys its trusted configuration authorizes for the
+ * issuer's Status responses. The PDP's state-source read and the
+ * revocation-evidence read both use it, so they verify alike (D1458 review).
+ */
+export async function verifyMissionStatusRead(
+  jws: string,
+  expected: { missionId: string; issuer: string; audience: string; requester: string; nonce: string },
+  keys: JWTVerifyGetKey | undefined,
+  now: Date,
+  clockToleranceSeconds: number,
+): Promise<{ ok: true; verified: VerifiedMissionStatus } | { ok: false; reason: "signature or claims" | "sub" | "nonce" | "iat" }> {
+  const verified = await verifyMissionStatusResponse(
+    jws,
+    { missionId: expected.missionId, issuer: expected.issuer, audience: expected.audience },
+    keys,
+    now,
+    clockToleranceSeconds,
+  );
+  if (verified === undefined) return { ok: false, reason: "signature or claims" };
+  const { payload } = verified;
+  if (payload.sub !== expected.requester) return { ok: false, reason: "sub" };
+  if (payload.nonce !== expected.nonce) return { ok: false, reason: "nonce" };
+  // `iat` is present and numeric: the verifier requires it.
+  if ((payload.iat as number) * 1000 - now.getTime() > clockToleranceSeconds * 1000) return { ok: false, reason: "iat" };
+  return { ok: true, verified };
+}
+
+/**
  * @spec authzen#context-audience-freshness `assertion`: verify the signed
  * Mission Status Response "the PEP obtained `state` and `version` from", so
  * the PDP relies on the snapshot rather than on an unsigned PEP assertion.

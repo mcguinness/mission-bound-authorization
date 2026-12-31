@@ -32,12 +32,15 @@
  *    dereferenced nor authorization input.
  */
 
+import { createHash } from "node:crypto";
 import { type Server } from "node:http";
+import { AUTHORITY_ENTRY_TYP, computeAnchor, type JsonValue } from "@mission/core";
 import { CANONICAL_RESOURCE, DEV_SERVICE_TOKEN, TOPOLOGY } from "@mission/demo-data";
 import { openStore } from "@mission/store";
-import { createRemoteJWKSet, decodeJwt } from "jose";
+import { createRemoteJWKSet, decodeJwt, importJWK, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+  ALL_PROVIDER_CAPABILITIES,
   type AuthorityEntry,
   type BuiltAs,
   buildAuthorizationServer,
@@ -56,13 +59,19 @@ import {
   type LifecycleCommit,
   MISSION_DISCHARGE_SCOPE,
   MISSION_LIFECYCLE_SCOPE,
+  MISSION_RESUME_SCOPE,
+  MISSION_STATUS_SCOPE,
   MissionKernel,
   type MissionRecord,
+  MissionStateUnavailableError,
   validateMissionIntent,
 } from "../src/index.js";
 import { aiAgents } from "./actor-profiles.helper.js";
 import { testAuthoritySourceCatalog } from "./authority-source.helper.js";
 import { verifyStatusResponse } from "./discharge-consumer.helper.js";
+import { LIFECYCLE_ENDPOINT_PATH } from "../src/adapters/lifecycle-endpoint.js";
+import { type SwitchedAs, startAs } from "./capability-switch.helper.js";
+import { type LifecycleTestClient, lifecycleAt, newLifecycleClient } from "./lifecycle-endpoint.helper.js";
 import { FIXTURE_EXPIRES_AT, daysFromNow } from "./relative-expiry.helper.js";
 
 const ISS = "https://as.discharge.test";
@@ -684,6 +693,180 @@ describe("discharge propagation by recorded justification, downward only (#898 f
   });
 });
 
+describe("a discharge decided while a lifecycle cannot be read (@spec mission-base#gating, discharge#discharge-commit, D1482, D1484 item 12)", () => {
+  it("is refused unavailable, recording nothing, while the parent or the Mission itself cannot be read, never terminal_noop; once both read again the same occurrence discharges", () => {
+    const kernel = deepKernel();
+    const parent = approve(kernel, [closing(["payments:invoice.read"]), closing(["payments:journal.write"])]);
+    const child = createChildMission(kernel, {
+      parentId: parent.id,
+      intent: intent("Post journal entries"),
+      proposedAuthority: [closing(["payments:journal.write"])],
+      childActor: { sub: "sub-agent", sub_profile: "ai_agent" },
+    }).child;
+    const setLifecycle = (id: string, state: string, termination: string | null) =>
+      kernel.db.prepare("UPDATE missions SET state = ?, termination_json = ? WHERE id = ?").run(state, termination, id);
+    const row = (id: string) =>
+      kernel.db.prepare("SELECT state, termination_json, version, discharged_json FROM missions WHERE id = ?").get(id);
+    const occurrences = () => (kernel.db.prepare("SELECT COUNT(*) AS n FROM discharge_events").get() as { n: number }).n;
+    const recorded = occurrences();
+    const before = row(child.id);
+
+    // The parent cannot be read: no ending is established, so none is acknowledged.
+    setLifecycle(parent.id, "terminated", "{not json");
+    // An authority the target does not authorize still learns nothing: not found, before the lifecycle.
+    const s = selectorsFor(child, "payments:journal.write");
+    expect(() =>
+      kernel.discharge(child.id, {
+        authority: "svc:unmapped-source",
+        entry_digest: s.entry_digest,
+        condition_digest: s.condition_digest,
+        event_type: s.event_type,
+        event_id: "close-unreadable",
+      }),
+    ).toThrow(DischargeNotFoundError);
+    expect(() => dischargeEntry(kernel, child, "payments:journal.write", "close-unreadable")).toThrow(MissionStateUnavailableError);
+    expect(row(child.id)).toEqual(before);
+    expect(occurrences()).toBe(recorded);
+
+    // The Mission's own stored lifecycle cannot be read.
+    setLifecycle(parent.id, "active", null);
+    setLifecycle(child.id, "terminated", "{not json");
+    expect(() => dischargeEntry(kernel, child, "payments:journal.write", "close-unreadable")).toThrow(MissionStateUnavailableError);
+    expect(occurrences()).toBe(recorded);
+
+    // Both read again: the same occurrence is decided fresh and latches.
+    setLifecycle(child.id, "active", null);
+    expect(dischargeEntry(kernel, child, "payments:journal.write", "close-unreadable").result.outcome).toBe("discharged");
+    expect((kernel.get(child.id) as MissionRecord).discharged?.map((d) => d.event_id)).toEqual(["close-unreadable"]);
+    expect(occurrences()).toBe(recorded + 1);
+  });
+});
+
+describe("a discharge propagated to a Child Mission whose lifecycle cannot be read (@spec discharge#discharge-commit, D1482, D1484 item 12)", () => {
+  it("is refused unavailable as a whole, the parent's latch and the occurrence rolled back, never skipping the child as ended; once the child reads again the same occurrence latches parent and child", () => {
+    const kernel = deepKernel();
+    const parent = approve(kernel, [closing(["payments:invoice.read"]), closing(["payments:journal.write"])]);
+    const child = createChildMission(kernel, {
+      parentId: parent.id,
+      intent: intent("Post journal entries"),
+      proposedAuthority: [closing(["payments:journal.write"])],
+      childActor: { sub: "sub-agent", sub_profile: "ai_agent" },
+    }).child;
+    const setLifecycle = (id: string, state: string, termination: string | null) =>
+      kernel.db.prepare("UPDATE missions SET state = ?, termination_json = ? WHERE id = ?").run(state, termination, id);
+    const row = (id: string) =>
+      kernel.db.prepare("SELECT state, termination_json, version, discharged_json FROM missions WHERE id = ?").get(id);
+    const occurrences = () => (kernel.db.prepare("SELECT COUNT(*) AS n FROM discharge_events").get() as { n: number }).n;
+    const recorded = occurrences();
+    const parentBefore = row(parent.id);
+
+    setLifecycle(child.id, "terminated", "{not json");
+    expect(() => dischargeEntry(kernel, parent, "payments:journal.write", "close-child-unreadable")).toThrow(MissionStateUnavailableError);
+    expect(row(parent.id)).toEqual(parentBefore);
+    expect(occurrences()).toBe(recorded);
+
+    setLifecycle(child.id, "active", null);
+    expect(dischargeEntry(kernel, parent, "payments:journal.write", "close-child-unreadable").result.outcome).toBe("discharged");
+    expect((kernel.get(parent.id) as MissionRecord).discharged?.map((d) => d.event_id)).toEqual(["close-child-unreadable"]);
+    expect((kernel.get(child.id) as MissionRecord).discharged?.map((d) => d.event_id)).toEqual(["close-child-unreadable"]);
+    expect(kernel.effectiveAuthoritySet(kernel.get(child.id) as MissionRecord)).toEqual([]);
+  });
+
+  it("a Child Mission whose lifecycle cannot be read and holds no entry the discharge reaches blocks nothing: the parent latches and the child is untouched (D1484 item 12, re-check)", () => {
+    const kernel = deepKernel();
+    const parent = approve(kernel, [closing(["payments:invoice.read"]), closing(["payments:journal.write"])]);
+    const child = createChildMission(kernel, {
+      parentId: parent.id,
+      intent: intent("Read invoices"),
+      proposedAuthority: [closing(["payments:invoice.read"])],
+      childActor: { sub: "sub-agent", sub_profile: "ai_agent" },
+    }).child;
+    kernel.db.prepare("UPDATE missions SET state = ?, termination_json = ? WHERE id = ?").run("terminated", "{not json", child.id);
+    const row = (id: string) =>
+      kernel.db.prepare("SELECT state, termination_json, version, discharged_json FROM missions WHERE id = ?").get(id);
+    const childBefore = row(child.id);
+    let decided: ReturnType<typeof dischargeEntry> | undefined;
+    expect(() => {
+      decided = dischargeEntry(kernel, parent, "payments:journal.write", "close-unrelated-child");
+    }).not.toThrow();
+    expect(decided?.result.outcome).toBe("discharged");
+    expect((kernel.get(parent.id) as MissionRecord).discharged?.map((d) => d.event_id)).toEqual(["close-unrelated-child"]);
+    expect(row(child.id)).toEqual(childBefore);
+  });
+});
+
+describe("a discharge propagated past one level of Child Missions while a lifecycle cannot be read (@spec discharge#discharge-commit, D1484 item 12, D1486)", () => {
+  const setLifecycle = (kernel: MissionKernel, id: string, state: string, termination: string | null) =>
+    kernel.db.prepare("UPDATE missions SET state = ?, termination_json = ? WHERE id = ?").run(state, termination, id);
+  const row = (kernel: MissionKernel, id: string) =>
+    kernel.db.prepare("SELECT state, termination_json, version, discharged_json FROM missions WHERE id = ?").get(id) as {
+      version: number;
+    };
+  const occurrences = (kernel: MissionKernel) =>
+    (kernel.db.prepare("SELECT COUNT(*) AS n FROM discharge_events").get() as { n: number }).n;
+  const lineage = (kernel: MissionKernel, grandchildActions: string[]) => {
+    const parent = approve(kernel, [closing(["payments:invoice.read"]), closing(["payments:journal.write"])]);
+    const child = createChildMission(kernel, {
+      parentId: parent.id,
+      intent: intent("Read invoices and post journal entries"),
+      proposedAuthority: [closing(["payments:invoice.read"]), closing(["payments:journal.write"])],
+      childActor: { sub: "sub-agent", sub_profile: "ai_agent" },
+    }).child;
+    const grandchild = createChildMission(kernel, {
+      parentId: child.id,
+      intent: intent("One step of the close"),
+      proposedAuthority: [closing(grandchildActions)],
+      childActor: { sub: "sub-agent-2", sub_profile: "ai_agent" },
+    }).child;
+    return { parent, child, grandchild };
+  };
+
+  it("a grandchild that the discharge reaches through a readable child refuses it as a whole, nothing latched at any level and no occurrence; once the grandchild reads again the same occurrence latches each Mission exactly once, and a repeat replays it and changes nothing", () => {
+    const kernel = deepKernel();
+    const { parent, child, grandchild } = lineage(kernel, ["payments:journal.write"]);
+    const ids = [parent.id, child.id, grandchild.id];
+    const recorded = occurrences(kernel);
+    setLifecycle(kernel, grandchild.id, "terminated", "{not json");
+    const before = ids.map((id) => row(kernel, id));
+    expect(() => dischargeEntry(kernel, parent, "payments:journal.write", "close-grandchild")).toThrow(MissionStateUnavailableError);
+    expect(ids.map((id) => row(kernel, id))).toEqual(before);
+    expect(occurrences(kernel)).toBe(recorded);
+
+    setLifecycle(kernel, grandchild.id, "active", null);
+    const readable = ids.map((id) => row(kernel, id));
+    const first = dischargeEntry(kernel, parent, "payments:journal.write", "close-grandchild").result;
+    expect(first.outcome).toBe("discharged");
+    const after = ids.map((id) => row(kernel, id));
+    for (const [i, id] of ids.entries()) {
+      expect((kernel.get(id) as MissionRecord).discharged?.map((d) => d.event_id), id).toEqual(["close-grandchild"]);
+      expect(after[i]?.version, id).toBe((readable[i]?.version as number) + 1);
+    }
+    expect(kernel.effectiveAuthoritySet(kernel.get(grandchild.id) as MissionRecord)).toEqual([]);
+    expect(occurrences(kernel)).toBe(recorded + 1);
+
+    // The same occurrence again replays its recorded result and changes nothing.
+    expect(dischargeEntry(kernel, parent, "payments:journal.write", "close-grandchild").result).toEqual(first);
+    expect(ids.map((id) => row(kernel, id))).toEqual(after);
+    expect(occurrences(kernel)).toBe(recorded + 1);
+  });
+
+  it("a grandchild whose lifecycle cannot be read and holds nothing the discharge reaches blocks nothing: the parent and the child latch, and the grandchild is untouched", () => {
+    const kernel = deepKernel();
+    const { parent, child, grandchild } = lineage(kernel, ["payments:invoice.read"]);
+    setLifecycle(kernel, grandchild.id, "terminated", "{not json");
+    const grandchildBefore = row(kernel, grandchild.id);
+    let decided: ReturnType<typeof dischargeEntry> | undefined;
+    expect(() => {
+      decided = dischargeEntry(kernel, parent, "payments:journal.write", "close-unrelated-grandchild");
+    }).not.toThrow();
+    expect(decided?.result.outcome).toBe("discharged");
+    for (const id of [parent.id, child.id]) {
+      expect((kernel.get(id) as MissionRecord).discharged?.map((d) => d.event_id), id).toEqual(["close-unrelated-grandchild"]);
+    }
+    expect(row(kernel, grandchild.id)).toEqual(grandchildBefore);
+  });
+});
+
 describe("condition selector mapping for a projected entry (#898 fix 1)", () => {
   /** A + B carry the same condition; A is [read, write], B is [read]. */
   const siblings = (kernel: MissionKernel): MissionRecord =>
@@ -830,6 +1013,40 @@ describe("review hardening: mapping pinning and terminal idempotency", () => {
   });
 });
 
+// The Commitments draft's Test Vectors appendix: the issuer, the Approved
+// Authority, and the entry commitment over its second entry, byte for byte.
+const COMMITMENTS_VECTOR_ISS = "https://as.example.com";
+const COMMITMENTS_VECTOR_AUTHORITY = [
+  {
+    type: "payment_initiation",
+    actions: ["initiate", "status"],
+    locations: ["https://pay.example.com"],
+    instructedAmount: { currency: "EUR", amount: "123.50" },
+  },
+  { type: "account_information", actions: ["read"], locations: ["https://bank.example.com"] },
+];
+const COMMITMENTS_VECTOR_ENTRY_BYTES =
+  '{"iss":"https://as.example.com","typ":"mission-authority-entry","value":{"actions":["read"],"locations":["https://bank.example.com"],"type":"account_information"}}';
+const COMMITMENTS_VECTOR_ENTRY_COMMITMENT = "sha-256:ux5wiHfA9kf19LqMASpI4oRUiK-LogZ5twwjKC95WXE";
+
+describe("the entry commitment the authorization server computes (@spec commitments#entry-commitment, #2095)", () => {
+  it("reproduces the Commitments draft's entry commitment vector through the server's entryDigest: typ mission-authority-entry, iss the issuer, value the recorded entry (@spec commitments#entry-commitment, #2095)", () => {
+    // The draft's canonical bytes digest to the draft's value, independent of
+    // any canonicalizer.
+    expect(`sha-256:${createHash("sha256").update(COMMITMENTS_VECTOR_ENTRY_BYTES, "utf8").digest("base64url")}`).toBe(
+      COMMITMENTS_VECTOR_ENTRY_COMMITMENT,
+    );
+    // The function the server selects and cites entries with yields the same
+    // value over the second entry, exactly as recorded.
+    const second = COMMITMENTS_VECTOR_AUTHORITY[1] as unknown as AuthorityEntry;
+    expect(entryDigest(COMMITMENTS_VECTOR_ISS, second)).toBe(COMMITMENTS_VECTOR_ENTRY_COMMITMENT);
+    // The other entry, or the same entry under another issuer, commits differently.
+    const first = COMMITMENTS_VECTOR_AUTHORITY[0] as unknown as AuthorityEntry;
+    expect(entryDigest(COMMITMENTS_VECTOR_ISS, first)).not.toBe(COMMITMENTS_VECTOR_ENTRY_COMMITMENT);
+    expect(entryDigest("https://other-as.example.com", second)).not.toBe(COMMITMENTS_VECTOR_ENTRY_COMMITMENT);
+  });
+});
+
 const PORT = 14545;
 const ISSUER = `http://localhost:${PORT}`;
 /** A caller holding `mission_lifecycle` and NOTHING else. */
@@ -839,6 +1056,15 @@ const UNMAPPED_SOURCE_TOKEN = "dev-unmapped-source-token";
 /** A caller the mapping admits, holding `mission_discharge` through a grant list a test withdraws and restores. */
 const WITHDRAWABLE_DISCHARGE_TOKEN = "dev-withdrawable-discharge-token";
 const withdrawableDischargeScopes: string[] = [MISSION_DISCHARGE_SCOPE];
+/**
+ * Callers the mapping admits, each holding `mission_discharge` and the
+ * `provenance` disclosure privilege: with the Status read grant covering every
+ * Mission, without the read grant, and with a read grant whose coverage names
+ * another client's Missions only (D1463).
+ */
+const AUDIT_DISCHARGE_TOKEN = "dev-audit-discharge-token";
+const AUDIT_UNREAD_DISCHARGE_TOKEN = "dev-audit-unread-discharge-token";
+const AUDIT_UNCOVERED_DISCHARGE_TOKEN = "dev-audit-uncovered-discharge-token";
 const ENDPOINT_AUTHORITY: DischargeAuthorityPolicy = {
   policies: {
     [CLOSE_POLICY]: {
@@ -848,7 +1074,13 @@ const ENDPOINT_AUTHORITY: DischargeAuthorityPolicy = {
       // svc:console is the shipped dev token's principal; svc:lifecycle-only is
       // deliberately NOT admitted here either, so its refusal is attributable to
       // the missing SCOPE as well as to the mapping.
-      principals: ["svc:console", "svc:withdrawable-discharger"],
+      principals: [
+        "svc:console",
+        "svc:withdrawable-discharger",
+        "svc:audit-discharger",
+        "svc:audit-unread-discharger",
+        "svc:audit-uncovered-discharger",
+      ],
     },
   },
 };
@@ -892,19 +1124,31 @@ function approveOnAs(entries: AuthorityEntry[] = endpointProposal()): MissionRec
   });
 }
 
+/**
+ * Each caller is a registered Lifecycle client at the advertised endpoint,
+ * named as its former service-token principal: a deployment with the record
+ * policy does not serve the development route (D1468).
+ */
+const CALLERS: ReadonlyArray<readonly [string, string]> = [
+  [DEV_SERVICE_TOKEN, "svc:console"],
+  [LIFECYCLE_ONLY_TOKEN, "svc:lifecycle-only"],
+  [UNMAPPED_SOURCE_TOKEN, "svc:unmapped-source"],
+  [WITHDRAWABLE_DISCHARGE_TOKEN, "svc:withdrawable-discharger"],
+  [AUDIT_DISCHARGE_TOKEN, "svc:audit-discharger"],
+  [AUDIT_UNREAD_DISCHARGE_TOKEN, "svc:audit-unread-discharger"],
+  [AUDIT_UNCOVERED_DISCHARGE_TOKEN, "svc:audit-uncovered-discharger"],
+];
+const callerClients = new Map<string, LifecycleTestClient>();
+
 const lifecycle = (
   missionId: string,
   body: unknown,
   token: string | null = DEV_SERVICE_TOKEN,
-): Promise<Response> =>
-  fetch(`${ISSUER}/missions/${missionId}/lifecycle`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      ...(token !== null ? { "x-service-token": token } : {}),
-    },
-    body: JSON.stringify(body),
-  });
+): Promise<Response> => {
+  const client = token === null ? null : callerClients.get(token);
+  if (client === undefined) throw new Error(`no Lifecycle client stands for ${token}`);
+  return lifecycleAt(ISSUER, client, missionId, body);
+};
 
 let nonces = 0;
 const freshNonce = (): string => `nonce-dis-${(nonces += 1)}`;
@@ -936,23 +1180,34 @@ async function dischargeResultOf(res: Response): Promise<Record<string, unknown>
 
 describe("the discharge operation on the lifecycle endpoint", () => {
   beforeAll(async () => {
+    for (const [token, clientId] of CALLERS) callerClients.set(token, await newLifecycleClient(clientId));
     as = await buildAuthorizationServer({
       issuer: ISSUER,
       allowHeadlessAdjudication: true,
       dischargeAuthority: ENDPOINT_AUTHORITY,
-      serviceTokenPrincipals: {
-        [LIFECYCLE_ONLY_TOKEN]: {
-          principal_id: "svc:lifecycle-only",
-          scopes: [MISSION_LIFECYCLE_SCOPE],
-        },
+      testClients: [...callerClients.values()].map((c) => c.metadata),
+      // W2 (D1441): ap-agent reads its Missions by the signed GET at the
+      // Mission Record endpoint, in place of the development Status route.
+      missionRecords: {
+        clients: [{ id: "ap-agent", scopes: ["mission:read"], audiences: [CANONICAL_RESOURCE] }],
+        operators: [{ id: "discharge-stop", secret: crypto.randomUUID(), owners: ["ap-agent"] }],
+      },
+      // The owner reads its Missions' audience projection, which needs the
+      // Status read grant beside its record grant (D1460 R-F1).
+      // Each Lifecycle client holds the grants its former service token carried.
+      lifecycleClientGrants: {
+        "ap-agent": [MISSION_STATUS_SCOPE],
+        "svc:console": [MISSION_LIFECYCLE_SCOPE, MISSION_RESUME_SCOPE, MISSION_DISCHARGE_SCOPE, MISSION_STATUS_SCOPE],
+        "svc:lifecycle-only": [MISSION_LIFECYCLE_SCOPE],
         // Holds the discharge grant, but no condition's mapping admits it.
-        [UNMAPPED_SOURCE_TOKEN]: {
-          principal_id: "svc:unmapped-source",
-          scopes: [MISSION_DISCHARGE_SCOPE],
-        },
-        [WITHDRAWABLE_DISCHARGE_TOKEN]: {
-          principal_id: "svc:withdrawable-discharger",
-          scopes: withdrawableDischargeScopes,
+        "svc:unmapped-source": [MISSION_DISCHARGE_SCOPE],
+        "svc:withdrawable-discharger": withdrawableDischargeScopes,
+        "svc:audit-discharger": { grants: [MISSION_DISCHARGE_SCOPE, MISSION_STATUS_SCOPE], disclose: ["provenance"] },
+        "svc:audit-unread-discharger": { grants: [MISSION_DISCHARGE_SCOPE], disclose: ["provenance"] },
+        "svc:audit-uncovered-discharger": {
+          grants: [MISSION_DISCHARGE_SCOPE, MISSION_STATUS_SCOPE],
+          disclose: ["provenance"],
+          missions: { clients: ["another-client"] },
         },
       },
     });
@@ -987,14 +1242,132 @@ describe("the discharge operation on the lifecycle endpoint", () => {
     expect(payload.nonce).toBe(body.nonce);
     // @spec discharge#visibility — the discharged entry is omitted from the
     // audience-scoped authorization_details the Status surface returns.
-    const status = await fetch(
-      `${ISSUER}/missions/${record.id}/status?audience=${encodeURIComponent(CANONICAL_RESOURCE)}`,
-      { headers: { "x-service-token": DEV_SERVICE_TOKEN } },
-    );
-    const details = (decodeJwt(await status.text()) as Record<string, unknown>)
-      .authorization_details as AuthorityEntry[];
+    // W2 (D1441): the Mission's own client's signed read at the Mission
+    // Record endpoint, naming the audience.
+    const assertion = await new SignJWT({})
+      .setProtectedHeader({ alg: "ES256", kid: "ap-agent-auth" })
+      .setIssuer("ap-agent")
+      .setSubject("ap-agent")
+      .setAudience(ISSUER)
+      .setIssuedAt()
+      .setExpirationTime("2m")
+      .setJti(crypto.randomUUID())
+      .sign(await importJWK(as.agentClientJwk as never, "ES256"));
+    const endpointToken = await fetch(`${ISSUER}/token`, {
+      method: "POST",
+      body: new URLSearchParams({
+        grant_type: "client_credentials",
+        resource: `${ISSUER}/missions`,
+        scope: "mission:read",
+        client_assertion: assertion,
+        client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      }),
+    });
+    expect(endpointToken.status).toBe(200);
+    const status = await fetch(`${ISSUER}/missions/${encodeURIComponent(record.id)}`, {
+      headers: {
+        authorization: `Bearer ${((await endpointToken.json()) as { access_token: string }).access_token}`,
+        accept: "application/mission-status-response+jwt",
+        "mission-nonce": crypto.randomUUID().replaceAll("-", ""),
+        "mission-audience": CANONICAL_RESOURCE,
+      },
+    });
+    const statusText = await status.text();
+    expect(status.status, statusText).toBe(200);
+    const details = (decodeJwt(statusText) as Record<string, unknown>).authorization_details as AuthorityEntry[];
     expect(details).toHaveLength(1);
     expect(details[0]?.actions).toEqual(["payments:invoice.read"]);
+  });
+
+  it("discloses authority_hash on a discharge envelope only to a caller whose Status read grant covers that Mission and who holds the provenance privilege: this deployment's disclosure policy, applied beside the discharge's own authorization, which admits all three callers (@spec status#mission-status-response, discharge#discharge-operation, D1463)", async () => {
+    const cases = [
+      [AUDIT_DISCHARGE_TOKEN, true],
+      [AUDIT_UNREAD_DISCHARGE_TOKEN, false],
+      [AUDIT_UNCOVERED_DISCHARGE_TOKEN, false],
+    ] as const;
+    for (const [token, disclosed] of cases) {
+      const record = approveOnAs();
+      const res = await lifecycle(record.id, dischargeBody(record), token);
+      const text = await res.text();
+      expect(res.status, `${token} ${text}`).toBe(200);
+      const payload = decodeJwt(text) as Record<string, unknown>;
+      expect((payload.discharge_result as { outcome?: unknown }).outcome, token).toBe("discharged");
+      const mission = payload.mission as Record<string, unknown>;
+      expect(mission.id, token).toBe(record.id);
+      if (disclosed) expect(mission.authority_hash, token).toBe(record.authority_hash);
+      else expect(Object.hasOwn(mission, "authority_hash"), token).toBe(false);
+    }
+  });
+
+  it("signs the discharge envelope's sub as the acting party that discharged, never the Mission's own client (@spec status#lifecycle-authorization, status#mission-status-response, discharge#discharge-result, D1463)", async () => {
+    for (const [token, principal] of [
+      [DEV_SERVICE_TOKEN, "svc:console"],
+      [AUDIT_DISCHARGE_TOKEN, "svc:audit-discharger"],
+    ] as const) {
+      const record = approveOnAs();
+      expect(record.client_id).not.toBe(principal);
+      const res = await lifecycle(record.id, dischargeBody(record), token);
+      const text = await res.text();
+      expect(res.status, `${token} ${text}`).toBe(200);
+      const payload = decodeJwt(text) as Record<string, unknown>;
+      expect((payload.discharge_result as { outcome?: unknown }).outcome, token).toBe("discharged");
+      expect(payload.sub, token).toBe(principal);
+      expect(payload.aud, token).toBe(principal);
+    }
+  });
+
+  it("signs the entry commitment it selected with the Mission's issuer and identifier: the discharge_result verifies under the published Mission Status key beside mission.id and mission.issuer, and the same signature never verifies for another Mission sharing the commitment (@spec commitments#entry-commitment, #2095)", async () => {
+    const record = approveOnAs();
+    // A second Mission approving the same authority: its entry has the same
+    // commitment, so the commitment alone does not name the Mission.
+    const sibling = approveOnAs();
+    const completing = (r: MissionRecord) =>
+      r.authority_set.find((e) => e.actions.includes("payments:remittance.send")) as AuthorityEntry;
+    const commitment = computeAnchor(AUTHORITY_ENTRY_TYP, record.issuer, completing(record) as unknown as JsonValue);
+    expect(computeAnchor(AUTHORITY_ENTRY_TYP, sibling.issuer, completing(sibling) as unknown as JsonValue)).toBe(commitment);
+    expect(sibling.id).not.toBe(record.id);
+
+    const body = dischargeBody(record);
+    expect(body.entry_digest).toBe(commitment);
+    const res = await lifecycle(record.id, body);
+    expect(res.status).toBe(200);
+    const jws = await res.text();
+
+    // The Status consumer procedure, under the AS's published key.
+    const meta = (await (await fetch(`${ISSUER}/.well-known/openid-configuration`)).json()) as Record<string, unknown>;
+    const opts = {
+      keys: createRemoteJWKSet(new URL(`${ISSUER}/jwks`)),
+      algs: meta.mission_status_signing_alg_values_supported as string[],
+      issuer: ISSUER,
+      audience: "svc:console",
+      nonce: body.nonce as string,
+      missionId: record.id,
+      now: Math.floor(Date.now() / 1000),
+      statusKids: [TOPOLOGY.keys.asStatus.kid],
+    };
+    const verified = await verifyStatusResponse(jws, opts);
+    // The signed object names the Mission's issuer and identifier together
+    // with the entry commitment it selected.
+    expect(record.issuer).toBe(ISSUER);
+    expect(verified.iss).toBe(record.issuer);
+    const mission = verified.mission as Record<string, unknown>;
+    expect(mission.id).toBe(record.id);
+    expect(mission.issuer).toBe(record.issuer);
+    const result = verified.discharge_result as Record<string, unknown>;
+    expect(result.entry_digest).toBe(commitment);
+    expect(result.outcome).toBe("discharged");
+
+    // The binding is the signature's: the same signature over the envelope
+    // naming the sibling Mission does not verify.
+    const [header, payload, signature] = jws.split(".") as [string, string, string];
+    const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Record<string, unknown>;
+    const retargeted = Buffer.from(
+      JSON.stringify({ ...claims, mission: { ...(claims.mission as Record<string, unknown>), id: sibling.id } }),
+      "utf8",
+    ).toString("base64url");
+    await expect(
+      verifyStatusResponse(`${header}.${retargeted}.${signature}`, { ...opts, missionId: sibling.id }),
+    ).rejects.toMatchObject({ check: "signature" });
   });
 
   it("mission_lifecycle does not imply mission_discharge", async () => {
@@ -1012,10 +1385,11 @@ describe("the discharge operation on the lifecycle endpoint", () => {
     expect(refused.status).toBe(404);
     expect(await refused.json()).toMatchObject({ error: "not_found" });
     expect(as.kernel.get(record.id)?.discharged).toBeUndefined();
-    // An unauthenticated caller is the endpoint's only 401.
+    // An unauthenticated caller is refused `invalid_client` before any
+    // Mission is read.
     const unauth = await lifecycle(record.id, dischargeBody(record), null);
-    expect(unauth.status).toBe(401);
-    expect(await unauth.json()).toMatchObject({ error: "unauthorized" });
+    expect(unauth.status).toBe(400);
+    expect(await unauth.json()).toMatchObject({ error: "invalid_client" });
   });
 
   it("collapses all six anti-oracle cases to one identical not_found body", async () => {
@@ -1115,7 +1489,8 @@ describe("the discharge operation on the lifecycle endpoint", () => {
   it("checks the selectors before distinguishing a terminal Mission", async () => {
     const record = approveOnAs();
     const s = selectorsFor(record, "payments:remittance.send");
-    await lifecycle(record.id, { operation: "revoke", nonce: freshNonce() });
+    // A revocation (reason revoked), committed in process (W2, D1441).
+    as.kernel.transition(record.id, "revoke");
     // A terminal Mission with an UNKNOWN entry_digest must not answer
     // terminal_noop: that would make the terminal state a selector oracle.
     const unknownSelector = await lifecycle(
@@ -1167,6 +1542,117 @@ describe("the discharge operation on the lifecycle endpoint", () => {
     expect(as.kernel.get(record.id)?.version).toBe(3);
   });
 
+  /** D1484 item 12, D1486: the endpoint's 503 while a lifecycle the discharge depends on cannot be read. */
+  const setLifecycleOnAs = (id: string, state: string, termination: string | null) =>
+    as.kernel.db.prepare("UPDATE missions SET state = ?, termination_json = ? WHERE id = ?").run(state, termination, id);
+  const lifecycleRowOnAs = (id: string) =>
+    as.kernel.db.prepare("SELECT state, termination_json, version, discharged_json FROM missions WHERE id = ?").get(id) as {
+      version: number;
+    };
+
+  it("answers a discharge 503 unavailable while the target's own lifecycle cannot be read, latching nothing, and a caller without the discharge grant the not-found response; the source's retry of the same occurrence, once it reads again, discharges it exactly once, and a repeat replays it (D1484 item 12, D1486)", async () => {
+    const record = approveOnAs();
+    const body = () => dischargeBody(record, { event_id: "close-own-unreadable" });
+    setLifecycleOnAs(record.id, "terminated", "{not json");
+    const before = lifecycleRowOnAs(record.id);
+    try {
+      const refused = await lifecycle(record.id, body());
+      expect(refused.status).toBe(503);
+      expect(((await refused.json()) as { error?: string }).error).toBe("unavailable");
+      expect((await lifecycle(record.id, body(), LIFECYCLE_ONLY_TOKEN)).status).toBe(404);
+      expect(lifecycleRowOnAs(record.id)).toEqual(before);
+    } finally {
+      setLifecycleOnAs(record.id, "active", null);
+    }
+    const retried = await lifecycle(record.id, body());
+    expect(retried.status).toBe(200);
+    const first = await dischargeResultOf(retried);
+    expect(first).toMatchObject({ outcome: "discharged", prior_version: before.version, new_version: before.version + 1 });
+    const after = lifecycleRowOnAs(record.id);
+    expect(after.version).toBe(before.version + 1);
+    const repeat = await lifecycle(record.id, body());
+    expect(repeat.status).toBe(200);
+    expect(await dischargeResultOf(repeat)).toEqual(first);
+    expect(lifecycleRowOnAs(record.id)).toEqual(after);
+  });
+
+  it("answers a repeat of a discharged occurrence 503 unavailable, signing nothing, while the Mission's own lifecycle or its parent's cannot be read; once it reads again the repeat replays the recorded result (D1486 item 2)", async () => {
+    const parent = approveOnAs();
+    const child = createChildMission(as.kernel, {
+      parentId: parent.id,
+      intent: endpointIntent(),
+      proposedAuthority: [endpointProposal()[1] as AuthorityEntry],
+      childActor: { sub: "subagent-invoice-extractor", sub_profile: "ai_agent" },
+    }).child;
+    const body = () => dischargeBody(child, { event_id: "close-replay-unreadable" });
+    const discharged = await lifecycle(child.id, body());
+    expect(discharged.status).toBe(200);
+    const first = await dischargeResultOf(discharged);
+    expect(first).toMatchObject({ outcome: "discharged" });
+    const rows = () => [parent.id, child.id].map(lifecycleRowOnAs);
+    const after = rows();
+    for (const [label, unreadable] of [
+      ["its own lifecycle", child.id],
+      ["its parent's lifecycle", parent.id],
+    ] as const) {
+      setLifecycleOnAs(unreadable, "terminated", "{not json");
+      try {
+        const refused = await lifecycle(child.id, body());
+        expect(refused.status, label).toBe(503);
+        expect(refused.headers.get("content-type"), label).not.toContain("mission-status-response+jwt");
+        expect(((await refused.json()) as { error?: string }).error, label).toBe("unavailable");
+      } finally {
+        setLifecycleOnAs(unreadable, "active", null);
+      }
+      expect(rows(), label).toEqual(after);
+    }
+    const replayed = await lifecycle(child.id, body());
+    expect(replayed.status).toBe(200);
+    expect(await dischargeResultOf(replayed)).toEqual(first);
+    expect(rows()).toEqual(after);
+  });
+
+  it("answers a discharge 503 unavailable while a Child Mission, or a grandchild behind a readable child, that it reaches cannot be read, latching nothing at any level; once each reads again the same occurrence latches parent, child and grandchild exactly once, and a repeat replays it (D1484 item 12, D1486)", async () => {
+    const parent = approveOnAs();
+    const reached = endpointProposal()[1] as AuthorityEntry;
+    const descend = (parentId: string, sub: string) =>
+      createChildMission(as.kernel, {
+        parentId,
+        intent: endpointIntent(),
+        proposedAuthority: [reached],
+        childActor: { sub, sub_profile: "ai_agent" },
+      }).child;
+    const child = descend(parent.id, "subagent-invoice-extractor");
+    const grandchild = descend(child.id, "subagent-invoice-extractor");
+    const ids = [parent.id, child.id, grandchild.id];
+    const body = () => dischargeBody(parent, { event_id: "close-descendant-unreadable" });
+    const before = ids.map(lifecycleRowOnAs);
+    for (const unreadable of [child.id, grandchild.id]) {
+      setLifecycleOnAs(unreadable, "terminated", "{not json");
+      try {
+        const refused = await lifecycle(parent.id, body());
+        expect(refused.status, unreadable).toBe(503);
+        expect(((await refused.json()) as { error?: string }).error, unreadable).toBe("unavailable");
+      } finally {
+        setLifecycleOnAs(unreadable, "active", null);
+      }
+      expect(ids.map(lifecycleRowOnAs), unreadable).toEqual(before);
+    }
+    const retried = await lifecycle(parent.id, body());
+    expect(retried.status).toBe(200);
+    const first = await dischargeResultOf(retried);
+    expect(first).toMatchObject({ outcome: "discharged" });
+    const after = ids.map(lifecycleRowOnAs);
+    for (const [i, id] of ids.entries()) {
+      expect(after[i]?.version, id).toBe((before[i]?.version as number) + 1);
+      expect((as.kernel.get(id) as MissionRecord).discharged?.map((d) => d.event_id), id).toEqual(["close-descendant-unreadable"]);
+    }
+    const repeat = await lifecycle(parent.id, body());
+    expect(repeat.status).toBe(200);
+    expect(await dischargeResultOf(repeat)).toEqual(first);
+    expect(ids.map(lifecycleRowOnAs)).toEqual(after);
+  });
+
   it("discharges duplicate entries as one equivalence-class transition", async () => {
     const duplicate = endpointProposal()[1] as AuthorityEntry;
     const record = approveOnAs([duplicate, duplicate]);
@@ -1208,6 +1694,64 @@ describe("the discharge operation on the lifecycle endpoint", () => {
     } finally {
       clock.mockRestore();
     }
+  });
+
+  it("records the acting party with the latch it commits, once: a retransmission and an already_discharged repeat record nothing (D1480 KF3, reference audit policy)", async () => {
+    const record = approveOnAs();
+    const body = dischargeBody(record);
+    expect((await lifecycle(record.id, body)).status).toBe(200);
+    const attributed = [
+      {
+        version: record.version + 1,
+        operation: "discharge",
+        cause: "request",
+        actingParty: { id: "svc:console", kind: "client" },
+        committedAt: expect.any(String),
+      },
+    ];
+    expect(as.kernel.transitionAttributions(record.id)).toEqual(attributed);
+    expect((await lifecycle(record.id, body)).status).toBe(200);
+    const repeat = await lifecycle(record.id, { ...dischargeBody(record), event_id: "close-repeat" });
+    expect(repeat.status).toBe(200);
+    expect((decodeJwt(await repeat.text()).discharge_result as { outcome?: unknown }).outcome).toBe("already_discharged");
+    expect(as.kernel.transitionAttributions(record.id)).toEqual(attributed);
+  });
+
+  it("a discharge whose attribution cannot be recorded commits nothing: no latch, no version, no discharge event, no attribution; the retry commits both once (D1480 KF3)", async () => {
+    const record = approveOnAs();
+    const before = as.kernel.get(record.id) as MissionRecord;
+    const dischargeEvents = (): number =>
+      (as.kernel.db.prepare("SELECT COUNT(*) AS n FROM discharge_events WHERE mission_id = ?").get(record.id) as { n: number }).n;
+    as.kernel.db.exec("CREATE TEMP TRIGGER test_refuse_discharge_attribution BEFORE INSERT ON mission_transition_attributions WHEN NEW.operation = 'discharge' BEGIN SELECT RAISE(ABORT, 'attribution fault'); END");
+    let fired = false;
+    try {
+      const body = dischargeBody(record);
+      const refused = await lifecycle(record.id, body);
+      // The fault inside the latch's transaction is answered as the server's
+      // own unavailability; the retry below shows it was the fault.
+      expect({ status: refused.status, body: await refused.json() }).toEqual({
+        status: 503,
+        body: { error: "unavailable", error_description: "The authorization server cannot serve this request now.", nonce: body.nonce },
+      });
+      fired = true;
+      expect(as.kernel.get(record.id)).toEqual(before);
+      expect(dischargeEvents()).toBe(0);
+      expect(as.kernel.transitionAttributions(record.id)).toEqual([]);
+    } finally { as.kernel.db.exec("DROP TRIGGER test_refuse_discharge_attribution"); }
+    expect(fired).toBe(true);
+    const retry = await lifecycle(record.id, dischargeBody(record));
+    expect(retry.status).toBe(200);
+    expect((decodeJwt(await retry.text()).discharge_result as { outcome?: unknown }).outcome).toBe("discharged");
+    expect(dischargeEvents()).toBe(1);
+    expect(as.kernel.transitionAttributions(record.id)).toEqual([
+      {
+        version: before.version + 1,
+        operation: "discharge",
+        cause: "request",
+        actingParty: { id: "svc:console", kind: "client" },
+        committedAt: expect.any(String),
+      },
+    ]);
   });
 
   it("replays the stored signed response verbatim on a byte-identical retransmission", async () => {
@@ -1287,12 +1831,11 @@ describe("the discharge operation on the lifecycle endpoint", () => {
     ).toBe(0);
   });
 
-  it("validates the discharge's own members before its authorization: a wrong type, a bad grammar and an invalid target-form combination each get one byte-identical invalid_request for a caller without the grant, a caller outside the target's mapping, an authorized caller on an existing Mission and an unknown Mission, and the refusal reads no Mission (@spec discharge#discharge-anti-oracle, status#lifecycle-processing, #1535)", async () => {
+  it("validates the discharge's own members before its authorization: a bad grammar and an invalid target-form combination each get one byte-identical invalid_request for a caller without the grant, a caller outside the target's mapping, an authorized caller on an existing Mission and an unknown Mission, and the refusal reads no Mission (@spec discharge#discharge-anti-oracle, status#lifecycle-processing, #1535)", async () => {
     const record = approveOnAs();
     const before = as.kernel.get(record.id);
     const unknownId = "msn_unknown_0000000000000000000000";
     const malformed: Array<[string, Record<string, unknown>]> = [
-      ["type", { event_type: 42 }],
       ["grammar", { event_id: "not a valid event id" }],
       // Beside the digest pair dischargeBody sends: both target forms at once.
       ["target-form combination", { condition_selector: "close-target" }],
@@ -1496,7 +2039,7 @@ describe("the discharge operation on the lifecycle endpoint", () => {
     // Exactly one request: the test's own lifecycle POST. Nothing touched the
     // evidence reference.
     expect(requested.filter((u) => u.includes("192.0.2.1"))).toEqual([]);
-    expect(requested).toEqual([`${ISSUER}/missions/${record.id}/lifecycle`]);
+    expect(requested).toEqual([`${ISSUER}${LIFECYCLE_ENDPOINT_PATH}`]);
     // And evidence cannot buy authorization: the same members presented by a
     // caller without the discharge grant are still refused.
     const other = approveOnAs();
@@ -1564,8 +2107,13 @@ describe("the discharge operation on the lifecycle endpoint", () => {
   it("never authenticates an inherited Object.prototype name as a service token", async () => {
     const record = approveOnAs();
     for (const inherited of ["__proto__", "constructor", "toString", "hasOwnProperty"]) {
-      const res = await lifecycle(record.id, dischargeBody(record), inherited);
-      expect(res.status, `x-service-token: ${inherited} on lifecycle`).toBe(401);
+      // A record-policy deployment serves no development Lifecycle route.
+      const res = await fetch(`${ISSUER}/missions/${record.id}/lifecycle`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-service-token": inherited },
+        body: JSON.stringify(dischargeBody(record)),
+      });
+      expect(res.status, `x-service-token: ${inherited} on lifecycle`).toBe(404);
       // The template admin plane gates on the same registry via
       // requireServiceToken and must refuse identically.
       const tpl = await fetch(`${ISSUER}/templates`, {
@@ -1589,7 +2137,7 @@ describe("the discharge operation on the lifecycle endpoint", () => {
       // No offset, so not RFC 3339, yet inside the clock window: only the
       // syntax check refuses it.
       { observed_at: as.kernel.nowDate().toISOString().slice(0, 19) },
-      { nonce: null }, // JSON null must be malformed-nonce, not a crash
+      { nonce: "" }, // an empty nonce is malformed, not absent
       { nonce: "n".repeat(256) }, // exceeds the documented 255-char bound
     ];
     for (const over of overrides) {
@@ -1597,13 +2145,6 @@ describe("the discharge operation on the lifecycle endpoint", () => {
       expect(res.status, JSON.stringify(over)).toBe(400);
       expect(((await res.json()) as Record<string, unknown>).error).toBe("invalid_request");
     }
-    // A valid-JSON body that is not an object lands as an empty member set:
-    // no `operation` is present, so it is refused `invalid_request` before any
-    // Mission is looked up (@spec status#mission-lifecycle-endpoint,
-    // "Operations"): a refusal, never a member-access 500.
-    const nullBody = await lifecycle(record.id, null);
-    expect(nullBody.status).toBe(400);
-    expect(await nullBody.json()).toMatchObject({ error: "invalid_request" });
     expect(as.kernel.get(record.id)?.discharged).toBeUndefined();
   });
 
@@ -1622,7 +2163,9 @@ describe("the discharge operation on the lifecycle endpoint", () => {
 
   it("terminal_noop over HTTP is event-idempotent: fresh-nonce replay returns the stored outcome, divergent re-assertion conflicts", async () => {
     const record = approveOnAs();
-    expect((await lifecycle(record.id, { operation: "revoke", nonce: freshNonce() })).status).toBe(200);
+    // A revocation (reason revoked), committed in process (W2, D1441).
+    as.kernel.transition(record.id, "revoke");
+    expect(as.kernel.get(record.id)?.termination?.reason).toBe("revoked");
     const body = dischargeBody(record);
     const first = await dischargeResultOf(await lifecycle(record.id, body));
     expect(first.outcome).toBe("terminal_noop");
@@ -1882,6 +2425,115 @@ describe("the discharge operation on the lifecycle endpoint", () => {
         new_version: 2,
       });
     });
+  });
+});
+
+/**
+ * @spec discharge#discharge-anti-oracle, status#lifecycle-processing,
+ * status#mission-lifecycle-endpoint (D1468): at the advertised endpoint every
+ * member is a form string, so a discharge member of the wrong JSON type, a JSON
+ * null nonce and a body that is not an object reach the engine only on the
+ * development route, which a deployment without the record policy serves.
+ */
+describe("the development route outside the record policy: member shapes only a JSON body carries (@spec discharge#discharge-anti-oracle, status#lifecycle-processing, #1535, D1468)", () => {
+  let dev: SwitchedAs;
+  let devApprovals = 0;
+  beforeAll(async () => {
+    dev = await startAs(ALL_PROVIDER_CAPABILITIES, {
+      dischargeAuthority: ENDPOINT_AUTHORITY,
+      serviceTokenPrincipals: {
+        [LIFECYCLE_ONLY_TOKEN]: { principal_id: "svc:lifecycle-only", scopes: [MISSION_LIFECYCLE_SCOPE] },
+        [UNMAPPED_SOURCE_TOKEN]: { principal_id: "svc:unmapped-source", scopes: [MISSION_DISCHARGE_SCOPE] },
+      },
+    });
+  });
+  afterAll(async () => {
+    await dev?.close();
+  });
+  const approveDev = (): MissionRecord => {
+    devApprovals += 1;
+    return dev.as.kernel.approve({
+      intent: endpointIntent(),
+      proposedAuthority: endpointProposal(),
+      subject: { iss: dev.issuer, sub: "alice" },
+      approver: { iss: dev.issuer, sub: "bob" },
+      clientId: "ap-agent",
+      approvalEventId: `apev-dis-dev-${devApprovals}`,
+    });
+  };
+  const devPost = (missionId: string, body: unknown, token = DEV_SERVICE_TOKEN): Promise<Response> =>
+    fetch(`${dev.issuer}/missions/${missionId}/lifecycle`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-service-token": token },
+      body: JSON.stringify(body),
+    });
+
+  it("refuses a discharge member of the wrong type with one byte-identical invalid_request for a caller without the grant, a caller outside the target's mapping, an authorized caller on an existing Mission and an unknown Mission, before its authorization, and the refusal reads no Mission", async () => {
+    const record = approveDev();
+    const before = dev.as.kernel.get(record.id);
+    const unknownId = "msn_unknown_0000000000000000000000";
+    const nonce = freshNonce();
+    const callers: Array<[string, string]> = [
+      [LIFECYCLE_ONLY_TOKEN, record.id],
+      [UNMAPPED_SOURCE_TOKEN, record.id],
+      [DEV_SERVICE_TOKEN, record.id],
+      [DEV_SERVICE_TOKEN, unknownId],
+    ];
+    const read = vi.spyOn(dev.as.kernel, "get");
+    const authorize = vi.spyOn(dev.as.kernel, "authorizeDischarge");
+    try {
+      const answers: Array<Record<string, unknown>> = [];
+      for (const [token, missionId] of callers) {
+        const res = await devPost(missionId, dischargeBody(record, { mission_id: missionId, nonce, event_type: 42 }), token);
+        answers.push({
+          status: res.status,
+          contentType: res.headers.get("content-type"),
+          cacheControl: res.headers.get("cache-control"),
+          text: await res.text(),
+        });
+      }
+      expect(answers[0]?.status).toBe(400);
+      expect(JSON.parse(answers[0]?.text as string)).toMatchObject({ error: "invalid_request", nonce });
+      for (const answer of answers) expect(answer).toEqual(answers[0]);
+      expect(read.mock.calls.filter(([id]) => id === record.id || id === unknownId)).toEqual([]);
+      expect(authorize).not.toHaveBeenCalled();
+    } finally {
+      read.mockRestore();
+      authorize.mockRestore();
+    }
+    expect(dev.as.kernel.get(record.id)).toEqual(before);
+  });
+
+  it("refuses a JSON null nonce, and a valid-JSON body that is not an object, invalid_request, never a 500; the body that is not an object carries no operation and is refused before any Mission is read", async () => {
+    const record = approveDev();
+    const nullNonce = await devPost(record.id, dischargeBody(record, { nonce: null }));
+    expect(nullNonce.status).toBe(400);
+    expect(((await nullNonce.json()) as Record<string, unknown>).error).toBe("invalid_request");
+    const read = vi.spyOn(dev.as.kernel, "get");
+    try {
+      const nullBody = await devPost(record.id, null);
+      expect(nullBody.status).toBe(400);
+      expect(await nullBody.json()).toMatchObject({ error: "invalid_request" });
+      expect(read.mock.calls.filter(([id]) => id === record.id)).toEqual([]);
+    } finally {
+      read.mockRestore();
+    }
+    expect(dev.as.kernel.get(record.id)?.discharged).toBeUndefined();
+  });
+
+  it("records a discharge on the development route as the service principal its token names, never an authenticated client (D1480 KF3, reference audit policy)", async () => {
+    const record = approveDev();
+    const res = await devPost(record.id, dischargeBody(record));
+    expect(res.status).toBe(200);
+    expect(dev.as.kernel.transitionAttributions(record.id)).toEqual([
+      {
+        version: record.version + 1,
+        operation: "discharge",
+        cause: "request",
+        actingParty: { id: "svc:console", kind: "service-principal" },
+        committedAt: expect.any(String),
+      },
+    ]);
   });
 });
 

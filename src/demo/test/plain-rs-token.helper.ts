@@ -48,6 +48,7 @@ export async function mintPlainRsToken(
       resource: audience,
       code_challenge: challenge,
       code_challenge_method: "S256",
+      mission_expires_in: "86400",
       mission_intent: JSON.stringify({
         intent: { goal: "Read the quarterly reports", target_resources: [audience], expires_at: new Date(Date.now() + 86_400_000).toISOString() },
       }),

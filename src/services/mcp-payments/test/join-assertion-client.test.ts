@@ -47,6 +47,7 @@ async function client() {
     audience: "pdp-1454",
     caller: { clientId: "pep-1454", privateKey, kid: "pep-key-1" },
     timeoutMs: 2000,
+    allowLoopbackHttp: true,
   });
 }
 
@@ -76,5 +77,71 @@ describe("the PEP's Join Assertion client (@spec authority-server#join-assertion
   it("yields no assertion for a refusal, such as the MAS's invalid_client", async () => {
     answer = { status: 400, body: { error: "invalid_client" } };
     expect(await (await client()).obtain({ mission: { id: "msn_1454", issuer: ISSUER }, accessToken: "estate-token" })).toBeUndefined();
+  });
+});
+
+describe("the PEP's Join Assertion client sends the acting token and its client assertion only to an accepted destination (@spec authority-server#join-assertion-request, D1478)", () => {
+  const caller = async () => ({ clientId: "pep-1454", privateKey: (await generateKeyPair("ES256")).privateKey, kid: "pep-key-1" });
+
+  it("refuses an endpoint that is plain http at a host that is not a literal loopback host, loopback http without the development allowance, or one carrying embedded credentials, before any request", async () => {
+    const port = new URL(endpoint).port;
+    const cases: Array<[string, string, boolean]> = [
+      ["plain http, not loopback", `http://0.0.0.0:${port}/mission/join-assertion`, true],
+      ["loopback http, not allowed", endpoint, false],
+      ["embedded credentials", `http://user:pass@127.0.0.1:${port}/mission/join-assertion`, true],
+    ];
+    received = [];
+    for (const [label, at, allowLoopbackHttp] of cases) {
+      let made: ReturnType<typeof joinAssertionClient> | undefined;
+      const c = await caller();
+      expect(() => {
+        made = joinAssertionClient({ endpoint: at, issuer: ISSUER, audience: "pdp-1454", caller: c, timeoutMs: 2000, allowLoopbackHttp });
+      }, label).toThrow("the mission_join_assertion_endpoint");
+      if (made) await made.obtain({ mission: { id: "msn_1454", issuer: ISSUER }, accessToken: "estate-token" });
+    }
+    expect(received).toEqual([]);
+  });
+
+  it("follows no redirect: a 307 from the endpoint carries the acting token and the client assertion to no other server", async () => {
+    const otherSaw: string[] = [];
+    const listen = (handler: Parameters<typeof createServer>[1]) =>
+      new Promise<{ server: Server; base: string }>((resolve) => {
+        const s = createServer(handler);
+        s.listen(0, "127.0.0.1", () => resolve({ server: s, base: `http://127.0.0.1:${(s.address() as AddressInfo).port}` }));
+      });
+    const other = await listen((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (c: Buffer) => chunks.push(c));
+      req.on("end", () => {
+        otherSaw.push(Buffer.concat(chunks).toString("utf8"));
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ assertion: "from.the.other-server" }));
+      });
+    });
+    const mas = await listen((_req, res) => {
+      res.writeHead(307, { location: `${other.base}/mission/join-assertion` });
+      res.end();
+    });
+    try {
+      // The redirect is real: a request that follows it carries its body to the other server.
+      await fetch(`${mas.base}/mission/join-assertion`, { method: "POST", body: "control" });
+      expect(otherSaw).toEqual(["control"]);
+      otherSaw.length = 0;
+      const c = joinAssertionClient({
+        endpoint: `${mas.base}/mission/join-assertion`,
+        issuer: ISSUER,
+        audience: "pdp-1454",
+        caller: await caller(),
+        timeoutMs: 2000,
+        allowLoopbackHttp: true,
+      });
+      expect(await c.obtain({ mission: { id: "msn_1454", issuer: ISSUER }, accessToken: "estate-token" })).toBeUndefined();
+      expect(otherSaw).toEqual([]);
+    } finally {
+      for (const { server: s } of [other, mas]) {
+        s.closeAllConnections();
+        s.close();
+      }
+    }
   });
 });

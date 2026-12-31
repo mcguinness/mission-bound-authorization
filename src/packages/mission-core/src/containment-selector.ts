@@ -14,6 +14,7 @@
  */
 
 import { resourceWithin } from "./authority-subset.js";
+import { namesActions } from "./entry-actions.js";
 import {
   isAbsoluteUri,
   isEnforceablePrefixBase,
@@ -67,12 +68,8 @@ export function containmentSelectorViolation(value: unknown): string | undefined
     resource_match: selector.resource_match,
   });
   if (mode !== undefined) return mode;
-  if (
-    selector.actions !== undefined &&
-    (!Array.isArray(selector.actions) ||
-      selector.actions.length === 0 ||
-      selector.actions.some((a) => typeof a !== "string"))
-  ) {
+  // The one rule for whether actions are named (D1497).
+  if (selector.actions !== undefined && !namesActions(selector)) {
     return "a containment selector's actions, when present, must be a non-empty array of strings";
   }
   return undefined;

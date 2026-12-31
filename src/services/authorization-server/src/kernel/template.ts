@@ -34,6 +34,8 @@ import {
   isAbsoluteUri,
   type JsonValue,
   MISSION_TEMPLATE_TYP,
+  actionsOf,
+  namesActions,
   proposalHash,
   refusedEntryMember,
   ResourceContractDeclarations,
@@ -58,9 +60,10 @@ import {
   type RegisteredActivationPolicy,
   verifiedActivationPolicy,
 } from "./activation-policy.js";
-import { floorRefusal } from "./approval-floor.js";
+import { floorRefusal, isWriteBearing, violatesWriteSeparation } from "./approval-floor.js";
 import { signApprovalGovernanceRecord } from "./approval-governance.js";
 import { resolvedAnchors } from "./anchors.js";
+import { intentAnchorOf, intentOf } from "./intent-extension.js";
 import { audienceReferences, inheritedAudiences } from "./approved-audience.js";
 import { inheritCapabilitySources, resolveFreshCapabilitySources, type CapabilitySourceResolver } from "./capability-binding.js";
 import { UniqueViolationError } from "@mission/store";
@@ -68,6 +71,13 @@ import { CreationIdempotencyStore, type CreationReservation, creationFingerprint
 import { deriveAuthoritySetWithProvenance, isSubsetSet } from "./derive.js";
 import type { RetainedOrigin } from "./eligibility-provenance.js";
 import { IntentError } from "./intent.js";
+import {
+  actionsViolation,
+  entryTypeViolation,
+  MISSION_RESOURCE_ACCESS_TYPE,
+  type DeploymentDefinedTypes,
+  validateMissionResourceAccessSchema,
+} from "./authorization-details-metadata.js";
 import { assembleResourceContracts, assertCarriedContractsResolvable } from "./resource-contract.js";
 import type { MissionKernel } from "./kernel.js";
 import { newMissionId } from "./mission-id.js";
@@ -81,8 +91,10 @@ import {
 import {
   assertStandingPaymentCeiling,
   assertStandingPaymentTemplateBounds,
+  CLASS_PREDICATES,
   isHumanFloorConsent,
   maxBudgetRefusal,
+  type ProhibitedPredicate,
   type ProhibitedPredicateMapping,
   StandingPaymentBudgetError,
   type StandingPaymentStore,
@@ -250,15 +262,33 @@ function assertDispatchersAndRecipients(input: TemplateProposalBody): void {
  * @spec mission-template#the-mission-template, mission-template#template-consent:
  * the checks on a template body that need no approver, refused at a
  * proposal and again at consent: the same body is refused at both.
+ * `deploymentTypes` are the deployment-defined types this server registers
+ * ({@link MissionKernel.deploymentTypes}); absent, it registers none.
  */
-export function assertTemplateBody(input: TemplateProposalBody): void {
+export function assertTemplateBody(input: TemplateProposalBody, deploymentTypes?: DeploymentDefinedTypes): void {
   if (!Array.isArray(input.ceiling) || input.ceiling.length === 0) {
     throw new TemplateError("template ceiling must be non-empty");
   }
-  // @spec resource-access#entry-validation (#1278, D457): a template ceiling
-  // entry carrying `locations`, whatever its value, is refused at consent,
-  // naming the entry, rather than stored and refused only at dispatch.
   input.ceiling.forEach((entry, i) => {
+    // @spec mission#authority-proposal (D1497): an entry that is not a JSON
+    // object is refused with the intake's own description, never read.
+    if ((entry as unknown) === null || typeof entry !== "object" || Array.isArray(entry)) {
+      throw new IntentError("invalid_authorization_details", `ceiling[${i}] authorization_details parameter members should be a JSON object`);
+    }
+    // @spec mission#other-types, mission#authority-proposal (D1494): the type
+    // rule proposal intake applies, refused as there, so an entry whose type
+    // is absent, empty or one this server does not support is never stored
+    // and never read as "another type" by a rule gated on the type.
+    const typeRefusal = entryTypeViolation(
+      entry,
+      (type) => type === MISSION_RESOURCE_ACCESS_TYPE || (deploymentTypes !== undefined && Object.hasOwn(deploymentTypes, type)),
+    );
+    if (typeRefusal !== undefined) {
+      throw new IntentError("invalid_authorization_details", `ceiling[${i}] ${typeRefusal}`);
+    }
+    // @spec resource-access#entry-validation (#1278, D457): a template ceiling
+    // entry carrying `locations`, whatever its value, is refused at consent,
+    // naming the entry, rather than stored and refused only at dispatch.
     const member = refusedEntryMember(entry);
     if (member !== undefined) {
       throw new TemplateError(`ceiling[${i}] carries ${member}, which the mission_resource_access type does not use`);
@@ -291,6 +321,15 @@ export function assertTemplateBody(input: TemplateProposalBody): void {
     if (carriesHttpUserinfo(entry.resource)) {
       throw new TemplateError(`ceiling[${i}] has resource ${JSON.stringify(entry.resource)}, which carries a userinfo subcomponent`);
     }
+    // @spec resource-access#entry-validation, resource-access#resource-contract
+    // (D1494): the `actions` rule proposal intake applies to a
+    // mission_resource_access entry, refused as there, so none naming no
+    // action is stored, whatever its resource. Another type's entry may omit
+    // `actions` (RFC 9396 Section 2.2) and is left to its own definition.
+    const actionsRefusal = entry.type === MISSION_RESOURCE_ACCESS_TYPE ? actionsViolation(entry) : undefined;
+    if (actionsRefusal !== undefined) {
+      throw new IntentError("invalid_authorization_details", `ceiling[${i}] ${actionsRefusal}`);
+    }
     const malformedAction = actionOutsideGrammar(entry);
     if (malformedAction !== undefined) {
       throw new TemplateError(
@@ -316,6 +355,16 @@ export function assertTemplateBody(input: TemplateProposalBody): void {
   input.ceiling.forEach((entry, i) => {
     const violation = entryDelegateMatcherViolation(entry);
     if (violation !== undefined) throw new TemplateError(`ceiling[${i}] ${violation}`);
+  });
+  // @spec resource-access#entry-validation, mission#authority-proposal
+  // (D1497): last, the schema proposal intake applies to the type, so a
+  // member the checks above do not read, such as a null `constraints` or
+  // `delegation` or a null inside them, is refused, never stored.
+  input.ceiling.forEach((entry, i) => {
+    const schemaRefusal = entry.type === MISSION_RESOURCE_ACCESS_TYPE ? validateMissionResourceAccessSchema(entry) : undefined;
+    if (schemaRefusal !== undefined) {
+      throw new IntentError("invalid_authorization_details", `ceiling[${i}] ${schemaRefusal}`);
+    }
   });
   if (input.per_instance_lifetime_s <= 0 || !Number.isFinite(input.per_instance_lifetime_s)) {
     throw new TemplateError("per_instance_lifetime_s must be a positive number of seconds");
@@ -371,9 +420,18 @@ const withoutResourceContracts = (entries: readonly AuthorityEntry[]): Authority
   entries.map(({ resource_contract: _ref, ...entry }) => entry as AuthorityEntry);
 
 export function templateCeiling(ceiling: AuthorityEntry[], resolver?: CapabilitySourceResolver): AuthorityEntry[] {
-  return resolver
-    ? resolveFreshCapabilitySources(ceiling.map(({ capability_sources: _drop, ...entry }) => entry), resolver)
-    : ceiling;
+  if (!resolver) return ceiling;
+  // @spec mission#other-types, capability-binding#conformance (D1497, #2096):
+  // only an operation-based entry takes the binding, as at an approval
+  // (MissionKernel builtInOnly). An entry of another type is kept as it
+  // stands: its members are its own type's, and a deployment-registered
+  // type's actions do not require this binding, so a dispatch derives it as
+  // the ceiling holds it.
+  return ceiling.map((entry) =>
+    entry.type === MISSION_RESOURCE_ACCESS_TYPE
+      ? (resolveFreshCapabilitySources([(({ capability_sources: _drop, ...rest }) => rest)(entry) as AuthorityEntry], resolver)[0] as AuthorityEntry)
+      : entry,
+  );
 }
 
 /**
@@ -421,6 +479,51 @@ export function pinDispatchPolicy(
  * are provenance and stay OUTSIDE `template_hash`, exactly as
  * `authority_source` stays outside both Mission anchors.
  */
+/**
+ * @spec mission#approval-authentication (Governance D37, D1497): the one
+ * write-separation rule ({@link violatesWriteSeparation}) for a template's
+ * Approver and its instances' Subjects, read at consent, re-consent, the
+ * administrative stand-in and Dispatch. A Subject of another issuer is not
+ * the Approver. The floor classification is required (D1498): with none
+ * given, every entry is write-bearing.
+ */
+export function writeSeparationBroken(
+  approver: { iss: string; sub: string },
+  subjects: readonly { iss: string; sub: string }[],
+  entries: readonly AuthorityEntry[],
+  roles: ReadonlySet<string> | undefined,
+  policy: ApprovalFloorPolicy | undefined,
+): boolean {
+  return violatesWriteSeparation({
+    approver: approver.sub,
+    subjects: subjects.filter((s) => s.iss === approver.iss).map((s) => s.sub),
+    writeBearing: isWriteBearing(entries, policy),
+    approverHoldsRole: roles?.has(approver.sub) === true,
+  });
+}
+
+/**
+ * @spec mission#approval-event (step 2), mission-template#template-consent
+ * (D1497): whether `approver` may approve for every listed Subject under
+ * local policy, as the Mission path decides it: each is of the Approver's
+ * issuer, a known Subject of the deployment where `knownSubjects` is given,
+ * and the Approver itself or in its approve-for set, `approvesFor`. Absent,
+ * the Approver approves for no Subject but itself.
+ */
+export function approverApprovesForSubjects(
+  approver: { iss: string; sub: string },
+  subjects: readonly { iss: string; sub: string }[],
+  approvesFor: ReadonlyMap<string, ReadonlySet<string>> | undefined,
+  knownSubjects?: ReadonlySet<string>,
+): boolean {
+  return subjects.every(
+    (s) =>
+      s.iss === approver.iss &&
+      (knownSubjects === undefined || knownSubjects.has(s.sub)) &&
+      (s.sub === approver.sub || approvesFor?.get(approver.sub)?.has(s.sub) === true),
+  );
+}
+
 export function createTemplate(
   store: TemplateStore,
   input: CreateTemplateInput,
@@ -464,9 +567,35 @@ export function createTemplate(
      * Absent, nothing is current.
      */
     resourceContracts?: ResourceContractDeclarations;
+    /**
+     * @spec mission#other-types (D1494): the deployment-defined types this
+     * server registers, a ceiling entry of another type refused
+     * ({@link assertTemplateBody}). Absent, it registers none.
+     */
+    deploymentTypes?: DeploymentDefinedTypes | undefined;
+    /**
+     * @spec mission#approval-authentication (Governance D37, D1497): the
+     * principals holding the approver role. Absent, none holds it, so no
+     * write-bearing ceiling is consented.
+     */
+    approverRoleSubs?: ReadonlySet<string>;
+    /**
+     * @spec mission#approval-authentication (Governance D37, D1498): the
+     * approval-authentication floor policy, whose classification D37 reads.
+     * Absent, every ceiling entry is write-bearing.
+     */
+    approvalFloor?: ApprovalFloorPolicy;
+    /**
+     * @spec mission#approval-event (step 2) (D1497): each Approver's
+     * approve-for set under local policy. Absent, an Approver approves for no
+     * Subject but itself.
+     */
+    approverApprovesFor?: ReadonlyMap<string, ReadonlySet<string>>;
+    /** The deployment's known Subjects, as the Mission path reads them (D1497). Absent, not read. */
+    knownSubjects?: ReadonlySet<string>;
   },
 ): MissionTemplate {
-  assertTemplateBody(input);
+  assertTemplateBody(input, options.deploymentTypes);
 
   // @spec mission#approval-event (step 3), mission#authority-sources (#829) ,
   // the approver is a principal of this deployment's issuer namespace, checked
@@ -483,8 +612,38 @@ export function createTemplate(
 
   // Idempotency first: return the already-consented template unchanged rather
   // than recomputing the hash (a body change would need a NEW approval event).
+  // @spec mission#approval-event, mission#authority-sources (#829, D1497):
+  // only to the Approver that event recorded; another Approver's retry under
+  // it is refused, never handed the template, as a foreign namespace is.
   const existing = store.getByApprovalEvent(input.approval_event_id);
-  if (existing) return existing;
+  if (existing) return sameApproverOrRefuse(existing, input.approver);
+
+  // @spec mission#authority-sources (#829): each listed Subject is a
+  // principal of this deployment's issuer namespace, refused as its source
+  // resolution below would refuse it, before the approve-for check reads it.
+  for (const subject of input.recipients.subjects) {
+    try {
+      assertLocalPrincipal(options.authoritySourceCatalog, subject, "subject");
+    } catch (e) {
+      throw new TemplateError((e as Error).message);
+    }
+  }
+
+  // @spec mission#approval-event (step 2), mission-template#template-consent
+  // (D1497): every instance acts for a listed Subject under this consent, so
+  // the Approver must be authorized to approve for each, read or write.
+  if (!approverApprovesForSubjects(input.approver, input.recipients.subjects, options.approverApprovesFor, options.knownSubjects)) {
+    throw new IntentError("access_denied", "the Approver is not authorized to approve for a listed Subject");
+  }
+
+  // @spec mission#approval-authentication, mission-template#template-consent
+  // (Governance D37, D1497): every instance acts for a listed Subject under
+  // this consent with no Approver deciding, so a write-bearing ceiling needs
+  // an Approver who is none of them and holds the approver role. Refused
+  // before anything is established or written.
+  if (writeSeparationBroken(input.approver, input.recipients.subjects, input.ceiling, options.approverRoleSubs, options.approvalFloor)) {
+    throw new IntentError("access_denied", "write-bearing missions require a distinct approver");
+  }
 
   const { authority_source, source_bindings } = establishTemplateAuthoritySource(input, options);
   let ceiling: AuthorityEntry[];
@@ -542,7 +701,17 @@ export function createTemplate(
     ...(ceiling_child_derivation_maxima ? { ceiling_child_derivation_maxima } : {}),
     ...(consent_provenance ? { consent_provenance } : {}),
   };
-  return store.create(create);
+  // A template another consent wrote under the same approval event between the
+  // read above and this write is handed back on the same terms.
+  return sameApproverOrRefuse(store.create(create), input.approver);
+}
+
+/** The template an approval event recorded, if `approver` is the Approver it recorded; otherwise refused. */
+function sameApproverOrRefuse(template: MissionTemplate, approver: { iss: string; sub: string }): MissionTemplate {
+  if (template.approver.iss !== approver.iss || template.approver.sub !== approver.sub) {
+    throw new IntentError("access_denied", "the approval event was recorded for another Approver");
+  }
+  return template;
 }
 
 /**
@@ -691,6 +860,8 @@ function establishTemplateAuthoritySource(
 }
 
 export interface DispatchInput {
+  /** Requested scope, before projection onto the issued token. */
+  requestedScope?: string;
   /** The Mission Template to instantiate from. */
   templateId: string;
   /**
@@ -735,8 +906,15 @@ export interface DispatchInput {
    * `proposal_hash` iff present; absent means template-mode derivation.
    */
   proposedAuthority?: AuthorityEntry[];
-  /** The subject the instance acts for. */
-  subject: { iss: string; sub: string };
+  /**
+   * @spec mission-template#the-mission-template (D1498): the Subject the
+   * instance acts for, as the Mission Issuer established it from the template
+   * ({@link templateSubject}), never from Dispatcher input. Absent when the
+   * template establishes none (it lists several Subjects and the deployment
+   * has no Subject-selection policy): a new Dispatch is then refused
+   * `recipient_not_allowed`, and a retry still recovers its committed instance.
+   */
+  subject?: { iss: string; sub: string };
   /**
    * @spec mission#intent-submission-evidence — the VERIFIED Intent Submission
    * Evidence facts of the dispatch submission (stage-2 output). Landed on the
@@ -756,6 +934,35 @@ export interface DispatchInput {
    * `dispatch_prohibited_class`, even when it is within both ceilings.
    */
   dispatchProhibitedActions?: readonly string[];
+  /**
+   * @spec mission-template#prohibited-classes, mission#other-types (D1497):
+   * the deployment's published prohibited-predicate mapping, which classifies
+   * another type's entry naming no action by its declared class. Absent (and
+   * absent from `standingPayment`), no such entry is classified, so none
+   * dispatches.
+   */
+  prohibitedMapping?: ProhibitedPredicateMapping;
+  /**
+   * @spec mission#approval-authentication (Governance D37, D1497): the
+   * principals holding the approver role now. Absent, none holds it, so no
+   * write-bearing instance is dispatched.
+   */
+  approverRoleSubs?: ReadonlySet<string>;
+  /**
+   * @spec mission#approval-authentication (Governance D37, D1498): the
+   * approval-authentication floor policy, whose classification D37 reads.
+   * Absent (and absent from `standingPayment`), every instance entry is
+   * write-bearing.
+   */
+  approvalFloor?: ApprovalFloorPolicy;
+  /**
+   * @spec mission#approval-event (step 2) (D1497): each Approver's
+   * approve-for set under local policy now. Absent, an Approver approves for
+   * no Subject but itself.
+   */
+  approverApprovesFor?: ReadonlyMap<string, ReadonlySet<string>>;
+  /** The deployment's known Subjects, as the Mission path reads them (D1497). Absent, not read. */
+  knownSubjects?: ReadonlySet<string>;
   /**
    * @spec mission-template#prohibited-classes (#813): present exactly where
    * the `standing-payment-dispatch` capability is on. A template whose
@@ -797,6 +1004,19 @@ export type DispatchPolicy = RegisteredActivationPolicy;
 
 /** The deployment's Dispatch Policies, keyed by a template's `dispatch_policy.id`. */
 export type DispatchPolicies = Readonly<Record<string, DispatchPolicy>>;
+
+/**
+ * @spec mission-template#the-mission-template, mission-template#dispatch
+ * (D1498): the Subject of a dispatched instance, established by the Mission
+ * Issuer from the template alone: its one listed Subject, or none when it
+ * lists several. A reference limitation: no Subject-selection policy chooses
+ * among several, and neither the Dispatcher nor the template's Approver
+ * stands in for one, so a Dispatch of such a template is refused.
+ */
+export function templateSubject(template: Pick<MissionTemplate, "recipients">): { iss: string; sub: string } | undefined {
+  const { subjects } = template.recipients;
+  return subjects.length === 1 ? { iss: (subjects[0] as { iss: string }).iss, sub: (subjects[0] as { sub: string }).sub } : undefined;
+}
 
 /**
  * @spec mission-template#the-mission-template — select a dispatched
@@ -865,6 +1085,7 @@ function dispatchIdempotency(kernel: MissionKernel, store: TemplateStore, input:
     op: "dispatch",
     iss: template.issuer,
     client: input.dispatcher,
+    ...(input.requestedScope ? { requestedScope: input.requestedScope } : {}),
     source: template.id,
     cnf: { jkt: presenterJkt },
     intent: input.intent,
@@ -888,8 +1109,9 @@ function dispatchIdempotency(kernel: MissionKernel, store: TemplateStore, input:
     // idempotency return: a retry carrying a foreign or malformed Subject under
     // a known dispatch id is refused, never handed the instance that id
     // created. Only the namespace is checked here; gate 4 (subject discipline)
-    // still runs only for a new instance.
-    kernel.assertDeploymentPrincipal(input.subject, "subject");
+    // still runs only for a new instance. A template that establishes no
+    // Subject (D1498) has none to check: its retry recovers by key alone.
+    if (input.subject) kernel.assertDeploymentPrincipal(input.subject, "subject");
     // Look up (Dispatcher, dispatch_event_id): another Dispatcher's identical
     // dispatch_event_id is a different key. A reused key with a different
     // fingerprint (another template, intent, proposal, evidence or presenter
@@ -1051,10 +1273,20 @@ export function dispatchFromTemplate(
   if (!template.recipients.agents.includes(recipient)) {
     throw new DispatchError("recipient_not_allowed", `recipient ${recipient} is not permitted`);
   }
-  if (!template.recipients.subjects.some((s) => s.iss === input.subject.iss && s.sub === input.subject.sub)) {
+  // @spec mission-template#dispatch (D1498): a template listing several
+  // Subjects establishes none, so a new Dispatch of it is refused here, on
+  // the new-commit path, before anything is counted or reserved.
+  const subject = input.subject;
+  if (!subject) {
     throw new DispatchError(
       "recipient_not_allowed",
-      `subject ${input.subject.iss} ${input.subject.sub} is not a permitted recipient`,
+      `template ${template.id} lists several Subjects and the Mission Issuer selects none`,
+    );
+  }
+  if (!template.recipients.subjects.some((s) => s.iss === subject.iss && s.sub === subject.sub)) {
+    throw new DispatchError(
+      "recipient_not_allowed",
+      `subject ${subject.iss} ${subject.sub} is not a permitted recipient`,
     );
   }
   // max-active: count non-terminal instances (store rows filtered by the
@@ -1137,11 +1369,11 @@ export function dispatchFromTemplate(
     }
     throw e;
   }
-  // Belt-and-suspenders: the final set MUST be a subset of BOTH ceilings. This
-  // is load-bearing, not decorative: a template ceiling entry that (mistakenly)
-  // carried a delegation/children grant the policy ceiling lacked would be
-  // INHERITED by the second derivation and widen past the policy; isSubsetSet
-  // against `derived` catches exactly that and refuses structurally.
+  // Belt-and-suspenders: the final set MUST be a subset of BOTH ceilings. The
+  // second derivation is given the policy derivation's provenance, so it never
+  // restores a delegation or children grant the policy-derived set lacks, a
+  // template ceiling's grant included (#2096, D1407); isSubsetSet against
+  // `derived` still refuses structurally should any path widen past the policy.
   // The `derived` half runs on the PRE-INHERITANCE set, and must stay there:
   // derivation never reads `capability_sources`, so the policy-derived set
   // structurally carries none and an inherited binding would read as one the
@@ -1178,21 +1410,63 @@ export function dispatchFromTemplate(
   assertCarriedContractsResolvable(final, kernel.resourceContracts(), kernel.nowDate());
 
   // d. Prohibited-class guard: refuse high-consequence actions regardless of
-  // ceiling membership. @spec mission-template#prohibited-classes (#813):
-  // under the `standing-payment-dispatch` capability, a standing-payment
-  // template's instance goes through the capability-aware admission instead;
-  // every other dispatch keeps the configured refusal unchanged.
+  // ceiling membership. @spec mission-template#prohibited-classes,
+  // mission#other-types (D1435, D1494, D1497): first, whatever the
+  // deployment's dispatch-prohibited list, an entry naming no action under the
+  // one rule (another type's may omit `actions`) is refused by its class: one
+  // the deployment cannot classify (an operation-based entry, or another
+  // type's with no declared class) may carry a prohibited action for all this
+  // guard can tell, and one declared in a prohibited class or at cross-domain
+  // authority satisfies a prohibited predicate. A declared class names no
+  // action, so the name list cannot reach it.
+  // @spec mission-template#prohibited-classes (#813): under the
+  // `standing-payment-dispatch` capability, a standing-payment template's
+  // instance goes through the capability-aware admission instead; every
+  // other dispatch keeps the configured refusal unchanged.
+  const mapping = input.prohibitedMapping ?? input.standingPayment?.mapping;
+  for (const e of final) {
+    if (namesActions(e)) continue;
+    const classes = mapping?.declaredClassesOf?.(e);
+    if (!mapping || !classes) {
+      throw new DispatchError("dispatch_prohibited_class", "instance authority includes an entry naming no action that the deployment does not classify");
+    }
+    // Cross-domain at its `resource` or at any of its `locations` (RFC 9396 Section 2.2).
+    const places = [e.resource, ...(((e as { locations?: unknown }).locations as unknown[] | undefined) ?? [])].filter((r): r is string => typeof r === "string");
+    if (classes.some((c) => CLASS_PREDICATES.has(c as ProhibitedPredicate)) || places.some((r) => mapping.isCrossDomain(r, e))) {
+      throw new DispatchError("dispatch_prohibited_class", "instance authority includes an entry whose declared class or cross-domain authority is dispatch-prohibited");
+    }
+  }
   if (standing && input.standingPayment) {
     const refusal = standingPaymentAdmissionRefusal(kernel, template, standing, input, final);
     if (refusal) throw new DispatchError("dispatch_prohibited_class", refusal);
   } else {
     const prohibited = new Set(input.dispatchProhibitedActions ?? []);
-    if (prohibited.size > 0 && final.some((e) => e.actions.some((a) => prohibited.has(a)))) {
+    if (prohibited.size > 0 && final.some((e) => (actionsOf(e) ?? []).some((a) => prohibited.has(a)))) {
       throw new DispatchError(
         "dispatch_prohibited_class",
         `instance authority includes a dispatch-prohibited action`,
       );
     }
+  }
+
+  // @spec mission#approval-event (step 2), mission-template#dispatch (D1497):
+  // the instance is approved by the template's Approver of record for the
+  // selected Subject, so that Approver must be authorized to approve for it
+  // now. A template stored before the consent check is not rewritten. On the
+  // new-commit path only, as below.
+  if (!approverApprovesForSubjects(template.approver, [subject], input.approverApprovesFor, input.knownSubjects)) {
+    throw new IntentError("access_denied", "the Approver is not authorized to approve for the selected Subject");
+  }
+
+  // @spec mission#approval-authentication, mission-template#dispatch
+  // (Governance D37, D1497): the instance is approved by the template's
+  // Approver of record for the selected Subject, so a write-bearing instance
+  // needs that Approver to be distinct from the Subject and to hold the
+  // approver role now. A template consented before the rule is not rewritten;
+  // its read-only instances still dispatch. This runs only on the path that
+  // commits a new instance: a retry recovers its committed instance above.
+  if (writeSeparationBroken(template.approver, [subject], final, input.approverRoleSubs, input.approvalFloor ?? input.standingPayment?.approvalFloor)) {
+    throw new IntentError("access_denied", "write-bearing missions require a distinct approver");
   }
 
   // @spec mission#authority-sources, mission#approval-event (step 3) — a
@@ -1209,7 +1483,7 @@ export function dispatchFromTemplate(
   // its own recipient pair committed at consent: this Subject through the
   // selected Agent, never another recipient's root through a shared
   // registration.
-  const recipientRoot = store.sourceBinding(template.id, input.subject, recipient);
+  const recipientRoot = store.sourceBinding(template.id, subject, recipient);
   if (!recipientRoot) {
     throw new IntentError(
       "access_denied",
@@ -1217,7 +1491,7 @@ export function dispatchFromTemplate(
     );
   }
   const resolvedRoot = kernel.assertInheritedAuthoritySource(recipientRoot, final);
-  kernel.assertInheritedSubjectDiscipline(resolvedRoot, input.subject);
+  kernel.assertInheritedSubjectDiscipline(resolvedRoot, subject);
 
   // e. Build a NORMAL MissionRecord (as expansion.ts does). Anchors are over
   // the INSTANCE's own intent and `final` set (never the template body). The
@@ -1291,7 +1565,7 @@ export function dispatchFromTemplate(
     ...(proposal ? { proposal_hash: proposalHash(template.issuer, proposal as never) } : {}),
     ...(input.submissionEvidence?.length ? { submission_evidence: input.submissionEvidence } : {}),
     authority_hash: authorityHash(template.issuer, final as never),
-    subject: input.subject,
+    subject,
     approval_basis: approvalBasis,
     authority_source: authoritySource,
     client_id: recipient,
@@ -1314,6 +1588,11 @@ export function dispatchFromTemplate(
     status_list_idx: null,
     template: templateRef,
   };
+
+  // @spec mission-base#creation-paths, mission-base#lineage (#2095, D1411):
+  // the instance's renewal form is decided for its own client, the selected
+  // Agent, never for the Dispatcher, before anything is reserved or written.
+  const renewal = kernel.renewalForCreation(recipient);
 
   // f. Reserve, insert the instance, and complete the reservation in ONE
   // kernel-db transaction (@spec mission-template#dispatch: the reservation and
@@ -1352,6 +1631,7 @@ export function dispatchFromTemplate(
             })
           : undefined;
       kernel.insertRecord(record, undefined, {
+        renewal,
         source: { inherited: recipientRoot },
         // @spec approval-governance#activation-policy-commitment: the Dispatch Policy snapshot
         // verified above, retained for this instance's audit horizon.
@@ -1489,14 +1769,14 @@ function admitStandingPaymentInCallerTx(
   });
   const classification: Record<string, string[]> = {};
   for (const entry of template.ceiling) {
-    for (const action of entry.actions) {
+    for (const action of actionsOf(entry) ?? []) {
       const classes = args.mapping.classesOf(entry, action);
       if (classes) classification[action] = [...new Set([...(classification[action] ?? []), ...classes])];
     }
   }
   const rule = templateRecordingRuleFor(template.dispatch_policy, terms, classification);
   const ruleRef = templateRecordingRuleRef(record.issuer, rule);
-  const maxBudget = record.intent.max_budget as NonNullable<MissionRecord["intent"]["max_budget"]>;
+  const maxBudget = intentOf(record, "a standing-payment instance").max_budget as NonNullable<MissionIntent["max_budget"]>;
   const gate = templateGovernanceGate(parseTemplateRecordingRule(rule.content), {
     deciding: template.dispatch_policy,
     approved_at: template.created_at,
@@ -1528,7 +1808,7 @@ function admitStandingPaymentInCallerTx(
       kernel.templateApprovalRecords.retainInCallerTx(record.id, record.issuer, ruleRef, rule, {
         approval_event_id: record.approval_event_id,
         // @spec mission#integrity-anchors (#1917, D1061): recorded or implied.
-        intent_hash: resolvedAnchors(record).intent_hash,
+        intent_hash: intentAnchorOf(record, "a template approval record"),
         authority: record.authority_set,
         consumption_bound: { amount: maxBudget.amount, currency: maxBudget.currency },
         deciding: template.dispatch_policy,

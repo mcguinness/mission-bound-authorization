@@ -38,6 +38,7 @@ import {
   browserApprovalHeaders,
   floorApprovalHeaders,
   renderedRevision,
+  REPORTS_READ_ONLY_POLICY,
   TEST_APPROVAL_PRINCIPALS,
   trustedApprovalHeaders,
 } from "./approval-fixture.js";
@@ -85,6 +86,9 @@ async function start(port: number, options: { fileBacked?: boolean; onLifecycleC
     allowHeadlessAdjudication: true,
     serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
     approvalSessions: SESSIONS,
+    // Alice approves her own reports Mission with `openid`, so the reports
+    // ceiling holds the read alone (D37, D1498; REPORTS_READ_ONLY_POLICY).
+    derivationPolicy: REPORTS_READ_ONLY_POLICY,
     ...(paths ? { kernelStore: { file: paths.store, witness: paths.witness } } : {}),
     ...(options.onLifecycleCommit ? { onLifecycleCommit: options.onLifecycleCommit } : {}),
   });

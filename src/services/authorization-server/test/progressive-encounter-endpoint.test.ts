@@ -439,6 +439,30 @@ describe("the encounter's hint names the encounter's own origin (@spec discovery
   });
 });
 
+describe("the encounter's sought actions read an entry naming no action fail closed (@spec discovery#adjudication, mission#other-types, D1497 round 2, D1498 item 4)", () => {
+  it("seeks exactly the actions the entries at the encountered resource name: another type's entry naming no action, and entries whose actions are a string or hold a non-string element, seek none, so the execute their elements spell sets no floor and the declaration still covers the request", async () => {
+    declarations.set(ORIGIN, declarationOf(["payments:invoice.read"]));
+    harness.report = { tainted: false, granularity: "session", reported_at: secondsAgo(5) };
+    try {
+      const requested = [
+        entry(ENCOUNTERED, ["payments:invoice.read"]),
+        { type: "https://x.example/types/declared-voucher", resource: ENCOUNTERED },
+        { type: "mission_resource_access", resource: ENCOUNTERED, actions: "payments:payment.execute" },
+        { type: "mission_resource_access", resource: ENCOUNTERED, actions: [42, "payments:payment.execute"] },
+      ] as unknown as AuthorityEntry[];
+      const facts = await encounterFacts(PROGRESSIVE, [ENCOUNTERED], requested, undefined, { missionId: "msn_unit", clientId: "ap-agent", now: () => new Date() });
+      expect(typeof facts === "string" ? facts : { sought_classes: facts.sought_classes, floors: facts.floors, declared: facts.declared }).toEqual({
+        sought_classes: ["consequential_read"],
+        floors: [],
+        declared: true,
+      });
+    } finally {
+      declarations.clear();
+      harness.report = undefined;
+    }
+  });
+});
+
 describe("the encountered resource's identity, pinned from the Mission Issuer's own connection (@spec discovery#resource-identity, discovery#adjudication, #1469 stage 2)", () => {
   beforeEach(() => {
     connections.clear();
@@ -1024,13 +1048,16 @@ describe("the encounter's approval page (@spec discovery#adjudication, discovery
       body: JSON.stringify({ decision: "approve", render_revision: revision }),
     });
     expect(decided.status, await decided.clone().text()).toBe(200);
+    const { approval_event_id: approvalEventId } = (await decided.json()) as { approval_event_id: string };
     const polled = await tokenRequest({ grant_type: DEFERRED_GRANT_TYPE, deferral_code: code });
     const body = (await polled.json()) as { mission_id: string };
     expect(polled.status, JSON.stringify(body)).toBe(200);
     const successor = as.kernel.get(body.mission_id) as MissionRecord;
     expect(successor.encounter_id).toBe(facts.encounter_id);
     expect(successor.resource_declaration_digest).toBe(catalogDigest(declaration));
-    expect(successor.approval_event_id).toBe(`apev_${code}`);
+    // D1478: the identifier the decision allocated, never derived from the deferral code.
+    expect(successor.approval_event_id).toBe(approvalEventId);
+    expect(successor.approval_event_id).not.toContain(code);
   });
 
   it("under taint the page states that the session had ingested untrusted content; with no trustworthy report, that its taint state is unknown", async () => {

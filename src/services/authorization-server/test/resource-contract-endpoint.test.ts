@@ -5,7 +5,7 @@
  * server over the shipped configuration. A proposal carrying the payments
  * contract's current reference is approved with it, `authority_hash`
  * commits it, and the code exchange, refresh, introspection and the
- * async-delegation Token Exchange each carry it exactly; an exchange that
+ * narrowing Token Exchange each carry it exactly; an exchange that
  * removes, replaces or adds a reference is refused.
  */
 
@@ -17,7 +17,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
 import { type AuthorityEntry, type BuiltAs, buildAuthorizationServer } from "../src/index.js";
 import { renderedRevision, TEST_APPROVAL_PRINCIPALS, trustedApprovalHeaders } from "./approval-fixture.js";
-import { delegationHandleParams } from "./delegation-handle.helper.js";
 import { LATER_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const PORT = 14251;
@@ -177,17 +176,15 @@ async function introspect(tokenValue: string): Promise<Json> {
   return (await res.json()) as Json;
 }
 
-async function exchange(base: string, keys: Keys, requested?: AuthorityEntry[]): Promise<{ status: number; body: Json }> {
-  const handle = await token(delegationHandleParams(base, "ap-agent"), keys);
-  expect(handle.status, JSON.stringify(handle.body)).toBe(200);
+/** The narrowing Token Exchange of the base access token (@spec mission-base#exchange, #2095). */
+async function narrowing(base: string, keys: Keys, requested?: AuthorityEntry[]): Promise<{ status: number; body: Json }> {
   return token(
     {
       grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-      request_refresh_token: "true",
-      subject_token: handle.body.access_token as string,
+      subject_token: base,
       subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
       resource: RESOURCE,
-      creation_request_id: crypto.randomUUID(),
       ...(requested ? { authorization_details: JSON.stringify(requested) } : {}),
     },
     keys,
@@ -240,18 +237,18 @@ describe("the resource contract reference survives every issuance path exactly (
     expect(contractsOf((await introspect(issued.at)).authorization_details)).toEqual([SHIPPED]);
   });
 
-  it("an async-delegation Token Exchange carries it, whether it requests nothing narrower or restates it", async () => {
-    const carried = await exchange(issued.at, issued.keys);
+  it("a Token Exchange carries it, whether it requests nothing narrower or restates it", async () => {
+    const carried = await narrowing(issued.at, issued.keys);
     expect(carried.status, JSON.stringify(carried.body)).toBe(200);
     expect(contractsOf(claims(carried.body.access_token as string).authorization_details)).toEqual([SHIPPED]);
-    const restated = await exchange(issued.at, issued.keys, read(SHIPPED));
+    const restated = await narrowing(issued.at, issued.keys, read(SHIPPED));
     expect(restated.status, JSON.stringify(restated.body)).toBe(200);
     expect(contractsOf(claims(restated.body.access_token as string).authorization_details)).toEqual([SHIPPED]);
   });
 
   it("a Token Exchange that removes or replaces the reference is refused invalid_authorization_details: neither is narrowing", async () => {
     for (const requested of [read(), read(OTHER)]) {
-      const res = await exchange(issued.at, issued.keys, requested);
+      const res = await narrowing(issued.at, issued.keys, requested);
       expect(res.status, JSON.stringify(requested)).toBe(400);
       expect(res.body.error, JSON.stringify(requested)).toBe("invalid_authorization_details");
     }
@@ -267,7 +264,7 @@ describe("the resource contract reference survives every issuance path exactly (
       unrequired.mockRestore();
     }
     expect(contractsOf(claims(unpinned.at).authorization_details)).toEqual([undefined]);
-    const res = await exchange(unpinned.at, unpinned.keys, read(SHIPPED));
+    const res = await narrowing(unpinned.at, unpinned.keys, read(SHIPPED));
     expect(res.status).toBe(400);
     expect(res.body.error).toBe("invalid_authorization_details");
   });
@@ -312,7 +309,7 @@ describe("a reference-requiring resource pins new read-only approvals and leaves
       const refreshed = await token({ grant_type: "refresh_token", refresh_token: earlier.rt, resource: RESOURCE }, earlier.keys);
       expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200);
       expect(contractsOf(claims(refreshed.body.access_token as string).authorization_details)).toEqual([undefined]);
-      const exchanged = await exchange(earlier.at, earlier.keys);
+      const exchanged = await narrowing(earlier.at, earlier.keys);
       expect(exchanged.status, JSON.stringify(exchanged.body)).toBe(200);
       expect(contractsOf(claims(exchanged.body.access_token as string).authorization_details)).toEqual([undefined]);
       expect(as.kernel.get(earlier.missionId)?.authority_hash).toBe(before?.authority_hash);

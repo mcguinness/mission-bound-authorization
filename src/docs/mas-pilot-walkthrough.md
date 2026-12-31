@@ -72,8 +72,9 @@ In process, both consoles are the one printed URL.
 | `MAS_PILOT_DEVELOPMENT_STORE=1` | Instead, bootstrap a fresh store seeded from `config/mas-pilot.json` `resource_policy`. Its store and model are printed, and a later start can attach to them. Without `MAS_PILOT_SCOPE_BINDINGS`, it also keeps the scope binding ledger in memory, which a restart loses. |
 | `MAS_PILOT_SCOPE_BINDINGS=<absolute path>` | The scope binding ledger: every scope value's contract binding and the mapping's version high-water mark, kept across versions, withdrawals and restarts (deployment §3). Created once with `pnpm scope-bindings init --file <path>`. Required with an attached store; the MAS process the separated launcher starts opens the same file. |
 | `MISSION_KEY_RING=<absolute path>` (with `MISSION_KEY_BINDINGS=<absolute path>`) or `MISSION_EPHEMERAL_KEYS=1` | Where the MAS's signing keys come from, as for the as-native target. A ring and its key binding record, outside the ring's directory, are created once with `pnpm keys init --ring <path> --bindings <path> --issuer http://127.0.0.1:14834` (#1815). |
-| `MISSION_KERNEL_STORE=<absolute path>` | Optional: keeps the MAS's Missions, and its join evidence (§3.8), across a restart. It needs `MISSION_KERNEL_WITNESS`. |
+| `MISSION_KERNEL_STORE=<absolute path>` | Optional: keeps the MAS's Missions, and its join evidence (§3.8), across a restart. It needs `MISSION_KERNEL_WITNESS` and `MISSION_COOKIE_KEYS`. |
 | `MISSION_KERNEL_WITNESS=<absolute path>` | With a kernel store: its recovery witness, in another directory, created once with `pnpm kernel-recovery init --store <path> --witness <path>`. A store restored from before it refuses to start (control-plane-deployment, Restore admission). |
+| `MISSION_COOKIE_KEYS=<absolute path>` | With a kernel store: the provider's cookie-signing keys, a file of keys of at least 32 characters, one per line, the first signing, so an approval interaction begun before a restart is still read after it. |
 | `MAS_PILOT_CONFIG` | The configuration file (default `config/mas-pilot.json`). |
 | `OPENFGA_HTTP_URL`, `OPENFGA_PRESHARED_KEY`, `OPENFGA_CA_CERT` | The OpenFGA connection; the defaults reach the `docker compose` OpenFGA, and `scripts/mas-pilot.mjs` trusts `certs/openfga.crt` when it exists and no CA is set. |
 | `MAS_PILOT_MAS_URL`, `MAS_PILOT_PDP_KEY` | Separated only: use a MAS already running, and the PDP's private key (a JWK with its `kid`) whose public half that MAS registered (§3.7). |
@@ -210,14 +211,19 @@ console -X POST "$MAS_CONSOLE/missions/$REVOKED/revoke" -d '{}'
 ```
 
 ```json
-{"mission_id":"msn_QMpM7-P6qqWAAdYh2tvPUlho","state":"terminated","version":2}
+{"mission_id":"msn_QMpM7-P6qqWAAdYh2tvPUlho","delete_status":204,"evidence":"verified","ending":"confirmed","interpretation":"ending confirmed with signed evidence","state":"terminated","version":2}
 ```
 
-The console sends `operation=revoke` to the MAS's advertised Mission
-Lifecycle endpoint as its Lifecycle client (`private_key_jwt`,
-`requestLifecycle`, `demo/src/lifecycle-client.ts`) and reports the state
-from the signed Mission Status it answers with. `call $JWT_CREDENTIAL
-$REVOKED` is refused, and the Mission's evidence ends with that refusal:
+The console sends the record operator's bodyless `DELETE` to the MAS's
+advertised Mission Record endpoint with HTTP Basic, then reads the
+Mission's signed representation as `ap-agent`, with its own `mission:read`
+endpoint token, and reports the interpretation
+([record-policy-migration.md](record-policy-migration.md)). A `204` is
+never reported as a failed revocation, whatever the evidence read finds.
+The operator's secret is `MAS_PILOT_RECORD_OPERATOR_SECRET` where the MAS's
+operator supplies one, otherwise generated at the MAS's start and held by
+its console. `call $JWT_CREDENTIAL $REVOKED` is refused, and the Mission's
+evidence ends with that refusal:
 
 ```json
 {"ok":false,"denial_reason":"mission_inactive"}
@@ -234,7 +240,9 @@ console -X POST "$MAS_CONSOLE/missions/$CONTAINED/contain" -d '{"actions":["paym
 {"mission_id":"msn_Enu1cDi2sGEc4j-S0tLyoLEE","state":"active","version":2,"containment_version":1}
 ```
 
-The console sends `operation=contain` to the same endpoint, with an `event`
+The console sends `operation=contain` to the MAS's advertised Mission
+Lifecycle endpoint as its Lifecycle client (`private_key_jwt`,
+`transmitLifecycle`, `demo/src/lifecycle-client.ts`), with an `event`
 (`anomaly.detected` from `svc:mas-pilot-operator`) and a `remove` of the
 named actions at the payments resource. The Mission stays active, and
 `call $JWT_CREDENTIAL $CONTAINED` is refused: `authority_contained` in
@@ -244,10 +252,14 @@ process, `out_of_authority` separated, with the same `fresh_until` timing as
 
 ### 3.7 Attach to a MAS already running
 
-The PDP reads the MAS's Mission Status endpoint as the client
-`separated_mas.pdp_client_id` (`mas-pilot-pdp`), authenticating by
-private-key JWT (#1407). Generate its key where the PDP runs, from
-`src/demo`: the private half for the launcher, the public half for the MAS.
+The PDP reads Mission Status by the signed `GET` at the MAS's Mission
+Record endpoint as the client `separated_mas.pdp_client_id`
+(`mas-pilot-pdp`), with an endpoint token it obtains by the client
+credentials grant, authenticating by private-key JWT (#1407, D1447). Its
+registration lists `client_credentials` and its record grant is
+`mission:read` for its enforcement scope; the MAS adds neither. Generate its
+key where the PDP runs, from `src/demo`: the private half for the launcher,
+the public half and the registration for the MAS.
 
 ```sh
 umask 077
@@ -258,7 +270,8 @@ const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: 
 const kid = 'mas-pilot-pdp-1';
 writeFileSync('/tmp/mas-pilot-pdp-key.json', JSON.stringify({ ...(await exportJWK(privateKey)), kid, alg: 'ES256' }));
 writeFileSync('/tmp/mas-pilot-status-clients.json', JSON.stringify([
-  { client_id: 'mas-pilot-pdp', jwks: { keys: [{ ...(await exportJWK(publicKey)), kid, alg: 'ES256', use: 'sig' }] } },
+  { client_id: 'mas-pilot-pdp', jwks: { keys: [{ ...(await exportJWK(publicKey)), kid, alg: 'ES256', use: 'sig' }] },
+    disclose: ['provenance'], grant_types: ['client_credentials'], record: { audiences: ['http://localhost:4403/mcp'] } },
 ]));
 "
 ```
@@ -281,7 +294,8 @@ MAS_PILOT_MAS_URL=http://127.0.0.1:14834 MAS_PILOT_PDP_KEY="$(cat /tmp/mas-pilot
 ```
 
 The launcher checks the MAS's metadata issuer before it composes anything,
-and reads Mission Status at the endpoint the MAS advertises.
+and refuses a MAS that advertises no signed Mission Status: the PDP reads by
+the signed `GET` only and never falls back to a Status `POST`.
 Approve, revoke and contain at the MAS's console with the MAS's bearer; the
 launcher's printed bearer covers its pilot console only. Stopping the
 launcher leaves the MAS running.
@@ -524,7 +538,7 @@ the operator console, as §3 does:
   (with a control: a launch that reaches the store meets the stub, and its
   failure frees its ports);
 - `… > refuses a running MAS's address in process, and one of the address and the PDP credential without the other`;
-- `… > the separated composition refuses a MAS advertising no mission_status_endpoint, and a PDP key that is not a private JWK, before reaching OpenFGA (#1407)`;
+- `… > the separated composition refuses a MAS advertising no Mission Status, one advertising only the legacy mission_status_endpoint, and a PDP key that is not a private JWK, before reaching OpenFGA (#1407, D1447)`;
 - `… > the MAS process refuses a Status client registration it cannot use (#1407)`;
 - `… > refuses a PDP key that is not a private JWK with a kid (#1407)`.
 

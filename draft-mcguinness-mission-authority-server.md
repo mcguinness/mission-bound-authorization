@@ -27,6 +27,14 @@ author:
     email: public@karlmcguinness.com
 
 normative:
+  I-D.draft-mcguinness-oauth-mission-base:
+    title: "OAuth 2.0 Mission"
+    target: https://mcguinness.github.io/mission-bound-authorization/draft-mcguinness-oauth-mission-base.html
+    author:
+      -
+        ins: K. McGuinness
+        name: Karl McGuinness
+    date: 2026
   I-D.draft-mcguinness-oauth-client-instance-id:
   RFC3339:
   RFC6838:
@@ -464,7 +472,7 @@ MAS's mission submission endpoint, published as
 `mission_submission_endpoint` ({{discovery}}). The endpoint MUST be
 served over TLS 1.2 or later (TLS 1.3 RECOMMENDED), following the
 recommendations of {{RFC9325}}. The endpoint MUST authenticate the
-client on one of the two paths of the Mission Status endpoint
+client on one of the two paths of the Mission Lifecycle endpoint
 ({{I-D.draft-mcguinness-oauth-mission-status}}, Section
 "Authentication"): client authentication with a method the MAS
 advertises that uses no shared client secret, or a DPoP- or
@@ -908,11 +916,21 @@ introspection reports Mission state. The Mission Status profile's
 surfaces are how a consumer observes or changes Mission state. A MAS
 implements them as its state surface, by reference:
 
-- The MAS MUST serve the Mission Status operation of
-  {{I-D.draft-mcguinness-oauth-mission-status}}, including its signed
-  responses, authentication, anti-oracle property, and caching rules.
+- The MAS MUST serve the Mission Record endpoint of
+  {{I-D.draft-mcguinness-oauth-mission-base}}. It publishes its
+  trusted external token issuer in Protected Resource Metadata
+  {{RFC9728}}. Validate issuer, resource, expiration, sender binding,
+  operation scope and caller authorization. GET requires
+  `mission:read`. DELETE requires `mission:end` or direct mutual TLS
+  authentication of an operator authorized to end this Mission.
+  A failure of token issuance cannot disable the operator path.
+- The MAS MUST serve the signed GET representation of
+  {{I-D.draft-mcguinness-oauth-mission-status}}, including its
+  anti-oracle property, audience authorization and caching rules.
+  Revocation uses only record DELETE. Reading a signed state after
+  revocation requires independent authorization.
 - The MAS MUST serve the Mission Lifecycle endpoint of that profile
-  with its full operation set (`revoke`, `suspend`, `resume`, and
+  with its full operation set (`suspend`, `resume`, and
   `complete`), following that profile's state machine unchanged. A MAS
   owns its state store, so partial support is not permitted.
 - The MAS MAY emit Mission Lifecycle Signals
@@ -923,7 +941,7 @@ The OAuth binding's token-introspection projection does not apply:
 there is no token to introspect.
 
 The MAS publishes the corresponding metadata members
-(`mission_status_endpoint`,
+(`mission_record_endpoint`, `mission_status_supported`,
 `mission_status_signing_alg_values_supported`,
 `mission_lifecycle_endpoint`, `mission_max_stale_seconds`, and, when
 signals are supported, `mission_event_stream_endpoint`) in its
@@ -2195,7 +2213,7 @@ resolved from the MAS metadata document instead:
 : REQUIRED when the mission submission endpoint accepts client
   authentication. A JSON array of strings naming the client
   authentication methods that endpoint accepts, with the value space
-  and constraints of `mission_status_endpoint_auth_methods_supported`
+  and constraints of `mission_lifecycle_endpoint_auth_methods_supported`
   ({{I-D.draft-mcguinness-oauth-mission-status}}). Where the endpoint
   accepts a sender-constrained access token, the MAS publishes the
   token's audience, required scope, and sender constraint in this
@@ -2205,21 +2223,16 @@ resolved from the MAS metadata document instead:
 : REQUIRED when `mission_submission_endpoint_auth_methods_supported`
   lists `private_key_jwt`. A JSON array of strings: the client-assertion
   algorithms this endpoint accepts, with the semantics of
-  `mission_status_endpoint_auth_signing_alg_values_supported`
+  `mission_lifecycle_endpoint_auth_signing_alg_values_supported`
   ({{I-D.draft-mcguinness-oauth-mission-status}}).
 
-`mission_status_endpoint`:
-: REQUIRED. A string containing a URL. Semantics per
-  {{I-D.draft-mcguinness-oauth-mission-status}}.
+`mission_record_endpoint`:
+: REQUIRED. The protected Mission Record endpoint URL of
+  {{I-D.draft-mcguinness-oauth-mission-base}}.
 
-`mission_status_endpoint_auth_methods_supported`:
-: Presence and semantics per
-  {{I-D.draft-mcguinness-oauth-mission-status}}.
-
-`mission_status_endpoint_auth_signing_alg_values_supported`:
-: REQUIRED when `mission_status_endpoint_auth_methods_supported` lists
-  `private_key_jwt`. Semantics per
-  {{I-D.draft-mcguinness-oauth-mission-status}}.
+`mission_status_supported`:
+: REQUIRED. The boolean `true`, declaring the signed GET
+  representation of {{I-D.draft-mcguinness-oauth-mission-status}}.
 
 `mission_status_signing_alg_values_supported`:
 : REQUIRED. A JSON array of strings. Semantics per
@@ -2277,12 +2290,8 @@ The following is an example of a MAS metadata document:
     ["private_key_jwt"],
   "mission_submission_endpoint_auth_signing_alg_values_supported":
     ["ES256"],
-  "mission_status_endpoint":
-    "https://mas.example.com/mas/mission/status",
-  "mission_status_endpoint_auth_methods_supported":
-    ["private_key_jwt"],
-  "mission_status_endpoint_auth_signing_alg_values_supported":
-    ["ES256"],
+  "mission_record_endpoint": "https://mas.example.com/missions",
+  "mission_status_supported": true,
   "mission_status_signing_alg_values_supported": ["ES256"],
   "mission_lifecycle_endpoint":
     "https://mas.example.com/mas/mission/lifecycle",
@@ -2387,10 +2396,14 @@ The Mission Issuance Grant companion
 ({{I-D.draft-mcguinness-oauth-mission-issuance-grant}}) defines the
 issuance join: a grant the MAS mints for an active Mission and an
 estate authorization server redeems at its token endpoint for
-Mission-bound tokens, state-gated at minting and at refresh. Where
+Mission-bound tokens, state-gated at minting and at redemption. Where
 deployed, it removes the credential and issuance-gating limitations
 for the resources of each consuming Authorization Server, while
-approval, the record, and the lifecycle remain with the MAS.
+approval, the record, and the lifecycle remain with the MAS. A
+consuming Authorization Server issues no refresh token: renewal is a
+new grant, the Mission's `grant` renewal form
+({{I-D.draft-mcguinness-oauth-mission-issuance-grant}}, Section
+"Renewal").
 
 # The Enterprise Mission Authority Profile {#enterprise-profile}
 
@@ -2660,7 +2673,7 @@ A **Mission Authority Server**:
 - records Missions per the OAuth binding's Mission Record section
   and retains each record for the audit horizon;
 - serves the Mission Status operation and the Mission Lifecycle
-  endpoint with its full operation set (`revoke`, `suspend`, `resume`,
+  endpoint with its full operation set (`suspend`, `resume`,
   `complete`) per {{lifecycle-and-state}};
 - publishes the discovery document of {{discovery}} with every
   REQUIRED member; and
@@ -3221,9 +3234,8 @@ Specification Document is this document:
 - `mission_submission_endpoint`
 - `mission_submission_endpoint_auth_methods_supported`
 - `mission_submission_endpoint_auth_signing_alg_values_supported`
-- `mission_status_endpoint`
-- `mission_status_endpoint_auth_methods_supported`
-- `mission_status_endpoint_auth_signing_alg_values_supported`
+- `mission_record_endpoint`
+- `mission_status_supported`
 - `mission_status_signing_alg_values_supported`
 - `mission_lifecycle_endpoint`
 - `mission_lifecycle_endpoint_auth_methods_supported`
@@ -3412,7 +3424,7 @@ subject and client mappings ({{mapping-contract}}).
 | --- | --- | --- | --- | --- |
 | Mapping join | `credential-correlated`, with its equivalence-class ambiguity | Issuance: none ({{limitations}}). Runtime: current state, the subject and client joins, and the three-bound permit ({{join-rules}}) | The mapping contract's subject, client, and scope mappings and delegate policy, failing closed when unresolved or ambiguous ({{mapping-contract}}) | Ungoverned: ordinary OAuth alone bounds use ({{limitations}}) |
 | Join Assertion | Token-specific `credential-correlated`, never issuance | Issuance: none for the acting token; assertions only for an `active` Mission ({{join-assertion-request}}). Runtime: as for the mapping join, with the assertion verified | The same contract, evaluated at the MAS over introspection or validated claims ({{join-assertion-request}}); scope mapping stays at the PEP ({{join-rules}}) | As for the mapping join |
-| MAS plus Issuance Grant | `credential-mission-bound`, with `presenter-key-bound` where its confirmation binding is in force end to end | Issuance: grants only for an `active` Mission; redemption and every refresh gated with a Mission-state integration, otherwise no refresh tokens. Runtime: credential-carried establishment | The grant's `sub` to a local account, and its authorization details to served resources, at redemption | Token-layer bounds only; an issued token can run to its expiry after revocation, and the AS's other tokens stay ordinary |
+| MAS plus Issuance Grant | `credential-mission-bound`, with `presenter-key-bound` where its confirmation binding is in force end to end | Issuance: grants only for an `active` Mission; each redemption gated with a Mission-state integration, and no refresh tokens, since renewal is a new grant. Runtime: credential-carried establishment | The grant's `sub` to a local account, and its authorization details to served resources, at redemption | Token-layer bounds only; an issued token can run to its expiry after revocation, and the AS's other tokens stay ordinary |
 | Native Mission-aware issuance | `credential-mission-bound`, with `presenter-key-bound` where its confirmation binding is in force end to end | Issuance: the OAuth binding's gates on every derivation, refresh included. Runtime: credential-carried establishment | An external Subject mapped injectively to an AS-local `sub` at approval | Token-layer bounds only; an issued token can run to its expiry after revocation |
 {: title="What each mechanism establishes"}
 
@@ -3514,6 +3526,19 @@ shows the denial:
 # Document History {#document-history}
 
 \[\[ To be removed from the final specification ]]
+
+- The MAS serves the base's Mission Record endpoint and Mission
+  Status's signed `GET` in place of the dedicated Mission Status
+  endpoint.
+  `GET` needs `mission:read`; `DELETE` needs `mission:end` or mutual
+  TLS authentication of an operator authorized to end that Mission,
+  which a token issuance failure cannot disable. Revocation is the
+  record `DELETE` alone, and the Lifecycle endpoint's full operation
+  set is `suspend`, `resume` and `complete`. Discovery carries
+  `mission_record_endpoint` and `mission_status_supported` in place
+  of `mission_status_endpoint` and its authentication members, and
+  the submission endpoint authenticates on the Lifecycle endpoint's
+  paths.
 
 - A Mission created from a submission carrying a proposal records
   `proposed_authority`, its `proposal_hash` recorded or implied

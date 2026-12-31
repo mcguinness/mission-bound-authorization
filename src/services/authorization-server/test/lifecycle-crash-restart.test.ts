@@ -142,7 +142,7 @@ function newStore(): string {
 
 describe("a lifecycle transition survives an abrupt process exit (@spec status#lifecycle-processing, #1684, D826)", () => {
   it(
-    "after an acknowledged revocation, an abrupt kill leaves the terminal state, its version and the retained response: the retransmit replays the same bytes, with no second transition",
+    "after an acknowledged completion, an abrupt kill leaves the terminal state, its version and the retained response: the retransmit replays the same bytes, with no second transition",
     async () => {
       const port = 14976;
       const issuer = `http://localhost:${port}`;
@@ -153,7 +153,7 @@ describe("a lifecycle transition survives an abrupt process exit (@spec status#l
       const nonce = `nonce-crash-a-${crypto.randomUUID()}`;
       const eventsBefore = inspect(store, missionId, nonce).events;
 
-      const members = { mission_id: missionId, operation: "revoke", nonce };
+      const members = { mission_id: missionId, operation: "complete", nonce };
       const ack = await lifecycleRequest(issuer, client, members);
       expect(ack.status, ack.text).toBe(200);
       const acknowledged = decodeJwt(ack.text).mission as { state: string; version: number };
@@ -182,7 +182,7 @@ describe("a lifecycle transition survives an abrupt process exit (@spec status#l
   );
 
   it(
-    "a kill between the commit and the response's retention is recovered by finalizing the committed revocation from its retained observation, with its original timestamps, never executing it again",
+    "a kill between the commit and the response's retention is recovered by finalizing the committed completion from its retained observation, with its original timestamps, never executing it again",
     async () => {
       const port = 14977;
       const issuer = `http://localhost:${port}`;
@@ -194,7 +194,7 @@ describe("a lifecycle transition survives an abrupt process exit (@spec status#l
       const missionId = first.ready.missionId as string;
       const eventsBefore = inspect(store, missionId, nonce).events;
 
-      const members = { mission_id: missionId, operation: "revoke", nonce };
+      const members = { mission_id: missionId, operation: "complete", nonce };
       const inFlight = lifecycleRequest(issuer, client, members).then(
         (answer) => ({ answered: true as const, answer }),
         () => ({ answered: false as const }),

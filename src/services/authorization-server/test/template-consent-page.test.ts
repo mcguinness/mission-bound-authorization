@@ -25,6 +25,7 @@ import {
   pinnedToCurrentContract,
   RESOURCE_CONTRACTS,
   TRUSTED_TOOL_CATALOGS,
+  USERS,
 } from "@mission/demo-data";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -67,6 +68,12 @@ beforeAll(async () => {
       "test-limit-3": heldPolicy("test-limit-3", { derivation_limit_ceiling: 3 }),
       "test-editable": EDITABLE,
     },
+    // @spec mission#approval-event (step 2) (D1497): the shipped approve-for
+    // sets, and Dana also approves for Bob, the demo template's Subject, so
+    // her consent reaches the authority-source activation check it is refused at.
+    approverApprovesFor: new Map(
+      USERS.map((u) => [u.sub, new Set(u.sub === "dana" ? [...u.approves_for, "bob"] : u.approves_for)]),
+    ),
   });
   server = as.provider.listen(PORT);
 });
@@ -171,7 +178,6 @@ describe("the human consent to a Mission Template (@spec mission-template#templa
       "At most 30 dispatches per minute.",
       "Each dispatched instance created under this consent establishes its own derivation limit from its own request, never above 3.",
       "This maximum is local to each dispatched instance: it is not a budget across the Missions this consent admits, their descendants, or their lifetimes.",
-      "The refreshes of an async delegation family are not counted against this limit.",
       "Each dispatched instance establishes and counts its own limit, so this consent admits up to 5 such limits at once, and more over time.",
     ]);
     // A Dispatch Policy stating no maximum: the rendering says none is guaranteed.
@@ -312,7 +318,10 @@ describe("the human consent to a Mission Template (@spec mission-template#templa
         constraints: { max_amount: { amount: "500.00", currency: "USD" }, vendors: ["acme"] },
       },
     ];
-    const res = await propose({ ...proposalBody(), ceiling: remit });
+    // Bob, holding the approver role, consents for Alice: the ceiling writes,
+    // so its Approver is not its Subject (D37, D1497).
+    const forAlice = { subjects: [{ iss: ISSUER, sub: "alice" }], agents: ["subagent-invoice-extractor"] };
+    const res = await propose({ ...proposalBody(), ceiling: remit, recipients: forAlice });
     const { proposal_id: id } = (await res.json()) as { proposal_id: string };
     expect(res.status).toBe(201);
     for (const headers of [loggedIn(id), trustedApprovalHeaders("bob", {}, null)]) {

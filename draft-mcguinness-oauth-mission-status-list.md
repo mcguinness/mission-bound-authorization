@@ -140,14 +140,17 @@ more expensive.
   "Response" and "Token Introspection Mission Projection"), so a
   consumer learns its index from the authoritative surface it
   already reads.
-- **Mapping.** VALID (0x00) reports `active`; SUSPENDED (0x02)
-  reports `suspended`; INVALID (0x01) reports `terminated`, with any
-  termination reason. A consumer treats any other value as non-active,
-  per the fail-safe rule. The list carries reliance bits only: which
-  termination reason and its references, and the state version stay
-  on the Status profile's authoritative surfaces, and a consumer that
-  observes a bit other than VALID re-establishes state there before
-  any further reliance.
+- **Mapping.** VALID (0x00) reports `active`; SUSPENDED (0x02) reports
+  `suspended`; INVALID (0x01) reports `terminated`, with any
+  termination reason. Where the issuer cannot establish a Mission's
+  current lifecycle state, it MUST publish the application-specific
+  value `0x03` for that Mission. This value establishes no lifecycle
+  transition or termination reason. A consumer treats any other value
+  as non-active, per the fail-safe rule. The list carries reliance
+  bits only: which termination reason and its references, and the
+  state version stay on the Status profile's authoritative surfaces,
+  and a consumer that observes a bit other than VALID re-establishes
+  state there before any further reliance.
 - **Freshness.** The Status List Token's `ttl` and `exp` are a
   published staleness bound: within them a VALID bit permits
   reliance exactly as a fresh Mission Status Response reporting

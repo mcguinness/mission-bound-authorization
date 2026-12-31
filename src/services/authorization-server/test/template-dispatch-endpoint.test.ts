@@ -28,6 +28,7 @@ import {
   DEV_SERVICE_TOKEN,
   DISPATCH_PROHIBITED_ACTIONS,
   PROGRESSIVE_PROFILE,
+  USERS,
 } from "@mission/demo-data";
 import {
   calculateJwkThumbprint,
@@ -52,6 +53,7 @@ import {
   unregisterIntentSubmissionEvidenceType,
 } from "../src/index.js";
 import { FAR_EXPIRES_AT } from "./relative-expiry.helper.js";
+import { actorClients } from "./actor-profiles.helper.js";
 
 const PORT = 14477;
 const ISSUER = `http://localhost:${PORT}`;
@@ -180,6 +182,7 @@ async function dispatch(params: {
   templateId: string;
   intent: string;
   dispatchEventId: string;
+  scope?: string;
   /** @spec mission#authority-proposal — the dispatcher's proposal on the
    *  standard authorization_details parameter of the dispatch grant. */
   authorizationDetails?: string;
@@ -193,6 +196,7 @@ async function dispatch(params: {
       template_id: params.templateId,
       mission_intent: params.intent,
       dispatch_event_id: params.dispatchEventId,
+      ...(params.scope ? { scope: params.scope } : {}),
       ...(params.authorizationDetails ? { authorization_details: params.authorizationDetails } : {}),
     },
     params.makeProof,
@@ -238,6 +242,10 @@ beforeAll(async () => {
         jwks: { keys: [schedulerJwk] },
         authorization_details_types: ["mission_resource_access"],
       },
+      // A listed Agent a Dispatch Policy selects, registered as a client
+      // issued refresh tokens: an instance's form is decided for its own
+      // client (D1411).
+      ...actorClients("agent-A1"),
     ],
     // @spec mission-template#the-mission-template, approval-governance#activation-policy-commitment
     // — deployment Dispatch Policies: each held snapshot (whose digest a
@@ -251,6 +259,12 @@ beforeAll(async () => {
       // (#1119): a Dispatch Policy stating the per-instance maximum.
       "test-limit-3": heldPolicy("test-limit-3", { derivation_limit_ceiling: 3 }),
     },
+    // @spec mission#approval-event (step 2) (D1497): the shipped approve-for
+    // sets, and Bob also approves for Dana, a known Subject, so a template Bob
+    // consents for Dana and Alice reaches the Dispatch's own recipient checks.
+    approverApprovesFor: new Map(
+      USERS.map((u) => [u.sub, new Set(u.sub === "bob" ? [...u.approves_for, "dana"] : u.approves_for)]),
+    ),
   });
   asServer = as.provider.listen(PORT);
   clientKey = (await importJWK(as.agentClientJwk as never, "ES256")) as CryptoKey;
@@ -413,7 +427,6 @@ describe("mission-dispatch grant at /token (@spec mission-template#dispatch)", (
     expect(body.disclosure?.derivation_limit).toEqual([
       "Each dispatched instance created under this consent establishes its own derivation limit from its own request, never above 3.",
       "This maximum is local to each dispatched instance: it is not a budget across the Missions this consent admits, their descendants, or their lifetimes.",
-      "The refreshes of an async delegation family are not counted against this limit.",
     ]);
     // A Dispatch Policy stating no maximum is disclosed as guaranteeing none.
     const unbounded = await createTemplateAdmin(readOnlyTemplateBody());
@@ -609,7 +622,9 @@ describe("mission-dispatch grant at /token (@spec mission-template#dispatch)", (
       ceiling: DERIVATION_POLICY.ceiling,
       dispatch_policy: { id: "wide-reconciliation", version: "1" },
       dispatchers: ["ap-agent"],
-      recipients: { subjects: [{ iss: ISSUER, sub: "bob" }], agents: ["subagent-invoice-extractor"] },
+      // Bob, holding the approver role, consents for Alice: the ceiling
+      // writes, so its Approver is not its Subject (D37, D1497).
+      recipients: { subjects: [{ iss: ISSUER, sub: "alice" }], agents: ["subagent-invoice-extractor"] },
       per_instance_lifetime_s: 900,
       max_active: 5,
       rate_per_min: 30,
@@ -649,12 +664,24 @@ describe("mission-dispatch grant at /token (@spec mission-template#dispatch)", (
     expect(as.templateStore.dispatchesSince(template_id, "1970-01-01T00:00:00.000Z")).toBe(0);
   });
 
-  it("recipient_not_allowed: the established Subject (the template's approver) is not in recipients.subjects (@spec mission-template#the-mission-template)", async () => {
+  it("recipient_not_allowed: a template listing several Subjects establishes no Subject, so its Dispatch is refused (@spec mission-template#the-mission-template, D1498)", async () => {
+    // A sole listed Subject is the instance's Subject (D1497); with several,
+    // the Mission Issuer establishes none and never falls back to the
+    // Approver (D1498). Bob, the Approver, is listed first, beside alice he
+    // approves for: a fallback to the Approver, or to the first listed, would
+    // dispatch the read-only instance for Bob.
     const created = await createTemplateAdmin({
       ...readOnlyTemplateBody(),
-      recipients: { subjects: [{ iss: ISSUER, sub: "carol" }], agents: ["subagent-invoice-extractor"] },
+      recipients: {
+        subjects: [
+          { iss: ISSUER, sub: "bob" },
+          { iss: ISSUER, sub: "alice" },
+        ],
+        agents: ["subagent-invoice-extractor"],
+      },
     });
     const { template_id } = (await created.json()) as { template_id: string };
+    expect(created.status, template_id).toBe(201);
     const missionsBefore = as.kernel.allMissions().length;
     const res = await dispatch({ templateId: template_id, intent: readOnlyIntent(), dispatchEventId: "evt-subject" });
     const body = (await res.json()) as { mission_denial_reason?: string };
@@ -800,7 +827,9 @@ describe("a Dispatch never grants a prohibited class, one witness per predicate 
       ceiling: DERIVATION_POLICY.ceiling,
       dispatch_policy: { id: "wide-reconciliation", version: "1" },
       dispatchers: ["ap-agent"],
-      recipients: { subjects: [{ iss: ISSUER, sub: "bob" }], agents: ["subagent-invoice-extractor"] },
+      // Bob, holding the approver role, consents for Alice: the ceiling
+      // writes, so its Approver is not its Subject (D37, D1497).
+      recipients: { subjects: [{ iss: ISSUER, sub: "alice" }], agents: ["subagent-invoice-extractor"] },
       per_instance_lifetime_s: 900,
       max_active: 5,
       rate_per_min: 30,
@@ -906,6 +935,23 @@ describe("Dispatch idempotency at /token (@spec mission-template#dispatch, missi
     const created = await createTemplateAdmin(readOnlyTemplateBody());
     return ((await created.json()) as { template_id: string }).template_id;
   };
+
+  it("binds Dispatch recovery to the requested scope including omission", async () => {
+    const input = { templateId: await newTemplate(), intent: readOnlyIntent(), dispatchEventId: "evt-scope" };
+    const first = await dispatch(input);
+    const delivered = await first.json() as { mission_id: string; mission_intent_hash: string; mission_subject: { iss: string; sub: string } };
+    expect(delivered.mission_intent_hash).toMatch(/^sha-256:/);
+    expect(delivered.mission_subject).toMatchObject({ iss: ISSUER, sub: expect.any(String) });
+    expect(first.status, JSON.stringify(delivered)).toBe(200);
+    const retry = await dispatch({ ...input, scope: "invoice.read" });
+    expect(retry.status).toBe(400);
+    expect(await retry.json()).toMatchObject({ error: "invalid_request" });
+    expect(await (await dispatch(input)).json()).toMatchObject({
+      mission_id: delivered.mission_id,
+      mission_intent_hash: delivered.mission_intent_hash,
+      mission_subject: delivered.mission_subject,
+    });
+  });
 
   it("a completed Dispatch recovers before evidence re-verification; a new Dispatch still verifies", async () => {
     failVerification = false;
@@ -1128,7 +1174,7 @@ describe("a Dispatch retry recovers its delivery (@spec mission-template#grant-t
     mission_expires_at?: string;
     authorization_details?: Array<{ resource: string; actions: string[] }>;
     error?: string;
-    mission_error?: string;
+    mission_error?: string; mission_refusal?: string;
   };
   const send = async (templateId: string, dispatchEventId: string): Promise<{ status: number; body: TokenBody; cacheControl: string | null }> => {
     const res = await dispatch({ templateId, intent: readOnlyIntent(), dispatchEventId });
@@ -1206,14 +1252,15 @@ describe("a Dispatch retry recovers its delivery (@spec mission-template#grant-t
   it.each([
     ["suspended", "suspend", "suspended"],
     ["revoked", "revoke", "revoked"],
-  ] as const)("a retry against an instance %s after its Dispatch is refused by the instance's own gate: invalid_grant, no token, nothing counted", async (_label, op, missionError) => {
+  ] as const)("a retry against an instance %s after its Dispatch is refused by the instance's own gate: invalid_grant when ended, mission_refused when suspended, no token, nothing counted", async (_label, op, missionError) => {
     const { templateId, evt, id } = await dispatched();
     as.kernel.transition(id, op);
 
     const [retry, issued] = await issuedDuring(() => send(templateId, evt));
     expect(retry.status, JSON.stringify(retry.body)).toBe(400);
-    expect(retry.body.error).toBe("invalid_grant");
-    expect(retry.body.mission_error).toBe(missionError);
+    expect(retry.body.error).toBe(missionError === "suspended" ? "mission_refused" : "invalid_grant");
+    expect(retry.body.mission_error).toBe(missionError === "suspended" ? undefined : missionError);
+    expect(retry.body.mission_refusal).toBe(missionError === "suspended" ? missionError : undefined);
     expect(retry.body.access_token).toBeUndefined();
     expect(issued).toBe(0);
     expect(as.kernel.get(id)?.derivation_count).toBe(1);

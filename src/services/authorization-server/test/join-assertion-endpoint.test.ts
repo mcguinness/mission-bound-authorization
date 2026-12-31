@@ -593,6 +593,9 @@ function heldService(kernel: MissionKernel, hooks: Hooks, enrolled: (clientId: s
     },
     get: (id: string) => kernel.get(id),
     nowDate: () => kernel.nowDate(),
+    // The enrollment read (Stage 4 W4-1): the effective set, under the deployment's registrations.
+    effectiveAuthoritySet: (record: MissionRecord) => kernel.effectiveAuthoritySet(record),
+    deploymentTypes: () => kernel.deploymentTypes(),
     joinEvidence: kernel.joinEvidence,
     signJoinAssertion: async (...args: Parameters<MissionKernel["signJoinAssertion"]>) => {
       await hooks.sign?.();

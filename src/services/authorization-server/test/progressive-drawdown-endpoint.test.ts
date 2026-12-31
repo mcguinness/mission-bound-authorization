@@ -36,22 +36,25 @@ import { type Server } from "node:http";
 import {
   RESOURCE_CONTRACTS,
   APPROVAL_FLOOR,
+  AUTHORITY_SOURCES,
   contractsRequiring,
   CANONICAL_RESOURCE,
   DERIVATION_POLICY,
   loadProgressiveProfile,
   PROGRESSIVE_PROFILE,
   TRUSTED_TOOL_CATALOGS,
+  USERS,
 } from "@mission/demo-data";
 import {
   authorityHash,
   capabilitySourceDigest,
   computeAnchor,
   extractMcpToolDefinition,
+  intentHash,
   type JsonValue,
   ResourceContractDeclarations,
 } from "@mission/core";
-import { type CryptoKey, decodeJwt, exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
+import { calculateJwkThumbprint, type CryptoKey, decodeJwt, exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
 import type { RegisteredActivationPolicy } from "../src/kernel/activation-policy.js";
@@ -61,6 +64,7 @@ import {
   assembledCeilingOffer,
   ceilingAuthorityLeftUndrawn,
   consentCeiling,
+  consentedCeilingEntries,
   drawdownRulesOf,
   type ProgressiveDrawdownOptions,
   progressiveFromProfile,
@@ -74,10 +78,11 @@ import {
   createChildMission,
   type DischargeAuthorityPolicy,
   entryDigest,
+  GateError,
   recheckApprovalGovernanceRecord,
 } from "../src/index.js";
 import { DEFERRED_GRANT_TYPE } from "../src/kernel/deferred.js";
-import { aiAgents } from "./actor-profiles.helper.js";
+import { actorClients, aiAgents } from "./actor-profiles.helper.js";
 import { commitAtNextIssue, expectFenceRefusal } from "./release-fence.helper.js";
 
 const PORT = 14839;
@@ -118,10 +123,13 @@ const REDIRECT_URI = "http://localhost:9999/cb";
 const RESOURCE = CANONICAL_RESOURCE;
 const FAR_EXP = "2027-01-01T00:00:00Z";
 const SECOND_CLIENT = "agent-A1";
+/** A TEST-ONLY public client of the acme-people source that draws down its own Mission (D1480 KF3). */
+const PUBLIC_CLIENT = "drawdown-public-agent";
 
 type DpopKeys = { privateKey: CryptoKey; publicKey: CryptoKey };
 /** An authenticating client: its id, its private_key_jwt key and kid, and its DPoP key. */
-type Client = { id: string; kid: string; key: CryptoKey; dpop: DpopKeys };
+/** A Mission client: `key` signs its private_key_jwt assertion; null for a public client (`none`). */
+type Client = { id: string; kid: string; key: CryptoKey | null; dpop: DpopKeys };
 
 let as: BuiltAs;
 let asOff: BuiltAs;
@@ -137,6 +145,7 @@ let apClassified: Client;
 let apContract: Client;
 let asContract: BuiltAs;
 let second: Client;
+let publicClient: Client;
 let verifierSeq = 0;
 const commits: LifecycleCommit[] = [];
 /** Each assembly's trusted browser approval login store, by issuer. */
@@ -210,6 +219,11 @@ const DISCHARGE_AUTHORITY: DischargeAuthorityPolicy = {
 const FULL_CEILING = DERIVATION_POLICY.ceiling.filter((e) => e.resource === RESOURCE) as unknown as AuthorityEntry[];
 /** Only the read entry of that ceiling. */
 const READ_CEILING = FULL_CEILING.slice(0, 1);
+/** FULL_CEILING with `n` in its first entry's capability_sources, as a member and nested in arrays and objects (#2096). */
+const holdingNumber = (n: number): AuthorityEntry[] =>
+  FULL_CEILING.map((e, i) =>
+    i === 0 ? ({ ...e, capability_sources: [{ weight: n }, { a: [{ b: [0, n] }] }] } as unknown as AuthorityEntry) : e,
+  );
 /** The derivation policy's entry on the SaaS resource, which the RAS is authoritative for. */
 const SAAS_ENTRY = DERIVATION_POLICY.ceiling.find((e) =>
   e.actions.includes("ledger:vendor.read"),
@@ -251,7 +265,17 @@ async function clientAssertion(client: Client, issuer: string): Promise<string> 
     .setIssuedAt()
     .setExpirationTime("2m")
     .setJti(crypto.randomUUID())
-    .sign(client.key);
+    .sign(client.key as CryptoKey);
+}
+
+/** The client's authentication: its private_key_jwt assertion, or a public client's identifier alone. */
+async function clientAuth(client: Client, issuer: string): Promise<Record<string, string>> {
+  return client.key === null
+    ? { client_id: client.id }
+    : {
+        client_assertion: await clientAssertion(client, issuer),
+        client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      };
 }
 
 async function dpopProof(client: Client, htu: string, extra: Record<string, unknown> = {}): Promise<string> {
@@ -275,8 +299,7 @@ async function tokenRequest(
       headers: { "content-type": "application/x-www-form-urlencoded", dpop: await dpopProof(client, htu, extra) },
       body: new URLSearchParams({
         ...params,
-        client_assertion: await clientAssertion(client, issuer),
-        client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+        ...(await clientAuth(client, issuer)),
       }).toString(),
     });
   let res = await send();
@@ -346,6 +369,8 @@ type IssueOptions = {
   parExtra?: Record<string, string>;
   /** The ceiling the decision posts, where it differs from the offer: the page's rendering of it. */
   decided?: CeilingDecision;
+  /** The decision's JSON text as posted, from the text the case would post (#2096). */
+  decisionText?: (text: string) => string;
 };
 
 /** PAR, the Approver's decision on the page rendered to them, and the redirect to the client: its code, or its error. */
@@ -376,8 +401,7 @@ async function authorize(
       mission_intent: intentJson("Pay Acme invoices", opts.intentExtra),
       authorization_details: JSON.stringify(opts.proposal ?? authority(actions)),
       ...opts.parExtra,
-      client_assertion: await clientAssertion(client, issuer),
-      client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      ...(await clientAuth(client, issuer)),
     }).toString(),
   });
   const parBody = (await par.json()) as { request_uri: string };
@@ -396,7 +420,9 @@ async function authorize(
     method: "POST",
     redirect: "manual",
     headers: { ...decideHeaders, "content-type": "application/json" },
-    body: JSON.stringify({ decision: "approve", render_revision, ...((opts.decided ?? renderedOfferOf(issuer, ceiling)) ?? {}) }),
+    body: (opts.decisionText ?? ((text: string) => text))(
+      JSON.stringify({ decision: "approve", render_revision, ...((opts.decided ?? renderedOfferOf(issuer, ceiling)) ?? {}) }),
+    ),
   });
   storeCookies(res, jar);
   location = res.headers.get("location") as string;
@@ -456,7 +482,19 @@ function expansionParams(
   };
 }
 
-type Completed = { access_token: string; mission_id: string; mission_expires_at?: string; error?: string };
+type Completed = { access_token: string; issued_token_type?: string; refresh_token?: string; mission_id: string; mission_expires_at?: string; error?: string };
+
+/** The AS's stored record of a refresh token it issued. */
+async function storedRefreshToken(
+  refreshToken: string,
+): Promise<{ grantId?: string; clientId?: string; jkt?: string } | undefined> {
+  return (await as.provider.RefreshToken.find(refreshToken)) as never;
+}
+
+/** A refresh of a Mission's grant lineage as `client`, under its DPoP key. */
+async function refreshLineage(refreshToken: string, client: Client = ap): Promise<Response> {
+  return tokenRequest({ grant_type: "refresh_token", refresh_token: refreshToken }, client);
+}
 
 /** Expand and expect a synchronous drawdown: the 200 body. */
 async function drawdown(
@@ -530,7 +568,17 @@ beforeAll(async () => {
       jwks: { keys: [secondJwk] },
       authorization_details_types: ["mission_resource_access"],
     },
+    {
+      client_id: PUBLIC_CLIENT,
+      client_name: "A public Mission client of the acme-people source (D1480 KF3)",
+      grant_types: ["authorization_code", "refresh_token", TOKEN_EXCHANGE_GRANT_TYPE],
+      response_types: ["code"],
+      redirect_uris: [REDIRECT_URI],
+      token_endpoint_auth_method: "none",
+      authorization_details_types: ["mission_resource_access"],
+    },
   ];
+  publicClient = { id: PUBLIC_CLIENT, kid: "", key: null, dpop: await generateKeyPair("ES256", { extractable: true }) };
   as = await buildAuthorizationServer({
     issuer: ISSUER,
     approvalSessions: approvalSessions.get(ISSUER) as ApprovalSessionStore,
@@ -538,7 +586,23 @@ beforeAll(async () => {
     actorProfiles: aiAgents("subagent-extractor"),
     dischargeAuthority: DISCHARGE_AUTHORITY,
     onLifecycleCommit: (c) => commits.push(c),
-    testClients,
+    // The child actor, registered as a client issued refresh tokens (D1411).
+    testClients: [...testClients, ...actorClients("subagent-extractor")],
+    // The public client is a client of Alice's delegated source, as ap-agent is.
+    // Dana, who holds the approver role, may activate it and approves for
+    // Alice here, so a write-bearing re-consent has a distinct, authorized
+    // Approver other than the fixture's Bob (D37, D1497). Carol approves for
+    // another Subject only.
+    approverApprovesFor: new Map([
+      ...USERS.map((u) => [u.sub, new Set(u.sub === "dana" ? [...u.approves_for, "alice"] : u.approves_for)] as const),
+      ["carol", new Set(["agt_ledger_reconciler"])] as const,
+    ]),
+    authoritySources: {
+      ...AUTHORITY_SOURCES,
+      entries: AUTHORITY_SOURCES.entries.map((e) =>
+        e.id === "acme-people" ? { ...e, clients: [...(e.clients ?? []), PUBLIC_CLIENT], activators: [...e.activators, "dana"] } : e,
+      ),
+    },
     progressive: PROGRESSIVE,
     // A trusted headless approval service may decide an expansion deferral (#1558).
     allowHeadlessAdjudication: true,
@@ -661,8 +725,7 @@ async function approvalPage(issuer: string, client: Client, intentExtra: Record<
       login_hint: "alice",
       mission_intent: intentJson("Pay Acme invoices", intentExtra),
       authorization_details: JSON.stringify(authority(["payments:invoice.read"])),
-      client_assertion: await clientAssertion(client, issuer),
-      client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      ...(await clientAuth(client, issuer)),
     }).toString(),
   });
   const parBody = (await par.json()) as { request_uri: string };
@@ -890,6 +953,54 @@ describe("ceiling consent (@spec progressive#progressive-authorization)", () => 
     }
   });
 
+  it("refuses an offered or consented ceiling holding a number beyond the binary64 range with invalid_authorization_details, as a proposal's text is refused, committing nothing; finite numbers, rounded on parse or not, are committed as parsed (@spec progressive#progressive-authorization, commitments#authority-commitment, #2096)", () => {
+    const at = "2026-12-01T00:00:00.000Z"; // date-literal: controlled-clock
+    for (const n of [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      const refusal = (consent: CeilingDecision) => {
+        try {
+          return consentCeiling(ISSUER, POLICIES, consent, at);
+        } catch (e) {
+          return e;
+        }
+      };
+      for (const consent of [{ authority_ceiling: holdingNumber(n) }, { ...ceilingOf(), authority_ceiling: holdingNumber(n) }]) {
+        const refused = refusal(consent);
+        expect(refused, String(n)).toBeInstanceOf(IntentError);
+        expect((refused as IntentError).code).toBe("invalid_authorization_details");
+        expect((refused as IntentError).message).toBe("authorization_details is not I-JSON: a number is beyond the binary64 range");
+        // The offered ceiling is read by the same check before the page renders it.
+        expect(() => consentedCeilingEntries(consent)).toThrowError(refused as IntentError);
+      }
+    }
+    // 2^53 + 1 is written 9007199254740992 once parsed, and 1.0000000000000001 is 1.
+    for (const n of [1.5, -2, 9007199254740992, 1]) {
+      const committed = consentCeiling(ISSUER, POLICIES, { authority_ceiling: holdingNumber(n) }, at);
+      expect((committed.authority_ceiling[0] as unknown as { capability_sources: unknown }).capability_sources).toEqual([
+        { weight: n },
+        { a: [{ b: [0, n] }] },
+      ]);
+    }
+  });
+
+  it("a deployment offer holding a number beyond the binary64 range is refused 400 invalid_authorization_details before the approval page renders it, so no approval consents its re-serialization (#2096)", async () => {
+    await expect(authorize(READ, { ...ceilingOf(), authority_ceiling: holdingNumber(Number.POSITIVE_INFINITY) })).rejects.toThrow(
+      /no approval rendering for .*: 400 .*"error":"invalid_authorization_details".*beyond the binary64 range/,
+    );
+  });
+
+  it("a decision consenting the rendered ceiling with a number beyond the binary64 range in place of one it rendered is refused invalid_authorization_details, creating no Mission (#2096)", async () => {
+    const before = as.kernel.allMissions().length;
+    const { redirect } = await authorize(READ, { ...ceilingOf(), authority_ceiling: holdingNumber(7) }, {
+      decisionText: (text) => {
+        expect(text).toContain('"weight":7');
+        return text.replace('"weight":7', '"weight":1e400');
+      },
+    });
+    expect(redirect.searchParams.get("error"), redirect.toString()).toBe("invalid_authorization_details");
+    expect(redirect.searchParams.get("code")).toBeNull();
+    expect(as.kernel.allMissions().length).toBe(before);
+  });
+
   // @spec progressive#progressive-authorization (D572): client input alone
   // never establishes the consent; only the approval surface does.
   const CLIENT_CEILING = {
@@ -957,9 +1068,25 @@ describe("policy-adjudicated drawdown (@spec progressive#in-ceiling-expansion)",
     const successor = as.kernel.get(body.mission_id) as MissionRecord;
     expect(successor.id).toBe(delivers);
     expect(body.mission_expires_at).toBe(successor.expires_at);
+    // Section 2.2.1 of RFC 8693 (#2095): the completing token exchange response.
+    expect(body.issued_token_type).toBe("urn:ietf:params:oauth:token-type:access_token");
     expect(successor.state).toBe("active");
     expect(successor.predecessor).toBe(pred.missionId);
     expect(as.kernel.get(pred.missionId)?.termination).toMatchObject({ reason: "superseded", successor: successor.id });
+    // D1480 KF3 (reference audit policy): the supersession records the
+    // requesting client apart from the ceiling's consenting Approver, the
+    // party accountable for the approval decision the policy applied.
+    expect(as.kernel.transitionAttributions(pred.missionId)).toEqual([
+      {
+        version: predecessor.version + 1,
+        operation: "supersede",
+        cause: "request",
+        actingParty: { id: "ap-agent", kind: "client" },
+        authorizedBy: JSON.stringify(predecessor.approval_basis.consent_principal),
+        committedAt: expect.any(String),
+      },
+    ]);
+    expect(predecessor.approval_basis.consent_principal.sub).not.toBe("ap-agent");
     const op = as.creationIdempotency.find("ap-agent", crid);
     expect(op?.state).toBe("completed");
     expect(op?.missionId).toBe(successor.id);
@@ -979,10 +1106,8 @@ describe("policy-adjudicated drawdown (@spec progressive#in-ceiling-expansion)",
     expect(successor.drawdown_count).toBe(1);
     expect(activatingCommits(successor.id)).toHaveLength(1);
 
-    // @spec mission#grant-binding-related (#1590): the successor's internal grant is its own,
-    // distinct from the predecessor's, and each still resolves to its own Mission. These witness
-    // isolation of the AS's records, not a protocol lineage: the response carries only an access token.
-    expect((body as { refresh_token?: string }).refresh_token).toBeUndefined();
+    // @spec mission#grant-binding-related (#1590): the successor's grant is its own, distinct
+    // from the predecessor's, and each still resolves to its own Mission.
     const predGrant = predecessor.grant_id as string;
     const successorGrant = successor.grant_id as string;
     expect(predGrant).toBeTruthy();
@@ -992,6 +1117,41 @@ describe("policy-adjudicated drawdown (@spec progressive#in-ceiling-expansion)",
     expect(as.kernel.findByGrant(predGrant)?.id).toBe(pred.missionId);
     expect(as.kernel.findByGrant(successorGrant)?.id).toBe(successor.id);
     expect(as.kernel.missionBoundGrants.resolve(successorGrant)?.missionId).toBe(successor.id);
+    // @spec progressive#in-ceiling-expansion, expansion#completion-modes, mission-base#token-response
+    // (#2095, owner ruling D1379): the synchronous completion starts the successor's own grant
+    // lineage, so it carries the lineage's first refresh token, stored under the successor's grant
+    // (never the predecessor's) and bound to the client's DPoP key; a refresh with it issues
+    // under the successor.
+    expect(typeof body.refresh_token).toBe("string");
+    const stored = await storedRefreshToken(body.refresh_token as string);
+    expect(stored?.grantId).toBe(successorGrant);
+    // The lineage's provider Grant lives until the successor's expires_at.
+    const successorEnd = Math.ceil(Date.parse(successor.expires_at) / 1000);
+    expect(((await as.provider.Grant.find(successorGrant)) as { exp?: number } | undefined)?.exp).toBe(successorEnd);
+    expect(stored?.clientId).toBe("ap-agent");
+    expect(stored?.jkt).toBe(await calculateJwkThumbprint(await exportJWK(ap.dpop.publicKey)));
+    const refreshed = await refreshLineage(body.refresh_token as string);
+    const rb = (await refreshed.json()) as { access_token?: string };
+    expect(refreshed.status, JSON.stringify(rb)).toBe(200);
+    expect(decodeJwt(rb.access_token as string).mission).toMatchObject({ id: successor.id, predecessor: pred.missionId });
+  });
+
+  it("a public client's drawdown is recorded as the token holder, by its client identifier with no authentication claimed, apart from the ceiling's consenting Approver (D1480 KF3)", async () => {
+    const pred = await issueMission(READ, ceilingOf(), { client: publicClient });
+    const predecessor = as.kernel.get(pred.missionId) as MissionRecord;
+    expect(predecessor.client_id).toBe(PUBLIC_CLIENT);
+    const body = await drawdown(pred.accessToken, crypto.randomUUID(), READ_LIST, publicClient);
+    expect(as.kernel.get(pred.missionId)?.termination).toMatchObject({ reason: "superseded", successor: body.mission_id });
+    expect(as.kernel.transitionAttributions(pred.missionId)).toEqual([
+      {
+        version: predecessor.version + 1,
+        operation: "supersede",
+        cause: "request",
+        actingParty: { id: PUBLIC_CLIENT, kind: "token-holder" },
+        authorizedBy: JSON.stringify(predecessor.approval_basis.consent_principal),
+        committedAt: expect.any(String),
+      },
+    ]);
   });
 
   it("keeps the predecessor's subject and authority_source on the successor", async () => {
@@ -1002,6 +1162,21 @@ describe("policy-adjudicated drawdown (@spec progressive#in-ceiling-expansion)",
     expect(successor.subject).toEqual(predecessor.subject);
     expect(successor.authority_source).toEqual(predecessor.authority_source);
     expect(successor.client_id).toBe(predecessor.client_id);
+  });
+
+  it("the completing response confirms the successor's own Intent and Subject, never the predecessor's Intent, and its lost-response retry carries the same members (@spec mission-intent#confirming, mission-approval-ceremony#confirming, #2095)", async () => {
+    const pred = await issueMission(READ, ceilingOf());
+    const predecessor = as.kernel.get(pred.missionId) as MissionRecord;
+    const crid = crypto.randomUUID();
+    const body = (await drawdown(pred.accessToken, crid, READ_LIST)) as Record<string, unknown>;
+    const successor = as.kernel.get(body.mission_id as string) as MissionRecord;
+    expect(body.mission_intent_hash).toBe(intentHash(ISSUER, successor.intent as unknown as JsonValue));
+    expect(body.mission_intent_hash).not.toBe(intentHash(ISSUER, predecessor.intent as unknown as JsonValue));
+    expect(body.mission_subject).toEqual({ iss: ISSUER, sub: successor.subject.sub });
+    const retried = (await drawdown(pred.accessToken, crid, READ_LIST)) as Record<string, unknown>;
+    expect(retried.mission_id).toBe(body.mission_id);
+    expect(retried.mission_intent_hash).toBe(body.mission_intent_hash);
+    expect(retried.mission_subject).toEqual(body.mission_subject);
   });
 
   it("a source narrowed since the predecessor's approval refuses the drawdown at its commit: no successor, nothing superseded, nothing reserved", async () => {
@@ -1053,6 +1228,47 @@ describe("policy-adjudicated drawdown (@spec progressive#in-ceiling-expansion)",
     expect(as.kernel.allMissions().length).toBe(before);
     expect(as.kernel.get(pred.missionId)?.state).toBe("terminated");
     expect(as.creationIdempotency.find("ap-agent", crid)).toBeUndefined();
+  });
+
+  it("a predecessor whose stored lifecycle becomes unreadable between adjudication and the commit is refused 503 temporarily_unavailable with neither Mission member and no reconciliation status, creating, superseding and reserving nothing; once readable, the same creation_request_id completes (@spec mission-base#gating, expansion#reconciliation, #2095, D1378)", async () => {
+    const pred = await issueMission(READ, ceilingOf());
+    // The approval fixture's session runs on the real clock; the drawdowns
+    // run at a fixed instant, one second after the predecessor's token.
+    await atInstant(((decodeJwt(pred.accessToken).iat as number) + 1) * 1000, async () => {
+      const crid = crypto.randomUUID();
+      const before = as.kernel.allMissions().length;
+      // The live-children check runs inside adjudication, after the predecessor was read active.
+      const find = as.kernel.findChildren.bind(as.kernel);
+      let corrupted = false;
+      const racing = vi.spyOn(as.kernel, "findChildren").mockImplementation((id) => {
+        const out = find(id);
+        if (id === pred.missionId && !corrupted) {
+          corrupted = true;
+          as.kernel.db.prepare("UPDATE missions SET state = 'terminated', termination_json = ? WHERE id = ?").run("{not json", id);
+        }
+        return out;
+      });
+      let res: Response;
+      try {
+        res = await tokenRequest(expansionParams(pred.accessToken, crid, READ_LIST));
+      } finally {
+        racing.mockRestore();
+        as.kernel.db.prepare("UPDATE missions SET state = 'active', termination_json = NULL WHERE id = ?").run(pred.missionId);
+      }
+      expect(corrupted).toBe(true);
+      const body = (await res.json()) as Record<string, unknown>;
+      expect(res.status, JSON.stringify(body)).toBe(503);
+      expect(body.error).toBe("temporarily_unavailable");
+      expect(res.headers.get("retry-after")).not.toBeNull();
+      for (const member of ["mission_error", "mission_refusal", "mission_expansion_status", "access_token"]) {
+        expect(body, member).not.toHaveProperty(member);
+      }
+      expect(as.kernel.allMissions().length).toBe(before);
+      expect(as.kernel.get(pred.missionId)?.termination).toBeUndefined();
+      expect(as.creationIdempotency.find("ap-agent", crid)).toBeUndefined();
+      const completed = await drawdown(pred.accessToken, crid, READ_LIST);
+      expect(as.kernel.get(completed.mission_id)?.predecessor).toBe(pred.missionId);
+    });
   });
 
   it("a containment committed after adjudication and before the activating commit fails the completion: the successor restores no contained capability", async () => {
@@ -1144,6 +1360,67 @@ describe("policy-adjudicated drawdown (@spec progressive#in-ceiling-expansion)",
   });
 });
 
+/** Run `request` with Date fixed at `atMs` (D1091). */
+async function atInstant<T>(atMs: number, request: () => Promise<T>): Promise<T> {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(atMs);
+  try {
+    return await request();
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+describe("a policy drawdown under a declared authority dependency (@spec runtime#input-authority-dependency, mission-base#gating, progressive#in-ceiling-expansion, #2095, D1378)", () => {
+  it.each([
+    ["withdrawn", 400, "invalid_request"],
+    ["stale", 503, "temporarily_unavailable"],
+  ] as const)(
+    "a %s dependency refuses the drawdown %i %s with neither Mission member before anything is created: the predecessor stays active and unsuperseded, nothing is reserved, and the same creation_request_id then completes",
+    async (failure, status, error) => {
+      // The approval fixture's session runs on the real clock; the exchanges
+      // run at a fixed instant, one second after the predecessor's token.
+      const pred = await issueMission(READ, ceilingOf());
+      await atInstant(((decodeJwt(pred.accessToken).iat as number) + 1) * 1000, async () => {
+        const crid = crypto.randomUUID();
+        const before = as.kernel.allMissions().length;
+        const version = as.kernel.get(pred.missionId)?.version;
+        // The Subject's dependency fails for every Mission it governs: the
+        // predecessor and the successor that would inherit its Subject,
+        // client and authority source.
+        const refuse = (id: string): never => {
+          throw new GateError("authority_dependency", `mission ${id}: injected: the dependency is ${failure}`, failure);
+        };
+        const active = vi.spyOn(as.kernel, "gateActive").mockImplementation(refuse);
+        const derivation = vi.spyOn(as.kernel, "gateDerivation").mockImplementation(refuse);
+        let res: Response;
+        try {
+          res = await tokenRequest(expansionParams(pred.accessToken, crid, READ_LIST));
+        } finally {
+          active.mockRestore();
+          derivation.mockRestore();
+        }
+        const body = (await res.json()) as Record<string, unknown>;
+        expect(res.status, JSON.stringify(body)).toBe(status);
+        expect(body.error).toBe(error);
+        expect(res.headers.get("retry-after") !== null).toBe(status === 503);
+        for (const member of ["mission_error", "mission_refusal", "access_token", "mission_id"]) {
+          expect(body, member).not.toHaveProperty(member);
+        }
+        expect(as.kernel.allMissions().length).toBe(before);
+        expect(as.kernel.get(pred.missionId)?.state).toBe("active");
+        expect(as.kernel.get(pred.missionId)?.termination).toBeUndefined();
+        expect(as.kernel.get(pred.missionId)?.version).toBe(version);
+        expect(as.creationIdempotency.find("ap-agent", crid)).toBeUndefined();
+
+        const completed = await drawdown(pred.accessToken, crid, READ_LIST);
+        expect(as.kernel.get(completed.mission_id)?.predecessor).toBe(pred.missionId);
+        expect(as.kernel.get(pred.missionId)?.termination?.reason).toBe("superseded");
+      });
+    },
+  );
+});
+
 describe("approval_event_id per drawdown reservation (@spec progressive#in-ceiling-expansion, approval-governance#standing-consent-bases)", () => {
   it("each drawdown in a chain records its own approval_event_id, never the ceiling consent's, with approved_at the ceiling consent instant", async () => {
     const root = await issueMission(READ, ceilingOf());
@@ -1177,6 +1454,35 @@ describe("approval_event_id per drawdown reservation (@spec progressive#in-ceili
     expect(activatingCommits(first.mission_id)).toHaveLength(1);
     // @spec progressive#audit-linkage (#1438): the recovery counts nothing again.
     expect(as.kernel.get(first.mission_id)?.drawdown_count).toBe(1);
+    // ... and records no second supersession (D1480 KF3).
+    expect(as.kernel.transitionAttributions(pred.missionId)).toHaveLength(1);
+  });
+
+  it("a drawdown whose supersession cannot be attributed commits nothing: no successor, the predecessor active, nothing reserved; the same creation_request_id then completes with one attribution (D1480 KF3)", async () => {
+    const pred = await issueMission(READ, ceilingOf());
+    const predecessor = as.kernel.get(pred.missionId) as MissionRecord;
+    const crid = crypto.randomUUID();
+    const before = as.kernel.allMissions().length;
+    as.kernel.db.exec("CREATE TEMP TRIGGER test_refuse_drawdown_attribution BEFORE INSERT ON mission_transition_attributions WHEN NEW.operation = 'supersede' BEGIN SELECT RAISE(ABORT, 'attribution fault'); END");
+    let res: Response;
+    try {
+      res = await tokenRequest(expansionParams(pred.accessToken, crid, READ_LIST));
+    } finally {
+      as.kernel.db.exec("DROP TRIGGER test_refuse_drawdown_attribution");
+    }
+    const body = (await res.json()) as Record<string, unknown>;
+    // The fault aborts the creation transaction; the retry below shows it was the injected one.
+    expect({ status: res.status, error: body.error }).toEqual({ status: 500, error: "server_error" });
+    expect(body).not.toHaveProperty("access_token");
+    expect(as.kernel.allMissions().length).toBe(before);
+    expect(as.kernel.get(pred.missionId)).toEqual(predecessor);
+    expect(as.kernel.transitionAttributions(pred.missionId)).toEqual([]);
+    expect(as.creationIdempotency.find("ap-agent", crid)?.state).not.toBe("completed");
+    const completed = await drawdown(pred.accessToken, crid, READ_LIST);
+    expect(as.kernel.get(pred.missionId)?.termination).toMatchObject({ reason: "superseded", successor: completed.mission_id });
+    expect(as.kernel.transitionAttributions(pred.missionId)).toMatchObject([
+      { version: predecessor.version + 1, operation: "supersede", actingParty: { id: "ap-agent", kind: "client" } },
+    ]);
   });
 
   it("drawdown_count counts committed policy-adjudicated drawdowns, and each successor's adjudication names the drawdown policy evaluated", async () => {
@@ -1383,6 +1689,9 @@ describe("ceiling re-consent (@spec progressive#ceiling-reconsent, progressive#c
   // The ceiling was consented by the fixture Approver (bob); the Subject, also an
   // activator of the source, approves the expansion: a different Approver.
   const ALICE = { iss: ISSUER, sub: "alice" };
+  // A write-bearing re-consent needs an Approver who is not the Subject and
+  // holds the approver role (D37, D1497): Dana, distinct from the fixture's Bob.
+  const DANA = { iss: ISSUER, sub: "dana" };
 
   it("without a re-consent, a human-approved successor keeps the ceiling, its consent instant, consenting Approver and policy commitment; authority approved beyond the ceiling stays outside it", async () => {
     const root = await issueMission(READ, ceilingOf("drawdown-std", READ_CEILING));
@@ -1418,6 +1727,22 @@ describe("ceiling re-consent (@spec progressive#ceiling-reconsent, progressive#c
       activation: { policy_id: "drawdown-std", policy_version: "1" },
     });
     expect(s2.drawdown_count).toBe((rootRecord.drawdown_count ?? 0) + 1);
+    // D1480 KF3 (reference audit policy): each supersession names the
+    // requesting client and, apart from it, the party accountable for the
+    // approval decision. The human-approved successor's is its own Approver
+    // (alice); the drawdown's is the ceiling's consenting Approver (bob),
+    // never the predecessor's own Approver.
+    const requested = (version: number, approver: { iss: string; sub: string }) => ({
+      version,
+      operation: "supersede",
+      cause: "request",
+      actingParty: { id: "ap-agent", kind: "client" },
+      authorizedBy: JSON.stringify(approver),
+      committedAt: expect.any(String),
+    });
+    expect(as.kernel.transitionAttributions(root.missionId)).toEqual([requested(rootRecord.version + 1, ALICE)]);
+    expect(as.kernel.transitionAttributions(s1.id)).toEqual([requested(s1.version + 1, rootRecord.approval_basis.consent_principal)]);
+    expect(rootRecord.approval_basis.consent_principal).not.toEqual(ALICE);
   });
 
   it("a re-consent naming a version whose content changed since the ceiling was consented is refused at the decision, which records nothing and leaves the deferral pending (@spec progressive#sec-drawdown-policy, #1017)", async () => {
@@ -1462,7 +1787,7 @@ describe("ceiling re-consent (@spec progressive#ceiling-reconsent, progressive#c
     const raised = [...READ_CEILING, { ...(FULL_CEILING[1] as AuthorityEntry), actions: ["payments:payment.schedule"] }];
     const approved = await approveAndPoll(
       await openFreshApproval(root.missionId, root.accessToken, BEYOND),
-      ALICE,
+      DANA,
       ceilingOf("drawdown-std", raised),
     );
     const s1 = as.kernel.get(approved.mission_id) as MissionRecord;
@@ -1481,13 +1806,13 @@ describe("ceiling re-consent (@spec progressive#ceiling-reconsent, progressive#c
     );
     expect(s1.ceiling_hash).not.toBe(rootRecord.ceiling_hash);
     expect(Date.parse(s1.ceiling_consented_at as string)).toBeGreaterThan(Date.parse(rootRecord.ceiling_consented_at as string));
-    expect(s1.ceiling_consent_principal).toEqual(ALICE);
+    expect(s1.ceiling_consent_principal).toEqual(DANA);
     // Under the lapsed consent this would fall back; under the re-consent it is drawn by policy.
     const drawn = await drawdown(approved.access_token, crypto.randomUUID(), [...READ_LIST, "payments:payment.schedule"]);
     const s2 = as.kernel.get(drawn.mission_id) as MissionRecord;
     expect(s2.approval_basis).toMatchObject({
       type: "ceiling_drawdown",
-      consent_principal: ALICE,
+      consent_principal: DANA,
       root_commitment: s1.ceiling_hash,
       approved_at: s1.ceiling_consented_at,
     });
@@ -1509,7 +1834,7 @@ describe("ceiling re-consent (@spec progressive#ceiling-reconsent, progressive#c
     });
     const renewed = await approveAndPoll(
       await openFreshApproval(root.missionId, root.accessToken, [...READ, VENDOR]),
-      ALICE,
+      DANA,
       ceilingOf(),
     );
     // Policy-eligible but for the chain's containment restriction: still a fresh approval.
@@ -1541,7 +1866,7 @@ describe("ceiling re-consent (@spec progressive#ceiling-reconsent, progressive#c
     });
     const renewed = await approveAndPoll(
       await openFreshApproval(root.missionId, root.accessToken, [...READ, VENDOR]),
-      ALICE,
+      DANA,
       ceilingOf(),
     );
     // Policy-eligible but for the chain's discharge restriction: still a fresh approval.
@@ -1555,7 +1880,7 @@ describe("ceiling re-consent (@spec progressive#ceiling-reconsent, progressive#c
     const first = await drawdown(root.accessToken, crypto.randomUUID(), READ_LIST);
     const renewed = await approveAndPoll(
       await openFreshApproval(first.mission_id, first.access_token, [...READ_LIST, VENDOR]),
-      ALICE,
+      DANA,
       ceilingOf(),
     );
     expect((as.kernel.get(renewed.mission_id) as MissionRecord).drawdown_count).toBe(1);
@@ -1892,6 +2217,34 @@ describe("discharge restrictions of the chain (@spec progressive#in-ceiling-expa
 });
 
 describe("derivation limits through the drawdown (@spec progressive#in-ceiling-expansion, derivation-limits#effective-limit)", () => {
+  it("an exact retry returns the recorded access token with a fresh refresh token of the successor's lineage, stored under the successor's grant and not with the delivery, and counts neither; the refresh token refreshes the successor (@spec progressive#in-ceiling-expansion, #2095, D1379, N-Q11)", async () => {
+    const root = await issueMission(READ, ceilingOf());
+    // The approval fixture's session runs on the real clock; the drawdown and
+    // its retry run at a fixed instant, one second after the root's token.
+    await atInstant(((decodeJwt(root.accessToken).iat as number) + 1) * 1000, async () => {
+      const crid = crypto.randomUUID();
+      const first = await drawdown(root.accessToken, crid, READ_LIST);
+      const successorGrant = as.kernel.get(first.mission_id)?.grant_id as string;
+      const counted = as.kernel.get(first.mission_id)?.derivation_count as number;
+      const retry = await drawdown(root.accessToken, crid, READ_LIST);
+      expect(retry.mission_id).toBe(first.mission_id);
+      expect(retry.access_token).toBe(first.access_token);
+      expect(typeof retry.refresh_token).toBe("string");
+      expect(retry.refresh_token).not.toBe(first.refresh_token);
+      const stored = await storedRefreshToken(retry.refresh_token as string);
+      expect(stored?.grantId).toBe(successorGrant);
+      expect(stored?.jkt).toBe(await calculateJwkThumbprint(await exportJWK(ap.dpop.publicKey)));
+      expect(as.kernel.get(first.mission_id)?.derivation_count).toBe(counted);
+      const retained = JSON.stringify(as.creationIdempotency.find("ap-agent", crid));
+      expect(retained).not.toContain(first.refresh_token as string);
+      expect(retained).not.toContain(retry.refresh_token as string);
+      const refreshed = await refreshLineage(retry.refresh_token as string);
+      const rb = (await refreshed.json()) as { access_token?: string };
+      expect(refreshed.status, JSON.stringify(rb)).toBe(200);
+      expect((decodeJwt(rb.access_token as string) as { mission: { id: string } }).mission.id).toBe(first.mission_id);
+    });
+  });
+
   it("carries the derivation count forward under a limit a larger request cannot raise, and refuses at exhaustion creating nothing", async () => {
     // Limit 2; the authorization-code token is the first derivation.
     const root = await issueMission(READ, ceilingOf(), { intentExtra: { requested_derivation_limit: 2 } });
@@ -1910,10 +2263,10 @@ describe("derivation limits through the drawdown (@spec progressive#in-ceiling-e
     const refused = await tokenRequest(
       expansionParams(body.access_token, crypto.randomUUID(), [...READ_LIST, "payments:payment.schedule"]),
     );
-    const rb = (await refused.json()) as { error?: string; mission_error?: string };
+    const rb = (await refused.json()) as { error?: string; mission_error?: string; mission_refusal?: string };
     expect(refused.status, JSON.stringify(rb)).toBe(400);
-    expect(rb.error).toBe("invalid_grant");
-    expect(rb.mission_error).toBe("derivations_exhausted");
+    expect(rb.error).toBe("invalid_request");
+    expect(rb.mission_refusal).toBe("derivations_exhausted");
     expect(as.kernel.allMissions().length).toBe(before);
     expect(as.kernel.get(successor.id)?.state).toBe("active");
     expect(as.kernel.get(successor.id)?.derivation_count).toBe(2);
@@ -1934,10 +2287,10 @@ describe("derivation limits through the drawdown (@spec progressive#in-ceiling-e
     const refused = await tokenRequest(
       expansionParams(other.accessToken, crypto.randomUUID(), READ_LIST, "Widen", { requested_derivation_limit: 1 }),
     );
-    const rb = (await refused.json()) as { error?: string; mission_error?: string };
+    const rb = (await refused.json()) as { error?: string; mission_error?: string; mission_refusal?: string };
     expect(refused.status, JSON.stringify(rb)).toBe(400);
-    expect(rb.error).toBe("invalid_grant");
-    expect(rb.mission_error).toBe("derivations_exhausted");
+    expect(rb.error).toBe("invalid_request");
+    expect(rb.mission_refusal).toBe("derivations_exhausted");
     expect(as.kernel.allMissions().length).toBe(before);
     expect(as.kernel.get(other.missionId)?.state).toBe("active");
     expect(as.kernel.get(other.missionId)?.derivation_count).toBe(1);
@@ -1962,10 +2315,10 @@ describe("derivation limits through the drawdown (@spec progressive#in-ceiling-e
     });
     const before = as.kernel.allMissions().length;
     const gated = await tokenRequest(expansionParams(root.accessToken, crid, READ_LIST));
-    const gb = (await gated.json()) as { error?: string; mission_error?: string };
+    const gb = (await gated.json()) as { error?: string; mission_error?: string; mission_refusal?: string };
     expect(gated.status, JSON.stringify(gb)).toBe(400);
-    expect(gb.error).toBe("invalid_grant");
-    expect(gb.mission_error).toBe("derivations_exhausted");
+    expect(gb.error).toBe("invalid_request");
+    expect(gb.mission_refusal).toBe("derivations_exhausted");
     expect(as.kernel.allMissions().length).toBe(before);
     expect(as.kernel.get(first.mission_id)?.derivation_count).toBe(2);
   });
@@ -2009,6 +2362,8 @@ describe("a drawdown of floor-class authority (@spec progressive#in-ceiling-expa
 
 describe("policy narrowing and the consent commitment (@spec progressive#drawdown-successor, progressive#ceiling-drawdown-basis, progressive#ceiling-review, #1468)", () => {
   const ALICE = { iss: ISSUER, sub: "alice" };
+  /** A write-bearing re-consent's Approver: not the Subject, holding the approver role (D37, D1497). */
+  const DANA = { iss: ISSUER, sub: "dana" };
   const VENDOR = "payments:vendor.read";
   const get = (id: string): MissionRecord => as.kernel.get(id) as MissionRecord;
   /** FULL_CEILING without the named actions; an entry left with none leaves it. */
@@ -2098,7 +2453,7 @@ describe("policy narrowing and the consent commitment (@spec progressive#drawdow
     const s1 = get(d1.mission_id);
     const approved = await approveAndPoll(
       await openFreshApproval(s1.id, d1.access_token, [...READ_LIST, VENDOR]),
-      ALICE,
+      DANA,
       ceilingOf("drawdown-std"),
     );
     const h = get(approved.mission_id);
@@ -2107,14 +2462,14 @@ describe("policy narrowing and the consent commitment (@spec progressive#drawdow
     expect(h.ceiling_consent_hash).toBe(h.ceiling_hash);
     expect(h.ceiling_consent_hash).not.toBe(r0.ceiling_hash);
     expect(Date.parse(h.ceiling_consented_at as string)).toBeGreaterThan(Date.parse(r0.ceiling_consented_at as string));
-    expect(h.ceiling_consent_principal).toEqual(ALICE);
+    expect(h.ceiling_consent_principal).toEqual(DANA);
     expect(h.drawdown_count).toBe(1);
     const d2 = await drawdown(approved.access_token, crypto.randomUUID(), [...READ_LIST, VENDOR, "payments:payment.schedule"]);
     const s2 = get(d2.mission_id);
     expect(s2.approval_basis).toMatchObject({
       root_commitment: h.ceiling_consent_hash,
       approved_at: h.ceiling_consented_at,
-      consent_principal: ALICE,
+      consent_principal: DANA,
     });
     expect(s2.drawdown_count).toBe(2);
   });
@@ -2256,6 +2611,8 @@ describe("the ceiling consent disclosure (@spec progressive#progressive-authoriz
 
 describe("the deferred expansion's consent disclosure (@spec progressive#fresh-approval, progressive#ceiling-reconsent, progressive#ceiling-review, #1017)", () => {
   const ALICE = { iss: ISSUER, sub: "alice" };
+  /** A write-bearing re-consent's Approver: not the Subject, holding the approver role (D37, D1497). */
+  const DANA = { iss: ISSUER, sub: "dana" };
   const VENDOR = "payments:vendor.read";
   const CANCEL = "payments:payment.schedule.cancel";
   const get = (id: string): MissionRecord => as.kernel.get(id) as MissionRecord;
@@ -2309,6 +2666,33 @@ describe("the deferred expansion's consent disclosure (@spec progressive#fresh-a
       await openFreshApproval(next.mission_id, next.access_token, [...READ_LIST, "payments:payment.schedule"]),
     );
     expect(later?.restrictions.discharged).toEqual([expect.objectContaining({ entry, condition: CLOSE })]);
+  });
+
+  it("a re-consent offer holding a number beyond the binary64 range is refused invalid_authorization_details before the disclosure renders or retains it, so a re-consent echoing its re-serialization is refused (@spec progressive#ceiling-reconsent, #2096)", async () => {
+    const root = await issueMission(READ, ceilingOf());
+    const code = await openFreshApproval(root.missionId, root.accessToken, [...READ, VENDOR]);
+    const offer = { ...ceilingOf("drawdown-wide"), authority_ceiling: holdingNumber(Number.POSITIVE_INFINITY) };
+    currentOffer = offer;
+    let refused: unknown;
+    try {
+      as.expansionDeferrals.disclosure(code);
+    } catch (e) {
+      refused = e;
+    }
+    expect(refused).toBeInstanceOf(IntentError);
+    expect((refused as IntentError).code).toBe("invalid_authorization_details");
+    // What a disclosure that re-serialized the offer would have retained: the infinity written as null.
+    const echoed = JSON.parse(JSON.stringify(renderedOfferOf(ISSUER, offer))) as CeilingDecision;
+    expect(JSON.stringify(echoed)).toContain('"weight":null');
+    expect(() =>
+      as.expansionDeferrals.approve(code, {
+        approver: ALICE,
+        authentication: FIXTURE_BROWSER_LOGIN,
+        approvalEventId: `apev-${crypto.randomUUID()}`,
+        approvedUntil: FAR_EXP,
+        ceiling: echoed,
+      }),
+    ).toThrowError("the approval re-consents a ceiling its disclosure did not render");
   });
 
   it("a fresh approval's disclosure renders the re-consent offer as at the initial approval, and a re-consent consents only that offer", async () => {
@@ -2371,7 +2755,7 @@ describe("the deferred expansion's consent disclosure (@spec progressive#fresh-a
     expect(first?.escalations.map((e) => e.reason)).toEqual(["external_communication"]);
     expect(first?.out_of_ceiling_refusals).toEqual([]);
     // The Approver re-consents: a review. The next record starts at that consent.
-    const renewed = await approveAndPoll(f1, ALICE, ceilingOf());
+    const renewed = await approveAndPoll(f1, DANA, ceilingOf());
     const h = get(renewed.mission_id);
     const d2 = await drawdown(renewed.access_token, crypto.randomUUID(), [...READ_LIST, VENDOR, "payments:payment.schedule"]);
     // The chain's rate bound (two an hour) is reached: the next widening escalates.
@@ -2457,10 +2841,13 @@ describe("the expansion deferral's approval page (@spec expansion#completion-mod
     expect(shown.status, shown.html).toBe(200);
     const decided = await decide(code, headers, { decision: "approve", render_revision: shown.revision, ...extra });
     expect(decided.status, JSON.stringify(decided.json)).toBe(200);
-    expect(decided.json.approval_event_id).toBe(`apev_${code}`);
+    // D1478: allocated at the decision, never derived from the deferral code.
+    const approvalEventId = decided.json.approval_event_id as string;
+    expect(approvalEventId.startsWith("apev_"), approvalEventId).toBe(true);
+    expect(approvalEventId).not.toContain(code);
     const polled = await poll(code);
     expect(polled.status, JSON.stringify(polled.body)).toBe(200);
-    return { html: shown.html, successor: get(polled.body.mission_id as string) };
+    return { html: shown.html, successor: get(polled.body.mission_id as string), approvalEventId };
   };
 
   it("shows a contained capability with the event class that caused it, through an intervening successor; the decision approves exactly the deferral rendered, until the expiry shown", async () => {
@@ -2470,7 +2857,7 @@ describe("the expansion deferral's approval page (@spec expansion#completion-mod
     const next = await drawdown(root.accessToken, crypto.randomUUID(), READ_LIST);
     const code = await openFreshApproval(next.mission_id, next.access_token, [...READ_LIST, CANCEL]);
     const other = await openFreshApproval(next.mission_id, next.access_token, [...READ_LIST, VENDOR]);
-    const { html, successor } = await approveThroughPage(code);
+    const { html, successor, approvalEventId } = await approveThroughPage(code);
     expect(html).toContain("restricted_overlap");
     expect(html).toContain('<li class="restriction-contained" data-event-class="tainted_read">');
     const [contained] = items(html, "restriction-contained");
@@ -2485,7 +2872,7 @@ describe("the expansion deferral's approval page (@spec expansion#completion-mod
     expect(html).toContain(`<p class="deferral-subject"><code>alice</code></p>`);
     // The decision approved this deferral: its successor, from its predecessor, under the expiry shown.
     expect(successor.predecessor).toBe(next.mission_id);
-    expect(successor.approval_event_id).toBe(`apev_${code}`);
+    expect(successor.approval_event_id).toBe(approvalEventId);
     expect(successor.approval_basis.consent_principal).toEqual({ iss: ISSUER, sub: "bob" });
     const shownExpiry = (html.match(/<time class="successor-expires-at" datetime="([^"]+)">/) as RegExpMatchArray)[1];
     expect(successor.expires_at).toBe(shownExpiry);
@@ -2710,11 +3097,12 @@ describe("the expansion deferral page's refusals (@spec expansion#completion-mod
 
   it("a principal who may not decide for the Subject sees no disclosure and cannot decide: another Approver's Subject, or a Subject other than the predecessor's", async () => {
     const { code } = await pending();
-    const dana = browserApprovalHeaders(store(), code, { sub: "dana", acr: "mfa", auth_time: FIXTURE_LOGIN_TIME }, "");
-    const refused = await page(code, dana.cookie);
+    // Carol approves for another Subject only (Dana approves for Alice in this stack).
+    const carol = browserApprovalHeaders(store(), code, { sub: "carol", acr: "mfa", auth_time: FIXTURE_LOGIN_TIME }, "");
+    const refused = await page(code, carol.cookie);
     expect(refused.status).toBe(403);
     expect(refused.html).not.toContain("successor-authority");
-    const decided = await decide(code, dana, { decision: "approve" });
+    const decided = await decide(code, carol, { decision: "approve" });
     expect(decided.status).toBe(403);
     expect(decided.json.error).toBe("approval_forbidden");
     const elsewhere = browserApprovalHeaders(store(), code, { ...BOB, subject: "acme-accounts-payable" }, "");

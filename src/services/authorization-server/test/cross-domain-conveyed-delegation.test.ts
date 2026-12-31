@@ -187,7 +187,7 @@ describe("the conveyed copy keeps `delegation` only where every retained origin 
     expect(after?.authority_set).toEqual(before?.authority_set);
     expect(after?.authority_hash).toBe(before?.authority_hash);
     expect(after?.eligibility_provenance).toEqual(before?.eligibility_provenance);
-    expect((decodeJwt(grant).mission as { authority_hash: string }).authority_hash).toBe(before?.authority_hash);
+    expect(decodeJwt(grant).mission).not.toHaveProperty("authority_hash");
     // The policy-origin entry is conveyed without delegation; the approved
     // entries the projection read keep theirs.
     expect((decodeJwt(grant).authorization_details as AuthorityEntry[])[0]).not.toHaveProperty("delegation");

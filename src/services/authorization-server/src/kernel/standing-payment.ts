@@ -32,18 +32,21 @@
 import {
   type ActivationPolicyRef,
   type ActivationPolicySnapshot,
+  actionsOf,
   activationPolicyDigest,
   compareAmounts,
   isCurrencyCode,
   isRfc3339Instant,
   isValidAmount,
+  namesActions,
 } from "@mission/core";
 import type { ApprovalFloorPolicy } from "@mission/demo-data";
 import { type Database, withTransaction } from "@mission/store";
 import type { RegisteredActivationPolicy } from "./activation-policy.js";
-import { actionClassesAt, crossDomainAt } from "./approval-floor.js";
+import { actionClassesAt, classifyEntry, crossDomainAt } from "./approval-floor.js";
 import type { ActivationPolicySnapshotStore } from "./activation-policy-snapshots.js";
 import { IntentError } from "./intent.js";
+import { intentOf } from "./intent-extension.js";
 import type { AuthorityEntry, MissionIntent, MissionRecord } from "./types.js";
 
 /** The Dispatch Policy snapshot member that designates the workflow. */
@@ -299,6 +302,9 @@ export function assertStandingPaymentCeiling(
         `entry ${i} carries delegation; a standing-payment ceiling admits no child and no delegation`,
       );
     }
+    // @spec mission#other-types (D1497): a standing payment is an operation,
+    // so its ceiling holds only entries naming actions.
+    if (!namesActions(entry)) fail(`entry ${i} names no action; a standing-payment ceiling holds entries naming actions`);
     if (!entry.actions.includes(terms.operation)) return;
     named = true;
     const cap = entry.constraints?.max_amount;
@@ -363,6 +369,12 @@ const PROHIBITED_CLASSES: ReadonlySet<string> = new Set([
 export interface ProhibitedPredicateMapping {
   /** The classes the classification gives `action` at `entry`, or undefined when it is unclassified there. */
   classesOf(entry: AuthorityEntry, action: string): readonly string[] | undefined;
+  /**
+   * The classes declared for an entry naming no action (D1497), or undefined
+   * when it is unclassifiable: an operation-based entry, or no declaration.
+   * Absent, no such entry is classified.
+   */
+  declaredClassesOf?(entry: AuthorityEntry): readonly string[] | undefined;
   /** Actions satisfying the runtime profile's external-communication predicate. */
   externalCommunicationActions: ReadonlySet<string>;
   /** Whether authority at `resource` (the resource of `entry`, when given) is cross-domain. */
@@ -385,6 +397,10 @@ export function publishedProhibitedPredicateMapping(
 ): ProhibitedPredicateMapping {
   return {
     classesOf: (entry, action) => actionClassesAt(floor, entry, action),
+    declaredClassesOf: (entry) => {
+      const c = classifyEntry(floor, entry);
+      return c.by === "declared" ? c.classes : undefined;
+    },
     externalCommunicationActions: new Set(externalCommunicationActions),
     isCrossDomain: (resource, entry) =>
       crossDomainAt(floor, entry ?? { type: "mission_resource_access", resource, actions: [] }) ||
@@ -528,7 +544,9 @@ export function standingPaymentPredicateRefusal(
 ): string | undefined {
   const configured = new Set(configuredProhibited);
   for (const entry of authority) {
-    for (const action of entry.actions) {
+    // An entry naming no action is classified by the dispatch guard before
+    // this admission (D1497); it designates no operation here.
+    for (const action of actionsOf(entry) ?? []) {
       const designated = action === terms.operation && action === STANDING_PAYMENT_OPERATION;
       if (configured.has(action) && !designated) {
         return `${action} is a dispatch-prohibited action no standing payment waives`;
@@ -1036,7 +1054,7 @@ export function standingPaymentBudgetBindingOf(
   if (terms.budget.owner !== root.budget.owner || terms.budget.id !== root.budget.id) {
     return underivable(`Dispatch Policy ${ref.id} names another budget than the one pinned at consent`);
   }
-  const cap = record.intent.max_budget;
+  const cap = intentOf(record, "a standing-payment instance").max_budget;
   if (!cap || cap.currency !== root.max_budget.currency || !isValidAmount(cap.amount) || compareAmounts(cap.amount, root.max_budget.amount) !== 0) {
     return underivable(`mission ${record.id} does not carry the max_budget of standing-payment instance ${root.mission_id}`);
   }
@@ -1121,7 +1139,7 @@ export function assertSuccessorMaxBudget(
     }
     return;
   }
-  const kept = predecessor.intent.max_budget ?? root.max_budget;
+  const kept = intentOf(predecessor, "a standing-payment successor").max_budget ?? root.max_budget;
   if (
     !cap ||
     cap.currency !== kept.currency ||

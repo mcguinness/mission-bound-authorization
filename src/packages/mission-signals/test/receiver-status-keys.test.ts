@@ -82,7 +82,10 @@ let t = Date.now();
 const metadata = (extra: Record<string, unknown> = {}) => ({
   issuer: ISS,
   jwks_uri: JWKS,
-  mission_status_endpoint: `${ISS}/status`,
+  mission_status_supported: true,
+  mission_record_endpoint: `${ISS}/missions`,
+  token_endpoint: `${ISS}/token`,
+  mission_status_signing_alg_values_supported: ["ES256"],
   ...extra,
 });
 

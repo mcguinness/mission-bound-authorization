@@ -351,3 +351,24 @@ describe("issueCrossDomainGrant — legacy path is byte-identical", () => {
     ]);
   });
 });
+
+describe("the cross-domain grant's Mission claim (@spec cross-domain#cross-domain-grant, commitments#disclosure, #2095)", () => {
+  it("carries the Mission's id, issuer, expires_at and subject unchanged and no authority_hash, on the legacy and the continuation path", async () => {
+    for (const [n, extra] of [
+      [90, {}],
+      [91, { sub: "acct:alice@ledgercloud", identityContinuationHandle: "ich_0123456789abcdefABCD" }],
+    ] as const) {
+      const record = approve(n);
+      const { grant } = await issueCrossDomainGrant(kernel, asKeys.privateKey, "as-token", {
+        ...legacyInput(record.id),
+        ...extra,
+      });
+      expect(decodeJwt(grant).mission).toEqual({
+        id: record.id,
+        issuer: AS_ISS,
+        expires_at: record.expires_at,
+        subject: record.subject,
+      });
+    }
+  });
+});

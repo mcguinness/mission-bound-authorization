@@ -17,6 +17,7 @@ import {
   type JsonValue,
   NARROWING_IN_FULL,
   type NarrowingDeclaration,
+  namesActions,
   proposalHash,
   type ResourceContractDeclarations,
   submissionEvidenceCommitment,
@@ -163,6 +164,7 @@ import {
 } from "./activation-policy-snapshots.js";
 import { DrawdownPolicyPinStore } from "./drawdown-policy-pins.js";
 import { JoinEvidenceStore } from "./join-evidence-store.js";
+import { CredentialAssociationStore } from "./credential-associations.js";
 import { type ApprovalGovernanceRecord, ApprovalGovernanceRecordStore, signApprovalGovernanceRecord } from "./approval-governance.js";
 import {
   assertDirectApprovalRecord,
@@ -184,7 +186,6 @@ import {
 import { BoundGrantIndexWriteError, MissionBoundGrantStore } from "./mission-bound-grant-store.js";
 import { DispatchHandoffStore } from "./dispatch-handoff-store.js";
 import { ContinuationStore } from "./continuation-store.js";
-import { DelegationFamilyStore } from "./delegation-family-store.js";
 import {
   guardKernelStore,
   type RecoveryGuard,
@@ -193,7 +194,16 @@ import {
   witnessSharesStoreTree,
 } from "./recovery-witness.js";
 import { newMissionId } from "./mission-id.js";
+import {
+  assertRenewalFor,
+  type MissionRenewal,
+  REFRESH_RENEWAL,
+  type RenewalForm,
+  renewalColumns,
+  renewalFromColumns,
+} from "./renewal.js";
 import { resolvedAnchors } from "./anchors.js";
+import { intentAnchorOf, type IntentRequirement, requestedCeilings } from "./intent-extension.js";
 import {
   assertDirectAdjudicationHuman,
   assertDirectBasisConsistent,
@@ -229,6 +239,7 @@ import {
   type DrawdownRecordInputs,
   parseDrawdownRecordingRule,
   type RegisteredDrawdownRecordingRule,
+  ruleWriteSeparation,
 } from "./drawdown-approval-record.js";
 import { type DeploymentDefinedTypes, deploymentTypesViolation } from "./authorization-details-metadata.js";
 import { StandingPaymentStore } from "./standing-payment.js";
@@ -254,6 +265,7 @@ import {
   signStatusListToken,
   STATUS_LIST_SIZE,
   type StatusEntry,
+  STATUS_UNAVAILABLE,
   stateToBit,
   statusListUri,
 } from "./status-list.js";
@@ -283,11 +295,23 @@ import {
   type ScheduleRequest,
   type SuspensionSchedule,
   type TemplateRef,
+  type AttributedOperation,
+  type AttributionInput,
+  type LineageRevocationSource,
+  type TransitionActingParty,
+  type TransitionAttribution,
   TERMINAL_STATES,
   type TerminalWhenCondition,
   type Termination,
+  isApproverAuthentication,
+  type ApproverAuthentication,
 } from "./types.js";
-import { normalizeStoredLifecycle, observeExpiry, parentTerminatedTermination } from "./termination.js";
+import {
+  LEGACY_TERMINAL_REASONS,
+  normalizeStoredLifecycle,
+  parentTerminatedTermination,
+  UNKNOWN_TERMINATION_REASON,
+} from "./termination.js";
 
 /**
  * @spec status#as-metadata, discharge#discharge-receipt — the JWS algorithm
@@ -300,6 +324,67 @@ export const STATUS_SIGNING_ALG = "ES256";
 /** The most lapsed approval reservations one reservation prunes (#1922). */
 export const APPROVAL_RESERVATION_PRUNE_BATCH = 100;
 
+/**
+ * The interval facility the scheduled sweep ({@link MissionKernel.scheduleSweep})
+ * runs on. The default is the process's own; a test injects a controlled one.
+ */
+export interface SweepTimers {
+  every(tick: () => void, intervalMs: number): unknown;
+  clear(handle: unknown): void;
+}
+
+/** A process interval, unreferenced so the sweep never holds the process open. */
+export const SYSTEM_SWEEP_TIMERS: SweepTimers = {
+  every: (tick, intervalMs) => {
+    const handle = setInterval(tick, intervalMs);
+    handle.unref();
+    return handle;
+  },
+  clear: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
+};
+
+/** How often the scheduled sweep runs when the deployment names no interval: once a minute. */
+export const DEFAULT_SWEEP_INTERVAL_MS = 60_000;
+
+/** The longest interval a process timer honors: a longer one fires at once. */
+const MAX_SWEEP_INTERVAL_MS = 2 ** 31 - 1;
+
+/**
+ * @spec mission-base#approval (#2095): how the Approver of a decision
+ * authenticated it: the browser approval session (`interactive`) or a trusted
+ * approval service (`service`).
+ */
+export type ApprovalChannel = "interactive" | "service";
+
+/**
+ * @spec mission-base#approval (#2095): the authorization response an approval
+ * interaction ended with, as recorded for a repeat of its decision: a
+ * redirect (its status and Location), or a `form_post` page (its status, its
+ * HTML and any Content-Security-Policy it was sent with).
+ */
+export type RecordedAuthorizationResponse =
+  | { status: number; location: string }
+  | { status: number; html: string; contentSecurityPolicy?: string };
+
+function recordedAuthorizationResponse(json: string): RecordedAuthorizationResponse | undefined {
+  let value: unknown;
+  try {
+    value = JSON.parse(json);
+  } catch {
+    return undefined;
+  }
+  const r = value as Record<string, unknown> | null;
+  if (!r || typeof r !== "object" || !Number.isSafeInteger(r.status)) return undefined;
+  if (typeof r.location === "string") return { status: r.status as number, location: r.location };
+  if (typeof r.html !== "string") return undefined;
+  if (r.contentSecurityPolicy !== undefined && typeof r.contentSecurityPolicy !== "string") return undefined;
+  return {
+    status: r.status as number,
+    html: r.html,
+    ...(typeof r.contentSecurityPolicy === "string" ? { contentSecurityPolicy: r.contentSecurityPolicy } : {}),
+  };
+}
+
 /** Retry budget for random Status List index allocation on UNIQUE collision. */
 const STATUS_INDEX_MAX_ATTEMPTS = 16;
 
@@ -310,6 +395,51 @@ const STATUS_INDEX_MAX_ATTEMPTS = 16;
  */
 const DEFAULT_STATUS_FRESHNESS_SECONDS = 60;
 
+/**
+ * @spec mission-base#lineage (#2095, D1411): how long a claim on a `none`
+ * Mission's first response may stay uncounted before another presentation
+ * takes it over ({@link MissionKernel.claimFirstDelivery}). A claim whose
+ * derivation was counted is never taken over.
+ */
+export const FIRST_DELIVERY_CLAIM_STALE_S = 60;
+
+/**
+ * Who a `none` Mission's first response goes to: its client, or the
+ * Dispatcher a template instance is delivered to before its Agent redeems it.
+ */
+export type FirstDeliveryChannel = "client" | "dispatcher";
+
+/**
+ * @spec mission-base#lineage (#2095, D1411): a mint whose claim on a `none`
+ * Mission's first response was taken over, refused at the count, so it
+ * counts nothing and issues nothing.
+ */
+export class FirstDeliveryClaimLostError extends Error {}
+
+/**
+ * @spec status#lifecycle-authorization, mission-base#management (D1478 K5),
+ * mission-base#lifecycle (D1480): who or what committed each transition the
+ * kernel attributes ({@link TransitionAttribution}). A request names its
+ * acting party, and a supersession also the approval decision's accountable
+ * party; a schedule names the party that committed it; reuse names none.
+ */
+const TRANSITION_ATTRIBUTIONS_TABLE = `CREATE TABLE IF NOT EXISTS mission_transition_attributions (
+  mission_id TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  operation TEXT NOT NULL,
+  cause TEXT NOT NULL CHECK (cause IN ('request', 'schedule', 'reuse')),
+  acting_party TEXT,
+  acting_party_kind TEXT,
+  authorized_by TEXT,
+  committed_at TEXT NOT NULL,
+  PRIMARY KEY (mission_id, version),
+  CHECK (
+    (cause = 'request' AND acting_party IS NOT NULL AND acting_party_kind IS NOT NULL) OR
+    (cause = 'schedule' AND acting_party IS NULL AND acting_party_kind IS NULL AND authorized_by IS NOT NULL) OR
+    (cause = 'reuse' AND acting_party IS NULL AND acting_party_kind IS NULL AND authorized_by IS NULL)
+  )
+) STRICT;`;
+
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS kernel_issuer (
   k INTEGER PRIMARY KEY CHECK (k = 1),
@@ -319,7 +449,7 @@ CREATE TABLE IF NOT EXISTS missions (
   id TEXT PRIMARY KEY,
   issuer TEXT NOT NULL,
   state TEXT NOT NULL,
-  intent_json TEXT NOT NULL,
+  intent_json TEXT,
   proposed_authority_json TEXT,
   authority_set_json TEXT NOT NULL,
   intent_hash TEXT,
@@ -360,7 +490,21 @@ CREATE TABLE IF NOT EXISTS missions (
   child_actor_provenance_json TEXT,
   approved_audiences_json TEXT,
   extensions_json TEXT,
-  child_derivation_maxima_json TEXT
+  child_derivation_maxima_json TEXT,
+  approver_authentication_json TEXT,
+  renewal_form TEXT,
+  ending_authorization_json TEXT
+) STRICT;
+CREATE TABLE IF NOT EXISTS none_first_deliveries (
+  mission_id TEXT NOT NULL,
+  channel TEXT NOT NULL,
+  claim TEXT NOT NULL,
+  claimed_at INTEGER NOT NULL,
+  counted INTEGER NOT NULL DEFAULT 0,
+  response_json TEXT,
+  jkt TEXT,
+  exp INTEGER,
+  PRIMARY KEY (mission_id, channel)
 ) STRICT;
 CREATE TABLE IF NOT EXISTS approval_reservations (
   approval_event_id TEXT PRIMARY KEY,
@@ -370,10 +514,63 @@ CREATE TABLE IF NOT EXISTS approval_reservations (
   subject_sub TEXT NOT NULL,
   client_id TEXT NOT NULL,
   grant_id TEXT NOT NULL,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  decision TEXT,
+  channel TEXT,
+  outcome_json TEXT,
+  outcome_expires_at TEXT
 ) STRICT;
 CREATE INDEX IF NOT EXISTS approval_reservations_created_at ON approval_reservations (created_at);
+CREATE TABLE IF NOT EXISTS lineage_revocations (
+  grant_id TEXT PRIMARY KEY,
+  requested_at TEXT NOT NULL,
+  cause TEXT,
+  operation TEXT,
+  acting_party TEXT,
+  acting_party_kind TEXT
+) STRICT;
+${TRANSITION_ATTRIBUTIONS_TABLE}
+CREATE TABLE IF NOT EXISTS approval_decision_provenance (
+  mission_id TEXT PRIMARY KEY,
+  approval_event_id TEXT NOT NULL,
+  channel TEXT NOT NULL CHECK (channel IN ('interactive', 'service')),
+  service_principal TEXT,
+  decided_at TEXT NOT NULL,
+  CHECK ((channel = 'service') = (service_principal IS NOT NULL))
+) STRICT;
 `;
+
+/**
+ * @spec mission-base#approval (#2095): what decided a direct approval
+ * ({@link MissionKernel.approvalDecisionProvenance}).
+ */
+export interface ApprovalDecisionProvenance {
+  approval_event_id: string;
+  /** `interactive`: the Approver's browser login; `service`: an authenticated headless approval service. */
+  channel: "interactive" | "service";
+  /** The headless approval service's registered principal identifier; absent for a browser decision. */
+  service?: string;
+  decided_at: string;
+}
+
+/**
+ * The channel and service of a direct approval decision. A browser decision
+ * names no service, and a headless one must name the service that made it:
+ * anything else is refused, and no Mission is created.
+ */
+function decisionProvenanceOf(
+  authentication: DirectApprovalAuthentication,
+  service: string | undefined,
+): { channel: "interactive" | "service"; service?: string } {
+  if (authentication.interactive) {
+    if (service !== undefined) throw new Error("a browser approval decision names no approval service");
+    return { channel: "interactive" };
+  }
+  if (typeof service !== "string" || !service) {
+    throw new Error("a headless approval decision names the approval service that made it");
+  }
+  return { channel: "service", service };
+}
 
 /** Tables that hold no Mission state: the issuer record itself and the recovery marker. */
 const OWNERSHIP_UNSCANNED = new Set(["kernel_issuer", "recovery_marker"]);
@@ -521,13 +718,95 @@ function migrateMissions(db: Database): void {
   if (!columns.has("child_derivation_maxima_json")) {
     db.exec("ALTER TABLE missions ADD COLUMN child_derivation_maxima_json TEXT");
   }
+  // @spec approval-ceremony#record (#2095): the Approver's achieved
+  // authentication, written once at creation. Nullable with no backfill: a
+  // row that predates it records none, and nothing reconstructs it.
+  if (!columns.has("approver_authentication_json")) {
+    db.exec("ALTER TABLE missions ADD COLUMN approver_authentication_json TEXT");
+  }
+  // @spec mission-base#lineage, mission-base#lifecycle (#2095, D1409): the
+  // renewal form and the ending authorization, written once at creation. Nullable
+  // with no backfill: a row that predates them was created `refresh`, which
+  // is how it reads back.
+  if (!columns.has("renewal_form")) {
+    db.exec("ALTER TABLE missions ADD COLUMN renewal_form TEXT");
+  }
+  if (!columns.has("ending_authorization_json")) {
+    db.exec("ALTER TABLE missions ADD COLUMN ending_authorization_json TEXT");
+  }
   // @spec mission#record-content-members, mission#integrity-anchors (#1917,
   // D1061): after every additive step, so the rebuilt table has every column.
   rebuildMissionsWithNullableAnchors(db);
 }
 
-/** The anchor columns that a store created before #1917 declares NOT NULL. */
-const NULLABLE_ANCHOR_COLUMNS = ["intent_hash", "authority_hash"] as const;
+/**
+ * @spec mission-base#approval, commitments#approval-event (#2095): the
+ * authorization response that ended an approval interaction, kept on its
+ * approval event's row so a retried or duplicate delivery of the decision
+ * receives it. Additive and nullable with no backfill, each guarded by a
+ * `PRAGMA table_info` snapshot as {@link migrateMissions} is: a row that
+ * predates them records no outcome, so a repeat of its decision is refused
+ * as an unknown interaction is.
+ */
+const APPROVAL_OUTCOME_COLUMNS = ["decision", "channel", "outcome_json", "outcome_expires_at"] as const;
+
+function migrateApprovalReservations(db: Database): void {
+  const columns = new Set(
+    (db.prepare("PRAGMA table_info(approval_reservations)").all() as Array<{ name: string }>).map((c) => c.name),
+  );
+  for (const column of APPROVAL_OUTCOME_COLUMNS) {
+    if (!columns.has(column)) db.exec(`ALTER TABLE approval_reservations ADD COLUMN ${column} TEXT`);
+  }
+}
+
+/**
+ * @spec mission-base#lifecycle (D1480 KF1): the staged source of a lineage
+ * revocation, added to a store created before it. Nullable with no backfill:
+ * a revocation staged before them commits with no attribution.
+ */
+const LINEAGE_SOURCE_COLUMNS = ["cause", "operation", "acting_party", "acting_party_kind"] as const;
+
+function migrateLineageRevocations(db: Database): void {
+  const columns = new Set(
+    (db.prepare("PRAGMA table_info(lineage_revocations)").all() as Array<{ name: string }>).map((c) => c.name),
+  );
+  for (const column of LINEAGE_SOURCE_COLUMNS) {
+    if (!columns.has(column)) db.exec(`ALTER TABLE lineage_revocations ADD COLUMN ${column} TEXT`);
+  }
+}
+
+/**
+ * @spec mission-base#lifecycle (D1480): a store created under D1478 K5's
+ * attribution table admits only the `request` and `schedule` causes and no
+ * accountable party beside a request's acting party. SQLite cannot change a
+ * CHECK in place, so such a table is rebuilt once, in one transaction, under
+ * {@link TRANSITION_ATTRIBUTIONS_TABLE}, with every row copied unchanged and
+ * the count checked before the commit. A table already admitting `reuse` is
+ * left as it is.
+ */
+function rebuildTransitionAttributions(db: Database): void {
+  const stored = db
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'mission_transition_attributions'")
+    .get() as { sql: string } | undefined;
+  if (!stored || stored.sql.includes("'reuse'")) return;
+  const columns = "mission_id, version, operation, cause, acting_party, acting_party_kind, authorized_by, committed_at";
+  withTransaction(db, () => {
+    const before = (db.prepare("SELECT COUNT(*) AS n FROM mission_transition_attributions").get() as { n: number }).n;
+    db.exec("ALTER TABLE mission_transition_attributions RENAME TO mission_transition_attributions_prior");
+    db.exec(TRANSITION_ATTRIBUTIONS_TABLE);
+    db.exec(`INSERT INTO mission_transition_attributions (${columns}) SELECT ${columns} FROM mission_transition_attributions_prior`);
+    db.exec("DROP TABLE mission_transition_attributions_prior");
+    const after = (db.prepare("SELECT COUNT(*) AS n FROM mission_transition_attributions").get() as { n: number }).n;
+    if (after !== before) throw new Error("the rebuilt attribution table does not hold every prior row");
+  });
+}
+
+/**
+ * The columns an earlier store declares NOT NULL: the two anchor columns of a
+ * store created before #1917, and `intent_json` of every store created before
+ * a Mission could omit its Intent (#2095, D1415).
+ */
+const NULLABLE_ANCHOR_COLUMNS = ["intent_json", "intent_hash", "authority_hash"] as const;
 
 type ColumnInfo = { cid: number; name: string; type: string; notnull: number; dflt_value: unknown; pk: number };
 
@@ -538,17 +817,23 @@ type ColumnInfo = { cid: number; name: string; type: string; notnull: number; df
  * place, so a store created with the earlier schema is rebuilt once, inside
  * one transaction: create the new table, copy every row with its rowid, drop
  * the old table, rename the new one, recreate the old table's indexes and
- * triggers. The new table's DDL is the stored DDL with only the two NOT NULL
- * clauses removed, so every other column, the PRIMARY KEY, both UNIQUE
- * constraints, the defaults, any foreign key and STRICT are kept exactly;
- * the rebuilt column list is checked against the old one before the commit.
- * Guarded by `PRAGMA table_info`: a store whose `intent_hash` is already
- * nullable (a new store, or a second open) is left as it is. Every stored
- * value, the anchors included, is copied unchanged.
+ * triggers. The new table's DDL is the stored DDL with only those columns'
+ * NOT NULL clauses removed, so every other column, the PRIMARY KEY, both
+ * UNIQUE constraints, the defaults, any foreign key and STRICT are kept
+ * exactly; the rebuilt column list is checked against the old one before the
+ * commit. Guarded by `PRAGMA table_info`: a store none of whose
+ * {@link NULLABLE_ANCHOR_COLUMNS} is NOT NULL (a new store, or a second open)
+ * is left as it is. Every stored value, the anchors and Intents included, is
+ * copied unchanged.
+ *
+ * @spec intent#record (#2095, D1415): a base-only Mission records no Intent,
+ * so `intent_json` is NULL for it; a store whose `intent_json` is NOT NULL is
+ * rebuilt the same way, once, whether or not its anchors already are
+ * nullable.
  */
 function rebuildMissionsWithNullableAnchors(db: Database): void {
   const before = db.prepare("PRAGMA table_info(missions)").all() as ColumnInfo[];
-  if (before.find((c) => c.name === "intent_hash")?.notnull !== 1) return;
+  if (!NULLABLE_ANCHOR_COLUMNS.some((column) => before.find((c) => c.name === column)?.notnull === 1)) return;
   const stored = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'missions'").get() as
     | { sql: string }
     | undefined;
@@ -583,7 +868,7 @@ function rebuildMissionsWithNullableAnchors(db: Database): void {
         (NULLABLE_ANCHOR_COLUMNS as readonly string[]).includes(c.name) ? { ...c, notnull: 0 } : c,
       );
       if (JSON.stringify(after) !== JSON.stringify(expected)) {
-        throw new Error("the rebuilt missions table does not match the original apart from the anchor columns");
+        throw new Error("the rebuilt missions table does not match the original apart from the nullable columns");
       }
       if (foreignKeys && (db.prepare("PRAGMA foreign_key_check").all() as unknown[]).length > 0) {
         throw new Error("the missions rebuild would leave a foreign key violation");
@@ -649,16 +934,26 @@ export class GateError extends Error {
       | "operation_refunded"
       // @spec runtime#input-authority-dependency (#830, D798): a declared
       // authority dependency the Mission relies on is not established. It
-      // refuses `invalid_grant` with no `mission_error`.
+      // carries no `mission_error`. `failure` names the kind (#2095, D1378):
+      // known state (`withdrawn`, `invalidated`) refuses `invalid_grant`, or
+      // `invalid_request` at a Token Exchange, and state the gate cannot
+      // establish refuses 503 at the token endpoint.
       | "authority_dependency",
     message: string,
+    /** @spec runtime#input-authority-dependency: the dependency failure kind, on an `authority_dependency` refusal. */
+    readonly failure?: string,
   ) {
     super(message);
   }
 }
 
 export interface ApproveInput {
-  intent: MissionIntent;
+  /**
+   * @spec intent#record, mission-base#requesting (#2095, D1415): the Mission
+   * Intent the client submitted, recorded with its anchor; absent for a
+   * base-only Mission request, which then needs `requestedLifetimeS`.
+   */
+  intent?: MissionIntent;
   /**
    * @spec mission#authority-proposal — the client-submitted
    * `authorization_details` array (already validated at intake), recorded on
@@ -684,6 +979,14 @@ export interface ApproveInput {
    * refuses an approval without it.
    */
   authentication?: DirectApprovalAuthentication;
+  /**
+   * @spec mission-base#approval (#2095): the approval service whose
+   * authenticated request made a headless decision (its registered principal
+   * identifier), with `authentication.interactive` false; absent for a
+   * browser decision. Kept with the Mission apart from its record
+   * ({@link MissionKernel.approvalDecisionProvenance}).
+   */
+  decisionService?: string;
   clientId: string;
   approvalEventId: string;
   /**
@@ -727,6 +1030,7 @@ export interface ApproveInput {
    * a later expiry than the Approver saw. Absent: no rendering bounds it.
    */
   renderedExpiresAt?: string;
+  requestedLifetimeS?: number;
 }
 
 /**
@@ -854,6 +1158,39 @@ export interface KernelOptions {
    * sets `derivation_limit_ceiling`.
    */
   derivationLimits?: boolean;
+  /**
+   * @spec mission-base#requesting, intent#record (#2095, D1415): whether
+   * this deployment requires a Mission Intent for every Mission. Default
+   * `required`: {@link MissionKernel.insertRecord}, the funnel every creation
+   * path commits through, refuses a record without `intent`, whatever path
+   * built it. `optional`: a base-only Mission records no Intent, and an
+   * Intent-bound one records its Intent exactly as before.
+   */
+  intent?: IntentRequirement;
+  /**
+   * @spec commitments#conformance, mission-base#record (#2095, D1415):
+   * whether this deployment implements Mission Commitments. Default `true`.
+   * `false` (the base-only configuration): a direct approval computes no
+   * anchor for its record, the creation funnel persists none (as
+   * `recordAnchors: false` does), and the approval's basis omits the two
+   * OPTIONAL members that name the approval event and the authority anchor
+   * (`activation`, `root_commitment`). The record still carries
+   * `approval_event_id`, the approval decision's key in this store.
+   */
+  commitments?: boolean;
+  /**
+   * @spec mission-base#lineage, mission-base#lifecycle,
+   * mission-base#creation-paths (#2095, D1409, D1411): the renewal form a
+   * Mission of `clientId` receives at its creation, or undefined where it can
+   * receive none; `predecessor` is the form of the Mission a successor
+   * replaces. The assembly decides it from the client registrations and the
+   * Mission Record policy ({@link MissionKernel.renewalForCreation} reads it).
+   * Absent, as on a kernel no assembly configures: every client is issued
+   * refresh tokens and none can end a Mission without one, so a Mission is
+   * `refresh`, a successor of a `refresh` Mission too, and a successor of
+   * any other is refused.
+   */
+  renewal?: (clientId: string, predecessor?: RenewalForm) => MissionRenewal | undefined;
   statusKey: CryptoKey;
   statusKid: string;
   /**
@@ -921,9 +1258,12 @@ export interface KernelOptions {
    * ({@link gateActive}, {@link gateDerivation}, {@link checkDerivation}),
    * before any count is written. It reads a cached observation and does no
    * I/O, so it never holds a transaction across a source read. A refusal
-   * names its cause, which the caller retains; the wire refusal is the
-   * gate's own (`access_denied` at the approval, `invalid_grant` at a
-   * derivation), with no new identifier. Absent, no dependency is gated.
+   * names its cause, which the caller retains and the derivation gate
+   * carries on its {@link GateError}; the wire refusal is the gate's own
+   * (`access_denied` at the approval; at a derivation, `invalid_grant` for
+   * known state, or `invalid_request` at a Token Exchange, and 503
+   * `temporarily_unavailable` for state the gate cannot establish), with no
+   * new identifier. Absent, no dependency is gated.
    */
   authorityDependencyGate?: (
     candidate: {
@@ -1194,12 +1534,6 @@ export class MissionKernel {
    */
   readonly continuations: ContinuationStore;
   /**
-   * @spec async-delegation, control-plane#serialization (#250) — the
-   * delegation families, on THIS kernel's database: the terminal propagation
-   * commits with the terminal transition ({@link emitCommit}).
-   */
-  readonly delegationFamilies: DelegationFamilyStore;
-  /**
    * @spec discharge#discharge-idempotency — the durable event-dedup store, on THIS
    * kernel's database so an event row commits in the same transaction as the
    * latch it records (@spec discharge#discharge-commit, "Atomicity").
@@ -1262,6 +1596,13 @@ export class MissionKernel {
    * minting check consults it.
    */
   readonly joinEvidence: JoinEvidenceStore;
+  /**
+   * @spec mission-base#gating (#2095): the retained association of each
+   * Mission-bound refresh token and authorization code with its grant, on
+   * this kernel's database, so the token endpoint recognizes a credential of
+   * an ended Mission after the provider's own storage has lost it.
+   */
+  readonly credentialAssociations: CredentialAssociationStore;
   /**
    * @spec approval-governance#atomic-commitment: the signed Approval
    * Governance Records, on this kernel's database and written only in the
@@ -1328,6 +1669,8 @@ export class MissionKernel {
    * it no decision on that interaction can arrive.
    */
   private readonly reservationRetentionMs: number;
+  /** The scheduled sweep's interval, while one is armed ({@link scheduleSweep}). */
+  private sweepSchedule: { timers: SweepTimers; handle: unknown } | undefined;
   private readonly allocateStatusIndex: () => number;
   /**
    * @spec mission#authority-sources (#829): the trusted catalog BOUND to this
@@ -1402,121 +1745,145 @@ export class MissionKernel {
       SCHEMA,
       opts.recoveryWitness ? { ...opts.store, ...durability, exclusive: true } : { ...(opts.store ?? {}), ...durability },
     );
+    // D1482: a construction that fails once the store is open closes it, and
+    // with it the store's exclusive lock and the witness's, so a failed
+    // migration leaves the store free to open again.
     try {
       if (opts.recoveryWitness && opts.store?.file) {
         this.recovery = guardKernelStore(this.db, opts.store.file, opts.recoveryWitness.file);
       } else if (opts.store?.file) refuseUnwitnessedOpen(this.db);
       bindKernelIssuer(this.db, opts.issuer);
+      migrateMissions(this.db);
+      migrateApprovalReservations(this.db);
+      migrateLineageRevocations(this.db);
+      rebuildTransitionAttributions(this.db);
+      this.sourceBindings = new SourceBindingStore(this.db);
+      reconcileSourceBindings(
+        this.db,
+        this.sourceBindings,
+        { deployment: opts.issuer, principalIssuer: this.sourceCatalog.principalIssuer },
+        opts.authoritySourceReconciliation,
+      );
+      this.missionBoundGrants = new MissionBoundGrantStore(opts.now ?? (() => new Date()));
+      this.dispatchHandoffs = new DispatchHandoffStore(opts.now ?? (() => new Date()));
+      this.continuations = new ContinuationStore(this.db);
+      // D1482: while a decision is open, every reading of the clock is its instant.
+      const clock = opts.now ?? (() => new Date());
+      this.now = () => (this.decisionAtMs === undefined ? clock() : new Date(this.decisionAtMs));
+      this.allocateStatusIndex = opts.allocateStatusIndex ?? (() => randomInt(STATUS_LIST_SIZE));
+      // @spec discharge#discharge-idempotency, control-plane#tombstones (issue
+      // #250, owner review) — the effective discharge retention, derived ONCE.
+      // One value reaches both the discharge event store and the composed
+      // tombstone horizon, so a caller that constructs KernelOptions directly
+      // cannot leave the horizon behind the retry window it declared.
+      const dischargeRetentionSeconds =
+        opts.dischargeEventRetentionSeconds ?? DEFAULT_DISCHARGE_EVENT_TTL_S;
+      const declaredHorizons = {
+        credential_artifact_lifetime_seconds: 0,
+        state_staleness_seconds: Number(MISSION_MAX_STALE_SECONDS),
+        clock_skew_seconds: DEFAULT_CLOCK_SKEW_S,
+        idempotency_retry_seconds: 0,
+        child_cascade_seconds: 0,
+        audit_retention_seconds: DEFAULT_AUDIT_RETENTION_S,
+        ...opts.tombstoneHorizons,
+      };
+      this.tombstones = new MissionTombstoneStore(this.db, {
+        now: this.now,
+        horizons: {
+          ...declaredHorizons,
+          // The discharge window is one of the idempotency horizons, never a
+          // separate one: it floors the declared value rather than replacing it.
+          // A non-numeric declaration still reaches the composition as NaN and
+          // is still refused there.
+          idempotency_retry_seconds: Math.max(
+            declaredHorizons.idempotency_retry_seconds,
+            dischargeRetentionSeconds,
+          ),
+        },
+      });
+      this.outbox = new LifecycleOutbox(this.db, {
+        now: this.now,
+        publish: (commit) => this.opts.onLifecycleCommit?.(commit),
+        recoverCascade: (missionId) => this.cascadeChildren(missionId),
+        ...(opts.outboxRetry ? { retry: opts.outboxRetry } : {}),
+      });
+      this.dischargeEvents = new DischargeEventStore(this.db, {
+        now: this.now,
+        retentionSeconds: dischargeRetentionSeconds,
+      });
+      this.derivationReservations = new DerivationReservationStore(this.db, { now: this.now });
+      // @spec approval-governance#activation-policy-commitment, mission#mission-record: the
+      // snapshot horizon is each Mission's expiry plus the SAME declared audit
+      // retention the tombstones compose, so the deployment declares one audit
+      // horizon, not two that can drift.
+      this.drawdownPolicyPins = new DrawdownPolicyPinStore(this.db);
+      this.activationPolicySnapshots = new ActivationPolicySnapshotStore(this.db, {
+        now: this.now,
+        auditRetentionSeconds: this.tombstones.horizons().audit_retention_seconds,
+      });
+      // @spec authority-server#join-assertion-artifact (#1560): the same one
+      // declared audit retention, so a join evidence event is kept for its
+      // Mission's audit horizon.
+      this.joinEvidence = new JoinEvidenceStore(this.db, {
+        now: this.now,
+        auditRetentionSeconds: this.tombstones.horizons().audit_retention_seconds,
+      });
+      // @spec mission-base#gating (#2095): the same one declared audit
+      // retention past each credential's own expiry. Every row past it goes at
+      // open.
+      this.credentialAssociations = new CredentialAssociationStore(this.db, {
+        now: this.now,
+        auditRetentionSeconds: this.tombstones.horizons().audit_retention_seconds,
+      });
+      // @spec mission#approval-idempotency (#1922): the SAME declared clock skew
+      // the tombstones compose, never less than the provider's clock tolerance,
+      // within which it still accepts an expired interaction. Every lapsed
+      // reservation goes at open, after the issuer binding has read the store.
+      this.reservationRetentionMs =
+        (INTERACTION_TTL_S + Math.max(this.tombstones.horizons().clock_skew_seconds, PROVIDER_CLOCK_TOLERANCE_S)) * 1000;
+      this.pruneApprovalReservations();
+      this.dischargePins = new DischargeMappingPinStore(this.db);
+      this.dischargeSelectors = new DischargeSelectorStore(this.db, this.now);
+      // @spec approval-governance#governed-policy: a configuration fault refuses
+      // construction, never an activation at request time.
+      if (opts.governedPolicyApproval) validateGovernedPolicyApprovalConfig(opts.governedPolicyApproval);
+      this.governanceRecords = new ApprovalGovernanceRecordStore(this.db);
+      this.governedPolicyConsents = new GovernedPolicyConsentStore(this.db);
+      this.directApprovalRecords = new DirectApprovalRecordStore(this.db);
+      this.drawdownApprovalRecords = new DrawdownApprovalRecordStore(this.db);
+      this.templateApprovalRecords = new TemplateApprovalRecordStore(this.db);
+      this.standingPayments = new StandingPaymentStore(this.db);
+      if (opts.ceilingDrawdownRecording) {
+        const registered = opts.ceilingDrawdownRecording.rule;
+        this.drawdownRule = {
+          registered,
+          parsed: parseDrawdownRecordingRule(registered.content),
+          ref: drawdownRecordingRuleRef(opts.issuer, registered),
+        };
+      }
+      // A malformed rule refuses construction, never an approval.
+      if (opts.directApprovalRecording) {
+        const registered = opts.directApprovalRecording.rule;
+        this.directRule = {
+          registered,
+          parsed: parseDirectApprovalRule(registered.content),
+          ref: directApprovalRuleRef(opts.issuer, registered),
+        };
+      }
     } catch (e) {
-      this.recovery?.release();
-      this.db.close();
+      // Closed as close() closes, the store and then the witness's lock; a
+      // failure closing either never hides the error that refused construction.
+      try {
+        this.db.close();
+      } catch {
+        // The construction error is the one reported.
+      }
+      try {
+        this.recovery?.release();
+      } catch {
+        // The construction error is the one reported.
+      }
       throw e;
-    }
-    migrateMissions(this.db);
-    this.sourceBindings = new SourceBindingStore(this.db);
-    reconcileSourceBindings(
-      this.db,
-      this.sourceBindings,
-      { deployment: opts.issuer, principalIssuer: this.sourceCatalog.principalIssuer },
-      opts.authoritySourceReconciliation,
-    );
-    this.missionBoundGrants = new MissionBoundGrantStore(opts.now ?? (() => new Date()));
-    this.dispatchHandoffs = new DispatchHandoffStore(opts.now ?? (() => new Date()));
-    this.continuations = new ContinuationStore(this.db);
-    this.delegationFamilies = new DelegationFamilyStore(this.db);
-    this.now = opts.now ?? (() => new Date());
-    this.allocateStatusIndex = opts.allocateStatusIndex ?? (() => randomInt(STATUS_LIST_SIZE));
-    // @spec discharge#discharge-idempotency, control-plane#tombstones (issue
-    // #250, owner review) — the effective discharge retention, derived ONCE.
-    // One value reaches both the discharge event store and the composed
-    // tombstone horizon, so a caller that constructs KernelOptions directly
-    // cannot leave the horizon behind the retry window it declared.
-    const dischargeRetentionSeconds =
-      opts.dischargeEventRetentionSeconds ?? DEFAULT_DISCHARGE_EVENT_TTL_S;
-    const declaredHorizons = {
-      credential_artifact_lifetime_seconds: 0,
-      state_staleness_seconds: Number(MISSION_MAX_STALE_SECONDS),
-      clock_skew_seconds: DEFAULT_CLOCK_SKEW_S,
-      idempotency_retry_seconds: 0,
-      child_cascade_seconds: 0,
-      audit_retention_seconds: DEFAULT_AUDIT_RETENTION_S,
-      ...opts.tombstoneHorizons,
-    };
-    this.tombstones = new MissionTombstoneStore(this.db, {
-      now: this.now,
-      horizons: {
-        ...declaredHorizons,
-        // The discharge window is one of the idempotency horizons, never a
-        // separate one: it floors the declared value rather than replacing it.
-        // A non-numeric declaration still reaches the composition as NaN and
-        // is still refused there.
-        idempotency_retry_seconds: Math.max(
-          declaredHorizons.idempotency_retry_seconds,
-          dischargeRetentionSeconds,
-        ),
-      },
-    });
-    this.outbox = new LifecycleOutbox(this.db, {
-      now: this.now,
-      publish: (commit) => this.opts.onLifecycleCommit?.(commit),
-      recoverCascade: (missionId) => this.cascadeChildren(missionId),
-      ...(opts.outboxRetry ? { retry: opts.outboxRetry } : {}),
-    });
-    this.dischargeEvents = new DischargeEventStore(this.db, {
-      now: this.now,
-      retentionSeconds: dischargeRetentionSeconds,
-    });
-    this.derivationReservations = new DerivationReservationStore(this.db, { now: this.now });
-    // @spec approval-governance#activation-policy-commitment, mission#mission-record: the
-    // snapshot horizon is each Mission's expiry plus the SAME declared audit
-    // retention the tombstones compose, so the deployment declares one audit
-    // horizon, not two that can drift.
-    this.drawdownPolicyPins = new DrawdownPolicyPinStore(this.db);
-    this.activationPolicySnapshots = new ActivationPolicySnapshotStore(this.db, {
-      now: this.now,
-      auditRetentionSeconds: this.tombstones.horizons().audit_retention_seconds,
-    });
-    // @spec authority-server#join-assertion-artifact (#1560): the same one
-    // declared audit retention, so a join evidence event is kept for its
-    // Mission's audit horizon.
-    this.joinEvidence = new JoinEvidenceStore(this.db, {
-      now: this.now,
-      auditRetentionSeconds: this.tombstones.horizons().audit_retention_seconds,
-    });
-    // @spec mission#approval-idempotency (#1922): the SAME declared clock skew
-    // the tombstones compose, never less than the provider's clock tolerance,
-    // within which it still accepts an expired interaction. Every lapsed
-    // reservation goes at open, after the issuer binding has read the store.
-    this.reservationRetentionMs =
-      (INTERACTION_TTL_S + Math.max(this.tombstones.horizons().clock_skew_seconds, PROVIDER_CLOCK_TOLERANCE_S)) * 1000;
-    this.pruneApprovalReservations();
-    this.dischargePins = new DischargeMappingPinStore(this.db);
-    this.dischargeSelectors = new DischargeSelectorStore(this.db, this.now);
-    // @spec approval-governance#governed-policy: a configuration fault refuses
-    // construction, never an activation at request time.
-    if (opts.governedPolicyApproval) validateGovernedPolicyApprovalConfig(opts.governedPolicyApproval);
-    this.governanceRecords = new ApprovalGovernanceRecordStore(this.db);
-    this.governedPolicyConsents = new GovernedPolicyConsentStore(this.db);
-    this.directApprovalRecords = new DirectApprovalRecordStore(this.db);
-    this.drawdownApprovalRecords = new DrawdownApprovalRecordStore(this.db);
-    this.templateApprovalRecords = new TemplateApprovalRecordStore(this.db);
-    this.standingPayments = new StandingPaymentStore(this.db);
-    if (opts.ceilingDrawdownRecording) {
-      const registered = opts.ceilingDrawdownRecording.rule;
-      this.drawdownRule = {
-        registered,
-        parsed: parseDrawdownRecordingRule(registered.content),
-        ref: drawdownRecordingRuleRef(opts.issuer, registered),
-      };
-    }
-    // A malformed rule refuses construction, never an approval.
-    if (opts.directApprovalRecording) {
-      const registered = opts.directApprovalRecording.rule;
-      this.directRule = {
-        registered,
-        parsed: parseDirectApprovalRule(registered.content),
-        ref: directApprovalRuleRef(opts.issuer, registered),
-      };
     }
   }
 
@@ -1641,7 +2008,7 @@ export class MissionKernel {
    * configuration ({@link assembleResourceContracts}, #249).
    */
   derive(
-    intent: MissionIntent,
+    intent: MissionIntent | undefined,
     proposal?: readonly AuthorityEntry[],
     requestedScope?: readonly AuthorityEntry[],
   ): AuthorityEntry[] {
@@ -1671,7 +2038,6 @@ export class MissionKernel {
     return this.opts.resourceContracts ?? RESOURCE_CONTRACTS;
   }
 
-  /** @spec resource-access#qualified-narrowing (#1377, D1025): the declared `narrowing` capability every narrowing site applies. */
   /** @spec mission#transformation-capabilities (#1377, D1037): whether `delegation` is declared for `type`. */
   delegationDeclared(type: string): boolean {
     const caps = this.opts.transformationCapabilities;
@@ -1689,9 +2055,25 @@ export class MissionKernel {
     return this.opts.deploymentTypes;
   }
 
+  /**
+   * @spec resource-access#qualified-narrowing (#1377, D1025): the declared
+   * `narrowing` capability every narrowing site applies.
+   *
+   * @spec mission-base#subset (Stage 3 W1a, D1424): with the deployment-defined
+   * types this server registers as its `types`, so that every site comparing
+   * entries under it compares an entry of such a type by that type's own
+   * definition, and none by a global registration.
+   */
   narrowingDeclaration(): NarrowingDeclaration {
-    return this.opts.narrowing ?? NARROWING_IN_FULL;
+    const declaration = this.opts.narrowing ?? NARROWING_IN_FULL;
+    const types = this.opts.deploymentTypes;
+    if (types === undefined) return declaration;
+    this.registeredNarrowing ??= Object.freeze({ ...declaration, types });
+    return this.registeredNarrowing;
   }
+
+  /** {@link narrowingDeclaration} with the registered types, built once. */
+  private registeredNarrowing: NarrowingDeclaration | undefined;
 
   /**
    * {@link derive}, with each derived entry's delegate eligibility origin
@@ -1703,7 +2085,7 @@ export class MissionKernel {
    * child-delegation#fanout, #1304).
    */
   deriveWithProvenance(
-    intent: MissionIntent,
+    intent: MissionIntent | undefined,
     proposal?: readonly AuthorityEntry[],
     requestedScope?: readonly AuthorityEntry[],
   ): DerivedAuthority {
@@ -1814,7 +2196,8 @@ export class MissionKernel {
    * `created_at`, so every lifetime addend is measured from that one instant.
    */
   resolveEffectiveExpiry(input: {
-    requested: string;
+    /** The Intent's `expires_at`; absent for a base-only Mission, whose `ceilings.requestedLifetimeS` bounds it. */
+    requested?: string;
     createdAt: string;
     ceilings?: ExpiryCeilings;
   }): string {
@@ -1825,7 +2208,12 @@ export class MissionKernel {
   }
 
   /** @spec mission#authority-proposal — intake of the submitted proposal. */
-  validateProposal(raw: string, targetResources: string[]): AuthorityEntry[] {
+  /**
+   * `targetResources` is the Mission Intent's ceiling on the proposal's
+   * resources; absent for a base-only request, which has no Intent to bound
+   * it (@spec intent#ceiling, mission-base#requesting, #2095, D1415).
+   */
+  validateProposal(raw: string, targetResources: readonly string[] | undefined): AuthorityEntry[] {
     const proposal = validateAuthorityProposal(raw, targetResources, this.opts.deploymentTypes);
     // @spec resource-access#resource-contract (#249): a proposed reference is
     // a proposal; one configuration does not name as current refuses here,
@@ -1948,7 +2336,9 @@ export class MissionKernel {
     return {
       issuer: fresh.issuer,
       id: fresh.id,
-      intent_hash: anchors.intent_hash,
+      // @spec intent#record (#2095, D1415): the closed manifest commits the
+      // intent anchor, so a Mission without an Intent has no manifest.
+      intent_hash: intentAnchorOf(fresh, "the Approval Context Manifest"),
       ...(anchors.proposal_hash !== undefined ? { proposal_hash: anchors.proposal_hash } : {}),
       authority_hash: anchors.authority_hash,
       ...(fresh.ceiling_hash ? { ceiling_hash: fresh.ceiling_hash } : {}),
@@ -2307,6 +2697,104 @@ export class MissionKernel {
   }
 
   /**
+   * @spec mission-base#approval, commitments#approval-event (#2095): record
+   * the authorization response that ended an approval interaction, once. The
+   * first recorded outcome is kept and never replaced. A decision that
+   * reserved the approval event records it on that reservation, and only for
+   * the Approver, Subject and client the reservation names. A decision that
+   * reserved nothing (a decline, or a refusal before the reservation) records
+   * it on a row of its own that names no grant, so no reservation matches it.
+   * `channel` is how the Approver authenticated the decision. `expiresAt` is
+   * when the interaction itself expires. Returns whether this call recorded
+   * the outcome.
+   */
+  recordApprovalOutcome(input: {
+    approvalEventId: string;
+    approver: { iss: string; sub: string };
+    subject: { iss: string; sub: string };
+    clientId: string;
+    decision: "approve" | "deny";
+    channel: ApprovalChannel;
+    response: RecordedAuthorizationResponse;
+    expiresAt: string;
+  }): boolean {
+    this.pruneApprovalReservations(APPROVAL_RESERVATION_PRUNE_BATCH);
+    const response = JSON.stringify(input.response);
+    const inserted = this.db
+      .prepare(
+        `INSERT INTO approval_reservations (approval_event_id, approver_iss, approver_sub, subject_iss, subject_sub, client_id, grant_id, created_at, decision, channel, outcome_json, outcome_expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?) ON CONFLICT (approval_event_id) DO NOTHING`,
+      )
+      .run(
+        input.approvalEventId,
+        input.approver.iss,
+        input.approver.sub,
+        input.subject.iss,
+        input.subject.sub,
+        input.clientId,
+        this.now().toISOString(),
+        input.decision,
+        input.channel,
+        response,
+        input.expiresAt,
+      );
+    if (inserted.changes === 1) return true;
+    const updated = this.db
+      .prepare(
+        `UPDATE approval_reservations SET decision = ?, channel = ?, outcome_json = ?, outcome_expires_at = ?
+         WHERE approval_event_id = ? AND outcome_json IS NULL
+           AND approver_iss = ? AND approver_sub = ? AND subject_iss = ? AND subject_sub = ? AND client_id = ?`,
+      )
+      .run(
+        input.decision,
+        input.channel,
+        response,
+        input.expiresAt,
+        input.approvalEventId,
+        input.approver.iss,
+        input.approver.sub,
+        input.subject.iss,
+        input.subject.sub,
+        input.clientId,
+      );
+    return updated.changes === 1;
+  }
+
+  /**
+   * @spec mission-base#approval (#2095): the outcome recorded for an approval
+   * event's interaction, with the decision, channel, Approver, Subject and
+   * client it was recorded for. Undefined when none is recorded, or when the
+   * recorded response does not read back as one.
+   */
+  approvalOutcome(approvalEventId: string):
+    | {
+        decision: string;
+        channel: string;
+        approver: { iss: string; sub: string };
+        subject: { iss: string; sub: string };
+        clientId: string;
+        response: RecordedAuthorizationResponse;
+        expiresAt: string;
+      }
+    | undefined {
+    const row = this.db
+      .prepare("SELECT * FROM approval_reservations WHERE approval_event_id = ? AND outcome_json IS NOT NULL")
+      .get(approvalEventId) as Record<string, string> | undefined;
+    if (!row) return undefined;
+    const response = recordedAuthorizationResponse(row.outcome_json as string);
+    if (!response) return undefined;
+    return {
+      decision: row.decision as string,
+      channel: row.channel as string,
+      approver: { iss: row.approver_iss as string, sub: row.approver_sub as string },
+      subject: { iss: row.subject_iss as string, sub: row.subject_sub as string },
+      clientId: row.client_id as string,
+      response,
+      expiresAt: row.outcome_expires_at as string,
+    };
+  }
+
+  /**
    * @spec mission#approval-idempotency (#1922): a reservation is read only
    * while its interaction can still be decided, so one older than
    * {@link reservationRetentionMs} is deleted: every one at open, at most
@@ -2326,6 +2814,67 @@ export class MissionKernel {
            (SELECT approval_event_id FROM approval_reservations WHERE created_at < ? ORDER BY created_at LIMIT ?)`,
       )
       .run(cutoff, limit);
+  }
+
+  /**
+   * @spec mission-base#approval, commitments#approval-event (#2095): erase
+   * every recorded authorization response past its `outcome_expires_at`. A
+   * repeated decision never receives one by then (the recovery in
+   * decision-outcome.ts refuses it), and a recorded Location carries an
+   * authorization code. The reservation on the same row keeps its own retention
+   * ({@link pruneApprovalReservations}), so a decline's row still names no
+   * grant until that prune deletes it.
+   */
+  private pruneExpiredApprovalOutcomes(now: Date): void {
+    this.db
+      .prepare(
+        `UPDATE approval_reservations SET decision = NULL, channel = NULL, outcome_json = NULL, outcome_expires_at = NULL
+         WHERE outcome_expires_at IS NOT NULL AND outcome_expires_at <= ?`,
+      )
+      .run(now.toISOString());
+  }
+
+  /**
+   * @spec mission-base#approval (#2095), control-plane#deployment-declaration:
+   * the scheduled sweep. It removes the state past its lifetime that would
+   * otherwise wait for a later write or a restart: every lapsed approval
+   * reservation (the prune at open), every recorded authorization response
+   * past its expiry, and every retained credential association past its
+   * audit horizon ({@link CredentialAssociationStore.prune}). It needs no
+   * request, approval or restart. Another store's prune of expired state
+   * joins it here.
+   */
+  sweepExpired(): void {
+    const now = this.now();
+    this.pruneApprovalReservations();
+    this.pruneExpiredApprovalOutcomes(now);
+    this.credentialAssociations.prune(now);
+  }
+
+  /**
+   * Run {@link sweepExpired} every `intervalMs` on `timers` until
+   * {@link close}. A sweep that fails leaves its rows to the next one, and to
+   * the prunes at write and at open. Arming it again replaces the interval.
+   */
+  scheduleSweep(intervalMs: number, timers: SweepTimers = SYSTEM_SWEEP_TIMERS): void {
+    if (!Number.isInteger(intervalMs) || intervalMs <= 0 || intervalMs > MAX_SWEEP_INTERVAL_MS) {
+      throw new Error(`the sweep interval must be a whole number of milliseconds from 1 to ${MAX_SWEEP_INTERVAL_MS}`);
+    }
+    this.stopSweep();
+    const handle = timers.every(() => {
+      try {
+        this.sweepExpired();
+      } catch {
+        // The next sweep retries.
+      }
+    }, intervalMs);
+    this.sweepSchedule = { timers, handle };
+  }
+
+  private stopSweep(): void {
+    if (!this.sweepSchedule) return;
+    this.sweepSchedule.timers.clear(this.sweepSchedule.handle);
+    this.sweepSchedule = undefined;
   }
 
   /**
@@ -2376,7 +2925,10 @@ export class MissionKernel {
     // decision re-enters this method with the changed inputs and recomputes
     // every anchor, so a swapped proposal under an unchanged intent_hash
     // cannot equivocate.
-    const authorityHashValue = authorityHash(this.opts.issuer, authoritySet as never);
+    // @spec commitments#conformance (#2095, D1415): only where Commitments is
+    // implemented; the base-only configuration computes no anchor here.
+    const commitments = this.opts.commitments !== false;
+    const authorityHashValue = commitments ? authorityHash(this.opts.issuer, authoritySet as never) : undefined;
     // @spec mission#approval-event (step 4) — ONE creation instant: the record's
     // `created_at` and the instant every lifetime ceiling is measured from are
     // the same read, so the established expiry and the committed creation time
@@ -2406,9 +2958,15 @@ export class MissionKernel {
     const approvalBasis: ApprovalBasis = {
       type: "direct",
       consent_principal: input.approver,
-      activation: { approval_event_id: input.approvalEventId },
+      // @spec mission#record-principal-members, commitments#conformance
+      // (#2095, D1415): OPTIONAL members, with their implied values, that
+      // name the approval event and the authority anchor; omitted where
+      // Commitments is not implemented.
+      ...(authorityHashValue !== undefined
+        ? { activation: { approval_event_id: input.approvalEventId } }
+        : {}),
       activation_actor: input.approver,
-      root_commitment: authorityHashValue,
+      ...(authorityHashValue !== undefined ? { root_commitment: authorityHashValue } : {}),
       // @spec approval-governance#issuance-relationship (#1470): a recorded
       // direct approval names its mechanism and its record.
       ...(this.directRule ? { adjudication: { kind: "human" as const, governance_record: true as const } } : {}),
@@ -2417,7 +2975,9 @@ export class MissionKernel {
       id,
       issuer: this.opts.issuer,
       state: "active",
-      intent: input.intent,
+      // @spec intent#record (#2095, D1415): only the Intent the client
+      // submitted, with its anchor below; a base-only Mission records neither.
+      ...(input.intent !== undefined ? { intent: input.intent } : {}),
       ...(proposal ? { proposed_authority: proposal } : {}),
       authority_set: authoritySet,
       // @spec resource-access#delegate-eligibility: retained from the derivation.
@@ -2428,13 +2988,21 @@ export class MissionKernel {
       // (#2026, D1249): the per-child figure this approval rendered for each
       // delegable entry with no child_creation_policy, retained with it.
       child_derivation_maxima: this.establishedChildMaxima(authoritySet),
-      intent_hash: intentHash(this.opts.issuer, input.intent as never),
-      ...(proposal ? { proposal_hash: proposalHash(this.opts.issuer, proposal as never) } : {}),
+      ...(input.intent !== undefined && commitments ? { intent_hash: intentHash(this.opts.issuer, input.intent as never) } : {}),
+      ...(proposal && commitments ? { proposal_hash: proposalHash(this.opts.issuer, proposal as never) } : {}),
       // @spec mission#intent-submission-evidence — verified facts land on the
       // record only (never in any anchor input above).
       ...(input.submissionEvidence?.length ? { submission_evidence: input.submissionEvidence } : {}),
-      authority_hash: authorityHashValue,
+      ...(authorityHashValue !== undefined ? { authority_hash: authorityHashValue } : {}),
       subject: input.subject,
+      // @spec approval-ceremony#record (#2095): the Approver, and the
+      // authentication the approval surface verified for them. Only the
+      // surface's `acr` and `auth_time` are recorded: no `amr`, since the
+      // surface supplies none, and nothing the client requested.
+      approver: input.approver,
+      ...(input.authentication
+        ? { approver_authentication: { acr: input.authentication.acr, auth_time: input.authentication.auth_time } }
+        : {}),
       approval_basis: approvalBasis,
       // @spec mission#authority-sources: whose authority this approval draws
       // on, established above from trusted configuration and immutable.
@@ -2451,15 +3019,18 @@ export class MissionKernel {
       // approval rendering showed (#1446), the one other ceiling direct
       // creation carries.
       expires_at: this.resolveEffectiveExpiry({
-        requested: input.intent.expires_at,
+        ...(input.intent !== undefined ? { requested: input.intent.expires_at } : {}),
         createdAt,
-        ...(input.renderedExpiresAt ? { ceilings: { rendered: input.renderedExpiresAt } } : {}),
+        ceilings: {
+          ...(input.renderedExpiresAt ? { rendered: input.renderedExpiresAt } : {}),
+          ...(input.requestedLifetimeS !== undefined ? { requestedLifetimeS: input.requestedLifetimeS } : {}),
+        },
       }),
       version: 1,
       // @spec mission#derivation-issuance-policy — the immutable EFFECTIVE
       // ceiling: min(deployment policy, the client's requested_derivation_limit),
       // never the requested value copied verbatim.
-      derivation_limit: this.resolveDerivationLimit(input.intent.requested_derivation_limit),
+      derivation_limit: this.resolveDerivationLimit(input.intent?.requested_derivation_limit),
       derivation_count: 0,
       // @spec mission#approval-event (step 7) (#916): bound at the commit, never after.
       grant_id: input.grantId ?? null,
@@ -2470,22 +3041,46 @@ export class MissionKernel {
     // approvals are recorded, the issuer evaluates the rule, then signs, then
     // persists the record with the Mission in one transaction; a denial or a
     // failure creates no Mission. A repeated event returns its Mission below.
+    const repeated = this.findByApprovalEvent(input.approvalEventId);
     const governance =
-      this.directRule && !this.findByApprovalEvent(input.approvalEventId)
+      this.directRule && !repeated
         ? this.prepareDirectRecord(record, input, resolvedSource.rootId, ceiling?.authority_ceiling)
         : undefined;
     const insert = {
       source: resolvedSource,
       audiences: "fresh" as const,
+      // @spec mission-base#lineage, mission-base#creation-paths (#2095,
+      // D1411): no predecessor, so the ordinary rules for the client now. A
+      // repeated event creates nothing and decides no form: its insert fails
+      // on the event's uniqueness and returns the Mission the event created,
+      // so the attempt carries that Mission's own form, never written again.
+      renewal: repeated ? (this.renewalOf(repeated.id) as MissionRenewal) : this.renewalForCreation(input.clientId),
+      // @spec mission-base#record (#2095, D1415): the requested lifetime as
+      // an instant from this creation, the ceiling the funnel holds
+      // `expires_at` to beside any Intent's own.
+      ...(input.requestedLifetimeS !== undefined
+        ? { requestedExpiry: new Date(Date.parse(createdAt) + input.requestedLifetimeS * 1000).toISOString() }
+        : {}),
       // @spec progressive#sec-drawdown-policy (#1017, D1162): a ceiling consent pins its policy version.
       ...(ceiling?.drawdown_policy ? { drawdownPolicyConsent: ceiling.drawdown_policy } : {}),
     };
+    // @spec mission-base#approval (#2095): what decided, committed with the Mission.
+    const decided = input.authentication ? decisionProvenanceOf(input.authentication, input.decisionService) : undefined;
     try {
-      if (governance) {
+      if (governance || decided) {
         withTransaction(this.db, () => {
           this.insertRecord(record, undefined, insert);
-          this.directApprovalRecords.retainInCallerTx(record.id, this.opts.issuer, governance.ref, governance.rule, governance.inputs);
-          this.governanceRecords.retainInCallerTx(record.id, governance.signed);
+          if (decided) {
+            this.db
+              .prepare(
+                "INSERT INTO approval_decision_provenance (mission_id, approval_event_id, channel, service_principal, decided_at) VALUES (?, ?, ?, ?, ?)",
+              )
+              .run(record.id, input.approvalEventId, decided.channel, decided.service ?? null, createdAt);
+          }
+          if (governance) {
+            this.directApprovalRecords.retainInCallerTx(record.id, this.opts.issuer, governance.ref, governance.rule, governance.inputs);
+            this.governanceRecords.retainInCallerTx(record.id, governance.signed);
+          }
         });
       } else {
         this.insertRecord(record, undefined, insert);
@@ -2557,6 +3152,8 @@ export class MissionKernel {
       requested: record.authority_set,
       isCrossDomain: args.isCrossDomain,
       now: new Date(record.created_at),
+      // @spec mission#approval-authentication (D37, D1497): the rule's record of the role, as its replay reads it.
+      writeSeparation: ruleWriteSeparation(rule.parsed),
     });
     const decision = decideDrawdown(adjudication);
     if (decision.outcome === "fresh_approval") refuse(decision.reason);
@@ -2581,13 +3178,17 @@ export class MissionKernel {
     if (!gate.ok) refuse(gate.reason);
     const unsigned = buildDrawdownRecord(record, rule.ref, deciding);
     assertDrawdownRecord(unsigned, record.approval_basis as ApprovalBasisCeilingDrawdown, rule.ref, deciding);
+    // @spec mission#approval-authentication (D37, D1497): the write-separation
+    // facts are not retained; replay derives them from the retained rule and
+    // the bound consent.
+    const { write_separation: _derived, ...retained } = adjudication;
     return {
       signed: signApprovalGovernanceRecord(unsigned, this.statusSigner()),
       inputs: {
         approval_event_id: record.approval_event_id,
-        intent_hash: resolvedAnchors(record).intent_hash,
+        intent_hash: intentAnchorOf(record, "a drawdown approval record"),
         authority: record.authority_set,
-        adjudication,
+        adjudication: retained,
         consent,
         decided_at: record.created_at,
       },
@@ -2608,7 +3209,7 @@ export class MissionKernel {
     }
     const inputs: DirectApprovalInputs = {
       approval_event_id: record.approval_event_id,
-      intent_hash: resolvedAnchors(record).intent_hash,
+      intent_hash: intentAnchorOf(record, "a direct approval record"),
       approver: input.approver,
       subject: record.subject,
       source_root: sourceRoot,
@@ -2676,10 +3277,33 @@ export class MissionKernel {
        * never resets an inherited association.
        */
       audiences: "fresh" | { inherited: readonly (readonly string[])[] };
+      /**
+       * @spec mission-base#lineage, mission-base#lifecycle,
+       * mission-base#creation-paths (#2095, D1409, D1411), REQUIRED: the
+       * renewal form the creating path decided for this Mission's client
+       * ({@link MissionKernel.renewalForCreation}), with the ending
+       * authorization a form other than `refresh` records for this Mission
+       * alone.
+       */
+      renewal: MissionRenewal;
+      /**
+       * @spec mission-base#record (#2095, D1415): the instant the request's
+       * own lifetime gives (`created_at` plus `mission_expires_in`), which
+       * `expires_at` must not pass, beside the Intent's `expires_at` where
+       * the record carries one. A record with neither is refused.
+       */
+      requestedExpiry?: string;
     },
   ): void {
     // @spec control-plane#isolation — one issuer owns a kernel store.
     if (record.issuer !== this.opts.issuer) throw new Error("record issuer does not own this kernel");
+    // @spec mission-base#requesting, intent#record (#2095, D1415): where this
+    // deployment requires a Mission Intent for every Mission, no record
+    // without one commits, whatever path built it. Optional Intent in the
+    // shared record never makes it optional here.
+    if ((this.opts.intent ?? "required") === "required" && record.intent === undefined) {
+      throw new Error(`mission ${record.id} records no Mission Intent, which this deployment requires for every Mission`);
+    }
     // @spec derivation-limits#introduction (#2018): every creator funnels
     // through here, so where this AS does not implement Derivation Limits no
     // record commits its members, whatever path built it.
@@ -2689,7 +3313,7 @@ export class MissionKernel {
           `mission ${record.id} would establish derivation_limit ${record.derivation_limit}, but this deployment does not implement Derivation Limits`,
         );
       }
-      if (Object.hasOwn(record.intent, "requested_derivation_limit")) {
+      if (record.intent !== undefined && Object.hasOwn(record.intent, "requested_derivation_limit")) {
         throw new Error(
           `mission ${record.id} would commit requested_derivation_limit, but this deployment does not implement Derivation Limits`,
         );
@@ -2738,8 +3362,10 @@ export class MissionKernel {
     // a contradicting one is refused here, before any write. Where the
     // deployment does not persist anchors, the record commits without them
     // (NULL columns, absent members), and readers resolve the implied values.
-    const anchors = resolvedAnchors(record);
-    const persistAnchors = this.opts.recordAnchors !== false;
+    // @spec commitments#conformance (#2095, D1415): where Commitments is not
+    // implemented the funnel neither computes nor persists an anchor.
+    const persistAnchors = this.opts.recordAnchors !== false && this.opts.commitments !== false;
+    const anchors = this.opts.commitments !== false ? resolvedAnchors(record) : undefined;
     const inheritedPin = this.inheritedPinResolver(record, options.inheritPinsFrom);
     // @spec discharge#discharge-authority — the LAST point at which a
     // `terminal_when` condition can enter an immutable Mission-record entry: the
@@ -2793,6 +3419,18 @@ export class MissionKernel {
     } else {
       record.approved_audiences = record.authority_set.map((entry) => [...entryAudiences(entry)]);
     }
+    // @spec approval-ceremony#record (#2095): every creation path commits the
+    // approval basis's consent principal as the record's `approver`, the
+    // value the `approver_*` columns hold and every read returns.
+    const consentPrincipal = record.approval_basis.consent_principal;
+    record.approver = { iss: consentPrincipal.iss, sub: consentPrincipal.sub };
+    // @spec mission-base#lineage, mission-base#lifecycle (#2095, D1409,
+    // D1411): the form the creating path decided, refused where it decided
+    // none; a form other than `refresh` records the ending authorization to
+    // the Mission's own client.
+    if (options.renewal === undefined) throw new Error(`mission ${record.id}: the creating path decided no renewal form`);
+    assertRenewalFor(record, options.renewal);
+    const renewal = renewalColumns(options.renewal);
     withTransaction(this.db, () => {
       // @spec mission#mission-record, mission#approval-event (step 4) — the
       // creation-transaction expiry invariant, checked INDEPENDENTLY of whatever
@@ -2814,11 +3452,17 @@ export class MissionKernel {
       }
       const createdMs = Date.parse(record.created_at);
       const expiresMs = Date.parse(record.expires_at);
-      const requestedMs = Date.parse(record.intent.expires_at);
-      if (!(expiresMs <= requestedMs)) {
-        throw new Error(
-          `mission ${record.id} would commit expires_at ${record.expires_at} later than the requested ceiling ${record.intent.expires_at}`,
-        );
+      // @spec mission-base#record (#2095, D1415): every requested ceiling, the
+      // Intent's and the request's own lifetime; a record with none commits
+      // no expiry the request bounded, so it is refused.
+      const ceilings = requestedCeilings(record, options.requestedExpiry);
+      if (ceilings.length === 0) throw new Error(`mission ${record.id} has no requested ceiling to hold its expires_at to`);
+      for (const ceiling of ceilings) {
+        if (!(expiresMs <= Date.parse(ceiling))) {
+          throw new Error(
+            `mission ${record.id} would commit expires_at ${record.expires_at} later than the requested ceiling ${ceiling}`,
+          );
+        }
       }
       // Typed (#1721, D845) so a direct approval decision completes this
       // refusal `access_denied`; every other creator keeps its own mapping.
@@ -2837,14 +3481,16 @@ export class MissionKernel {
            derivation_count, grant_id, predecessor, related_to, parent_id, parent_json, template_id,
            template_json, projected_from, submission_evidence_json, ceiling_json,
            eligibility_provenance_json, child_actor_provenance_json, approved_audiences_json,
-           extensions_json, child_derivation_maxima_json)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           extensions_json, child_derivation_maxima_json, approver_authentication_json,
+           renewal_form, ending_authorization_json)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           record.id,
           record.issuer,
           record.state,
-          JSON.stringify(record.intent),
+          // @spec intent#record (#2095, D1415): NULL for a Mission without an Intent, never a stand-in.
+          record.intent !== undefined ? JSON.stringify(record.intent) : null,
           // @spec mission#mission-record — the submitted proposal exactly as
           // recorded (null when none: template mode), with its commitment.
           record.proposed_authority ? JSON.stringify(record.proposed_authority) : null,
@@ -2852,14 +3498,15 @@ export class MissionKernel {
           // @spec mission#integrity-anchors (#1917, D1061): the resolved
           // anchors, or NULL for each when the deployment does not retain
           // them. Never a sentinel: a stored hash is retention.
-          persistAnchors ? anchors.intent_hash : null,
-          persistAnchors ? (anchors.proposal_hash ?? null) : null,
-          persistAnchors ? anchors.authority_hash : null,
+          persistAnchors ? (anchors?.intent_hash ?? null) : null,
+          persistAnchors ? (anchors?.proposal_hash ?? null) : null,
+          persistAnchors ? (anchors?.authority_hash ?? null) : null,
           record.subject.iss,
           record.subject.sub,
-          // @spec mission#record-principal-members: the NOT NULL `approver_*` columns
-          // hold the Approver, `approval_basis.consent_principal` (the
-          // identical value); they are never read back into the record.
+          // @spec mission#record-principal-members, approval-ceremony#record
+          // (#2095): the NOT NULL `approver_*` columns hold the Approver,
+          // `approval_basis.consent_principal` (the identical value), and
+          // every read carries them as the record's `approver`.
           record.approval_basis.consent_principal.iss,
           record.approval_basis.consent_principal.sub,
           // @spec mission#record-principal-members: fixed at creation, immutable (like
@@ -2922,6 +3569,16 @@ export class MissionKernel {
           // retained per-child figures, immutable after creation, written
           // only here (null when the creating surface retained none).
           record.child_derivation_maxima ? JSON.stringify(record.child_derivation_maxima) : null,
+          // @spec approval-ceremony#record, approval-ceremony#authentication
+          // (#2095): the Approver's achieved authentication as the approval
+          // surface verified it, immutable after creation, written only here
+          // (null when the creating path relied on no ceremony it retains).
+          record.approver_authentication ? JSON.stringify(record.approver_authentication) : null,
+          // @spec mission-base#lineage, mission-base#lifecycle (#2095, D1409):
+          // the renewal form and any ending authorization, fixed at creation and
+          // written only here.
+          renewal.form,
+          renewal.ending,
         );
       // @spec mission#authority-sources (#827): the committed root, in the
       // SAME transaction as the record: a Mission never exists without the
@@ -3068,7 +3725,30 @@ export class MissionKernel {
    */
   supersedeInCallerTx(
     successorId: string,
-    opts: { terminatedAt?: string } = {},
+    opts: {
+      terminatedAt?: string;
+      /**
+       * D1480 KF3: the authenticated client whose request activates the
+       * successor, and the party accountable for the approval decision,
+       * recorded with the predecessor's supersession.
+       */
+      attribution?: { actingParty: TransitionActingParty; authorizedBy: string };
+    } = {},
+  ): { predecessorId: string } | undefined {
+    return this.atDecision(() => this.supersedeInCallerTxAt(successorId, opts));
+  }
+
+  private supersedeInCallerTxAt(
+    successorId: string,
+    opts: {
+      terminatedAt?: string;
+      /**
+       * D1480 KF3: the authenticated client whose request activates the
+       * successor, and the party accountable for the approval decision,
+       * recorded with the predecessor's supersession.
+       */
+      attribution?: { actingParty: TransitionActingParty; authorizedBy: string };
+    } = {},
   ): { predecessorId: string } | undefined {
     const successor = this.get(successorId);
     if (!successor?.predecessor) return undefined;
@@ -3096,6 +3776,14 @@ export class MissionKernel {
       )
       .run(JSON.stringify(termination), pred.id, pred.version);
     if (res.changes !== 1) return undefined;
+    if (opts.attribution) {
+      this.recordAttribution(pred.id, pred.version + 1, committedAt, {
+        cause: "request",
+        operation: "supersede",
+        actingParty: opts.attribution.actingParty,
+        authorizedBy: opts.attribution.authorizedBy,
+      });
+    }
     const fresh = this.get(pred.id);
     if (fresh) this.emitCommit(fresh, "active", false, committedAt);
     // @spec child-delegation#cascade — `superseded` is a TERMINAL cascade
@@ -3141,6 +3829,19 @@ export class MissionKernel {
       .prepare("SELECT * FROM missions WHERE json_extract(approval_basis_json, '$.type') = ? ORDER BY created_at, id")
       .all(type) as Array<Record<string, unknown>>;
     return rows.map(rowToRecord);
+  }
+
+  /**
+   * @spec status#mission-status-anti-oracle, mission-base#management (D1458
+   * review): the client a Mission was issued to, by its column alone, so an
+   * endpoint can decide who may act on a Mission before it reads the record.
+   * A row that cannot be parsed as a record still answers here, so a
+   * caller not authorized for that Mission gets the response an unknown one
+   * gets.
+   */
+  clientIdOf(id: string): string | undefined {
+    const row = this.db.prepare("SELECT client_id FROM missions WHERE id = ?").get(id) as { client_id: string } | undefined;
+    return row?.client_id;
   }
 
   get(id: string): MissionRecord | undefined {
@@ -3233,9 +3934,12 @@ export class MissionKernel {
    * termination carries `parent` (this immediate parent), the parent's own
    * `terminated_at` (one instant for the whole cascade, never each
    * generation's commit time), and `origin` / `origin_reason` naming the
-   * ancestor whose termination started it. Precedence: the child is observed
-   * first, and a child whose own `expires_at` has passed terminates with its
-   * own cause, `expired`, never `parent_terminated`.
+   * ancestor whose termination started it. Precedence (D1482): each child
+   * commits the ending the shared precedence selects for it at this decision
+   * instant ({@link projectEnding}), so an ending of its own (its expiry, an
+   * accepted revocation of its lineage, a due revocation schedule) that comes
+   * at or before its parent's instant terminates it with that cause, time
+   * and attribution, never `parent_terminated`.
    *
    * Transitivity is carried by setState's own terminal gate: terminating a
    * child re-enters this method for its children, in generation order
@@ -3257,26 +3961,27 @@ export class MissionKernel {
    * terminal triggers cascade here.
    */
   cascadeChildren(parentId: string): void {
-    const children = this.findChildren(parentId).filter(
-      (child) => child.state === "active" || child.state === "suspended",
-    );
-    if (children.length === 0) return;
-    const parent = this.get(parentId);
-    if (!parent) return;
-    const nowMs = this.now().getTime();
-    // The parent's recorded termination, or (a cascade recovered for a parent
-    // whose own termination is only observed) the one its observation gives.
-    const terminated = parent.state === "terminated" ? parent : this.observe(parent);
-    if (terminated.state !== "terminated") return;
-    for (const child of children) {
-      const own = observeExpiry(child, nowMs);
-      this.setState(child, "terminated", {
-        termination:
-          own.state === "terminated" && own.termination
-            ? own.termination
-            : parentTerminatedTermination(terminated),
-      });
-    }
+    this.atDecision((at) => {
+      const children = this.findChildren(parentId).filter(
+        (child) => child.state === "active" || child.state === "suspended",
+      );
+      if (children.length === 0) return;
+      const parent = this.get(parentId);
+      if (!parent) return;
+      // The parent's recorded termination, or (a cascade recovered for a parent
+      // whose own termination is only observed) the one its observation gives.
+      const terminated = parent.state === "terminated" ? parent : this.observeAt(parent, at);
+      if (terminated.state !== "terminated") return;
+      // @spec mission-base#gating (#2095, D1378 ruling 5): a parent whose stored
+      // lifecycle cannot be read gives no termination to cascade. Each child
+      // reads as unreadable until the parent reads again, then follows it.
+      if (terminated.termination?.reason === UNKNOWN_TERMINATION_REASON) return;
+      for (const child of children) {
+        const ending = this.projectEnding(child, at);
+        if (ending === undefined || ending === "unreadable") continue;
+        this.setState(child, "terminated", this.endingCommit(ending));
+      }
+    });
   }
 
   /**
@@ -3333,8 +4038,13 @@ export class MissionKernel {
    * row's termination is `parent_terminated` with its immediate `parent`, the
    * cascade's one instant and `origin` (`cascade`, the ancestor whose
    * supersession started it), plus `carried_to` exactly when `carriedTo` names
-   * a committed replacement. Precedence: the row is observed first, and one
-   * whose own `expires_at` has passed terminates `expired`, its own cause.
+   * a committed replacement. Precedence (D1482): the carryover's cascade and
+   * the row's own parent's ending are its ancestor endings, and the shared
+   * precedence selects among them and the row's own endings at this decision
+   * instant ({@link ownEndings}): an own ending at or before the cascade's
+   * instant terminates the row with that cause, time and attribution, and a
+   * parent that ended first by a cause of its own gives the row its instant
+   * and origin (child-delegation#child-state).
    */
   carryTerminalInCallerTx(
     record: MissionRecord,
@@ -3347,32 +4057,64 @@ export class MissionKernel {
       throw new Error("a carried terminal transition must run inside the completion transaction");
     }
     if (TERMINAL_STATES.has(record.state)) return undefined;
-    const own = observeExpiry(record, this.now().getTime());
-    const termination: Termination =
-      own.state === "terminated" && own.termination
-        ? { ...own.termination }
-        : {
-            reason: "parent_terminated",
-            terminated_at: outcome.cascade.terminatedAt,
-            ...(record.parent ? { parent: record.parent.id } : {}),
-            origin: outcome.cascade.origin,
-            origin_reason: outcome.cascade.originReason,
-            ...(outcome.carriedTo ? { carried_to: outcome.carriedTo } : {}),
-          };
-    termination.version = record.version + 1;
-    // setState's guarded CAS, verbatim: the transition is admitted from the
-    // stored row, never the caller's snapshot.
-    const changed = this.db
-      .prepare(
-        "UPDATE missions SET state = 'terminated', termination_json = ?, version = version + 1 WHERE id = ? AND version = ? AND state = ?",
-      )
-      .run(JSON.stringify(termination), record.id, record.version, record.state);
-    if (changed.changes !== 1) {
-      throw new LifecycleConflictError(`stale lifecycle version for ${record.id}`);
-    }
-    const fresh = this.get(record.id);
-    if (fresh) this.emitCommit(fresh, record.state);
-    return fresh;
+    return this.atDecision((at) => {
+      const carried: PendingEnding = {
+        cause: "ancestor",
+        atMs: Date.parse(outcome.cascade.terminatedAt),
+        termination: {
+          reason: "parent_terminated",
+          terminated_at: outcome.cascade.terminatedAt,
+          ...(record.parent ? { parent: record.parent.id } : {}),
+          origin: outcome.cascade.origin,
+          origin_reason: outcome.cascade.originReason,
+          ...(outcome.carriedTo ? { carried_to: outcome.carriedTo } : {}),
+        },
+      };
+      // The row's own parent may have ended first, by a cause of its own:
+      // then the row takes that parent's instant and origin. At equal
+      // instants the carried cascade, listed first, keeps `carried_to`.
+      const parentEnding = this.ancestorEnding(record, at, 0);
+      const ending =
+        earliestEnding([
+          ...this.ownEndings(record, at),
+          carried,
+          ...(parentEnding && parentEnding !== "unreadable" ? [parentEnding] : []),
+        ]) ?? carried;
+      const termination: Termination = { ...ending.termination, version: record.version + 1 };
+      // setState's guarded CAS, verbatim: the transition is admitted from the
+      // stored row, never the caller's snapshot, and clears any schedule.
+      const changed = this.db
+        .prepare(
+          "UPDATE missions SET state = 'terminated', termination_json = ?, schedule_json = NULL, version = version + 1 WHERE id = ? AND version = ? AND state = ?",
+        )
+        .run(JSON.stringify(termination), record.id, record.version, record.state);
+      if (changed.changes !== 1) {
+        throw new LifecycleConflictError(`stale lifecycle version for ${record.id}`);
+      }
+      const committedAt = new Date(at).toISOString();
+      if (ending.cause === "revocation" && ending.source) {
+        this.recordAttribution(record.id, record.version + 1, committedAt, ending.source);
+      } else if (ending.cause === "schedule" && ending.schedule) {
+        this.recordAttribution(record.id, record.version + 1, committedAt, {
+          cause: "schedule",
+          operation: ending.schedule.on_expiry,
+          authorizedBy: ending.schedule.committing_party,
+        });
+      }
+      const fresh = this.get(record.id);
+      if (fresh) {
+        this.emitCommit(
+          fresh,
+          record.state,
+          false,
+          committedAt,
+          ending.cause === "schedule" && ending.schedule
+            ? { applied_schedule: { generation: ending.schedule.generation, committing_party: ending.schedule.committing_party } }
+            : {},
+        );
+      }
+      return fresh;
+    });
   }
 
   /**
@@ -3437,17 +4179,26 @@ export class MissionKernel {
    * therefore does NOT self-recurse. It is the reversible counterpart to
    * {@link cascadeChildren}, invoked only from the non-terminal `suspended` gate.
    *
-   * @spec mission#lifecycle: a child already past its own `expires_at` is
-   * observed `terminated` (`expired`), not `active`, so it is not suspended:
-   * no write lands on an effectively expired Mission.
+   * @spec mission#lifecycle, child-delegation#child-state (D1482): a pending
+   * terminal transition takes precedence over the projected suspension: a
+   * child with an ending that applies now ({@link projectEnding}: its expiry,
+   * an accepted revocation of its lineage) is not suspended; its ending is
+   * committed instead, as the clock commits it ({@link commitEnding}), and
+   * one that cannot be read is left as it is.
    */
   private projectSuspendedChildren(parentId: string): void {
-    const nowMs = this.now().getTime();
-    for (const child of this.findChildren(parentId)) {
-      if (child.state === "active" && observeExpiry(child, nowMs).state === "active") {
+    this.atDecision((at) => {
+      for (const child of this.findChildren(parentId)) {
+        if (child.state !== "active") continue;
+        const ending = this.projectEnding(child, at);
+        if (ending === "unreadable") continue;
+        if (ending) {
+          this.commitEnding(child, ending, at);
+          continue;
+        }
         this.setState(child, "suspended", { projectedFrom: "active" });
       }
-    }
+    });
   }
 
   /**
@@ -3524,27 +4275,95 @@ export class MissionKernel {
    * tries to commit the `expired` transition and fire the commit hook, and a
    * failed commit leaves the observed `terminated` bit unchanged).
    * supersedeOnRedemption transitions are likewise reflected because the rows
-   * are re-read here.
+   * are re-read here. The list is one decision (D1482), so a deadline that
+   * passes while it is enumerated changes no bit.
    */
   statusListEntries(): StatusEntry[] {
-    const rows = this.db
-      .prepare("SELECT * FROM missions WHERE status_list_idx IS NOT NULL")
-      .all() as Array<Record<string, unknown>>;
-    return rows.map(rowToRecord).map((r) => {
-      const fresh = this.applyExpiry(r);
-      return { idx: fresh.status_list_idx as number, bit: stateToBit(fresh.state) };
+    return this.atDecision((at) => {
+      const rows = this.db
+        .prepare("SELECT * FROM missions WHERE status_list_idx IS NOT NULL")
+        .all() as Array<Record<string, unknown>>;
+      return rows.map((row) => {
+        const fresh = this.applyExpiry(rowToRecord(row));
+        // @spec status-list#status-list Mapping (D1488): a Mission whose
+        // lifecycle state cannot be established publishes 0x03, which
+        // establishes no transition or termination reason. The list conveys
+        // state alone, so one whose termination is established stays INVALID
+        // however unreadable its reason; an unrelated entry keeps its own bit.
+        const bit =
+          fresh.termination?.reason === UNKNOWN_TERMINATION_REASON && !this.terminationEstablished(row, at)
+            ? STATUS_UNAVAILABLE
+            : stateToBit(fresh.state);
+        return { idx: fresh.status_list_idx as number, bit };
+      });
     });
   }
 
-  /** @spec status-list#status-list — sign the current Status List Token. */
+  /**
+   * D1488: whether a Mission that reads as the unreadable sentinel is
+   * nonetheless established as terminated at `atMs`, by its own row or an
+   * ancestor's (an ancestor's termination ends every descendant): a row
+   * stored `terminated`, or a legacy terminal value, whatever its termination
+   * record holds; a readable termination stored beside another state, which
+   * the kernel reads as terminated; a row whose lifecycle cannot be read,
+   * past its `expires_at` or with a revocation of its grant lineage accepted
+   * before it, either of which ends it whatever its stored state; or a
+   * readable row with an ending its projection selects ({@link projectEnding}).
+   * A row that cannot be hydrated proves nothing, and the walk stops there
+   * (fail safe: `0x03`). Read-only, and a function of the stored rows and
+   * `atMs` alone, so the order in which the list is enumerated, and the
+   * commits it drives, change no bit.
+   */
+  private terminationEstablished(row: Record<string, unknown>, atMs: number): boolean {
+    const seen = new Set<string>();
+    let current: Record<string, unknown> | undefined = row;
+    for (let depth = 0; current !== undefined && depth <= 64; depth++) {
+      if (typeof current.id !== "string" || seen.has(current.id)) return false;
+      seen.add(current.id);
+      const stored = current.state;
+      if (stored === "terminated" || (typeof stored === "string" && LEGACY_TERMINAL_REASONS.has(stored))) return true;
+      let record: MissionRecord;
+      try {
+        record = rowToRecord(current);
+      } catch {
+        return false;
+      }
+      if (record.state === "active" || record.state === "suspended") {
+        const ending = this.projectEnding(record, atMs);
+        if (ending !== undefined && ending !== "unreadable") return true;
+      } else if (record.termination?.reason !== UNKNOWN_TERMINATION_REASON) {
+        return true;
+      } else {
+        const expiresMs = Date.parse(record.expires_at);
+        const revocation =
+          typeof record.grant_id === "string"
+            ? (this.db.prepare("SELECT requested_at FROM lineage_revocations WHERE grant_id = ?").get(record.grant_id) as
+                | { requested_at: string }
+                | undefined)
+            : undefined;
+        if (expiresMs <= atMs || (revocation !== undefined && Date.parse(revocation.requested_at) < expiresMs)) return true;
+      }
+      const parentId = record.parent?.id;
+      current = parentId
+        ? (this.db.prepare("SELECT * FROM missions WHERE id = ?").get(parentId) as Record<string, unknown> | undefined)
+        : undefined;
+    }
+    return false;
+  }
+
+  /**
+   * @spec status-list#status-list — sign the current Status List Token. Its
+   * issue time and its bits are one decision (D1482).
+   */
   publishStatusList(): Promise<string> {
+    const { now, entries } = this.decide(() => ({ now: this.now(), entries: this.statusListEntries() }));
     return signStatusListToken({
       issuer: this.opts.issuer,
       uri: statusListUri(this.opts.issuer),
       kid: this.opts.statusKid,
       key: this.opts.statusKey,
-      now: this.now(),
-      entries: this.statusListEntries(),
+      now,
+      entries,
     });
   }
 
@@ -3556,12 +4375,14 @@ export class MissionKernel {
     return rows.map(rowToRecord);
   }
 
-  /** Active (non-expired) missions for a subject, for catalog status (D9). */
+  /** Active (non-expired) missions for a subject, for catalog status (D9), as one decision (D1482). */
   activeMissionsForSubject(sub: string): MissionRecord[] {
-    const rows = this.db
-      .prepare("SELECT * FROM missions WHERE subject_sub = ? AND state = 'active'")
-      .all(sub) as Array<Record<string, unknown>>;
-    return rows.map(rowToRecord).map((r) => this.applyExpiry(r)).filter((r) => r.state === "active");
+    return this.decide(() => {
+      const rows = this.db
+        .prepare("SELECT * FROM missions WHERE subject_sub = ? AND state = 'active'")
+        .all(sub) as Array<Record<string, unknown>>;
+      return rows.map(rowToRecord).map((r) => this.applyExpiry(r)).filter((r) => r.state === "active");
+    });
   }
 
   /**
@@ -3590,7 +4411,16 @@ export class MissionKernel {
   transition(
     id: string,
     op: LifecycleOperation,
-    opts: { expectedVersion?: number; schedule?: ScheduleRequest } = {},
+    opts: { expectedVersion?: number; schedule?: ScheduleRequest; actingParty?: TransitionActingParty } = {},
+  ): MissionRecord {
+    // One decision instant for the clock and the commit (D1482).
+    return this.atDecision(() => this.transitionAt(id, op, opts));
+  }
+
+  private transitionAt(
+    id: string,
+    op: LifecycleOperation,
+    opts: { expectedVersion?: number; schedule?: ScheduleRequest; actingParty?: TransitionActingParty },
   ): MissionRecord {
     if (opts.schedule && op !== "suspend") {
       throw new Error(`a schedule is valid only on suspend, not ${op}`);
@@ -3599,16 +4429,35 @@ export class MissionKernel {
     // terminal transition here, so the legality check reads the record that
     // materialization left behind (or, when that write fails, the observed
     // `expired` termination), never the pre-expiry snapshot.
-    const record = this.applyExpiry(this.mustGet(id));
+    let record = this.applyExpiry(this.mustGet(id));
+    // The stored version reads whatever the ancestor: a stale guard is refused
+    // first (status#lifecycle-processing).
     if (opts.expectedVersion !== undefined && opts.expectedVersion !== record.version) {
       throw new StaleVersionError(
         `expected_version ${staleVersionLabel(opts.expectedVersion)} differs from the current state version`,
       );
     }
+    // D1482: an unreadable ancestor proves no ending and prevents none. With
+    // no ending of the Mission's own due (`applyExpiry` has committed any),
+    // an authorized revoke is decided against its stored record and commits;
+    // any other operation, whose legality the ancestor decides, is refused as
+    // unavailable.
+    if (record.termination?.reason === UNKNOWN_TERMINATION_REASON) {
+      const stored = this.mustGet(id);
+      if (op !== "revoke" || (stored.state !== "active" && stored.state !== "suspended")) {
+        throw new MissionStateUnavailableError(`the lifecycle of ${id}, or of an ancestor, could not be read`);
+      }
+      record = stored;
+    }
     const rule = LEGAL_TRANSITIONS[op];
+    // @spec status#lifecycle-authorization, mission-base#management (D1478
+    // K5): a request's acting party is recorded with the commit it makes, in
+    // the same transaction; an idempotent success commits nothing, so it
+    // records nothing and the original attribution stands.
+    const requested = opts.actingParty ? { cause: "request" as const, operation: op, actingParty: opts.actingParty } : undefined;
     if (op === "suspend" && record.state === "suspended") {
       return opts.schedule && !sameSchedule(record.schedule, opts.schedule)
-        ? this.replaceSchedule(record, opts.schedule)
+        ? this.replaceSchedule(record, opts.schedule, requested)
         : record;
     }
     if (
@@ -3624,7 +4473,51 @@ export class MissionKernel {
     return this.setState(record, rule.to, {
       ...(rule.reason ? { termination: { reason: rule.reason } } : {}),
       ...(opts.schedule ? { schedule: opts.schedule } : {}),
+      ...(requested ? { requested } : {}),
     });
+  }
+
+  /**
+   * @spec status#lifecycle-authorization, mission-base#management (D1478 K5):
+   * the attribution of each lifecycle transition committed for `id` by a
+   * request or by a schedule, in version order. Internal: no endpoint
+   * discloses it.
+   */
+  transitionAttributions(id: string): TransitionAttribution[] {
+    const rows = this.db
+      .prepare("SELECT * FROM mission_transition_attributions WHERE mission_id = ? ORDER BY version")
+      .all(id) as Array<Record<string, unknown>>;
+    return rows.map((r): TransitionAttribution => {
+      const common = { version: r.version as number, operation: r.operation as AttributedOperation, committedAt: r.committed_at as string };
+      if (r.cause === "schedule") return { ...common, cause: "schedule", authorizedBy: r.authorized_by as string };
+      if (r.cause === "reuse") return { ...common, cause: "reuse" };
+      return {
+        ...common,
+        cause: "request",
+        actingParty: { id: r.acting_party as string, kind: r.acting_party_kind as TransitionActingParty["kind"] },
+        ...(typeof r.authorized_by === "string" ? { authorizedBy: r.authorized_by } : {}),
+      };
+    });
+  }
+
+  /** Record one transition's attribution, inside the transaction that commits it. */
+  private recordAttribution(missionId: string, version: number, committedAt: string, attribution: AttributionInput): void {
+    const party = attribution.cause === "request" ? attribution.actingParty : undefined;
+    const authorizedBy = attribution.cause === "reuse" ? undefined : attribution.authorizedBy;
+    this.db
+      .prepare(
+        "INSERT INTO mission_transition_attributions (mission_id, version, operation, cause, acting_party, acting_party_kind, authorized_by, committed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      )
+      .run(
+        missionId,
+        version,
+        attribution.operation,
+        attribution.cause,
+        party?.id ?? null,
+        party?.kind ?? null,
+        authorizedBy ?? null,
+        committedAt,
+      );
   }
 
   /**
@@ -3635,7 +4528,11 @@ export class MissionKernel {
    * with `prior_state` and `state` both `suspended` and the updated values.
    * The compare-and-set on `(version, state)` admits it from the stored row.
    */
-  private replaceSchedule(record: MissionRecord, schedule: ScheduleRequest): MissionRecord {
+  private replaceSchedule(
+    record: MissionRecord,
+    schedule: ScheduleRequest,
+    requested?: AttributionInput,
+  ): MissionRecord {
     return withTransaction(this.db, () => {
       const committedAt = this.now().toISOString();
       const next: SuspensionSchedule = { ...schedule, generation: record.version + 1 };
@@ -3645,6 +4542,7 @@ export class MissionKernel {
         )
         .run(JSON.stringify(next), record.id, record.version);
       if (changed.changes !== 1) throw new LifecycleConflictError(`stale lifecycle version for ${record.id}`);
+      if (requested) this.recordAttribution(record.id, record.version + 1, committedAt, requested);
       const fresh = this.mustGet(record.id);
       this.emitCommit(fresh, "suspended", false, committedAt, scheduleCommitMembers(fresh.schedule));
       return fresh;
@@ -3659,15 +4557,17 @@ export class MissionKernel {
    * while the stored row is `suspended` under a schedule of exactly that
    * generation, so a stale or replaced timer, a duplicate delivery, and a
    * delivery after any manual transition change nothing. A claimed delivery
-   * runs the expiry clock ({@link applyExpiry}), which gives a Mission past
-   * its `expires_at` the `expired` termination (or one under a terminated
-   * parent its `parent_terminated` termination) and applies a due schedule
-   * whose deadline precedes `expires_at` under the `(version, state)`
-   * compare-and-set. Nothing re-checks the committing party's authority: the
+   * runs the expiry clock ({@link applyExpiry}), which commits the
+   * Mission's earliest ending (D1482): a due `revoke` deadline before
+   * `expires_at` ends it `revoked` at that deadline however late the
+   * delivery (D1486); otherwise a Mission past its `expires_at` takes the
+   * `expired` termination (or one under a terminated parent its
+   * `parent_terminated` termination); a due `resume` before `expires_at`
+   * commits under the `(version, state)` compare-and-set. Nothing re-checks the committing party's authority: the
    * schedule was authorized when it was committed.
    */
   fireSchedule(id: string, generation: number): ScheduleFire {
-    return withTransaction(this.db, () => {
+    return this.atDecision((at) => withTransaction(this.db, () => {
       const stored = this.get(id);
       if (!stored) return { outcome: "superseded" };
       if (stored.state !== "suspended" || stored.schedule?.generation !== generation) {
@@ -3678,9 +4578,7 @@ export class MissionKernel {
       if (after.version === stored.version) {
         // Nothing committed: an early delivery waits for its deadline; a due
         // one whose write failed is retried, never dropped.
-        return this.now().getTime() < dueAtMs
-          ? { outcome: "not-due", record: after, dueAtMs }
-          : { outcome: "retry", record: after, dueAtMs };
+        return at < dueAtMs ? { outcome: "not-due", record: after, dueAtMs } : { outcome: "retry", record: after, dueAtMs };
       }
       const scheduled = dueScheduleTransition(stored, Number.POSITIVE_INFINITY);
       const applied =
@@ -3688,7 +4586,7 @@ export class MissionKernel {
         after.state === scheduled.to &&
         after.termination?.reason === scheduled.termination?.reason;
       return { outcome: applied ? "applied" : "ended", record: after };
-    });
+    }));
   }
 
   /**
@@ -3727,7 +4625,26 @@ export class MissionKernel {
         `no containment rule for protected-event type '${event.type}'`,
       );
     }
-    return this.contain(id, { event, remove: rule.remove, policyRule: rule.rule_id });
+    // D1482: one decision. The event type is decided first, above; the
+    // expiry clock then runs outside the narrowing's transaction, so a refusal
+    // never rolls back the `expired` transition discovering it committed, and
+    // an unknown Mission is refused there. The narrowing and its propagation
+    // to every Child Mission are one transaction, so a fault anywhere rolls
+    // all of it back and the source's retry of the same event_id narrows the
+    // whole lineage.
+    return this.atDecision(() => {
+      this.materializeExpiry(id);
+      return withTransaction(this.db, () =>
+        // D1480 KF3: the event's source, verified by its signature before this
+        // call, is the party that requested the narrowing.
+        this.contain(id, {
+          event,
+          remove: rule.remove,
+          policyRule: rule.rule_id,
+          actingParty: { id: event.source, kind: "event-source" },
+        }),
+      );
+    });
   }
 
   /**
@@ -3775,6 +4692,43 @@ export class MissionKernel {
        * idempotent arm, inside the caller's transaction.
        */
       expectedVersion?: number;
+      /**
+       * The authenticated party that requested the narrowing, recorded with
+       * its commit as reference audit policy (D1480 KF3): the Lifecycle
+       * caller, or a protected event's verified source.
+       */
+      actingParty?: TransitionActingParty;
+    },
+  ): { record: MissionRecord; evidence: ContainmentEvidence } {
+    return this.atDecision(() => this.containAt(id, input));
+  }
+
+  private containAt(
+    id: string,
+    input: {
+      event: { type: string; source: string; observed_at: string; event_id: string };
+      /** Selectors (@spec containment#selector-matching): `exact` by default, `prefix` only by declaration. */
+      remove: ContainmentSelector[];
+      /**
+       * @spec containment#containment-policy — the ContainmentPolicy `rule_id`
+       * that drove this narrowing when the event was applied via {@link
+       * containOnEvent}; absent for the manual break-glass path. Recorded as the
+       * evidence `policy` field (defaulting to "manual"); it does NOT affect the
+       * monotonic union, idempotency, or the commit.
+       */
+      policyRule?: string;
+      /**
+       * @spec status#idempotency: the Lifecycle request's stale-version guard,
+       * compared before the terminal-state refusal and the `event_id`
+       * idempotent arm, inside the caller's transaction.
+       */
+      expectedVersion?: number;
+      /**
+       * The authenticated party that requested the narrowing, recorded with
+       * its commit as reference audit policy (D1480 KF3): the Lifecycle
+       * caller, or a protected event's verified source.
+       */
+      actingParty?: TransitionActingParty;
     },
   ): { record: MissionRecord; evidence: ContainmentEvidence } {
     const record = this.applyExpiry(this.mustGet(id));
@@ -3782,6 +4736,10 @@ export class MissionKernel {
       throw new StaleVersionError(
         `expected_version ${staleVersionLabel(input.expectedVersion)} differs from the current state version`,
       );
+    }
+    // D1482: an unreadable lifecycle is no terminal state; refused as unavailable.
+    if (record.termination?.reason === UNKNOWN_TERMINATION_REASON) {
+      throw new MissionStateUnavailableError(`the lifecycle of ${id}, or of an ancestor, could not be read`);
     }
     if (TERMINAL_STATES.has(record.state)) {
       throw new LifecycleConflictError(`contain is not legal from ${describeLifecycle(record)}`);
@@ -3869,6 +4827,14 @@ export class MissionKernel {
         .run(JSON.stringify(next), record.id);
       const committed = this.get(record.id);
       if (!committed) throw new Error(`unknown mission: ${id}`);
+      // D1480 KF3: the requesting party, with the narrowing it commits.
+      if (input.actingParty) {
+        this.recordAttribution(committed.id, committed.version, this.now().toISOString(), {
+          cause: "request",
+          operation: "contain",
+          actingParty: input.actingParty,
+        });
+      }
       this.emitCommit(committed, committed.state, authorityChanged);
       return committed;
     });
@@ -3931,11 +4897,21 @@ export class MissionKernel {
     const widened = mergeContainmentSelectors(removed, containmentAtEntries(parent.authority_set, removed));
     for (const child of this.findChildren(parent.id)) {
       const fresh = this.applyExpiry(child);
-      if (TERMINAL_STATES.has(fresh.state)) continue;
+      const unreadable = fresh.termination?.reason === UNKNOWN_TERMINATION_REASON;
+      if (!unreadable && TERMINAL_STATES.has(fresh.state)) continue;
       const applicable = widened.filter((r) =>
         fresh.authority_set.some((ce) => selectorOverlapsEntry(r, ce)),
       );
       if (applicable.length === 0) continue;
+      // D1482, D1484: a child whose lifecycle cannot be read is not terminal.
+      // One this narrowing reaches, skipped, would stay uncontained once it
+      // reads again, so the narrowing is refused as unavailable; the AS's
+      // callers (containOnEvent, the Lifecycle contain) hold one transaction,
+      // which rolls the parent's narrowing back with it, and the retry narrows
+      // both. A child it does not reach blocks nothing.
+      if (unreadable) {
+        throw new MissionStateUnavailableError(`the lifecycle of ${fresh.id}, or of an ancestor, could not be read`);
+      }
       this.contain(fresh.id, {
         event,
         remove: applicable,
@@ -3977,7 +4953,29 @@ export class MissionKernel {
    * stale-version guard: a refusal would delay a safety-reducing operation. The
    * digest selectors and the idempotency rules are the guards instead.
    */
-  discharge(id: string, input: DischargeRequest): { record: MissionRecord; result: DischargeResult } {
+  discharge(
+    id: string,
+    input: DischargeRequest,
+    /**
+     * The authenticated caller, recorded with the latch it commits as
+     * reference audit policy (D1480 KF3), on the Mission whose state changed:
+     * a forwarded discharge's replacement.
+     */
+    opts: { actingParty?: TransitionActingParty } = {},
+  ): { record: MissionRecord; result: DischargeResult } {
+    return this.atDecision(() => this.dischargeAt(id, input, opts));
+  }
+
+  private dischargeAt(
+    id: string,
+    input: DischargeRequest,
+    /**
+     * The authenticated caller, recorded with the latch it commits as
+     * reference audit policy (D1480 KF3), on the Mission whose state changed:
+     * a forwarded discharge's replacement.
+     */
+    opts: { actingParty?: TransitionActingParty } = {},
+  ): { record: MissionRecord; result: DischargeResult } {
     const found = this.get(id);
     if (!found) throw new DischargeNotFoundError("unknown_mission", `unknown mission: ${id}`);
     const record = this.applyExpiry(found);
@@ -4055,24 +5053,30 @@ export class MissionKernel {
       ...(input.evidence_digest !== undefined ? { evidenceDigest: input.evidence_digest } : {}),
       ...(input.observed_at !== undefined ? { observedAt: input.observed_at } : {}),
     };
-    const event = { eventKey, fingerprint, audit, selectors, input };
+    const event = { eventKey, fingerprint, audit, selectors, input, actingParty: opts.actingParty };
 
     // --- forwarding after carryover (@spec discharge#discharge-carryover) ---
-    switch (route.kind) {
-      case "own-latch":
-        return this.applyDischarge(record, target, event, undefined, { latchFirst: true });
-      case "broken":
-        throw new DischargeTraversalError(route.reason);
-      case "forwarded":
-        return this.applyDischarge(
-          route.record,
-          { entry_digest: route.entryDigest, condition_digest: target.condition_digest },
-          event,
-          forwardedFrom,
-        );
-      default:
-        return this.applyDischarge(record, target, event);
-    }
+    // D1484 item 12: the latch, its propagation to every Child Mission and the
+    // recorded occurrence are one transaction, so a refusal while propagating
+    // (a child whose lifecycle cannot be read) leaves nothing behind, and the
+    // source's retry is decided fresh. The expiry clock above stays outside it.
+    return withTransaction(this.db, () => {
+      switch (route.kind) {
+        case "own-latch":
+          return this.applyDischarge(record, target, event, undefined, { latchFirst: true });
+        case "broken":
+          throw new DischargeTraversalError(route.reason);
+        case "forwarded":
+          return this.applyDischarge(
+            route.record,
+            { entry_digest: route.entryDigest, condition_digest: target.condition_digest },
+            event,
+            forwardedFrom,
+          );
+        default:
+          return this.applyDischarge(record, target, event);
+      }
+    });
   }
 
   /**
@@ -4253,6 +5257,7 @@ export class MissionKernel {
       audit: DischargeEventAudit;
       selectors: DischargeTargetForm & { event_id: string };
       input: { event_type: string; event_id: string };
+      actingParty?: TransitionActingParty | undefined;
     },
     forwardedFrom?: { issuer: string; id: string },
     /**
@@ -4263,6 +5268,17 @@ export class MissionKernel {
     order: { latchFirst?: boolean } = {},
   ): { record: MissionRecord; result: DischargeResult } {
     const { eventKey, fingerprint, audit, selectors, input } = event;
+    // @spec mission-base#gating (#2095, D1482, D1484 item 12): a lifecycle that
+    // cannot be read, the Mission's own or an ancestor's, establishes no
+    // ending, so it is never answered `terminal_noop`. The outcome depends on
+    // the unread state, as a completion's does, so the discharge is refused as
+    // unavailable and records nothing; the source's retry is decided once the
+    // lifecycle reads again. Issuance is refused meanwhile, so nothing the
+    // narrowing would stop is released. Decided after the target's
+    // authorization, so an unauthorized caller still learns nothing.
+    if (record.termination?.reason === UNKNOWN_TERMINATION_REASON) {
+      throw new MissionStateUnavailableError(`the lifecycle of ${record.id}, or of an ancestor, could not be read`);
+    }
     const resolved = forwardedFrom
       ? { missionId: record.id, entryDigest: target.entry_digest }
       : undefined;
@@ -4327,6 +5343,14 @@ export class MissionKernel {
         // In the SAME transaction as the latch and the version increment
         // (@spec discharge#discharge-commit, "Atomicity").
         this.dischargeEvents.recordInCallerTx(eventKey, fingerprint, result, audit, resolved);
+        // D1480 KF3: the caller, on the Mission whose latch this commits.
+        if (event.actingParty) {
+          this.recordAttribution(committed.id, committed.version, this.now().toISOString(), {
+            cause: "request",
+            operation: "discharge",
+            actingParty: event.actingParty,
+          });
+        }
       },
     );
     return { record: fresh, result };
@@ -4492,8 +5516,10 @@ export class MissionKernel {
       if (!committed) throw new Error(`unknown mission: ${record.id}`);
       accompany?.(committed);
       // Inside the unit deliberately: the signal enqueue commits with the latch
-      // (@spec discharge#discharge-commit, "Atomicity"). Nothing after the
-      // fan-out can fail the transaction, so the hook cannot fire on a rollback.
+      // (@spec discharge#discharge-commit, "Atomicity"). A propagation refused
+      // below rolls the whole discharge back, enqueue included
+      // ({@link dischargeAt}); the outbox publishes only after the outermost
+      // commit, so the hook never fires on a rollback.
       this.emitCommit(committed, committed.state, authorityChanged);
       return committed;
     });
@@ -4545,7 +5571,8 @@ export class MissionKernel {
   ): void {
     for (const child of this.findChildren(parent.id)) {
       const fresh = this.applyExpiry(child);
-      if (TERMINAL_STATES.has(fresh.state)) continue;
+      const unreadable = fresh.termination?.reason === UNKNOWN_TERMINATION_REASON;
+      if (!unreadable && TERMINAL_STATES.has(fresh.state)) continue;
       const already = new Set((fresh.discharged ?? []).map((d) => d.entry_digest));
       const seen = new Set<string>();
       const latches: Array<Omit<DischargedEntry, "discharged_at">> = [];
@@ -4564,7 +5591,16 @@ export class MissionKernel {
           event_id: latch.event_id,
         });
       }
-      if (latches.length > 0) this.latchDischarge(fresh, latches);
+      if (latches.length === 0) continue;
+      // D1482, D1484 item 12: a child whose lifecycle cannot be read is not
+      // terminal. One holding an entry this discharge reaches, skipped, would
+      // stay unlatched once it reads again, with no retry to reach it, so the
+      // discharge is refused as unavailable and rolls back whole
+      // ({@link dischargeAt}). A child it does not reach blocks nothing.
+      if (unreadable) {
+        throw new MissionStateUnavailableError(`the lifecycle of ${fresh.id}, or of an ancestor, could not be read`);
+      }
+      this.latchDischarge(fresh, latches);
     }
   }
 
@@ -4634,6 +5670,7 @@ export class MissionKernel {
     return projectThroughEffectiveWithOrigin(
       credentialAuthority,
       this.effectiveEntriesWithOrigin(record),
+      this.opts.deploymentTypes,
     );
   }
 
@@ -4719,6 +5756,11 @@ export class MissionKernel {
         continue;
       }
       if (removal.whole) continue; // a selector with no actions -> entry dropped
+      // @spec mission#other-types (D1494, D1497): an entry naming no action
+      // under the one rule (another type's may omit `actions`, RFC 9396
+      // Section 2.2) cannot show which of its authority the selector leaves,
+      // so it is dropped as contained, never kept whole and never a throw.
+      if (!namesActions(entry)) continue;
       const actions = entry.actions.filter((a) => !removal.actions.has(a));
       if (actions.length === 0) continue; // every action contained -> entry dropped
       if (actions.length === entry.actions.length) {
@@ -4899,30 +5941,429 @@ export class MissionKernel {
   }
 
   /**
-   * @spec mission#lifecycle, child-delegation#child-state: the record as
-   * every decision sees it, with no write. Its own expiry first: from
-   * `expires_at`, an `active` or `suspended` record is `terminated` with
-   * reason `expired` (no `version` until committed). Otherwise the
-   * ancestor-termination projection: a child whose parent is (recorded or
-   * observed) `terminated` is itself `terminated` with reason
-   * `parent_terminated` before its own cascade commits. A record already
-   * `terminated` is returned unchanged, so neither expiry nor an ancestor
-   * ever replaces a recorded cause or its references, and a child's own
-   * expiry takes precedence over its parent's termination.
+   * @spec mission#lifecycle, child-delegation#child-state, status#state-machine
+   * (#2095, D1482): the record as every decision at this instant sees it, with
+   * no write. A recorded termination is kept as recorded. Otherwise the
+   * Mission's ending is the one {@link projectEnding} selects among those that
+   * apply now: its own expiry; an accepted revocation of its grant lineage
+   * made before `expires_at`; a due `on_expiry=revoke` schedule, at its
+   * deadline, whenever it is first decided (D1486: a deadline at or after
+   * `expires_at` loses to expiry by instant and rank); and an ancestor's
+   * termination, recorded or itself observed, as `parent_terminated` at the
+   * ancestor's instant. The earliest effective instant wins; equal instants
+   * go to expiry, then the accepted revocation, then the schedule, then the
+   * ancestor (reference policy). An observed termination has no `version`
+   * until it commits.
+   *
+   * @spec mission-base#gating (#2095, D1378 ruling 5, D1482): an ancestor
+   * whose stored lifecycle cannot be read establishes no ending, and none is
+   * invented from it. A Mission with an applicable ending of its own takes
+   * it; one with none reads as the {@link UNKNOWN_TERMINATION_REASON}
+   * sentinel, which every gate answers as an unreadable lifecycle, until the
+   * ancestor reads again.
    */
   observe(record: MissionRecord): MissionRecord {
-    return this.observeAt(record, this.now().getTime(), 0, false);
+    return this.atDecision((at) => this.observeAt(record, at));
   }
 
-  private observeAt(record: MissionRecord, nowMs: number, depth: number, dueRevoke: boolean): MissionRecord {
-    let own = observeExpiry(record, nowMs);
-    if (dueRevoke && own.state !== "terminated") own = observeDueRevoke(own, nowMs);
-    if (own.state === "terminated" || !record.parent?.id || depth > 64) return own;
-    const stored = this.get(record.parent.id);
-    if (!stored) return own;
-    const parent = this.observeAt(stored, nowMs, depth + 1, dueRevoke);
-    if (parent.state !== "terminated") return own;
-    return { ...own, state: "terminated", termination: parentTerminatedTermination(parent) };
+  private observeAt(record: MissionRecord, atMs: number): MissionRecord {
+    const projected = this.projectEnding(record, atMs);
+    if (projected === undefined) return record;
+    if (projected === "unreadable") {
+      return { ...record, state: "terminated", termination: { reason: UNKNOWN_TERMINATION_REASON } };
+    }
+    return { ...record, state: "terminated", termination: projected.termination };
+  }
+
+  /**
+   * @spec mission#lifecycle, child-delegation#child-state, status#state-machine
+   * (#2095, D1482): the ending of `record` at `atMs` that no commit has
+   * applied: the earliest of the endings that apply to it ({@link ownEndings}
+   * and {@link ancestorEnding}), equal instants by {@link ENDING_RANK};
+   * `"unreadable"` when none of its own applies and an ancestor cannot be
+   * read; undefined when none applies. A recorded termination is immutable,
+   * so a record not `active` or `suspended` has none. A pure function of the
+   * stored rows and `atMs`: it writes nothing, so the order in which a
+   * lineage is decided cannot change what it selects.
+   */
+  private projectEnding(record: MissionRecord, atMs: number, depth = 0): PendingEnding | "unreadable" | undefined {
+    if (record.state !== "active" && record.state !== "suspended") return undefined;
+    const ancestor = depth > 64 ? undefined : this.ancestorEnding(record, atMs, depth);
+    const winner = earliestEnding([...this.ownEndings(record, atMs), ...(ancestor && ancestor !== "unreadable" ? [ancestor] : [])]);
+    return winner ?? (ancestor === "unreadable" ? "unreadable" : undefined);
+  }
+
+  /**
+   * The endings of `record`'s own that apply at `atMs` (D1482): its expiry,
+   * from `expires_at`; an accepted revocation of its grant lineage made
+   * before `expires_at`, at the request's instant, with the source staged
+   * with it; and its current `on_expiry=revoke` schedule, at its deadline,
+   * once the deadline has passed, however late it is first decided
+   * (status#mission-lifecycle-endpoint, D1486: the committed schedule
+   * records the decision and its deadline, so the outcome does not depend
+   * on when the AS processes or persists it; D649's late-delivery exception
+   * no longer applies to `revoke`). A deadline at or after `expires_at`
+   * loses to expiry in {@link earliestEnding}.
+   */
+  private ownEndings(record: MissionRecord, atMs: number): PendingEnding[] {
+    const endings: PendingEnding[] = [];
+    const expiresMs = Date.parse(record.expires_at);
+    if (expiresMs <= atMs) {
+      endings.push({ cause: "expiry", atMs: expiresMs, termination: { reason: "expired", terminated_at: record.expires_at } });
+    }
+    const revocation = this.stagedRevocation(record);
+    if (revocation && Date.parse(revocation.requestedAt) < expiresMs) {
+      endings.push({
+        cause: "revocation",
+        atMs: Date.parse(revocation.requestedAt),
+        termination: { reason: "revoked", terminated_at: revocation.requestedAt },
+        ...(revocation.source ? { source: revocation.source } : {}),
+      });
+    }
+    const schedule = record.schedule;
+    if (record.state === "suspended" && schedule?.on_expiry === "revoke") {
+      const deadline = Date.parse(schedule.suspend_until);
+      if (deadline <= atMs) {
+        endings.push({
+          cause: "schedule",
+          atMs: deadline,
+          termination: { reason: "revoked", terminated_at: new Date(deadline).toISOString() },
+          schedule,
+        });
+      }
+    }
+    return endings;
+  }
+
+  /**
+   * `record`'s parent's ending as `record` takes it (D1482): the parent's
+   * recorded termination, or the one {@link projectEnding} gives it at the
+   * same instant, as `parent_terminated` at the parent's `terminated_at`
+   * (ranked just before the decision's instant when the parent retained none).
+   * `"unreadable"` when the parent's stored lifecycle cannot be read, or
+   * reads unreadable through its own ancestor.
+   */
+  private ancestorEnding(record: MissionRecord, atMs: number, depth: number): PendingEnding | "unreadable" | undefined {
+    const parentId = record.parent?.id;
+    if (!parentId) return undefined;
+    const parent = this.get(parentId);
+    if (!parent) return undefined;
+    let termination: Termination | undefined;
+    if (parent.state === "terminated") {
+      termination = parent.termination;
+    } else {
+      const projected = this.projectEnding(parent, atMs, depth + 1);
+      if (projected === undefined) return undefined;
+      if (projected === "unreadable") return "unreadable";
+      termination = projected.termination;
+    }
+    if (termination?.reason === UNKNOWN_TERMINATION_REASON) return "unreadable";
+    const at = termination?.terminated_at;
+    // D1482: an ancestor's termination recorded without its time took effect
+    // before this decision, so it ranks just before the decision's instant:
+    // after any earlier ending of the Mission's own, before any ending this
+    // decision makes. Only the comparison uses the rank; the time stays unknown.
+    return {
+      cause: "ancestor",
+      atMs: at ? Date.parse(at) : atMs - 0.5,
+      termination: parentTerminatedTermination({ id: parent.id, ...(termination ? { termination } : {}) }),
+    };
+  }
+
+  /**
+   * @spec (D1482): run `operation` as one decision of this kernel: every
+   * ending it decides, every commit it drives and every timestamp it reads
+   * take one instant. For an operation that spans several kernel calls, such
+   * as a completion that applies Child Mission Carryover and the
+   * predecessor's supersession.
+   */
+  decide<T>(operation: () => T): T {
+    return this.atDecision(() => operation());
+  }
+
+  /**
+   * @spec (D1482): one authoritative instant per decision. Every reading of
+   * the ending precedence, and every commit it drives, inside `decide` uses
+   * the instant the outermost call took, so a deadline that passes while a
+   * lineage is being decided does not change the outcome.
+   */
+  private atDecision<T>(decide: (atMs: number) => T): T {
+    if (this.decisionAtMs !== undefined) return decide(this.decisionAtMs);
+    const at = this.now().getTime();
+    this.decisionAtMs = at;
+    try {
+      return decide(at);
+    } finally {
+      this.decisionAtMs = undefined;
+    }
+  }
+  private decisionAtMs: number | undefined;
+
+  /**
+   * @spec mission-base#lifecycle, mission-base#gating (#2095, D1383 P0, D1480
+   * KF1, D1482): accept the revocation of the grant lineage `grantId`, at one
+   * decision instant, recorded before the Mission's `revoked` transition
+   * commits, so the end holds when that commit fails ({@link observe}). The
+   * report is an ending at that instant under the shared precedence
+   * ({@link projectEnding}): when an ending that applies to the Mission comes
+   * first (its expiry, an accepted revocation, a due suspension schedule, or
+   * an ancestor's), that ending is committed now, with its own cause, time
+   * and attribution, and nothing is recorded; a due schedule that cannot be
+   * written raises {@link MissionStateUnavailableError}, so the report is not
+   * answered as done. Otherwise a due `resume` is applied first, then the
+   * request is recorded, with its source, in one statement, no
+   * compare-and-set: a write that fails throws. An unreadable ancestor proves
+   * no ending, so the request is recorded, failing closed.
+   */
+  requestLineageRevocation(grantId: string, source?: LineageRevocationSource): void {
+    this.atDecision((at) => {
+      const found = this.findByGrant(grantId);
+      if (found?.state === "terminated" && found.termination?.reason !== UNKNOWN_TERMINATION_REASON) return;
+      if (found && found.state !== "terminated") {
+        const report: PendingEnding = {
+          cause: "revocation",
+          atMs: at,
+          termination: { reason: "revoked", terminated_at: new Date(at).toISOString() },
+        };
+        const prior = this.projectEnding(found, at);
+        if (prior !== undefined && prior !== "unreadable" && earliestEnding([prior, report]) === prior) {
+          this.applyExpiry(found);
+          return;
+        }
+        if (prior === undefined) this.applyExpiry(found);
+      }
+      // The request's source is staged with it, in the same statement. The
+      // first request stands: a repeat changes neither its time nor its source.
+      const party = source?.cause === "request" ? source.actingParty : undefined;
+      this.db
+        .prepare(
+          "INSERT OR IGNORE INTO lineage_revocations (grant_id, requested_at, cause, operation, acting_party, acting_party_kind) VALUES (?, ?, ?, ?, ?, ?)",
+        )
+        .run(grantId, new Date(at).toISOString(), source?.cause ?? null, source?.operation ?? null, party?.id ?? null, party?.kind ?? null);
+    });
+  }
+
+  /**
+   * @spec mission-base#lifecycle, mission-base#gating (#2095, D1383 P0, D1480
+   * KF1, D1482): the accepted revocation of `record`'s grant lineage
+   * ({@link requestLineageRevocation}), with the source staged with it, while
+   * `record` is `active` or `suspended`; undefined for none, and the source
+   * absent for one staged before sources were recorded. Whether it ends the
+   * Mission, and whether it is the ending that wins, is the shared
+   * precedence's ({@link ownEndings}): a revocation that does not win
+   * attributes nothing.
+   */
+  private stagedRevocation(record: MissionRecord): { requestedAt: string; source?: LineageRevocationSource } | undefined {
+    if ((record.state !== "active" && record.state !== "suspended") || !record.grant_id) return undefined;
+    const row = this.db
+      .prepare("SELECT requested_at, cause, operation, acting_party, acting_party_kind FROM lineage_revocations WHERE grant_id = ?")
+      .get(record.grant_id) as
+      | {
+          requested_at: string;
+          cause: string | null;
+          operation: string | null;
+          acting_party: string | null;
+          acting_party_kind: string | null;
+        }
+      | undefined;
+    if (!row) return undefined;
+    let source: LineageRevocationSource | undefined;
+    if (row.cause === "reuse") source = { cause: "reuse", operation: "revoke" };
+    else if (row.cause === "request" && row.operation === "token-revocation" && row.acting_party && row.acting_party_kind) {
+      source = {
+        cause: "request",
+        operation: "token-revocation",
+        actingParty: { id: row.acting_party, kind: row.acting_party_kind as TransitionActingParty["kind"] },
+      };
+    }
+    return { requestedAt: row.requested_at, ...(source ? { source } : {}) };
+  }
+
+  /**
+   * @spec mission-base#approval (#2095): whether the kernel is kept in a file
+   * across restarts. Such a kernel keeps each approval decision's recorded
+   * authorization response until its interaction's original deadline, though
+   * the provider's code in it does not survive a restart.
+   */
+  get keptAcrossRestarts(): boolean {
+    return Boolean(this.opts.store?.file);
+  }
+
+  /**
+   * @spec mission-base#lineage, mission-base#lifecycle (#2095, D1409): the
+   * renewal form Mission `missionId` was created with, and for a form other
+   * than `refresh` the ending authorization recorded for its client. Fixed at
+   * creation; no member of the record. Undefined for an unknown Mission.
+   */
+  renewalOf(missionId: string): MissionRenewal | undefined {
+    const row = this.db.prepare("SELECT renewal_form, ending_authorization_json FROM missions WHERE id = ?").get(missionId) as
+      | { renewal_form: string | null; ending_authorization_json: string | null }
+      | undefined;
+    return row ? renewalFromColumns(row.renewal_form, row.ending_authorization_json) : undefined;
+  }
+
+  /**
+   * @spec mission-base#lineage (#2095, D1411): claim the first token response
+   * of Mission `missionId`, whose renewal form is not `refresh`, on `channel`,
+   * for a presentation of a creating credential that redeems it. The claim is
+   * one insert, so of any presentations racing, exactly one claims and mints;
+   * every other one learns that the first response is being minted, or
+   * receives the delivered one to replay. The mint is fenced on the claim at
+   * its count ({@link fenceFirstDelivery}). A claim whose minting fails is
+   * released ({@link releaseFirstDelivery}), so a refused first presentation
+   * strands nothing. A claim still uncounted after
+   * {@link FIRST_DELIVERY_CLAIM_STALE_S} seconds, left by a process that
+   * stopped before counting, is taken over; its holder's count then fails,
+   * so it neither counts nor issues. A counted claim is never taken over.
+   */
+  claimFirstDelivery(
+    missionId: string,
+    channel: FirstDeliveryChannel = "client",
+  ):
+    | { kind: "claimed"; claim: string }
+    | { kind: "in-progress" }
+    | { kind: "delivered"; response: Record<string, unknown>; jkt: string; exp: number } {
+    const claim = randomBytes(16).toString("base64url");
+    const nowS = Math.floor(this.now().getTime() / 1000);
+    const inserted = this.db
+      .prepare(
+        "INSERT INTO none_first_deliveries (mission_id, channel, claim, claimed_at) VALUES (?, ?, ?, ?) ON CONFLICT (mission_id, channel) DO NOTHING",
+      )
+      .run(missionId, channel, claim, nowS).changes;
+    if (inserted === 1) return { kind: "claimed", claim };
+    const takenOver = this.db
+      .prepare(
+        "UPDATE none_first_deliveries SET claim = ?, claimed_at = ? WHERE mission_id = ? AND channel = ? AND counted = 0 AND response_json IS NULL AND claimed_at <= ?",
+      )
+      .run(claim, nowS, missionId, channel, nowS - FIRST_DELIVERY_CLAIM_STALE_S).changes;
+    if (takenOver === 1) return { kind: "claimed", claim };
+    const row = this.db
+      .prepare("SELECT response_json, jkt, exp FROM none_first_deliveries WHERE mission_id = ? AND channel = ?")
+      .get(missionId, channel) as { response_json: string | null; jkt: string | null; exp: number | null } | undefined;
+    if (!row || row.response_json === null || row.jkt === null || row.exp === null) return { kind: "in-progress" };
+    return { kind: "delivered", response: JSON.parse(row.response_json) as Record<string, unknown>, jkt: row.jkt, exp: row.exp };
+  }
+
+  /**
+   * Fence a first-response mint on its claim: mark the claim counted, in the
+   * transaction that counts the mint's derivation. Throws
+   * {@link FirstDeliveryClaimLostError} where the claim is no longer held, so
+   * that count, and the token it pays for, never happen.
+   */
+  fenceFirstDelivery(missionId: string, channel: FirstDeliveryChannel, claim: string): void {
+    const fenced = this.db
+      .prepare(
+        "UPDATE none_first_deliveries SET counted = 1 WHERE mission_id = ? AND channel = ? AND claim = ? AND counted = 0 AND response_json IS NULL",
+      )
+      .run(missionId, channel, claim).changes;
+    if (fenced !== 1) throw new FirstDeliveryClaimLostError(`mission ${missionId}: the first response's claim is not held`);
+  }
+
+  /** Record the first response the claim `claim` delivered: what a later presentation replays while `exp` has not passed. */
+  recordFirstDelivery(
+    missionId: string,
+    channel: FirstDeliveryChannel,
+    claim: string,
+    delivered: { response: Record<string, unknown>; jkt: string; exp: number },
+  ): void {
+    const changed = this.db
+      .prepare(
+        "UPDATE none_first_deliveries SET response_json = ?, jkt = ?, exp = ? WHERE mission_id = ? AND channel = ? AND claim = ? AND response_json IS NULL",
+      )
+      .run(JSON.stringify(delivered.response), delivered.jkt, delivered.exp, missionId, channel, claim).changes;
+    if (changed !== 1) throw new Error(`mission ${missionId}: the first response's claim is not held`);
+  }
+
+  /**
+   * Release the claim `claim` whose mint delivered nothing, so a later
+   * presentation may claim the first response. A mint that failed after its
+   * count returns that count (#935, D772), so a counted claim is released too.
+   */
+  releaseFirstDelivery(missionId: string, channel: FirstDeliveryChannel, claim: string): void {
+    this.db
+      .prepare("DELETE FROM none_first_deliveries WHERE mission_id = ? AND channel = ? AND claim = ? AND response_json IS NULL")
+      .run(missionId, channel, claim);
+  }
+
+  /**
+   * @spec mission-base#lineage, child-delegation#creation-idempotency (#2095,
+   * D1413): whether the first response of Mission `missionId` on `channel` is
+   * claimed or recorded, so a credential that creates it has been redeemed.
+   * Read only: it claims nothing. A released claim is gone, so a first
+   * presentation that minted nothing does not count.
+   */
+  firstDeliveryClaimed(missionId: string, channel: FirstDeliveryChannel = "client"): boolean {
+    return (
+      this.db.prepare("SELECT 1 FROM none_first_deliveries WHERE mission_id = ? AND channel = ?").get(missionId, channel) !==
+      undefined
+    );
+  }
+
+  /**
+   * @spec mission-base#lineage, mission-base#lifecycle,
+   * mission-base#creation-paths (#2095, D1411): the renewal form a Mission of
+   * `clientId` created now would receive, or undefined where it can receive
+   * none. With `predecessorId`, the Mission is a successor that replaces that
+   * one and keeps its renewal constraints: a successor of a Mission that
+   * does not renew by refresh tokens never does. The form, and the ending
+   * authorization a `none` Mission records, are decided for this client and
+   * built anew; nothing is copied from the predecessor. This server defines
+   * no renewal grant, so no path decides `grant`.
+   */
+  renewalFor(clientId: string, predecessorId?: string): MissionRenewal | undefined {
+    let predecessor: RenewalForm | undefined;
+    if (predecessorId !== undefined) {
+      const prior = this.renewalOf(predecessorId);
+      if (!prior) throw new Error(`unknown predecessor mission ${predecessorId}`);
+      predecessor = prior.form;
+    }
+    if (this.opts.renewal) return this.opts.renewal(clientId, predecessor);
+    return predecessor === undefined || predecessor === "refresh" ? REFRESH_RENEWAL : undefined;
+  }
+
+  /**
+   * {@link renewalFor}, refused where no form is available: the creating
+   * path creates no Mission (`unauthorized_client`). Each creating path calls
+   * it before it writes, and hands the result to {@link insertRecord}.
+   */
+  renewalForCreation(clientId: string, predecessorId?: string): MissionRenewal {
+    const renewal = this.renewalFor(clientId, predecessorId);
+    if (!renewal) {
+      throw new IntentError(
+        "unauthorized_client",
+        predecessorId === undefined
+          ? `client ${clientId} receives no refresh token and cannot end a Mission at the Mission Record endpoint`
+          : `client ${clientId} cannot end a successor of a Mission that does not renew by refresh tokens at the Mission Record endpoint`,
+      );
+    }
+    return renewal;
+  }
+
+
+  /**
+   * @spec mission-base#approval (#2095): what decided the approval that
+   * created Mission `missionId`, committed with it: the channel the decision
+   * was made on and, for a headless decision, the approval service whose
+   * authenticated request made it. The record names the Approver and the
+   * Subject; this names the deciding party where no person was at the
+   * decision. It is kept for the Mission's life, apart from the approval
+   * interaction's outcome, which is erased when the interaction's lifetime
+   * ends, and is no member of the record. Undefined for a Mission no direct
+   * approval decision created.
+   */
+  approvalDecisionProvenance(missionId: string): ApprovalDecisionProvenance | undefined {
+    const row = this.db
+      .prepare("SELECT approval_event_id, channel, service_principal, decided_at FROM approval_decision_provenance WHERE mission_id = ?")
+      .get(missionId) as
+      | { approval_event_id: string; channel: "interactive" | "service"; service_principal: string | null; decided_at: string }
+      | undefined;
+    if (!row) return undefined;
+    return {
+      approval_event_id: row.approval_event_id,
+      channel: row.channel,
+      ...(row.service_principal !== null ? { service: row.service_principal } : {}),
+      decided_at: row.decided_at,
+    };
   }
 
   /** The observed record for `id` ({@link observe}), or undefined when unknown. */
@@ -4933,75 +6374,123 @@ export class MissionKernel {
 
   /**
    * @spec status#mission-lifecycle-endpoint ("Operations"), mission#issuance-gating
-   * (#1659, D771): the record as the release fence decides on it. As
-   * {@link observe}, and a due `on_expiry=revoke` schedule of the Mission or
-   * any ancestor is also projected, read-only, as its `revoked` termination at
-   * `suspend_until`. Expiry is observed first, so a deadline the Mission's
-   * `expires_at` overtook yields `expired`; a recorded termination is kept; a
-   * replaced or cancelled schedule is not the record's current one and
-   * projects nothing. A due `resume` projects nothing: the suspension it ends
-   * was committed after the gate, which still releases. Nothing is written, no
+   * (#1659, D771, D1482): the record as the release fence decides on it,
+   * which is as every decision does ({@link observe}): a due
+   * `on_expiry=revoke` schedule of the Mission or an ancestor whose deadline
+   * precedes `expires_at` reads as its `revoked` termination at
+   * `suspend_until`, before or after `expires_at` (D1486). A due `resume`
+   * projects nothing: the suspension it ends was
+   * committed after the gate, which still releases. Nothing is written, no
    * version advances, no event is emitted and no derivation is refunded.
    */
   observedForRelease(id: string): MissionRecord | undefined {
     const record = this.get(id);
-    return record ? this.observeAt(record, this.now().getTime(), 0, true) : undefined;
+    return record ? this.observe(record) : undefined;
   }
 
   /**
-   * @spec mission#lifecycle, status#state-machine: the expiry clock (and the
-   * ancestor-termination projection): {@link observe} the record, and when
-   * the observation is a termination the record has not committed, try to
-   * persist it (a first observer may). Materialization is best-effort and
-   * keeps the cause the observation established, its references included.
-   * Its failure or rollback never changes the result: the caller still gets
-   * the observed termination, re-observed from the current row when that can
-   * be read.
+   * @spec mission#lifecycle, status#state-machine, child-delegation#child-state
+   * (#2095, D1482): the clock, at one decision instant. When an ending applies
+   * that no commit has applied ({@link projectEnding}), commit it with its
+   * own cause, time and attribution: a revocation's staged source, a due
+   * schedule's committing party, nothing for expiry or an ancestor. An
+   * ancestor's ending is decided at the same instant: it is committed first,
+   * and its cascade commits this Mission with it, so a descendant never
+   * records an ancestor ending that the ancestor's own later commit would
+   * contradict. Otherwise a due `resume` is applied
+   * ({@link applyDueSchedule}).
    *
-   * @spec status#state-machine, status#legal-transitions: the same clock
-   * applies a due suspension schedule, AFTER expiry, so a Mission past its
-   * `expires_at` is `expired` and never resumed, and a deadline at or after
-   * `expires_at` never applies. Unlike expiry, a due schedule is never
-   * projected here: it commits, and a resume or revocation whose write fails
-   * is never reported as the stored `suspended` row ({@link applyDueSchedule};
-   * the release fence projects a due revocation read-only,
-   * {@link observedForRelease}).
+   * A commit that fails does not change the result: an expiry, accepted
+   * revocation or ancestor ending is still reported, re-observed from the
+   * current row. A due schedule is never only reported: when its write fails
+   * and the row did not move, {@link MissionStateUnavailableError} is raised,
+   * so the operation answers unavailable and the timer retries the commit.
+   * A scheduled revocation is decided by its stored schedule alone (D1486),
+   * so a retry after `expires_at` still commits it `revoked` at its
+   * deadline.
+   *
+   * @spec mission-base#gating (#2095, D1378 ruling 5): an observation that
+   * reads as unreadable because an ancestor's stored lifecycle cannot be
+   * read is never persisted: the record keeps its stored state, no version
+   * advances and nothing is emitted.
    */
   applyExpiry(record: MissionRecord): MissionRecord {
-    const observed = this.observe(record);
-    if (observed.state !== "terminated") return this.applyDueSchedule(record, observed);
-    if (record.state === "terminated" || !observed.termination) return observed;
+    return this.atDecision((at) => this.applyEndingAt(record, at, true));
+  }
+
+  private applyEndingAt(record: MissionRecord, atMs: number, decideAncestor: boolean): MissionRecord {
+    const projected = this.projectEnding(record, atMs);
+    if (projected === undefined) return this.applyDueSchedule(record, atMs);
+    if (projected === "unreadable") return this.observeAt(record, atMs);
+    if (projected.cause === "ancestor" && decideAncestor && record.parent?.id) {
+      const parent = this.get(record.parent.id);
+      if (parent) this.applyEndingAt(parent, atMs, true);
+      const current = this.get(record.id);
+      if (!current) return this.observeAt(record, atMs);
+      if (current.state === "terminated") return current;
+      return this.applyEndingAt(current, atMs, false);
+    }
+    return this.commitEnding(record, projected, atMs);
+  }
+
+  /** What committing `ending` writes beside the state: its termination and attribution (D1482). */
+  private endingCommit(ending: PendingEnding): {
+    termination: Termination;
+    appliedSchedule?: SuspensionSchedule;
+    lineageSource?: LineageRevocationSource;
+  } {
+    return {
+      termination: ending.termination,
+      ...(ending.cause === "schedule" && ending.schedule ? { appliedSchedule: ending.schedule } : {}),
+      ...(ending.cause === "revocation" && ending.source ? { lineageSource: ending.source } : {}),
+    };
+  }
+
+  private commitEnding(record: MissionRecord, ending: PendingEnding, atMs: number): MissionRecord {
     try {
-      return this.setState(record, "terminated", { termination: observed.termination });
+      return this.setState(record, "terminated", this.endingCommit(ending));
     } catch {
+      let current: MissionRecord | undefined;
       try {
-        const current = this.get(record.id);
-        return current ? this.observe(current) : observed;
+        current = this.get(record.id);
       } catch {
-        return observed;
+        current = undefined;
+      }
+      if (ending.cause === "schedule") {
+        if (current && (current.version !== record.version || current.state !== record.state)) {
+          return this.applyEndingAt(current, atMs, true);
+        }
+        throw new MissionStateUnavailableError(`mission ${record.id}: its due schedule could not be applied`);
+      }
+      const reported: MissionRecord = { ...record, state: "terminated", termination: ending.termination };
+      try {
+        return current ? this.observeAt(current, atMs) : reported;
+      } catch {
+        return reported;
       }
     }
   }
 
   /**
    * @spec status#mission-lifecycle-endpoint ("Operations"): commit the
-   * transition a due schedule owes ({@link dueScheduleTransition}) under the
-   * `(version, state)` compare-and-set, which clears the schedule with it.
-   * Whichever path reaches it (a read, a request, or the timer), the commit
-   * names the schedule it applied, so every effect outside the kernel follows
-   * that commit through the durable fan-out.
+   * transition a due schedule owes at `atMs` ({@link dueScheduleTransition})
+   * under the `(version, state)` compare-and-set, which clears the schedule
+   * with it. Only a `resume` reaches here: a due revocation is an ending
+   * ({@link applyEndingAt}). Whichever path reaches it (a read, a request, or
+   * the timer), the commit names the schedule it applied, so every effect
+   * outside the kernel follows that commit through the durable fan-out.
    *
    * @spec status#mission-lifecycle-endpoint ("Operations") (#1659, D771): a
    * failed write is re-read. When the row moved (another request committed the
-   * transition or replaced the schedule), the expiry clock runs on the row as
-   * it now stands. When it did not, the write failed in storage, and
+   * transition or replaced the schedule), the clock runs on the row as it now
+   * stands. When it did not, the write failed in storage, and
    * {@link MissionStateUnavailableError} is raised rather than reporting the
    * pre-deadline state: the Status operation answers `unavailable`, issuance
    * fails closed, and the timer retries.
    */
-  private applyDueSchedule(record: MissionRecord, observed: MissionRecord): MissionRecord {
-    const due = dueScheduleTransition(record, this.now().getTime());
-    if (!due || !record.schedule) return observed;
+  private applyDueSchedule(record: MissionRecord, atMs: number): MissionRecord {
+    const due = dueScheduleTransition(record, atMs);
+    if (!due || !record.schedule) return record;
     try {
       return this.setState(record, due.to, {
         ...(due.termination ? { termination: due.termination } : {}),
@@ -5015,7 +6504,7 @@ export class MissionKernel {
         current = undefined;
       }
       if (current && (current.version !== record.version || current.state !== record.state)) {
-        return this.applyExpiry(current);
+        return this.applyEndingAt(current, atMs, true);
       }
       throw new MissionStateUnavailableError(`mission ${record.id}: its due schedule could not be applied`);
     }
@@ -5051,6 +6540,11 @@ export class MissionKernel {
    * is {@link gateDerivation}'s alone, layered on top of this.
    */
   private gateActiveLineage(id: string): MissionRecord {
+    // One decision instant for the Mission and every ancestor (D1482).
+    return this.atDecision(() => this.gateActiveLineageAt(id));
+  }
+
+  private gateActiveLineageAt(id: string): MissionRecord {
     const record = this.applyExpiry(this.mustGet(id));
     if (record.state === "terminated" && record.termination?.reason === "expired") {
       throw new GateError("mission_expired", `mission ${id} is terminated (expired)`);
@@ -5088,7 +6582,11 @@ export class MissionKernel {
       "derivation",
     );
     if (dependency) {
-      throw new GateError("authority_dependency", `mission ${id}: its declared authority dependency is not established`);
+      throw new GateError(
+        "authority_dependency",
+        `mission ${id}: its declared authority dependency is not established`,
+        dependency.failure,
+      );
     }
     return record;
   }
@@ -5098,9 +6596,28 @@ export class MissionKernel {
    * bounded by expires_at and derivation_limit. Increments the derivation
    * count on success.
    */
-  gateDerivation(id: string): MissionRecord {
+  gateDerivation(id: string, fence?: () => void): MissionRecord {
     this.gateDerivable(id);
-    return this.countDerivationInCallerTx(id);
+    if (!fence) return this.countDerivationInCallerTx(id);
+    // @spec mission-base#lineage (#2095, D1411): a fenced count commits with
+    // its fence, or not at all.
+    return withTransaction(this.db, () => {
+      fence();
+      return this.countDerivationInCallerTx(id);
+    });
+  }
+
+  /**
+   * @spec mission-base#lineage, mission-base#gating (#2095, D1411): the state
+   * half of the issuance gate ({@link gateDerivable}), with no count and no
+   * cap, for replaying a first response a Mission that does not renew by
+   * refresh tokens already delivered. A replay issues nothing new, so it
+   * counts nothing, but it answers only where a token could issue now: the
+   * Mission, its lineage and its ancestors active, its authority not
+   * exhausted.
+   */
+  gateReplay(id: string): MissionRecord {
+    return this.gateDerivable(id);
   }
 
   /**
@@ -5354,8 +6871,8 @@ export class MissionKernel {
    * @spec mission#lifecycle — the SAME active gate as {@link gateDerivation}
    * (expiry clock, `active`-state requirement, and ancestor-active lineage walk)
    * WITHOUT consuming a derivation: no `derivation_limit` cap check and no
-   * `derivation_count` increment. For an async-delegation continuation path that
-   * requires the Mission (and its lineage) live but is not itself a derivation.
+   * `derivation_count` increment. For a path that requires the Mission (and its
+   * lineage) live but is not itself a derivation.
    * Throws {@link GateError} on refusal, with the same reasons as gateDerivation.
    */
   gateActive(id: string): MissionRecord {
@@ -5367,8 +6884,10 @@ export class MissionKernel {
    * `{id, issuer}`. `authority_hash`, `expires_at`, and `approval_basis` are
    * NOT added here: a companion profile that needs one of them adds it as
    * its own extension member at its own call site (see
-   * {@link childMissionClaim} and the attenuation/cross-domain/cross-org/
-   * issuance-grant profiles), and introspection discloses `authority_hash`/
+   * {@link childMissionClaim}, whose `parent` member omits the Parent's
+   * `authority_hash`), and only the attenuation chain's tokens carry
+   * `authority_hash` (@spec commitments#disclosure, #2095). Introspection
+   * discloses `authority_hash`/
    * `approval_basis` separately under the caller's disclosure privilege
    * ({@link introspectionProjection}), never by widening this method.
    */
@@ -5446,6 +6965,14 @@ export class MissionKernel {
    * ({@link MissionKernel.statusFreshnessSeconds}).
    */
   introspectionProjection(
+    record: MissionRecord,
+    caller: { disclose: ReadonlySet<string> },
+    options: { freshnessSeconds?: number } = {},
+  ): Record<string, unknown> {
+    return this.atDecision(() => this.introspectionProjectionAt(record, caller, options));
+  }
+
+  private introspectionProjectionAt(
     record: MissionRecord,
     caller: { disclose: ReadonlySet<string> },
     options: { freshnessSeconds?: number } = {},
@@ -5582,7 +7109,21 @@ export class MissionKernel {
    * and no committed outcome can be reported at a state it never had.
    */
   observeInCallerTx(id: string, opts: StatusObservationOptions): StatusObservation {
+    return this.atDecision(() => this.observeInCallerTxAt(id, opts));
+  }
+
+  private observeInCallerTxAt(id: string, opts: StatusObservationOptions): StatusObservation {
     const record = this.applyExpiry(this.mustGet(id));
+    // @spec status#mission-status-response (`state`: the current Mission
+    // lifecycle state), mission-base#gating (D1486 item 2): a lifecycle that
+    // cannot be read, the Mission's own or an ancestor's, establishes no
+    // state and no termination, so no observation signs the sentinel it
+    // reads as: the operation answers unavailable until the state reads
+    // again. A recorded termination whose reason this AS does not recognize
+    // is an established ending and is reported as recorded.
+    if (record.termination?.reason === UNKNOWN_TERMINATION_REASON) {
+      throw new MissionStateUnavailableError(`the lifecycle of ${id}, or of an ancestor, could not be read`);
+    }
     const nowS = Math.floor(this.now().getTime() / 1000);
     const freshness = this.statusFreshnessSeconds(opts.freshnessSeconds);
     // Audience-scoped entries project the EFFECTIVE set (approved minus
@@ -5590,10 +7131,12 @@ export class MissionKernel {
     // @spec resource-access#resource-matching (#1440): an entry is scoped to
     // the audience when its resource tree overlaps it, through the shared
     // matcher, as at token emission: a finer or `prefix` entry the audience
-    // serves appears, and a sibling sharing its characters does not.
+    // serves appears, and a sibling sharing its characters does not. An entry
+    // of a deployment-defined type is read by its registration, as at
+    // emission (mission-base#subset condition 3, Stage 3 W1a review).
     const audience = opts.audience;
     const scoped = audience
-      ? this.effectiveAuthoritySet(record).filter((e) => entryOverlapsResource(e, audience))
+      ? this.effectiveAuthoritySet(record).filter((e) => entryOverlapsResource(e, audience, this.deploymentTypes()))
       : undefined;
     const payload: Record<string, unknown> = {
       sub: opts.actingParty ?? opts.caller ?? record.client_id,
@@ -5783,6 +7326,13 @@ export class MissionKernel {
       schedule?: ScheduleRequest;
       /** The schedule whose deadline this transition applies ({@link applyDueSchedule}). */
       appliedSchedule?: SuspensionSchedule;
+      /** The request committing this transition, and its acting party ({@link transition}). */
+      requested?: AttributionInput;
+      /**
+       * @spec mission-base#lifecycle (D1480 KF1): the staged source of the
+       * lineage revocation this transition commits ({@link applyExpiry}).
+       */
+      lineageSource?: LineageRevocationSource;
     } = {},
   ): MissionRecord {
     const { projectedFrom } = opts;
@@ -5848,6 +7398,24 @@ export class MissionKernel {
           )
           .run(to, scheduleJson, record.id, record.version, record.state);
         if (changed.changes !== 1) throw new LifecycleConflictError(`stale lifecycle version for ${record.id}`);
+      }
+      // @spec status#lifecycle-authorization (D1478 K5): who committed it, in
+      // this transaction: the request's acting party, or, for a due schedule,
+      // the schedule itself, authorized by the party that committed it.
+      if (opts.requested) {
+        this.recordAttribution(record.id, record.version + 1, committedAt, opts.requested);
+      } else if (opts.appliedSchedule) {
+        this.recordAttribution(record.id, record.version + 1, committedAt, {
+          cause: "schedule",
+          operation: opts.appliedSchedule.on_expiry,
+          authorizedBy: opts.appliedSchedule.committing_party,
+        });
+      } else if (opts.lineageSource) {
+        // @spec mission-base#lifecycle (D1480 KF1): the source the revocation
+        // staged, in the transaction that commits its `revoked` transition,
+        // whenever that commit happens: at once, or at a later read after a
+        // failed write or a restart.
+        this.recordAttribution(record.id, record.version + 1, committedAt, opts.lineageSource);
       }
       // Commit from the persisted row, not the in-memory spread: transition()
       // discards applyExpiry()'s return, so the spread `version` can be off by one.
@@ -6067,17 +7635,18 @@ export class MissionKernel {
       // same transaction as the tombstone: no lineage rooted in a terminated
       // Mission resolves, whether or not the commit is ever published.
       this.continuations.terminateMissionInCallerTx(record.id);
-      this.delegationFamilies.terminateMissionInCallerTx(record.id);
     }
   }
 
   /**
    * Close the kernel's database, and with it every store that lives on it
-   * (the continuation and delegation-family tables among them). The kernel
+   * (the continuation tables among them). The kernel
    * owns that handle: a caller that opened a file-backed kernel closes it
-   * here before another kernel opens the same file.
+   * here before another kernel opens the same file. The scheduled sweep stops
+   * first, so no sweep runs on a closed database.
    */
   close(): void {
+    this.stopSweep();
     this.db.close();
     // @spec control-plane#rollback (#250 step 3): and the witness's lock.
     this.recovery?.release();
@@ -6185,16 +7754,38 @@ function dueScheduleTransition(
 }
 
 /**
- * @spec status#mission-lifecycle-endpoint ("Operations") (#1659, D771): the
- * record with a due `on_expiry=revoke` schedule projected as its termination,
- * with no write and no `version`; any other record unchanged. The caller has
- * already observed expiry, so a deadline `expires_at` overtook never reaches
- * here as due.
+ * @spec mission-base#lifecycle, status#legal-transitions, child-delegation#child-state
+ * (#2095, D1482): the reference order of ending causes that take effect at
+ * the same instant: the Mission's own expiry, its own accepted revocation,
+ * its own applicable scheduled revocation, then an ancestor's termination.
+ * Reference policy, consulted only for equal effective instants.
  */
-function observeDueRevoke(record: MissionRecord, nowMs: number): MissionRecord {
-  const due = dueScheduleTransition(record, nowMs);
-  if (due?.to !== "terminated" || !due.termination) return record;
-  return { ...record, state: "terminated", termination: due.termination };
+const ENDING_RANK = { expiry: 1, revocation: 2, schedule: 3, ancestor: 4 } as const;
+type EndingCause = keyof typeof ENDING_RANK;
+
+/**
+ * @spec (D1482): an ending of a Mission that no commit has applied: its
+ * cause, its effective instant (for an ancestor recorded without one,
+ * just before the decision's instant), the termination it commits, and
+ * what its commit is attributed to.
+ */
+interface PendingEnding {
+  cause: EndingCause;
+  atMs: number;
+  termination: Termination;
+  /** For `schedule`: the schedule whose deadline it is. */
+  schedule?: SuspensionSchedule;
+  /** For `revocation`: the source staged with it, when one was. */
+  source?: LineageRevocationSource;
+}
+
+/** The earliest effective instant wins; equal instants by {@link ENDING_RANK} (D1482). */
+function earliestEnding(candidates: readonly PendingEnding[]): PendingEnding | undefined {
+  let best: PendingEnding | undefined;
+  for (const c of candidates) {
+    if (!best || c.atMs < best.atMs || (c.atMs === best.atMs && ENDING_RANK[c.cause] < ENDING_RANK[best.cause])) best = c;
+  }
+  return best;
 }
 
 /**
@@ -6204,8 +7795,8 @@ function observeDueRevoke(record: MissionRecord, nowMs: number): MissionRecord {
  * `terminated` with that reason, folding the legacy `successor` /
  * `carried_to` columns (and, for `cascaded`, the lineage `parent.id`) into
  * the termination, and inventing no member the row never retained; an
- * unrecognized state reads `terminated` with that value as its reason; a
- * malformed `termination_json` reads `terminated` with reason `unknown`.
+ * unrecognized state, and a missing or malformed `termination_json`, read as
+ * the unreadable sentinel, `terminated` with reason `unknown`.
  * Persisted truth only: no clock is applied here ({@link MissionKernel.observe}).
  * The `approver_*` columns are never read: the Approver is
  * `approval_basis.consent_principal`.
@@ -6231,7 +7822,9 @@ function rowToRecord(row: Record<string, unknown>): MissionRecord {
     issuer: row.issuer as string,
     state: lifecycle.state,
     ...(lifecycle.termination ? { termination: lifecycle.termination } : {}),
-    intent: JSON.parse(row.intent_json as string) as MissionIntent,
+    // @spec intent#record (#2095, D1415): a NULL column is an absent member,
+    // never `intent: null`, so no anchor is implied for it.
+    ...(typeof row.intent_json === "string" ? { intent: JSON.parse(row.intent_json) as MissionIntent } : {}),
     ...(row.proposed_authority_json
       ? { proposed_authority: JSON.parse(row.proposed_authority_json as string) as AuthorityEntry[] }
       : {}),
@@ -6263,6 +7856,10 @@ function rowToRecord(row: Record<string, unknown>): MissionRecord {
       : {}),
     ...anchorMemberOf("authority_hash", row.authority_hash),
     subject: { iss: row.subject_iss as string, sub: row.subject_sub as string },
+    // @spec approval-ceremony#record, approval-ceremony#principals (#2095):
+    // the one accountable Approver, from the columns written at creation.
+    approver: { iss: row.approver_iss as string, sub: row.approver_sub as string },
+    ...approverAuthenticationMemberOf(row.approver_authentication_json),
     approval_basis: JSON.parse(row.approval_basis_json as string) as ApprovalBasis,
     // @spec mission#mission-record (#1503): a stored row carrying an
     // unrecognized `authority_source.type` hydrates with the member unchanged
@@ -6407,4 +8004,19 @@ function conditionDigestOrUndefined(condition: unknown): string | undefined {
   return conditionCanonicalBytes(condition) === undefined
     ? undefined
     : conditionDigest(condition as TerminalWhenCondition);
+}
+
+/**
+ * @spec approval-ceremony#record (#2095): the stored achieved authentication,
+ * or no member when the row records none or what it records cannot be read.
+ * Never reconstructed from a later login or from the client's request.
+ */
+function approverAuthenticationMemberOf(text: unknown): { approver_authentication?: ApproverAuthentication } {
+  if (typeof text !== "string" || text === "") return {};
+  try {
+    const value = JSON.parse(text) as unknown;
+    return isApproverAuthentication(value) ? { approver_authentication: value } : {};
+  } catch {
+    return {};
+  }
 }

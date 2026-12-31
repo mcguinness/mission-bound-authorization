@@ -31,6 +31,7 @@ import {
   submitMissionApproval,
 } from "./oauth-client.js";
 import { completeMissionApproval, denyMissionApproval, issueMissionToken, logInAgain } from "./approval-console.js";
+import { ConsoleRequestError } from "@mission/console-bff";
 import { installConsoleSessionBoundary } from "./console-session-boundary.js";
 import { defaultMissionExpiry } from "./mission-expiry.js";
 
@@ -467,9 +468,18 @@ async function main() {
   app.get("/bff/session", (c) => c.json({ sub: session.sub, roles: session.roles, csrf: session.csrf, missionId: active.missionId }));
   app.get("/bff/operator/fleet", (c) => c.json(stack.bff.fleet(session)));
   app.get("/bff/operator/missions/:id/timeline", async (c) => c.json(await stack.bff.timeline(session, c.req.param("id"))));
+  // @spec mission-base#management, status#mission-lifecycle-endpoint (D1460
+  // C-F1): the console sends each operation to its protected surface and
+  // reports that surface's outcome; a refusal keeps the surface's status.
   app.post("/bff/operator/missions/:id/lifecycle", async (c) => {
     const body = await readJson(c);
-    return c.json(stack.bff.lifecycle(session, c.req.param("id"), body.operation as never, session.csrf));
+    try {
+      const outcome = await stack.bff.lifecycle(session, c.req.param("id"), String(body.operation), session.csrf);
+      return c.json(outcome, outcome.ok ? 200 : outcome.status && outcome.status >= 400 && outcome.status < 500 ? (outcome.status as 400) : 502);
+    } catch (err) {
+      if (err instanceof ConsoleRequestError) return c.json({ error: err.message }, err.status);
+      throw err;
+    }
   });
   // Enriched approver queue (demo-assembled): JIT + parked mission approvals with
   // enough context per entry to decide (see enrichedQueue). Extends the shape the

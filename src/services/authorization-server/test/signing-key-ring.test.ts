@@ -33,6 +33,13 @@ import {
 } from "../src/index.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
+/** Writes a cookie-signing key file holding `content` and returns its absolute path. */
+function cookieKeyFile(content: string): string {
+  const file = join(mkdtempSync(join(tmpdir(), "cookie-keys-")), "cookie.keys");
+  writeFileSync(file, content, { mode: 0o600 });
+  return file;
+}
+
 void FIXTURE_BROWSER_LOGIN;
 const FLOOR_SESSIONS = new ApprovalSessionStore();
 const PORT = 14831;
@@ -324,9 +331,11 @@ describe("the signing key ring file (@spec #831 slice 1)", () => {
     expect(kernelStoreFromEnv({})).toBeUndefined();
     expect(kernelStoreFromEnv({ ...ring, MISSION_KERNEL_STORE: "" })).toBeUndefined();
     const witness = { MISSION_KERNEL_WITNESS: "/var/witness/kernel.witness" };
-    expect(kernelStoreFromEnv({ ...ring, ...witness, MISSION_KERNEL_STORE: "/var/state/kernel.db" })).toEqual({
+    const cookies = { MISSION_COOKIE_KEYS: cookieKeyFile(`${"a".repeat(32)}\n\n  ${"b".repeat(40)}  \r\n`) };
+    expect(kernelStoreFromEnv({ ...ring, ...witness, ...cookies, MISSION_KERNEL_STORE: "/var/state/kernel.db" })).toEqual({
       file: "/var/state/kernel.db",
       witness: "/var/witness/kernel.witness",
+      cookieKeys: ["a".repeat(32), "b".repeat(40)],
     });
     expect(() => kernelStoreFromEnv({ ...ring, MISSION_KERNEL_STORE: "state/kernel.db" })).toThrow(
       /^MISSION_KERNEL_STORE must be an absolute path, not state\/kernel\.db$/,
@@ -336,6 +345,29 @@ describe("the signing key ring file (@spec #831 slice 1)", () => {
         /^MISSION_KERNEL_STORE requires MISSION_KEY_RING/,
       );
     }
+  });
+
+  it("a kernel kept in a file needs the provider's cookie-signing keys kept with it: MISSION_COOKIE_KEYS is an absolute path to a file of keys of at least 32 characters, one per line, so an approval interaction outlives a restart (@spec mission-base#approval, #2095)", () => {
+    const env = {
+      MISSION_KEY_RING: "/var/keys/ring.json",
+      MISSION_KERNEL_STORE: "/var/state/kernel.db",
+      MISSION_KERNEL_WITNESS: "/var/witness/kernel.witness",
+    };
+    for (const keys of [undefined, "", " "]) {
+      expect(() => kernelStoreFromEnv({ ...env, ...(keys === undefined ? {} : { MISSION_COOKIE_KEYS: keys }) }), String(keys)).toThrow(
+        /^MISSION_KERNEL_STORE requires MISSION_COOKIE_KEYS/,
+      );
+    }
+    expect(() => kernelStoreFromEnv({ ...env, MISSION_COOKIE_KEYS: "keys/cookie.keys" })).toThrow(
+      /^MISSION_COOKIE_KEYS must be an absolute path, not keys\/cookie\.keys$/,
+    );
+    expect(() => kernelStoreFromEnv({ ...env, MISSION_COOKIE_KEYS: join(tmpdir(), "no-such-dir-2095", "cookie.keys") })).toThrow(
+      /^MISSION_COOKIE_KEYS names a file that cannot be read/,
+    );
+    expect(() => kernelStoreFromEnv({ ...env, MISSION_COOKIE_KEYS: cookieKeyFile(" \n\n") })).toThrow(/^MISSION_COOKIE_KEYS names a file with no key$/);
+    expect(() => kernelStoreFromEnv({ ...env, MISSION_COOKIE_KEYS: cookieKeyFile(`${"a".repeat(32)}\n${"b".repeat(31)}\n`) })).toThrow(
+      /^each key in MISSION_COOKIE_KEYS has at least 32 characters$/,
+    );
   });
 
   it("a kernel kept in a file needs a recovery witness: MISSION_KERNEL_WITNESS is an absolute path outside the store's directory (#250 step 3)", () => {

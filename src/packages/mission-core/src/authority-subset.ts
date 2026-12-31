@@ -11,12 +11,18 @@ import {
   validCommonConstraint,
 } from "./common-constraints.js";
 import { compareAmounts, isCurrencyCode, isValidAmount } from "./decimal-amount.js";
+import { namesActions } from "./entry-actions.js";
 import {
   carriesHttpUserinfo,
   isAbsoluteUri,
   isEnforceablePrefixBase,
   prefixAdmits,
 } from "./operation-target.js";
+import {
+  type RegisteredEntryTypes,
+  registeredSubset,
+  registeredTypeOf,
+} from "./registered-entry-types.js";
 import { resourceContractViolation, sameResourceContract } from "./resource-contract.js";
 
 /**
@@ -25,16 +31,35 @@ import { resourceContractViolation, sameResourceContract } from "./resource-cont
  * boundary: every other recorded member, `delegation.children`'s
  * `child_creation_policy` included, is compared and carried by the caller.
  */
-export function withoutCapabilitySources(entries: readonly AuthorityEntry[]): AuthorityEntry[] {
-  return entries.map(({ capability_sources: _bindings, ...authority }) => authority);
+export function withoutCapabilitySources(
+  entries: readonly AuthorityEntry[],
+  types?: RegisteredEntryTypes,
+): AuthorityEntry[] {
+  // @spec mission-base#subset (Stage 3 W1a, D1424): an entry of a type
+  // `types` registers keeps every member, each its own type's to define.
+  return entries.map((entry) => {
+    if (registeredTypeOf(entry, types) !== undefined) return entry;
+    const { capability_sources: _bindings, ...authority } = entry;
+    return authority;
+  });
 }
 
-/** Authority-only comparisons at wire/config boundaries; lineage stays strict. */
+/**
+ * Authority-only comparisons at wire/config boundaries; lineage stays strict.
+ *
+ * @spec mission-base#subset (Stage 3 W1a, D1424): an entry of a type
+ * `types` registers is compared as it stands.
+ */
 export function isSubsetSetIgnoringCapabilitySources(
   candidate: readonly AuthorityEntry[],
   granted: readonly AuthorityEntry[],
+  types?: RegisteredEntryTypes,
 ): boolean {
-  return isSubsetSet(withoutCapabilitySources(candidate), withoutCapabilitySources(granted));
+  return isSubsetSet(
+    withoutCapabilitySources(candidate, types),
+    withoutCapabilitySources(granted, types),
+    types,
+  );
 }
 
 /**
@@ -597,8 +622,26 @@ export function resourceWithin(
   return prefixAdmits(reference.resource, candidate.resource);
 }
 
-/** @spec mission#subset: entry-wise subset test (resource under {@link resourceWithin}). */
-export function isSubsetEntry(candidate: AuthorityEntry, granted: AuthorityEntry): boolean {
+/** Whether an entry names no action under the one rule ({@link namesActions}, D1497). */
+function namesNoAction(entry: AuthorityEntry): boolean {
+  return !namesActions(entry);
+}
+
+/**
+ * @spec mission#subset: entry-wise subset test (resource under {@link resourceWithin}).
+ *
+ * @spec mission-base#subset (Stage 3 W1a, D1424): where `types` registers
+ * either entry's type, {@link registeredSubset} alone decides: both entries
+ * of that one type, each meeting its definition, and within under the
+ * type's comparison. No built-in rule below reads such an entry.
+ */
+export function isSubsetEntry(
+  candidate: AuthorityEntry,
+  granted: AuthorityEntry,
+  types?: RegisteredEntryTypes,
+): boolean {
+  const registered = registeredSubset(candidate, granted, types);
+  if (registered !== undefined) return registered;
   // @spec resource-access#resource-access-type (D634): an entry whose
   // `delegation` carries an unsupported member is refused, on either side and
   // even byte-identical: unlike an unsupported top-level member below, the
@@ -646,6 +689,24 @@ export function isSubsetEntry(candidate: AuthorityEntry, granted: AuthorityEntry
   // reference is never narrowing." Exact equality, absent only against
   // absent; a malformed value on either side equals nothing.
   if (!sameResourceContract(candidate.resource_contract, granted.resource_contract)) return false;
+  // An entry naming no action, its `actions` absent, empty or holding a
+  // non-string element (another type's may omit them, RFC 9396 Section 2.2;
+  // D1497), compared without its type's
+  // registration, has no action to narrow: it is within only an entry
+  // byte-identical to it under the canonical form, as an entry carrying an
+  // unsupported member is above, so it is never within another entry because
+  // it names nothing, and a set holding one stays a subset of itself. Never a
+  // throw (D1494).
+  if (namesNoAction(candidate) || namesNoAction(granted)) {
+    try {
+      return (
+        canonicalize(candidate as unknown as JsonValue) ===
+        canonicalize(granted as unknown as JsonValue)
+      );
+    } catch {
+      return false;
+    }
+  }
   if (!candidate.actions.every((a) => granted.actions.includes(a))) return false;
   const gCap = granted.constraints?.max_amount;
   const cCap = candidate.constraints?.max_amount;
@@ -833,6 +894,10 @@ function childrenNoBroader(
   );
 }
 
-export function isSubsetSet(candidate: AuthorityEntry[], granted: AuthorityEntry[]): boolean {
-  return candidate.every((c) => granted.some((g) => isSubsetEntry(c, g)));
+export function isSubsetSet(
+  candidate: AuthorityEntry[],
+  granted: AuthorityEntry[],
+  types?: RegisteredEntryTypes,
+): boolean {
+  return candidate.every((c) => granted.some((g) => isSubsetEntry(c, g, types)));
 }

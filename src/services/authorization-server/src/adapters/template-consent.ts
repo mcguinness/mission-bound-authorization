@@ -26,6 +26,7 @@
  */
 import { randomBytes } from "node:crypto";
 import {
+  actionsOf,
   type ActivationPolicyRef,
   type AuthorityEntry,
   canonicalize,
@@ -177,7 +178,6 @@ export function templateConsentDisclosure(
   dispatchPolicies: DispatchPolicies | undefined,
   opts: {
     issuer: string;
-    asyncDelegation: boolean;
     capabilityResolver?: CapabilitySourceResolver;
     /** @spec mission-template#prohibited-classes (#813): the `standing-payment-dispatch` capability is on. */
     standingPayment?: boolean;
@@ -318,7 +318,6 @@ export function templateConsentDisclosure(
     ...(opts.derivationLimits === false ? { derivationLimits: false } : {}),
     figures: renderedChildMaxima(body.ceiling, proposal.child_derivation_figure.finite),
     held: opts.perChild.held,
-    asyncDelegation: opts.asyncDelegation,
   });
   const undisclosed = opts.derivationLimits === false ? undefined : childGrants.find((g) => g.undisclosed)?.undisclosed;
   if (undisclosed) return { refusal: undisclosed };
@@ -336,7 +335,7 @@ export function templateConsentDisclosure(
         ...(opts.derivationLimits === false
           ? []
           : [
-              ...standingConsentLines(maximum, "dispatched instance", { asyncDelegation: opts.asyncDelegation }),
+              ...standingConsentLines(maximum, "dispatched instance"),
               `Each dispatched instance establishes and counts its own limit, so this consent admits up to ${body.max_active} such limits at once, and more over time.`,
             ]),
       ],
@@ -417,7 +416,10 @@ export function actionApprovalLine(
   }
   const authorizing = body.ceiling
     .map((entry, index) => ({ entry, index }))
-    .filter(({ entry }) => entry.actions.includes(terms.operation));
+    // @spec mission#other-types (D1497 F4): an entry naming no action grants
+    // no payment by name; a standing-payment ceiling holding one is refused
+    // at consent (standing-payment.ts).
+    .filter(({ entry }) => actionsOf(entry)?.includes(terms.operation) === true);
   const requiring = authorizing.filter(({ entry }) => entry.constraints?.requires_action_approval === true);
   if (authorizing.length > 0 && requiring.length === authorizing.length) {
     return `Action-bound approval for each payment: required, from ${from}, bound to that payment's exact parameters (every Template Ceiling entry that can authorize it sets requires_action_approval).`;

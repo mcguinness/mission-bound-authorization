@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ACTIVATION_POLICY_TYP, type ActivationPolicyRef, activationPolicyDigest } from "@mission/core";
-import { DERIVATION_POLICY } from "@mission/demo-data";
+import { APPROVAL_FLOOR, DERIVATION_POLICY } from "@mission/demo-data";
 import { withTransaction } from "@mission/store";
 import { type CryptoKey, generateKeyPair } from "jose";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -124,7 +124,7 @@ const consent = (kernel: MissionKernel, store: TemplateStore, registry: Dispatch
       approval_event_id: `tmpl-ev-${seq++}`,
       expires_at: EARLIER_EXPIRES_AT,
     } as never,
-    { ...kernel.authoritySourceOptions(), dispatchPolicies: registry },
+    { ...kernel.authoritySourceOptions(), dispatchPolicies: registry, approvalFloor: APPROVAL_FLOOR, approverApprovesFor: new Map([["human-approver", new Set(["alice"])]]) },
   );
 
 const dispatch = (
@@ -144,6 +144,8 @@ const dispatch = (
     subject: { iss: ISS, sub: "alice" },
     policyVersion: DERIVATION_POLICY.policy_version,
     dispatchPolicies: registry,
+    approvalFloor: APPROVAL_FLOOR,
+    approverApprovesFor: new Map([["human-approver", new Set(["alice"])]]),
   }).mission;
 
 const refusedWith = (fn: () => unknown, reason: string) => {

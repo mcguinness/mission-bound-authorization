@@ -13,6 +13,7 @@
 import { randomUUID } from "node:crypto";
 import { type ActObject, buildContextActor, flattenActChain } from "@mission/actor-chain";
 import {
+  actionsOf,
   type ActionPhase,
   type AuthorityDependencyEnforcement,
   canonicalDigest,
@@ -669,7 +670,8 @@ function listScopeEntry(
   requestedVendorId: string | undefined,
 ): AuthorityEntry | undefined {
   const applicable = (entries ?? []).filter((e) => {
-    if (!entryMatchesTarget(e, target) || !e.actions.includes(action)) return false;
+    // @spec mission#other-types (D1497): an entry naming no action scopes no read.
+    if (!entryMatchesTarget(e, target) || actionsOf(e)?.includes(action) !== true) return false;
     const committed = committedEntry(e);
     return refusedEntryMember(committed) === undefined && unsupportedEntryMember(committed) === undefined;
   });
@@ -698,7 +700,8 @@ function readsMemberFacts(
   return entries.some(
     (e) =>
       entryMatchesTarget(e, target) &&
-      e.actions.includes(action) &&
+      // @spec mission#other-types (D1497): an entry naming no action is not relied on for the read.
+      actionsOf(e)?.includes(action) === true &&
       MEMBER_FACT_CONSTRAINTS.some((key) => (e.constraints as Record<string, unknown> | undefined)?.[key] !== undefined),
   );
 }
@@ -3577,7 +3580,8 @@ export class Pep {
         // no PDP-local member such as the loader's `join_delegation`), less
         // its issuer provenance.
         const requested = view.authority_set
-          .filter((e) => entryMatchesTarget(e, operationTarget) && e.actions.includes(mapping.action))
+          // @spec mission#other-types (D1497): never an entry naming no action.
+          .filter((e) => entryMatchesTarget(e, operationTarget) && actionsOf(e)?.includes(mapping.action) === true)
           .map((e) => {
             const { capability_sources: _issuerProvenance, ...committed } = committedEntry(e);
             return { ...committed, actions: [mapping.action] };
@@ -3641,7 +3645,8 @@ export class Pep {
       // prove the committed set gets the refusal with no hint.
       if (
         decision.context.denial_reason === "out_of_authority" &&
-        !view.authority_set.some((e) => entryMatchesTarget(e, operationTarget) && e.actions.includes(mapping.action)) &&
+        // @spec mission#other-types (D1497): an entry naming no action holds none of it.
+        !view.authority_set.some((e) => entryMatchesTarget(e, operationTarget) && actionsOf(e)?.includes(mapping.action) === true) &&
         absenceMeansNeverGranted(this.deps.viewSource, view)
       ) {
         result.insufficient_authorization = buildInsufficientAuthorization([

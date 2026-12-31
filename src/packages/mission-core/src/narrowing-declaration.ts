@@ -27,6 +27,7 @@ import {
 } from "./authority-subset.js";
 import { canonicalDigest, canonicalize, type JsonValue } from "./canonicalize.js";
 import { isAbsoluteUri } from "./operation-target.js";
+import { type RegisteredEntryTypes, registeredSubset } from "./registered-entry-types.js";
 
 /** @spec resource-access#qualified-narrowing: the matching modes a domain can cover. */
 const MATCHING_MODES: readonly string[] = Object.freeze(["exact", "prefix"]);
@@ -76,11 +77,18 @@ export interface NarrowingDomain {
  * The `narrowing` capability as a reader resolves it for the type: declared in
  * full (`true`), not declared (`false`, or a qualified value the reader cannot
  * validate), or declared for a domain.
+ *
+ * @spec mission-base#subset (Stage 3 W1a, D1424): `types`, where present,
+ * are the other types the authorization server registers, each with its own
+ * definition. Every relation below that reads the declaration compares an
+ * entry of such a type by {@link registeredSubset}, never by the rules for
+ * `mission_resource_access`.
  */
-export type NarrowingDeclaration =
+export type NarrowingDeclaration = (
   | { readonly kind: "full" }
   | { readonly kind: "undeclared" }
-  | { readonly kind: "domain"; readonly domain: NarrowingDomain; readonly digest: string };
+  | { readonly kind: "domain"; readonly domain: NarrowingDomain; readonly digest: string }
+) & { readonly types?: RegisteredEntryTypes };
 
 /** `narrowing: true`: the subset rule over every member Resource Access specifies. */
 export const NARROWING_IN_FULL: NarrowingDeclaration = Object.freeze({ kind: "full" });
@@ -261,9 +269,10 @@ export function entryWithinDomain(entry: AuthorityEntry, domain: NarrowingDomain
  *
  * @spec mission#transformation-capabilities (#2019): the declaration is the
  * one this server makes for `mission_resource_access`, so it permits nothing
- * for a pair either of whose entries is of another type. No other type has a
- * declared `narrowing` here: such an entry is carried as approved, and a
- * subset is established only by equality.
+ * for a pair either of whose entries is of another type. Such an entry is
+ * never rebuilt member by member: it is carried as approved, and a subset is
+ * established only by equality, or, for a type the declaration's `types`
+ * register, only by {@link registeredSubset}.
  */
 export function narrowingPermits(
   declaration: NarrowingDeclaration,
@@ -308,12 +317,18 @@ export function entriesEqual(a: AuthorityEntry, b: AuthorityEntry): boolean {
  * The subset relation under `declaration`: {@link isSubsetEntry} where
  * narrowing is permitted for the pair, and equality otherwise ("a subset is
  * established only by equality").
+ *
+ * @spec mission-base#subset (Stage 3 W1a, D1424): a pair either of whose
+ * types `declaration.types` registers is decided by {@link registeredSubset}
+ * alone.
  */
 export function isSubsetEntryUnder(
   declaration: NarrowingDeclaration,
   candidate: AuthorityEntry,
   reference: AuthorityEntry,
 ): boolean {
+  const registered = registeredSubset(candidate, reference, declaration.types);
+  if (registered !== undefined) return registered;
   return narrowingPermits(declaration, candidate, reference)
     ? isSubsetEntry(candidate, reference)
     : entriesEqual(candidate, reference);
@@ -328,7 +343,11 @@ export function isSubsetSetUnder(
   return candidate.every((c) => granted.some((g) => isSubsetEntryUnder(declaration, c, g)));
 }
 
-/** {@link isSubsetSetUnder} at a wire boundary, `capability_sources` set aside on both sides. */
+/**
+ * {@link isSubsetSetUnder} at a wire boundary, `capability_sources` set aside
+ * on both sides of every entry but one of a type `declaration.types`
+ * registers, whose members are its own type's to define.
+ */
 export function isSubsetSetUnderIgnoringCapabilitySources(
   declaration: NarrowingDeclaration,
   candidate: readonly AuthorityEntry[],
@@ -336,8 +355,8 @@ export function isSubsetSetUnderIgnoringCapabilitySources(
 ): boolean {
   return isSubsetSetUnder(
     declaration,
-    withoutCapabilitySources(candidate),
-    withoutCapabilitySources(granted),
+    withoutCapabilitySources(candidate, declaration.types),
+    withoutCapabilitySources(granted, declaration.types),
   );
 }
 

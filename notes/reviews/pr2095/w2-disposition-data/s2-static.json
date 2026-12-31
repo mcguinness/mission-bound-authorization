@@ -1,0 +1,309 @@
+{
+ "status.operational.bound-sized-to-recovery": [
+  [
+   "tracer",
+   "AS metadata advertises mission_bound_authorization_supported, the adapter intros",
+   "asserts retiring metadata"
+  ]
+ ],
+ "status.auth.signed-read-scope": [
+  [
+   "request-object-submission",
+   "advertises one record URL, separates scope from ownership and signs a fresh read",
+   "asserts retiring metadata"
+  ]
+ ],
+ "status.request.signed-read-malformed-refused": [
+  [
+   "request-object-submission",
+   "advertises one record URL, separates scope from ownership and signs a fresh read",
+   "asserts retiring metadata"
+  ]
+ ],
+ "core.revocation.revoke-by-mission-id": [
+  [
+   "lifecycle-revoke-only",
+   "a security tool holding none of the Mission's tokens revokes it, and the refresh",
+   "file retires with lifecycle-revoke (F)"
+  ]
+ ],
+ "status.discharge.nonce-replay": [
+  [
+   "lifecycle-revoke-only",
+   "replays a same-nonce retry byte for byte, and refuses the same nonce with a diff",
+   "file retires with lifecycle-revoke (F)"
+  ]
+ ],
+ "status.discharge.nonce-conflict-refusal": [
+  [
+   "lifecycle-revoke-only",
+   "replays a same-nonce retry byte for byte, and refuses the same nonce with a diff",
+   "file retires with lifecycle-revoke (F)"
+  ]
+ ],
+ "status.idempotency.idempotent-success": [
+  [
+   "lifecycle-revoke-only",
+   "a fresh revoke of a revoked Mission succeeds with no new transition",
+   "file retires with lifecycle-revoke (F)"
+  ]
+ ],
+ "status.lifecycle.processing-order": [
+  [
+   "lifecycle-revoke-only",
+   "refuses every operation the deployment has not adopted invalid_request before lo",
+   "file retires with lifecycle-revoke (F)"
+  ]
+ ],
+ "status.lifecycle.endpoint-advertised": [
+  [
+   "lifecycle-revoke-only",
+   "advertises the endpoint, its private_key_jwt method and the response-signing alg",
+   "file retires with lifecycle-revoke (F)"
+  ]
+ ],
+ "status.lifecycle.unserved-operation-refused": [
+  [
+   "lifecycle-revoke-only",
+   "refuses an unrecognized or absent operation invalid_request before looking up th",
+   "file retires with lifecycle-revoke (F)"
+  ],
+  [
+   "lifecycle-revoke-only",
+   "refuses every operation the deployment has not adopted invalid_request before lo",
+   "file retires with lifecycle-revoke (F)"
+  ]
+ ],
+ "status.request.signed-read-get": [
+  [
+   "request-object-submission",
+   "advertises one record URL, separates scope from ownership and signs a fresh read",
+   "asserts retiring metadata"
+  ]
+ ],
+ "status.request.signed-accept": [
+  [
+   "request-object-submission",
+   "advertises one record URL, separates scope from ownership and signs a fresh read",
+   "asserts retiring metadata"
+  ]
+ ],
+ "status.response.state-required": [
+  [
+   "lifecycle-revoke-only",
+   "answers revoke with the signed state-only Mission Status Response: aud the clien",
+   "file retires with lifecycle-revoke (F)"
+  ]
+ ],
+ "status.response.expires-at-required": [
+  [
+   "lifecycle-revoke-only",
+   "answers revoke with the signed state-only Mission Status Response: aud the clien",
+   "file retires with lifecycle-revoke (F)"
+  ]
+ ],
+ "status.response.fresh-until-required": [
+  [
+   "lifecycle-revoke-only",
+   "answers revoke with the signed state-only Mission Status Response: aud the clien",
+   "file retires with lifecycle-revoke (F)"
+  ]
+ ],
+ "status.response.state-only-aud": [
+  [
+   "lifecycle-revoke-only",
+   "answers revoke with the signed state-only Mission Status Response: aud the clien",
+   "file retires with lifecycle-revoke (F)"
+  ]
+ ],
+ "status.response.state-only-no-authority": [
+  [
+   "lifecycle-revoke-only",
+   "answers revoke with the signed state-only Mission Status Response: aud the clien",
+   "file retires with lifecycle-revoke (F)"
+  ]
+ ],
+ "status.metadata.signing-algs-advertised": [
+  [
+   "lifecycle-revoke-only",
+   "advertises the endpoint, its private_key_jwt method and the response-signing alg",
+   "file retires with lifecycle-revoke (F)"
+  ]
+ ],
+ "status.metadata.lifecycle-assertion-algs": [
+  [
+   "lifecycle-revoke-only",
+   "advertises the endpoint, its private_key_jwt method and the response-signing alg",
+   "file retires with lifecycle-revoke (F)"
+  ]
+ ],
+ "status.lifecycle.acting-party-reflected": [
+  [
+   "lifecycle-revoke-only",
+   "answers revoke with the signed state-only Mission Status Response: aud the clien",
+   "file retires with lifecycle-revoke (F)"
+  ]
+ ],
+ "status.lifecycle.base-operation-response": [
+  [
+   "lifecycle-revoke-only",
+   "answers revoke with the signed state-only Mission Status Response: aud the clien",
+   "file retires with lifecycle-revoke (F)"
+  ]
+ ],
+ "signals.discharge.advertise-max-stale": [
+  [
+   "tracer",
+   "AS metadata advertises mission_bound_authorization_supported, the adapter intros",
+   "asserts retiring metadata"
+  ]
+ ],
+ "continuation.transports.reference-possession-not-evidence": [
+  [
+   "lifecycle-revoke-only",
+   "a security tool holding none of the Mission's tokens revokes it, and the refresh",
+   "file retires with lifecycle-revoke (F)"
+  ]
+ ],
+ "continuation.invariant.possession-not-evidence": [
+  [
+   "lifecycle-revoke-only",
+   "a security tool holding none of the Mission's tokens revokes it, and the refresh",
+   "file retires with lifecycle-revoke (F)"
+  ]
+ ],
+ "device-authorization.conformance.as-advertises": [
+  [
+   "device-authorization",
+   "advertises mission_device_authorization_supported with the device authorization ",
+   "asserts retiring metadata"
+  ]
+ ],
+ "status.consumer.expected-issuer-trust": [
+  [
+   "mission-status-issuer",
+   "refuses metadata whose issuer is not the identifier it expects, and metadata adv",
+   "asserts retiring metadata"
+  ]
+ ],
+ "base.management.end-once": [
+  [
+   "request-object-submission",
+   "advertises one record URL, separates scope from ownership and signs a fresh read",
+   "asserts retiring metadata"
+  ]
+ ],
+ "base.management.operator-delete": [
+  [
+   "request-object-submission",
+   "advertises one record URL, separates scope from ownership and signs a fresh read",
+   "asserts retiring metadata"
+  ]
+ ],
+ "base.record.termination-once": [
+  [
+   "request-object-submission",
+   "advertises one record URL, separates scope from ownership and signs a fresh read",
+   "asserts retiring metadata"
+  ]
+ ],
+ "base.management.mixed-credentials": [
+  [
+   "request-object-submission",
+   "advertises one record URL, separates scope from ownership and signs a fresh read",
+   "asserts retiring metadata"
+  ]
+ ],
+ "base.management.scope-before-lookup": [
+  [
+   "request-object-submission",
+   "advertises one record URL, separates scope from ownership and signs a fresh read",
+   "asserts retiring metadata"
+  ]
+ ],
+ "base.management.separate-authorization": [
+  [
+   "request-object-submission",
+   "advertises one record URL, separates scope from ownership and signs a fresh read",
+   "asserts retiring metadata"
+  ]
+ ],
+ "base.management.authorization-required": [
+  [
+   "request-object-submission",
+   "advertises one record URL, separates scope from ownership and signs a fresh read",
+   "asserts retiring metadata"
+  ]
+ ],
+ "base.management.uniform-404": [
+  [
+   "request-object-submission",
+   "advertises one record URL, separates scope from ownership and signs a fresh read",
+   "asserts retiring metadata"
+  ]
+ ],
+ "base.management.get-members": [
+  [
+   "request-object-submission",
+   "advertises one record URL, separates scope from ownership and signs a fresh read",
+   "asserts retiring metadata"
+  ]
+ ],
+ "base.metadata.record-endpoint": [
+  [
+   "minimal-baseline-config",
+   "the base record endpoint needs neither a lifecycle capability nor a status signa",
+   "asserts retiring metadata"
+  ],
+  [
+   "request-object-submission",
+   "advertises one record URL, separates scope from ownership and signs a fresh read",
+   "asserts retiring metadata"
+  ]
+ ],
+ "intent.metadata.flag": [
+  [
+   "minimal-baseline-config",
+   "the metadata declares Mission Intent, Mission Authority Derivation, the Approval",
+   "asserts retiring metadata"
+  ]
+ ],
+ "binding-profile.conformance.profile-claim": [
+  [
+   "minimal-baseline-config",
+   "the metadata declares Mission Intent, Mission Authority Derivation, the Approval",
+   "asserts retiring metadata"
+  ],
+  [
+   "request-object-submission",
+   "advertises one record URL, separates scope from ownership and signs a fresh read",
+   "asserts retiring metadata"
+  ]
+ ],
+ "binding-profile.choices.withhold-flag": [
+  [
+   "minimal-baseline-config",
+   "the metadata declares Mission Intent, Mission Authority Derivation, the Approval",
+   "asserts retiring metadata"
+  ],
+  [
+   "request-object-submission",
+   "advertises one record URL, separates scope from ownership and signs a fresh read",
+   "asserts retiring metadata"
+  ]
+ ],
+ "binding-profile.conformance.layer-flags": [
+  [
+   "minimal-baseline-config",
+   "the metadata declares Mission Intent, Mission Authority Derivation, the Approval",
+   "asserts retiring metadata"
+  ]
+ ],
+ "binding-profile.conformance.record-endpoint": [
+  [
+   "request-object-submission",
+   "advertises one record URL, separates scope from ownership and signs a fresh read",
+   "asserts retiring metadata"
+  ]
+ ]
+}

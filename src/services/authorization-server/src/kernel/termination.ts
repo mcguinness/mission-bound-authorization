@@ -32,7 +32,12 @@ export const LEGACY_TERMINAL_REASONS: ReadonlyMap<string, string> = new Map([
   ["cascaded", "parent_terminated"],
 ]);
 
-/** The reason a terminated row reads as when its stored termination is unreadable. */
+/**
+ * The reason a terminated row reads as when its stored lifecycle is
+ * unreadable: a missing or malformed termination, or a state value this
+ * issuer never writes. An internal sentinel, never a recorded reason: the
+ * token endpoint sends no `mission_error` for it (#2095).
+ */
 export const UNKNOWN_TERMINATION_REASON = "unknown";
 
 const STRING_MEMBERS = ["terminated_at", "successor", "parent", "origin", "origin_reason", "carried_to"] as const;
@@ -74,8 +79,9 @@ export function parseTermination(value: unknown): Termination | undefined {
  * folding the legacy `successor` / `carried_to` columns and, for `cascaded`,
  * the record's own lineage parent into the termination; a member the row
  * never retained stays absent (no invented `terminated_at` or `version`).
- * Any other stored value reads as `terminated` with the raw value as its
- * reason: never active, never suspended.
+ * Any other stored value reads as `terminated` with reason
+ * {@link UNKNOWN_TERMINATION_REASON}: never active, never suspended, and a
+ * state is never read as a reason (#2095).
  */
 export function normalizeStoredLifecycle(row: {
   state: unknown;
@@ -106,7 +112,7 @@ export function normalizeStoredLifecycle(row: {
     return { state: "terminated", termination: { reason: UNKNOWN_TERMINATION_REASON } };
   }
   const legacy = LEGACY_TERMINAL_REASONS.get(row.state);
-  if (legacy === undefined) return { state: "terminated", termination: { reason: row.state } };
+  if (legacy === undefined) return { state: "terminated", termination: { reason: UNKNOWN_TERMINATION_REASON } };
   const termination: Termination = { reason: legacy };
   if (legacy === "superseded" && typeof row.successor === "string" && row.successor !== "") {
     termination.successor = row.successor;

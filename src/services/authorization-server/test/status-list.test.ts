@@ -157,8 +157,9 @@ describe("Mission Status List (@spec status-list#status-list)", () => {
 
   it("readStatus: VALID -> active; INVALID/SUSPENDED/reserved 0x03/unknown/expired -> non-active", async () => {
     const t0 = new Date("2027-06-01T00:00:00Z");
-    // Sign directly with raw bits so we can exercise the reserved 0x03 value,
-    // which stateToBit never emits.
+    // Sign directly with raw bits so we can exercise 0x03, the value reserved
+    // as application-specific, which stateToBit never emits (the kernel
+    // publishes it for an unreadable lifecycle, D1488).
     const jws = await signStatusListToken({
       issuer: ISS,
       uri: URI,
@@ -169,7 +170,7 @@ describe("Mission Status List (@spec status-list#status-list)", () => {
         { idx: 1, bit: STATUS_VALID },
         { idx: 2, bit: STATUS_INVALID },
         { idx: 3, bit: STATUS_SUSPENDED },
-        { idx: 4, bit: 0x03 }, // reserved / unused
+        { idx: 4, bit: 0x03 }, // application-specific: state unavailable
       ],
     });
     const token = await verifyStatusListToken(jws, verifyKey, { uri: URI, now: t0 });

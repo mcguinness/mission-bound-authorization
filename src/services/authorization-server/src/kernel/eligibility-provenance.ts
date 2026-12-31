@@ -23,6 +23,7 @@
  * approved entries a carried entry resolves to and their retained origins.
  */
 
+import { actionsOf } from "@mission/core";
 import type { DelegateCandidate } from "./delegate-matcher.js";
 import { delegatePermitted } from "./delegate-matcher.js";
 import type { AuthorityEntry } from "./types.js";
@@ -104,12 +105,17 @@ export function inheritOrigins(
   return entries.map((entry, i) => {
     const self = own[i] ?? null;
     if (entry.delegation === undefined) return self;
+    // @spec mission#other-types (D1497 F4): an entry, or a reference, naming
+    // no action cannot be shown to fall within by action, so it resolves no
+    // reference: unresolved.
+    const named = actionsOf(entry);
     const within = references.filter(
       (r) =>
         r.entry.delegation !== undefined &&
         r.entry.type === entry.type &&
         r.entry.resource === entry.resource &&
-        entry.actions.every((a) => r.entry.actions.includes(a)),
+        named !== undefined &&
+        named.every((a) => actionsOf(r.entry)?.includes(a) === true),
     );
     if (within.length === 0) return null;
     return combineOrigins(self, ...within.map((r) => r.origin));

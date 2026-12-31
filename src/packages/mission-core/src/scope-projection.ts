@@ -24,7 +24,13 @@
 import type { AuthorityEntry } from "./authority-entry.js";
 import { resourceWithin } from "./authority-subset.js";
 import { compareAmounts, isCurrencyCode, isValidAmount } from "./decimal-amount.js";
+import { actionsOf } from "./entry-actions.js";
 import { isEnforceablePrefixBase, prefixAdmits } from "./operation-target.js";
+import {
+  locationsInclude,
+  type RegisteredEntryTypes,
+  registeredTypeOf,
+} from "./registered-entry-types.js";
 import {
   type ResourceContractRef,
   resourceContractOf,
@@ -418,9 +424,10 @@ export function scopeValueSafeForEntry(value: ScopeValueMapping, entry: unknown)
   const rights = { resource: value.rights.resource, resource_match: value.rights.match };
   if (!resourceWithin(rights, { resource: e.resource, resource_match: e.resource_match }))
     return false;
-  // 2. actions: no aggregation.
-  if (!Array.isArray(e.actions)) return false;
-  const actions = e.actions as unknown[];
+  // 2. actions: no aggregation. An entry naming no action under the one
+  // rule (D1497) projects nothing.
+  const actions = actionsOf(e);
+  if (actions === undefined) return false;
   if (!value.rights.actions.every((a) => actions.includes(a))) return false;
   // 4. the contract is preserved: never dropped by projecting to `scope`.
   if (e.resource_contract !== undefined) {
@@ -556,12 +563,31 @@ export function delegatedRoutingRefusal(
  * is `prefix` and `served` is within its base. Containment is the Resource
  * Access matcher's ({@link prefixAdmits}); a `served` value that is not a
  * `//` base overlaps only an entry naming it exactly.
+ *
+ * @spec mission-base#subset condition 3 (Stage 3 W1a RC1, D1424): an entry of
+ * a type the caller registers (`registered`) that carries `locations` applies
+ * to `served` only where its `locations` include it, compared as strings,
+ * and, where it also carries a `resource`, where that overlaps too. One
+ * without `locations` applies only where its type defines it so
+ * (`resourceKeyed`), to the audience its `resource` names exactly, and
+ * otherwise nowhere: the `resource_match` prefix and the `//`-base rule are
+ * `mission_resource_access`'s (Stage 3 W1a review). Absent `registered`, as
+ * every resource server's caller passes it, the entry is read by its
+ * `resource` alone, as before.
  */
 export function entryOverlapsResource(
   entry: { readonly resource?: unknown; readonly resource_match?: unknown },
   served: string,
+  registered?: RegisteredEntryTypes,
 ): boolean {
   const resource = entry.resource;
+  const type = registeredTypeOf(entry, registered);
+  if (type !== undefined) {
+    if (!Object.hasOwn(entry, "locations"))
+      return type.resourceKeyed === true && resource === served;
+    if (!locationsInclude(entry, served)) return false;
+    if (resource === undefined) return true;
+  }
   if (typeof resource !== "string") return false;
   if (resource === served) return true;
   if (isEnforceablePrefixBase(served) && prefixAdmits(served, resource)) return true;

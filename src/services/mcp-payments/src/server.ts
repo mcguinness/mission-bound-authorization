@@ -6,6 +6,7 @@
  */
 
 import {
+  actionsOf,
   AAT_ALGORITHMS,
   AAT_TYP,
   aatToolId,
@@ -600,7 +601,7 @@ export interface McpServerDeps {
    * verifies is then ordinary; one carrying a `mission` claim is refused,
    * never read as Mission-bound, so an estate token cannot pose as a
    * Mission-bound credential on any route this server serves. The published
-   * metadata then omits `mission_bound_authorization_required`. Default
+   * metadata then omits `mission_required`. Default
    * false: `issuer` is the Mission Issuer, unchanged.
    */
   ordinaryOnly?: boolean;
@@ -848,7 +849,7 @@ export class McpPaymentsServer {
    * acceptance; every other member is this resource's.
    */
   joinRouteMetadata(resource: string): Record<string, unknown> {
-    const { mission_bound_authorization_required: _omitted, ...metadata } = this.protectedResourceMetadata();
+    const { mission_required: _omitted, ...metadata } = this.protectedResourceMetadata();
     return { ...metadata, resource };
   }
 
@@ -862,7 +863,7 @@ export class McpPaymentsServer {
       // @spec mission#protected-resource-metadata: an ordinary-only route
       // accepts tokens with no `mission` claim, so it does not advertise
       // Mission-bound-only acceptance (#818).
-      ...(this.deps.ordinaryOnly ? {} : { mission_bound_authorization_required: true }),
+      ...(this.deps.ordinaryOnly ? {} : { mission_required: true }),
       // @spec resource-access#protected-resource-metadata (#1266): exactly the
       // keys this resource enforces: against its own authoritative facts, and
       // through its PDP the action-bound approval requirement (step 8) and a
@@ -1570,7 +1571,8 @@ export class McpPaymentsServer {
     if (!token.mission) return [];
     const loaded = loadCheckedView(this.deps.loadView, { id: token.mission.id, issuer: token.mission.issuer });
     if (!loaded) return [];
-    const granted = new Set(loaded.view.authority_set.flatMap((e) => e.actions));
+    // @spec mission#other-types (D1497): an entry naming no action lists no tool.
+    const granted = new Set(loaded.view.authority_set.flatMap((e) => actionsOf(e) ?? []));
     // Several tools can share one action identifier (@spec
     // runtime#compound-actions), so every crossing of a granted action is
     // listed: least exposure is per ACTION, and hiding one phase of a granted

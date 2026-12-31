@@ -10,6 +10,7 @@ import {
   contractOperationProfiles,
   type OperationProfileRegistry,
 } from "@mission/authorization-server";
+import { actionsOf } from "@mission/core";
 import { TOPOLOGY, USERS } from "@mission/demo-data";
 import { CANONICAL_RESOURCE } from "@mission/mcp-payments";
 import { type MissionView, relationForAction } from "@mission/pdp";
@@ -54,8 +55,9 @@ export function paymentsTransactionAuthorization(input: {
     freshDecision: async (input) => {
       const view = viewFor(input.missionId);
       if (!view || view.state !== "active") return { decision: "deny", reason: "mission_inactive" };
+      // @spec mission#other-types (D1497): an entry naming no action authorizes no named action.
       const entry = view.authority_set.find(
-        (e) => e.resource === input.resource && e.actions.includes(input.action),
+        (e) => e.resource === input.resource && actionsOf(e)?.includes(input.action) === true,
       );
       if (!entry) return { decision: "deny", reason: "out_of_authority" };
       const contained = view.containment?.contained.some(

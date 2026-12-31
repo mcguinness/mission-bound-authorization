@@ -277,7 +277,7 @@ for the document, which is not evidence either way.
 | Offline Attenuation | experimental | not inventoried | yes | |
 | Cross-Organizational Delegation | experimental | 9 / 0 / 0 | yes | |
 | Cross-Domain Projection | experimental | 4 / 2 / 2 | yes | 12 |
-| Continuation | experimental | not inventoried | no row for this draft (the external continuation-assertion and async-delegation drafts have tests) | |
+| Continuation | experimental | not inventoried | no row for this draft (the external continuation-assertion draft has tests; the async-delegation draft's row records it as not implemented under a Mission, its `request_refresh_token` refused) | |
 | Template | experimental | 0 / 1 / 2 | no row (#813) | |
 | Progressive | experimental | 0 / 0 / 2 | no row | |
 | Deferred Approval | experimental | not inventoried | no row for this draft (DTR and AROP have tests) | 6 |

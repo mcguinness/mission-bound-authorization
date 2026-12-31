@@ -14,6 +14,7 @@ import { type CryptoKey, generateKeyPair } from "jose";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   type AuthorityEntry,
+  ChildDelegationError,
   createChildMission,
   createExpansion,
   createTemplate,
@@ -28,6 +29,7 @@ import {
   MissionKernel,
   type MissionRecord,
   publishedProhibitedPredicateMapping,
+  resolvedAnchors,
   selectDispatchAgent,
   TemplateError,
   TemplateStore,
@@ -35,6 +37,7 @@ import {
 import { renderedChildMaxima } from "../src/kernel/standing-consent-limit.js";
 import { CreationIdempotencyStore } from "../src/kernel/creation-idempotency.js";
 import { testAuthoritySourceCatalog } from "./authority-source.helper.js";
+import { SwitchableRenewal } from "./renewal-forms.helper.js";
 
 const ISS = "https://as.test";
 const RESOURCE = DERIVATION_POLICY.ceiling[0].resource;
@@ -90,6 +93,19 @@ const REGISTRY: DispatchPolicies = {
   "limit-string": snapshotOf("limit-string", JSON.stringify({ id: "limit-string", derivation_limit_ceiling: "3" })),
 };
 const policyRef = (id: string) => ({ id, version: "1" });
+/**
+ * @spec mission#approval-authentication (D37, D1497): the principals holding
+ * the approver role, given to every consent and Dispatch: this suite's
+ * templates are consented by "human-approver" for "alice", and the shipped
+ * demo descriptor by "bob" for himself (read-only).
+ */
+const ROLE = new Set(["human-approver", "bob"]);
+/**
+ * @spec mission#approval-event (step 2) (D1497): each Approver's approve-for
+ * set, given to every consent and Dispatch beside ROLE: "human-approver"
+ * approves for "alice", the Subject of this suite's templates.
+ */
+const APPROVES_FOR: ReadonlyMap<string, ReadonlySet<string>> = new Map([["human-approver", new Set(["alice"])]]);
 
 /** A template ceiling entry on the payments resource (constraints restated so
  *  the double intersection is constraint-attributable). */
@@ -116,7 +132,7 @@ const mkTemplate = (over: Partial<CreateTemplateInput> = {}, options: Partial<Pa
     approval_event_id: `tmpl-ev-${tmplSeq++}`,
     expires_at: "2026-12-01T00:00:00Z",
     ...over,
-  }, { ...kernel.authoritySourceOptions(), dispatchPolicies: REGISTRY, ...options });
+  }, { ...kernel.authoritySourceOptions(), dispatchPolicies: REGISTRY, approverRoleSubs: ROLE, approverApprovesFor: APPROVES_FOR, ...options });
 
 /** An untrusted Intent proposing the given actions (default max_amount 500,
  *  which is exactly the policy ceiling, so any narrower final is attributable). */
@@ -151,6 +167,8 @@ const dispatch = (templateId: string, over: Partial<DispatchInput> = {}) =>
     subject: { iss: ISS, sub: "alice" },
     policyVersion: POLICY_VERSION,
     dispatchPolicies: REGISTRY,
+    approverRoleSubs: ROLE,
+    approverApprovesFor: APPROVES_FOR,
     ...over,
   });
 
@@ -221,6 +239,8 @@ describe("createTemplate (@spec mission-template)", () => {
       {
         ...kernel.authoritySourceOptions(),
         dispatchPolicies: { "test-policy": snapshotOf("test-policy", '{"rule":"edited"}') },
+        approverRoleSubs: ROLE,
+        approverApprovesFor: APPROVES_FOR,
       },
     );
     expect(edited.dispatch_policy.digest).not.toBe(t.dispatch_policy.digest);
@@ -676,8 +696,8 @@ describe("approval basis (@spec approval-governance#standing-consent-bases, miss
       approved_at: t.created_at,
     });
     // The Approver IS approval_basis.consent_principal (D48/O-38
-    // convergence); the record carries no separate `approver` alias (#705).
-    expect(persisted).not.toHaveProperty("approver");
+    // convergence), which the record carries as `approver` (#2095).
+    expect(persisted?.approver).toEqual(persisted?.approval_basis.consent_principal);
     // The Dispatcher (activation_actor) is distinct from the consenting human.
     expect(persisted?.approval_basis.activation_actor).not.toEqual(
       persisted?.approval_basis.consent_principal,
@@ -707,6 +727,7 @@ describe("seeded demo reconciliation template (@spec mission-template)", () => {
     const t = createTemplate(store, demoReconciliationTemplate(ISS) as never, {
       ...kernel.authoritySourceOptions(),
       dispatchPolicies: DEMO_DISPATCH_POLICIES,
+      approvalFloor: APPROVAL_FLOOR,
     });
     const { mission } = dispatchFromTemplate(kernel, store, {
       templateId: t.id,
@@ -721,6 +742,7 @@ describe("seeded demo reconciliation template (@spec mission-template)", () => {
       subject: { iss: ISS, sub: "bob" },
       policyVersion: POLICY_VERSION,
       dispatchProhibitedActions: DISPATCH_PROHIBITED_ACTIONS,
+      approvalFloor: APPROVAL_FLOOR,
     });
     expect(mission.state).toBe("active");
     expect(mission.client_id).toBe("subagent-invoice-extractor");
@@ -746,6 +768,7 @@ describe("seeded demo reconciliation template (@spec mission-template)", () => {
     const t = createTemplate(store, seed as never, {
       ...kernel.authoritySourceOptions(),
       dispatchPolicies: DEMO_DISPATCH_POLICIES,
+      approvalFloor: APPROVAL_FLOOR,
     });
     const { mission } = dispatchFromTemplate(kernel, store, {
       templateId: t.id,
@@ -762,6 +785,7 @@ describe("seeded demo reconciliation template (@spec mission-template)", () => {
       subject: { iss: ISS, sub: "bob" },
       policyVersion: POLICY_VERSION,
       dispatchProhibitedActions: DISPATCH_PROHIBITED_ACTIONS,
+      approvalFloor: APPROVAL_FLOOR,
     });
     expect(mission.authority_set.map((e) => [e.resource, [...e.actions].sort()])).toEqual([
       [RESOURCE, ["payments:invoice.list", "payments:invoice.read"]],
@@ -879,6 +903,19 @@ describe("approval_event_id per Dispatch reservation (@spec mission-template#dis
     expect(reused.approval_event_id).not.toBe(first.approval_event_id);
   });
 
+  it("compares requested Dispatch scope as a case-sensitive set", () => {
+    const t = mkTemplate();
+    const input = { dispatchEventId: "evt-scope", requestedScope: "read write" };
+    const first = dispatch(t.id, input).mission;
+    const committed = kernel.allMissions().length;
+    for (const requestedScope of ["Read write", "write", "read write extra"]) {
+      expectMismatch(() => dispatch(t.id, { ...input, requestedScope }));
+    }
+    expectMismatch(() => dispatch(t.id, { dispatchEventId: input.dispatchEventId }));
+    expect(dispatch(t.id, { ...input, requestedScope: "write read read" }).mission.id).toBe(first.id);
+    expect(kernel.allMissions()).toHaveLength(committed);
+  });
+
   it("the same Dispatcher's dispatch_event_id with a different fingerprint is refused, never recovered", () => {
     const t = mkTemplate();
     const other = mkTemplate();
@@ -933,6 +970,8 @@ describe("per-instance derivation limit under the committed Dispatch Policy (@sp
       subject: { iss: ISS, sub: "alice" },
       policyVersion: POLICY_VERSION,
       dispatchPolicies: REGISTRY,
+      approverRoleSubs: ROLE,
+      approverApprovesFor: APPROVES_FOR,
     }).mission;
 
   it("an instance with no requested limit records the committed maximum; a larger request is capped at it and a smaller one stands, each instance counting its own", () => {
@@ -1202,6 +1241,8 @@ describe("a template instance keeps its template consent's original approved aud
       {
         ...k.authoritySourceOptions(),
         dispatchPolicies: REGISTRY,
+        approvalFloor: APPROVAL_FLOOR,
+        approverApprovesFor: APPROVES_FOR,
         ...(retain ? { entryAudiences: (entries: readonly AuthorityEntry[]) => k.mappedEntryAudiences(entries) } : {}),
       },
     );
@@ -1215,6 +1256,9 @@ describe("a template instance keeps its template consent's original approved aud
       subject: { iss: ISS, sub: "alice" },
       policyVersion: POLICY_VERSION,
       dispatchPolicies: REGISTRY,
+      approverRoleSubs: ROLE,
+      approvalFloor: APPROVAL_FLOOR,
+      approverApprovesFor: APPROVES_FOR,
     }).mission;
   let mapped: string[] = [];
   const mappedKernel = () =>
@@ -1247,5 +1291,179 @@ describe("a template instance keeps its template consent's original approved aud
     expect(t.ceiling_audiences).toBeUndefined();
     const instance = dispatchOn(k, t.id);
     expect(instance.approved_audiences).toEqual(instance.authority_set.map(() => []));
+  });
+});
+
+// @spec child-delegation#fanout (#2096, D1407): the second derivation of a
+// Dispatch is given the policy derivation's provenance, so a grant the policy
+// derivation left out, a child-less one included, is never restored from the
+// template ceiling. The instance is created, its commitment is over what it
+// records, and the final subset assertions still hold.
+describe("a dispatch keeps the absence of a grant its policy derivation decided (@spec child-delegation#fanout, #2096, D1407)", () => {
+  const policyWith = (map: (e: AuthorityEntry) => AuthorityEntry) => ({
+    ...DERIVATION_POLICY,
+    ceiling: (DERIVATION_POLICY.ceiling as unknown as AuthorityEntry[]).map((e) =>
+      e.resource === RESOURCE && e.delegation ? map(e) : e,
+    ),
+  });
+  const withChildren = (children: Record<string, unknown>) =>
+    policyWith((e) => ({ ...e, delegation: { ...(e.delegation as NonNullable<AuthorityEntry["delegation"]>), children } }));
+  /** A kernel like the suite's under the given derivation policy, the authority source unchanged. */
+  const kernelUnder = (policy: unknown) =>
+    new MissionKernel({
+      issuer: ISS,
+      policy: policy as never,
+      authoritySourceCatalog: testAuthoritySourceCatalog(DERIVATION_POLICY.ceiling, ["worker", "intruder", "subagent-invoice-extractor", "orchestrator"], ["human-approver", "bob"]),
+      statusKey: key,
+      statusKid: "as-status",
+      now,
+      actorProfiles: { "child-agent": "ai_agent" },
+    });
+  /**
+   * A template whose ceiling grants delegation and a child under a limit of 3,
+   * retaining the per-child figure its consent rendered (#2040).
+   */
+  const delegable = () =>
+    mkTemplate(
+      {
+        ceiling: [
+          {
+            ...ceilEntry(["payments:invoice.read"]),
+            delegation: {
+              max_depth: 2,
+              allowed_delegates: [{ sub_profile: "ai_agent" }],
+              children: { max_children: 3, max_child_depth: 2, allowed_child_actors: [{ sub_profile: "ai_agent" }] },
+            },
+          },
+        ],
+      },
+      { ceilingChildMaxima: (entries) => renderedChildMaxima(entries, 3) },
+    );
+  const dispatchOn = (k: MissionKernel, templateId: string) =>
+    dispatchFromTemplate(k, store, {
+      templateId,
+      dispatchEventId: `dsp-${dspSeq++}`,
+      dispatcher: "orchestrator",
+      intent: intentOf(["payments:invoice.read"]),
+      subject: { iss: ISS, sub: "alice" },
+      policyVersion: POLICY_VERSION,
+      dispatchPolicies: REGISTRY,
+      approverRoleSubs: ROLE,
+      approverApprovesFor: APPROVES_FOR,
+    }).mission;
+  /**
+   * Why a child under `instance` is refused, or undefined when it is created.
+   * A child proposal naming no grant inherits the policy's, so one under a
+   * narrower instance grant restates it within that grant.
+   */
+  const childRefusal = (k: MissionKernel, instance: MissionRecord, delegation?: AuthorityEntry["delegation"]): string | undefined => {
+    try {
+      createChildMission(k, {
+        parentId: instance.id,
+        intent: intentOf(["payments:invoice.read"]),
+        proposedAuthority: [
+          {
+            type: "mission_resource_access",
+            resource: RESOURCE,
+            actions: ["payments:invoice.read"],
+            constraints: { max_amount: { amount: "100.00", currency: "USD" }, vendors: ["acme"] },
+            ...(delegation ? { delegation } : {}),
+          },
+        ],
+        childActor: { sub: "child-agent", sub_profile: "ai_agent" },
+      });
+      return undefined;
+    } catch (e) {
+      expect(e).toBeInstanceOf(ChildDelegationError);
+      return (e as ChildDelegationError).reason;
+    }
+  };
+  const delegationOf = (e: AuthorityEntry) => e.delegation as Record<string, unknown> | undefined;
+  const committed = (instance: MissionRecord) =>
+    expect(resolvedAnchors(instance).authority_hash).toBe(authorityHash(ISS, instance.authority_set as never));
+
+  for (const [name, children] of [
+    ["a max_children of 0", { max_children: 0, max_child_depth: 2, allowed_child_actors: [{ sub_profile: "ai_agent" }] }],
+    ["a max_child_depth of 0", { max_children: 5, max_child_depth: 0 }],
+  ] as const) {
+    it(`a policy granting ${name} under a template ceiling granting 3: the instance carries no children, keeps its ordinary delegation, and a child is refused`, () => {
+      const t = delegable();
+      const k = kernelUnder(withChildren(children));
+      const instance = dispatchOn(k, t.id);
+      expect(instance.authority_set.length).toBeGreaterThan(0);
+      for (const e of instance.authority_set) {
+        expect(delegationOf(e)?.children, "the template ceiling's grant is not restored").toBeUndefined();
+        expect(delegationOf(e)?.max_depth).toBe(2);
+        expect(delegationOf(e)?.allowed_delegates).toEqual([{ sub_profile: "ai_agent" }]);
+      }
+      committed(instance);
+      expect(k.get(instance.id)?.authority_set).toEqual(instance.authority_set);
+      expect(childRefusal(k, instance)).toBe("delegation_not_permitted");
+    });
+  }
+
+  it("a policy granting no delegation under a template ceiling granting it: the instance carries none", () => {
+    const t = delegable();
+    const k = kernelUnder(policyWith(({ delegation: _none, ...e }) => e as AuthorityEntry));
+    const instance = dispatchOn(k, t.id);
+    expect(instance.authority_set.length).toBeGreaterThan(0);
+    for (const e of instance.authority_set) expect(e.delegation).toBeUndefined();
+    committed(instance);
+    expect(childRefusal(k, instance)).toBe("delegation_not_permitted");
+  });
+
+  it("the policy's positive grant under the template ceiling's 3: the instance carries the lesser value, and a child is created", () => {
+    const t = delegable();
+    const k = kernelUnder(DERIVATION_POLICY);
+    const instance = dispatchOn(k, t.id);
+    for (const e of instance.authority_set) {
+      expect(delegationOf(e)).toEqual({
+        max_depth: 2,
+        allowed_delegates: [{ sub_profile: "ai_agent" }],
+        children: { max_children: 3, max_child_depth: 2, allowed_child_actors: [{ sub_profile: "ai_agent" }] },
+      });
+    }
+    committed(instance);
+    expect(childRefusal(k, instance, { max_depth: 2, children: { max_children: 3 } })).toBeUndefined();
+  });
+});
+
+describe("a template instance's renewal form is decided for its own client, the selected Agent (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411)", () => {
+  /** This suite's kernel, deciding each form by `renewal`. */
+  const withRenewal = (renewal: SwitchableRenewal) => {
+    kernel = new MissionKernel({
+      issuer: ISS,
+      policy: DERIVATION_POLICY as never,
+      authoritySourceCatalog: testAuthoritySourceCatalog(DERIVATION_POLICY.ceiling, ["worker", "intruder", "subagent-invoice-extractor", "orchestrator"], ["human-approver", "bob"]),
+      statusKey: key,
+      statusKid: "as-status",
+      now,
+      renewal: renewal.resolve,
+    });
+  };
+
+  it("an Agent the policy lets end its own Missions and issued no refresh tokens gets a none instance, with an ending authorization to the Agent, whatever the Dispatcher's registration (@spec mission-base#creation-paths, #2095, D1411)", () => {
+    withRenewal(new SwitchableRenewal({ worker: "none", orchestrator: "neither" }));
+    const { mission } = dispatch(mkTemplate().id);
+    expect(mission.client_id).toBe("worker");
+    expect(kernel.renewalOf(mission.id)).toEqual({ form: "none", ending: { client_id: "worker", breadth: "client-wide" } });
+  });
+
+  it("an Agent issued refresh tokens gets a refresh instance, and an Agent that can be given no form gets none: the Dispatch is refused unauthorized_client and creates nothing, whatever the Dispatcher's registration (@spec mission-base#creation-paths, #2095, D1411)", () => {
+    const renewal = new SwitchableRenewal({ worker: "refresh", orchestrator: "neither" });
+    withRenewal(renewal);
+    const template = mkTemplate();
+    expect(kernel.renewalOf(dispatch(template.id).mission.id)).toEqual({ form: "refresh" });
+    renewal.set({ worker: "neither", orchestrator: "refresh" });
+    const before = kernel.allMissions().length;
+    let refusal: unknown;
+    try {
+      dispatch(template.id);
+    } catch (e) {
+      refusal = e;
+    }
+    expect(refusal).toBeInstanceOf(IntentError);
+    expect((refusal as IntentError).code).toBe("unauthorized_client");
+    expect(kernel.allMissions()).toHaveLength(before);
   });
 });

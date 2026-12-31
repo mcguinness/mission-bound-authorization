@@ -134,7 +134,7 @@ pnpm -C src exec vitest run services/authorization-server/test/workload-principa
    sub-agent in `act`, is bound to the sub-agent's own key, and carries the
    sub-agent as `client_id`; the Mission's Agent stays `ledger-reconciler`.
 6. A caller without the lifecycle grant gets the not-found response. Dana's
-   lifecycle credential revokes the Mission; refresh and the exchange are
+   lifecycle credential completes the Mission; refresh and the exchange are
    then refused.
 
 Exhibit mode (annotated wire captures, handbook Appendix B) is a follow-on

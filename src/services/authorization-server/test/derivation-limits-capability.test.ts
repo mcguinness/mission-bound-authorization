@@ -5,7 +5,7 @@
  * closed-top-level validation refuses a submitted `requested_derivation_limit`
  * as an unknown member" (derivation-limits#introduction; the OAuth binding's
  * Closed top levels rule, mission#submission-via-par). Each wire assembly
- * here is the minimal configuration (`lifecycle-revoke` only) with or
+ * here is the minimal configuration (no optional capability) with or
  * without the switch. The disabled configuration's wire witness is also
  * demo/test/minimal-baseline-config.test.ts.
  *
@@ -35,7 +35,7 @@ import { approve, decideApproval, par, READ, startAs, type SwitchedAs } from "./
 
 afterAll(() => controlledClock.restore());
 
-const MINIMAL: ProviderCapability[] = ["lifecycle-revoke"];
+const MINIMAL: ProviderCapability[] = [];
 
 describe("the Derivation Limits capability switch at intake and approval (#2018; @spec mission#submission-via-par, derivation-limits#introduction)", () => {
   it("on, a requested_derivation_limit is accepted, the approval page renders the limit, and the Mission establishes it", async () => {
@@ -105,14 +105,14 @@ describe("with Derivation Limits off no Mission establishes a derivation limit (
       const fresh = (id: string, change: Partial<MissionRecord>): MissionRecord =>
         ({ ...structuredClone(base), id, ...change }) as MissionRecord;
       const count = off.as.kernel.allMissions().length;
-      expect(() => off.as.kernel.insertRecord(fresh("msn_dl_limit", { derivation_limit: 3 }), undefined, { source: { inherited: base.authority_source }, audiences: "fresh" } as never)).toThrow(
+      expect(() => off.as.kernel.insertRecord(fresh("msn_dl_limit", { derivation_limit: 3 }), undefined, { source: { inherited: base.authority_source }, audiences: "fresh", renewal: { form: "refresh" } } as never)).toThrow(
         "would establish derivation_limit 3, but this deployment does not implement Derivation Limits",
       );
       expect(() =>
         off.as.kernel.insertRecord(
           fresh("msn_dl_request", { intent: { ...base.intent, requested_derivation_limit: 5 } }),
           undefined,
-          { source: { inherited: base.authority_source }, audiences: "fresh" } as never,
+          { source: { inherited: base.authority_source }, audiences: "fresh", renewal: { form: "refresh" } } as never,
         ),
       ).toThrow("would commit requested_derivation_limit, but this deployment does not implement Derivation Limits");
       expect(off.as.kernel.allMissions()).toHaveLength(count);
@@ -172,7 +172,6 @@ describe("with Derivation Limits off no Mission establishes a derivation limit (
         deploymentCeiling: 4,
         authority: [entry],
         held: (() => undefined) as never,
-        asyncDelegation: false,
         progressive: true,
       });
     const on = render(true);
@@ -333,7 +332,6 @@ describe("the Mission Template consent page follows the Derivation Limits switch
         ...BOUNDS,
         "Each dispatched instance created under this consent establishes its own derivation limit from its own request, never above 3.",
         "This maximum is local to each dispatched instance: it is not a budget across the Missions this consent admits, their descendants, or their lifetimes.",
-        "The refreshes of an async delegation family are not counted against this limit.",
         "Each dispatched instance establishes and counts its own limit, so this consent admits up to 5 such limits at once, and more over time.",
       ]);
     } finally {

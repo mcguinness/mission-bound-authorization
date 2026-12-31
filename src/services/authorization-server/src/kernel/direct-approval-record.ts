@@ -20,7 +20,7 @@ import { createHash } from "node:crypto";
 import { approvalPolicyDigest, authorityHash, canonicalize, isRfc3339Instant, type JsonValue } from "@mission/core";
 import { type ApprovalFloorPolicy, loadApprovalFloor } from "@mission/demo-data";
 import type { Database } from "@mission/store";
-import { evaluateApprovalFloor } from "./approval-floor.js";
+import { evaluateApprovalFloor, isWriteBearing, isWriteBearingUnderRecordedWriteList, violatesWriteSeparation } from "./approval-floor.js";
 import {
   type AgrAssertion,
   type ApprovalGovernanceRecord,
@@ -32,6 +32,7 @@ import {
 } from "./approval-governance.js";
 import type { ApprovalBasisDirect, AuthorityEntry, MissionRecord } from "./types.js";
 import { resolvedAnchors } from "./anchors.js";
+import { intentAnchorOf } from "./intent-extension.js";
 
 /** The default identifier of the direct approval rule. */
 export const DIRECT_APPROVAL_RULE_ID = "urn:mission:direct-approval-rule";
@@ -47,8 +48,13 @@ export interface DirectApprovalRule {
   subjects: string[];
   /** Each human who may approve for another principal, and whether they may approve write-bearing authority. */
   approvers: Record<string, { approves_for: string[]; write: boolean }>;
-  /** Actions whose approval needs an Approver distinct from the Subject, holding `write`. */
-  write_actions: string[];
+  /**
+   * Present only in a version recorded under the write list (D1498): the
+   * actions whose approval then needed a distinct Approver holding `write`.
+   * Such a version is evaluated by that test; a current version's write test
+   * is its `floor`'s classification.
+   */
+  write_actions?: string[];
   /** Each authority source's Approvers: who may activate it (the catalog's `activators`). */
   activators: Record<string, string[]>;
 }
@@ -102,7 +108,6 @@ export function directApprovalRuleFrom(
     knownSubjects: ReadonlySet<string>;
     approverApprovesFor: ReadonlyMap<string, ReadonlySet<string>>;
     approverRoleSubs: ReadonlySet<string>;
-    writeActions: ReadonlySet<string>;
     /** The authority-source catalog the kernel enforces. */
     catalog: { entries: ReadonlyArray<{ id: string; activators: readonly string[] }> };
   },
@@ -119,7 +124,6 @@ export function directApprovalRuleFrom(
     floor: config.floor,
     subjects: [...config.knownSubjects].sort(),
     approvers,
-    write_actions: [...config.writeActions].sort(),
     activators: Object.fromEntries(config.catalog.entries.map((e) => [e.id, [...e.activators].sort()])),
   };
   const content = canonicalize(rule as unknown as JsonValue);
@@ -143,11 +147,14 @@ export function parseDirectApprovalRule(content: string | Uint8Array): DirectApp
   } catch {
     return fail("not JSON");
   }
-  if (!isObject(raw) || !exactly(raw, ["floor", "subjects", "approvers", "write_actions", "activators"])) {
-    fail("members are not floor, subjects, approvers, write_actions, activators");
+  // Exactly two shapes (D1498): the current one, and a version recorded under
+  // the write list, evaluated by the test it enforced.
+  const legacy = isObject(raw) && exactly(raw, ["floor", "subjects", "approvers", "write_actions", "activators"]);
+  if (!isObject(raw) || (!legacy && !exactly(raw, ["floor", "subjects", "approvers", "activators"]))) {
+    fail("members are not floor, subjects, approvers, activators (or, recorded under the write list, with write_actions)");
   }
   const r = raw as Record<string, unknown>;
-  if (!isStringArray(r.subjects) || !isStringArray(r.write_actions)) fail("subjects and write_actions are string arrays");
+  if (!isStringArray(r.subjects) || (legacy && !isStringArray(r.write_actions))) fail("subjects and write_actions are string arrays");
   if (!isObject(r.activators) || !Object.values(r.activators).every(isStringArray)) fail("activators maps each source to a string array");
   if (!isObject(r.approvers)) fail("approvers is an object");
   for (const [sub, a] of Object.entries(r.approvers as Record<string, unknown>)) {
@@ -196,9 +203,14 @@ export function evaluateDirectApprovalRule(
   if (subject !== approver && !grants?.approves_for.includes(subject)) {
     return { decision: "deny", reason: `${approver} may not approve for ${subject}` };
   }
-  const writes = new Set(rule.write_actions);
   const evaluated = [...inputs.authority, ...(inputs.ceiling ?? [])];
-  if (evaluated.some((e) => e.actions.some((a) => writes.has(a))) && (subject === approver || !grants?.write)) {
+  // The rule's own write test, by its bytes (D1498): its floor's
+  // classification, or, for a version recorded under the write list, that
+  // list, with its floor for an entry naming no action (D1435, D1497).
+  const writeBearing = rule.write_actions
+    ? isWriteBearingUnderRecordedWriteList(evaluated, new Set(rule.write_actions), rule.floor)
+    : isWriteBearing(evaluated, rule.floor);
+  if (violatesWriteSeparation({ approver, subjects: [subject], writeBearing, approverHoldsRole: grants?.write === true })) {
     return { decision: "deny", reason: "write-bearing authority needs a distinct Approver holding write" };
   }
   const floor = evaluateApprovalFloor(
@@ -235,7 +247,9 @@ export function buildDirectApprovalRecord(
   };
   // @spec mission#integrity-anchors (#1917, D1061): the Mission's anchors,
   // recorded or implied, computed at approval whether or not retained.
-  const { intent_hash, authority_hash } = resolvedAnchors(mission);
+  const { authority_hash } = resolvedAnchors(mission);
+  // @spec intent#record (#2095, D1415): the record commits the intent anchor.
+  const intent_hash = intentAnchorOf(mission, "a direct approval record");
   return {
     approval_event_id: mission.approval_event_id,
     mission: { issuer: mission.issuer, intent_hash, authority_hash },

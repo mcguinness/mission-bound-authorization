@@ -132,7 +132,8 @@ The separated AS-native configuration (#1101, D1258): the AS-native payments
 target with its authorization server in its own process and the payments PEP
 and PDP reaching it over HTTP. `authorization_server` is where the AS listens
 (its URL is the Mission issuer); `pdp_client_id` is the PDP's client at the
-AS's Mission Status endpoint; `txn_challenge_metadata` is the listener where
+AS's Mission Record endpoint, reading signed Mission Status by the signed
+`GET`; `txn_challenge_metadata` is the listener where
 the resource publishes its txn-challenge keys for the AS's Transaction
 Authorization Server; `state_source` places the Mission Status read with the
 PDP (`placement` must be `pdp`) and bounds it (`timeout_ms`,
@@ -240,7 +241,7 @@ The resources this AS treats as Mission-governed (`@spec
 mission#authority-proposal`, #1531, D741). `classification` is the
 deployment's own classification of a resource, `governed` or
 `not_governed`. `authenticated_metadata` holds the RFC 9728
-`mission_bound_authorization_required` member of each resource's protected
+`mission_required` member of each resource's protected
 resource metadata that the AS has authenticated; the reference fetches no
 metadata, so these records are configured. A resource is governed when
 either source says so, and neither source clears the other: metadata that
@@ -327,7 +328,8 @@ registrations (each with the access token format the estate issues it,
 introspection of opaque tokens (`introspection`: its registered
 introspection client, call timeout and positive-cache bound); the separated
 MAS (`separated_mas`, #818 slice 4b: its host and port, the PDP's client
-identifier at its Mission Status endpoint (`pdp_client_id`, #1407), the
+identifier for its signed Mission Status reads (`pdp_client_id`, #1407,
+D1447), the
 clients it enrolls by enforcement scope, each with its roles (`enrollment[]`:
 `client_id`, `roles` of `pep`, `pdp` or both, `enforcement_scopes`; Join
 Disclosure and a Join Assertion's `audience` take `pdp`, join-assertion
@@ -588,6 +590,41 @@ each budget naming its committed policies by `id` and `version`.
   `dispatch_policy_changed` for every template consented before the edit,
   and only a fresh consent commits the edited snapshot. A changed policy
   takes a new `version` in both places and a fresh consent.
+
+## `topology.json`
+
+This section covers one member. `legacyIssuers` (#2095) lists the issuer
+identifiers the demo client drives in legacy mode: toward a listed issuer that
+advertises none of the Mission members the client reads (`mission_supported`,
+`mission_intent_supported`, `mission_derivation_supported` and
+`mission_binding_profile_supported`), which is the reference's default
+configuration, the client sends `mission_intent` without verifying Mission
+Intent support. Toward every other issuer, the client verifies support from the
+issuer's metadata before PAR. A missing `mission_supported` member alone never
+skips that check: an issuer that requires Mission Intent for every Mission
+advertises `mission_intent_supported` without it. A listed issuer that
+advertises any of those members gets the check. The migration to the Mission
+Record configuration retires legacy mode.
+
+The shipped list names the shared demo's authorization server
+(`http://localhost:4400`, from `ports.as`). It is used by `pnpm demo:serve`,
+`pnpm exhibit`, `pnpm agent` and the approval console. It also names the MAS
+pilot's MAS (`http://127.0.0.1:14834`, from `mas-pilot.json`'s
+`separated_mas`), where the operator console approves. The environment variable
+`MISSION_LEGACY_ISSUERS` (issuer identifiers separated by spaces) replaces the
+list for a deployment whose issuers differ, such as a test on its own port. The
+setting has one reader, `legacyIssuers()` in `@mission/demo-data`, which the
+client calls before each PAR.
+
+- **Owner.** The demo deployment's operator.
+- **Integrity.** Repository review and the loader. It refuses an entry that is
+  not an http or https URL, one with a query or fragment, and a repeated entry.
+  It refuses the same in `MISSION_LEGACY_ISSUERS`. Entries match the issuer the
+  client is configured with as exact strings. `localhost` and `127.0.0.1` are
+  different issuers.
+- **Updating.** Edit, review, and restart. A deployment that moves its
+  authorization server to another port, or that changes `mas-pilot.json`'s
+  `separated_mas`, updates the list too.
 
 ## `transformation-capabilities.json`
 

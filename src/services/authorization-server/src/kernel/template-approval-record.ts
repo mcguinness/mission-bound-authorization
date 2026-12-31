@@ -31,6 +31,7 @@ import {
   canonicalize,
   isRfc3339Instant,
   type JsonValue,
+  namesActions,
 } from "@mission/core";
 import type { Database } from "@mission/store";
 import {
@@ -53,6 +54,7 @@ import {
 } from "./standing-payment.js";
 import type { ApprovalBasisTemplate, AuthorityEntry, MissionRecord } from "./types.js";
 import { resolvedAnchors } from "./anchors.js";
+import { intentAnchorOf, intentOf } from "./intent-extension.js";
 
 /** The identifier of the standing-payment template recording rule. */
 export const TEMPLATE_RECORDING_RULE_ID = "urn:mission:template-standing-payment-recording-rule";
@@ -231,6 +233,11 @@ export function templateGovernanceGate(
       "the deciding policy is not the Dispatch Policy the rule admits",
     );
   }
+  // @spec mission#other-types (D1497): the rule classifies actions alone, so
+  // an entry naming none, its `actions` empty or absent, is unclassified here.
+  if (facts.authority.some((e) => !namesActions(e))) {
+    return no("governance_unclassified_action", "an entry names no action, which the rule's classification cannot classify");
+  }
   const present = new Set<string>();
   for (const action of facts.authority.flatMap((e) => e.actions)) {
     const classes = Object.hasOwn(rule.classification, action)
@@ -297,7 +304,9 @@ export function buildTemplateRecord(
   };
   // @spec mission#integrity-anchors (#1917, D1061): the Mission's anchors,
   // recorded or implied, computed at approval whether or not retained.
-  const { intent_hash, authority_hash } = resolvedAnchors(mission);
+  const { authority_hash } = resolvedAnchors(mission);
+  // @spec intent#record (#2095, D1415): the record commits the intent anchor.
+  const intent_hash = intentAnchorOf(mission, "a template approval record");
   return {
     approval_event_id: mission.approval_event_id,
     mission: { issuer: mission.issuer, intent_hash, authority_hash },
@@ -560,7 +569,7 @@ export function recheckTemplateApprovalRecord(
     inputs.approval_event_id !== record.approval_event_id ||
     inputs.intent_hash !== record.mission.intent_hash ||
     authorityHash(mission.issuer, inputs.authority as never) !== resolvedAnchors(mission).authority_hash ||
-    !sameJson(inputs.consumption_bound, mission.intent.max_budget ?? null)
+    !sameJson(inputs.consumption_bound, intentOf(mission, "a template approval record").max_budget ?? null)
   ) {
     return no(
       4,

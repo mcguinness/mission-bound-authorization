@@ -32,6 +32,7 @@ import {
   isRfc3339Instant,
   isSubsetSetIgnoringCapabilitySources,
   type JsonValue,
+  namesActions,
 } from "@mission/core";
 import type { Database } from "@mission/store";
 import {
@@ -43,6 +44,8 @@ import {
   assertContributing,
   type UnsignedApprovalGovernanceRecord,
 } from "./approval-governance.js";
+import { isWriteBearing, isWriteBearingUnderRecordedWriteList, violatesWriteSeparation, type WriteClassification } from "./approval-floor.js";
+import { parseApprovalFloorClassification } from "@mission/demo-data";
 import type { MissionKernel } from "./kernel.js";
 import {
   ceilingConsentHash,
@@ -50,15 +53,19 @@ import {
   ceilingHash,
   chainDrawdownInstants,
   chainOf,
+  consentingMissionOf,
   decideDrawdown,
   type DrawdownAdjudicationInputs,
   type DrawdownGovernanceReason,
   drawdownRulesOf,
+  drawdownWriteSeparation,
   isRuntimeActionClass,
   type RuntimeActionClass,
+  type WriteSeparationSource,
 } from "./progressive.js";
 import type { ApprovalBasisCeilingDrawdown, AuthorityEntry, MissionRecord } from "./types.js";
 import { resolvedAnchors } from "./anchors.js";
+import { intentAnchorOf } from "./intent-extension.js";
 
 /** The default identifier of the ceiling-drawdown recording rule. */
 export const DRAWDOWN_RECORDING_RULE_ID = "urn:mission:ceiling-drawdown-recording-rule";
@@ -76,13 +83,17 @@ export interface DrawdownRecordingRule {
   recency: { ceilings: { default: number }; clock_skew_s: number };
   /** The drawdown policy versions eligible to decide. */
   deciding_policies: ActivationPolicyRef[];
-  /** The eligibility that verifies the ceiling consent, as the consenting approval enforced it. */
+  /**
+   * The eligibility that verifies the ceiling consent, as the consenting
+   * approval enforced it. Its write test is the approval-floor classification
+   * (`floor_classification`, D1498); a version recorded under the write list
+   * carries `write_actions` instead and is evaluated by that test.
+   */
   consent: {
     subjects: string[];
     approvers: Record<string, { approves_for: string[]; write: boolean }>;
-    write_actions: string[];
     activators: Record<string, string[]>;
-  };
+  } & ({ floor_classification: WriteClassification["classification"] } | { write_actions: string[] });
   /** Each action's class under the deployment's classification. */
   classification: Record<string, RuntimeActionClass>;
 }
@@ -107,7 +118,7 @@ export interface DrawdownConsentProvenance {
   drawdown_policy?: ActivationPolicyRef;
   subject: { iss: string; sub: string };
   source_root: string;
-  /** The consenting Mission's Authority Set, over which its write separation ran. */
+  /** The consenting Mission's Authority Set, which write separation reads with the ceiling (D1494). */
   authority: AuthorityEntry[];
 }
 
@@ -144,7 +155,8 @@ export function drawdownRecordingRuleFrom(
     knownSubjects: ReadonlySet<string>;
     approverApprovesFor: ReadonlyMap<string, ReadonlySet<string>>;
     approverRoleSubs: ReadonlySet<string>;
-    writeActions: ReadonlySet<string>;
+    /** The approval-floor classification the write test reads (D1498). */
+    floorClassification: WriteClassification["classification"];
     catalog: { entries: ReadonlyArray<{ id: string; activators: readonly string[] }> };
   },
   id: string = DRAWDOWN_RECORDING_RULE_ID,
@@ -164,7 +176,7 @@ export function drawdownRecordingRuleFrom(
     consent: {
       subjects: [...config.knownSubjects].sort(),
       approvers,
-      write_actions: [...config.writeActions].sort(),
+      floor_classification: config.floorClassification,
       activators: sortedRecord(config.catalog.entries.map((e) => [e.id, [...e.activators].sort()])),
     },
     classification: sortedRecord(Object.entries(config.actionClasses)),
@@ -212,9 +224,19 @@ export function parseDrawdownRecordingRule(content: string | Uint8Array): Drawdo
   }
   if (!Array.isArray(r.deciding_policies) || !r.deciding_policies.every(isRef)) fail("deciding_policies are not policy references");
   const consent = r.consent;
-  if (!isObject(consent) || !exactly(consent, ["subjects", "approvers", "write_actions", "activators"])) fail("consent members are wrong");
+  // Exactly two shapes (D1498): the floor classification, or a version
+  // recorded under the write list, evaluated by the test it enforced.
+  const legacy = isObject(consent) && exactly(consent, ["subjects", "approvers", "write_actions", "activators"]);
+  if (!isObject(consent) || (!legacy && !exactly(consent, ["subjects", "approvers", "floor_classification", "activators"]))) fail("consent members are wrong");
   const c = consent as Record<string, unknown>;
-  if (!isStringArray(c.subjects) || !isStringArray(c.write_actions)) fail("consent subjects and write_actions are string arrays");
+  if (!isStringArray(c.subjects) || (legacy && !isStringArray(c.write_actions))) fail("consent subjects and write_actions are string arrays");
+  if (!legacy) {
+    try {
+      parseApprovalFloorClassification(c.floor_classification);
+    } catch (e) {
+      fail(`consent floor_classification: ${(e as Error).message}`);
+    }
+  }
   if (!isObject(c.approvers)) fail("consent approvers is an object");
   for (const [sub, a] of Object.entries(c.approvers as Record<string, unknown>)) {
     if (!isObject(a) || !exactly(a, ["approves_for", "write"]) || !isStringArray(a.approves_for) || typeof a.write !== "boolean") {
@@ -243,22 +265,15 @@ const sameRef = (a: ActivationPolicyRef | undefined, b: ActivationPolicyRef | un
  * show it.
  */
 export function consentProvenanceOf(kernel: MissionKernel, predecessor: MissionRecord): DrawdownConsentProvenance | undefined {
-  const hash = ceilingConsentHash(predecessor);
-  const at = predecessor.ceiling_consented_at;
-  if (!hash || !at) return undefined;
-  let consenting: MissionRecord | undefined;
-  const seen = new Set<string>();
-  for (let m: MissionRecord | undefined = predecessor; m && !seen.has(m.id); m = m.predecessor ? kernel.get(m.predecessor) : undefined) {
-    seen.add(m.id);
-    if (ceilingConsentHash(m) === hash && m.ceiling_consented_at === at) consenting = m;
-  }
+  const consenting = consentingMissionOf(kernel, predecessor);
   const binding = consenting ? kernel.sourceBindings.get(consenting.id) : undefined;
   if (!consenting?.authority_ceiling || !binding) return undefined;
   return {
     mission_id: consenting.id,
     principal: ceilingConsentPrincipal(predecessor),
-    consented_at: at,
-    consent_hash: hash,
+    // The lookup found it by the predecessor's commitment and instant.
+    consented_at: predecessor.ceiling_consented_at as string,
+    consent_hash: ceilingConsentHash(predecessor) as string,
     ceiling: consenting.authority_ceiling,
     ...(consenting.drawdown_policy ? { drawdown_policy: consenting.drawdown_policy } : {}),
     subject: consenting.subject,
@@ -297,17 +312,27 @@ export function drawdownGovernanceGate(
   const subject = consent.subject.sub;
   const grants = Object.hasOwn(rule.consent.approvers, principal) ? rule.consent.approvers[principal] : undefined;
   const activators = Object.hasOwn(rule.consent.activators, consent.source_root) ? rule.consent.activators[consent.source_root] : undefined;
-  const writes = new Set(rule.consent.write_actions);
   if (
     !rule.consent.subjects.includes(subject) ||
     !activators?.includes(principal) ||
     (subject !== principal && !grants?.approves_for.includes(subject)) ||
-    (consent.authority.some((e) => e.actions.some((a) => writes.has(a))) && (subject === principal || !grants?.write))
+    // An entry naming no action, its `actions` absent or empty, may write
+    // (D1435). The consented ceiling is read with the consenting approval's
+    // Authority Set, as the direct approval rule reads it (D37, D1494).
+    violatesWriteSeparation({
+      approver: principal,
+      subjects: [subject],
+      writeBearing: ruleWriteBearing(rule, [...consent.authority, ...consent.ceiling]),
+      approverHoldsRole: grants?.write === true,
+    })
   ) {
     return no("governance_consent_ineligible");
   }
   const classOf = (a: string): RuntimeActionClass | undefined =>
     Object.hasOwn(rule.classification, a) ? rule.classification[a] : undefined;
+  // @spec mission#other-types (D1497): the rule classifies actions alone, so
+  // an entry naming none, its `actions` empty or absent, is unclassified here.
+  if (facts.authority.some((e) => !namesActions(e))) return no("governance_unclassified_action");
   const actions = facts.authority.flatMap((e) => e.actions);
   if (actions.some((a) => classOf(a) === undefined)) return no("governance_unclassified_action");
   if (actions.some((a) => HIGH_RISK_CLASSES.has(classOf(a) as RuntimeActionClass))) return no("governance_high_risk");
@@ -324,6 +349,30 @@ export function drawdownGovernanceGate(
     return no("governance_recency");
   }
   return { ok: true };
+}
+
+/**
+ * @spec mission#approval-authentication (D37, D1497, D1498): the approver
+ * role and write test a recording rule records, read by the commit-time
+ * decision and by its replay alike, so the two agree by construction: its
+ * floor classification, or the write list a version recorded under it.
+ */
+export function ruleWriteSeparation(rule: DrawdownRecordingRule): WriteSeparationSource {
+  const holdsRole = (sub: string) => Object.hasOwn(rule.consent.approvers, sub) && rule.consent.approvers[sub]?.write === true;
+  return "floor_classification" in rule.consent
+    ? { holdsRole, classification: rule.consent.floor_classification }
+    : { holdsRole, writeActions: rule.consent.write_actions };
+}
+
+/**
+ * @spec approval-governance#re-check (D37, D1498): whether `entries` are
+ * write-bearing under the write test the rule version records, by its own
+ * bytes: its floor classification, or the write list it was recorded under.
+ */
+export function ruleWriteBearing(rule: DrawdownRecordingRule, entries: readonly AuthorityEntry[]): boolean {
+  return "floor_classification" in rule.consent
+    ? isWriteBearing(entries, { classification: rule.consent.floor_classification })
+    : isWriteBearingUnderRecordedWriteList(entries, new Set(rule.consent.write_actions));
 }
 
 /** The contributing assertion's identifier. */
@@ -346,7 +395,9 @@ export function buildDrawdownRecord(
   };
   // @spec mission#integrity-anchors (#1917, D1061): the Mission's anchors,
   // recorded or implied, computed at approval whether or not retained.
-  const { intent_hash, authority_hash } = resolvedAnchors(mission);
+  const { authority_hash } = resolvedAnchors(mission);
+  // @spec intent#record (#2095, D1415): the record commits the intent anchor.
+  const intent_hash = intentAnchorOf(mission, "a drawdown approval record");
   return {
     approval_event_id: mission.approval_event_id,
     mission: { issuer: mission.issuer, intent_hash, authority_hash },
@@ -601,7 +652,14 @@ export function recheckDrawdownApprovalRecord(
   if (inputs.decided_at !== record.evaluation.evaluated_at || inputs.adjudication.now !== inputs.decided_at) {
     return no(4, "the recorded inputs were not read at the evaluation instant");
   }
-  const decision = decideDrawdown(inputs.adjudication);
+  // @spec mission#approval-authentication (D37, D1497): the write-separation
+  // facts are read from the retained rule and the consent bound above, never
+  // from the inputs, so a record retained before the recheck, which carries
+  // none, replays under it too.
+  const decision = decideDrawdown({
+    ...inputs.adjudication,
+    write_separation: drawdownWriteSeparation(c.principal.sub, c.subject.sub, ruleWriteSeparation(rule), [...c.authority, ...c.ceiling]),
+  });
   if (decision.outcome !== "policy") {
     return no(5, `the drawdown decision does not replay to a policy activation: ${decision.outcome === "fresh_approval" ? decision.reason : decision.outcome}`);
   }

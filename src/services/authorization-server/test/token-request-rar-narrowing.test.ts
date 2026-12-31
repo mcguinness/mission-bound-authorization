@@ -23,9 +23,7 @@ import { type Server } from "node:http";
 import { CANONICAL_RESOURCE, pinnedToCurrentContract } from "@mission/demo-data";
 import { decodeJwt, exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
 import { buildAuthorizationServer, type BuiltAs } from "../src/index.js";
-import { delegationHandleParams } from "./delegation-handle.helper.js";
 import { LATER_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const PORT = 14897;
@@ -182,30 +180,6 @@ const asParam = (details: unknown): Record<string, string> =>
 
 const refresh = (refreshToken: string, keys: Keys, details?: unknown) =>
   token({ grant_type: "refresh_token", refresh_token: refreshToken, resource: RESOURCE, ...asParam(details) }, keys);
-
-/**
- * An async-delegation family over the Mission's own access token: its refresh
- * token rotates on every refresh. `details`, when given, confines the family's
- * grant to those entries, which can leave it narrower than the Mission.
- */
-async function family(baseAccessToken: string, keys: Keys, details?: unknown): Promise<string> {
-  const handle = await token(delegationHandleParams(baseAccessToken, "ap-agent"), keys);
-  expect(handle.status, JSON.stringify(handle.body)).toBe(200);
-  const res = await token(
-    {
-      grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-      request_refresh_token: "true",
-      subject_token: handle.body.access_token as string,
-      subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-      resource: RESOURCE,
-      creation_request_id: crypto.randomUUID(),
-      ...asParam(details),
-    },
-    keys,
-  );
-  expect(res.status, JSON.stringify(res.body)).toBe(200);
-  return res.body.refresh_token as string;
-}
 
 /** Run `fn`, counting the refresh tokens oidc-provider saves meanwhile. */
 async function countingRefreshSaves<T>(fn: () => Promise<T>): Promise<{ result: T; saved: number }> {
@@ -366,36 +340,9 @@ describe("a refresh request's authorization_details beyond the grant is refused 
     expect(refused.saved).toBe(0);
     expectIssued(await refresh(m.refreshToken, m.keys, [entry([READ])]), [READ]);
   });
-
-  it("an async-delegation family, which rotates on every refresh: a schema-invalid or excess request is refused saving nothing, and the same token still refreshes", async () => {
-    const m = await issue();
-    const familyToken = await family(m.accessToken, m.keys);
-    for (const details of [[{ type: "mission_resource_access", actions: [READ] }], [entry([READ, EXECUTE])]]) {
-      const refused = await countingRefreshSaves(() => refresh(familyToken, m.keys, details));
-      expectRefused(refused.result, "invalid_authorization_details");
-      expect(refused.saved, JSON.stringify(details)).toBe(0);
-    }
-    const again = await countingRefreshSaves(() => refresh(familyToken, m.keys, [entry([READ])]));
-    expectIssued(again.result, [READ]);
-    expect(again.saved).toBe(1);
-  });
 });
 
 describe("a refresh request beyond the presented refresh grant or the Mission is refused, never trimmed (@spec mission#refresh-tokens, mission#error-mapping, #1503)", () => {
-  it("a family confined narrower than the Mission: an entry inside the Mission but outside the family's grant is refused invalid_authorization_details saving no refresh token, and the same token still refreshes", async () => {
-    const m = await issue();
-    const familyToken = await family(m.accessToken, m.keys, [entry([READ])]);
-    // LIST is inside the Mission: the Mission's own refresh grant issues it.
-    expectIssued(await refresh(m.refreshToken, m.keys, [entry([LIST])]), [LIST]);
-    for (const details of [[entry([LIST])], [entry([LIST, READ])], [entry([READ]), entry([LIST])]]) {
-      const refused = await countingRefreshSaves(() => refresh(familyToken, m.keys, details));
-      expectRefused(refused.result, "invalid_authorization_details");
-      expect(refused.saved, JSON.stringify(details)).toBe(0);
-    }
-    const again = await countingRefreshSaves(() => refresh(familyToken, m.keys));
-    expectIssued(again.result, [READ]);
-    expect(again.saved).toBe(1);
-  });
 
   it("an entry within the grant that the projection cannot issue whole is refused invalid_authorization_details saving no refresh token, never issued as the remaining entries", async () => {
     const m = await issue();

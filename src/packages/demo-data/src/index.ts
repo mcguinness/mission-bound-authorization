@@ -266,6 +266,12 @@ export interface Topology {
   resources: { payments: string; saas: string; hrFiles: string; plainRs: string };
   txnChallenge: { payments: TxnChallengeTopology };
   issuers: { as: string; ras: string; transparency: string; pdp: string };
+  /**
+   * Legacy mode (#2095): the issuer identifiers the demo client drives in the
+   * reference's default configuration. Absent is an empty list. Read through
+   * {@link legacyIssuers}.
+   */
+  legacyIssuers: readonly string[];
   endpoints: { arsIntake: string };
   ports: { as: number; console: number };
   ttls: {
@@ -357,6 +363,30 @@ function reqKey(file: string, obj: Record<string, unknown>, key: string, ctx: st
   };
 }
 
+/**
+ * A list of issuer identifiers: each an http or https URL with no query or
+ * fragment, none repeated. The client compares them as exact strings.
+ */
+function issuerIdentifiers(source: string, values: readonly string[], ctx: string): string[] {
+  for (const value of values) {
+    let url: URL;
+    try {
+      url = new URL(value);
+    } catch {
+      throw new ConfigError(source, `${ctx} lists ${JSON.stringify(value)}, which is not a URL`);
+    }
+    if ((url.protocol !== "http:" && url.protocol !== "https:") || /[?#]/.test(value)) {
+      throw new ConfigError(
+        source,
+        `${ctx} lists ${JSON.stringify(value)}, which is not an issuer identifier`,
+      );
+    }
+  }
+  if (new Set(values).size !== values.length)
+    throw new ConfigError(source, `${ctx} lists an issuer twice`);
+  return [...values];
+}
+
 function loadTopology(): Topology {
   const file = "topology.json";
   const root = asObject(file, readJson(file), "topology");
@@ -419,6 +449,14 @@ function loadTopology(): Topology {
       transparency: reqString(file, issuers, "transparency", "issuers"),
       pdp: reqString(file, issuers, "pdp", "issuers"),
     },
+    legacyIssuers:
+      root.legacyIssuers === undefined
+        ? []
+        : issuerIdentifiers(
+            file,
+            reqStringArray(file, root, "legacyIssuers", "topology"),
+            "topology.legacyIssuers",
+          ),
     endpoints: {
       arsIntake: reqString(file, endpoints, "arsIntake", "endpoints"),
     },
@@ -476,6 +514,24 @@ export function readTopologyKeys(): Topology["keys"] {
 const DEFAULT_PAYMENTS_RESOURCE = TOPOLOGY.resources.payments;
 
 export const CANONICAL_RESOURCE = process.env.MCP_PAYMENTS_RESOURCE ?? DEFAULT_PAYMENTS_RESOURCE;
+
+/**
+ * Legacy mode (#2095): the issuers toward which the demo client sends
+ * `mission_intent` without verifying Mission Intent support, where the issuer
+ * advertises none of the Mission members the client reads (the reference's
+ * default configuration). This is the one place the setting is read:
+ * `MISSION_LEGACY_ISSUERS`, issuer identifiers separated by spaces, which
+ * replaces topology.json's `legacyIssuers`. It is read at each call. The
+ * migration to the Mission Record configuration retires legacy mode.
+ */
+export function legacyIssuers(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): ReadonlySet<string> {
+  const listed = env.MISSION_LEGACY_ISSUERS;
+  if (listed === undefined) return new Set(TOPOLOGY.legacyIssuers);
+  const values = listed.split(/\s+/).filter((value) => value !== "");
+  return new Set(issuerIdentifiers("MISSION_LEGACY_ISSUERS", values, "MISSION_LEGACY_ISSUERS"));
+}
 
 /**
  * Deployment-owned ESS bytes; the PDP validates the complete statement at
@@ -1369,7 +1425,6 @@ export interface DerivationPolicy {
 interface LoadedPolicy {
   policy_version: string;
   ceiling: CeilingEntry[];
-  write_actions: string[];
   dispatch_prohibited_actions: string[];
   /**
    * @spec mission#derivation-issuance-policy — the deployment's own ceiling on
@@ -1644,7 +1699,6 @@ function loadPolicy(): LoadedPolicy {
   return {
     policy_version: reqString(file, root, "policy_version", "policy"),
     ceiling,
-    write_actions: reqStringArray(file, root, "write_actions", "policy"),
     dispatch_prohibited_actions: reqStringArray(
       file,
       root,
@@ -1681,9 +1735,6 @@ export const RAS_LOCAL_POLICY = (() => {
   if (!ceiling.length) throw new ConfigError(file, "ras-policy.ceiling must be non-empty");
   return { policy_version: reqString(file, root, "policy_version", "ras-policy"), ceiling };
 })();
-
-/** Actions whose presence makes a mission write-bearing (D37 governance). */
-export const WRITE_ACTIONS = new Set(POLICY.write_actions);
 
 /**
  * @spec draft-mcguinness-oauth-mission-child-delegation#carryover — the
@@ -1779,9 +1830,7 @@ export const DESIGNABLE_CLIENTS: readonly string[] = loadDesignableClients();
  */
 export interface GovernedResourcePolicy {
   classification: Readonly<Record<string, "governed" | "not_governed">>;
-  authenticated_metadata: Readonly<
-    Record<string, { mission_bound_authorization_required?: boolean }>
-  >;
+  authenticated_metadata: Readonly<Record<string, { mission_required?: boolean }>>;
 }
 
 /**
@@ -1810,8 +1859,7 @@ export function parseGovernedResources(file: string, raw: unknown): GovernedReso
       );
     classification[resource] = value;
   }
-  const authenticated_metadata: Record<string, { mission_bound_authorization_required?: boolean }> =
-    {};
+  const authenticated_metadata: Record<string, { mission_required?: boolean }> = {};
   const metadata = asObject(
     file,
     root.authenticated_metadata ?? {},
@@ -1821,20 +1869,19 @@ export function parseGovernedResources(file: string, raw: unknown): GovernedReso
     absolute(resource, "governed-resources.authenticated_metadata");
     const record = asObject(file, raw, `governed-resources.authenticated_metadata.${resource}`);
     for (const key of Object.keys(record)) {
-      if (key !== "mission_bound_authorization_required")
+      if (key !== "mission_required")
         throw new ConfigError(
           file,
           `governed-resources.authenticated_metadata.${resource} has unknown member ${key}`,
         );
     }
-    const declared = record.mission_bound_authorization_required;
+    const declared = record.mission_required;
     if (declared !== undefined && typeof declared !== "boolean")
       throw new ConfigError(
         file,
-        `governed-resources.authenticated_metadata.${resource}.mission_bound_authorization_required must be a boolean`,
+        `governed-resources.authenticated_metadata.${resource}.mission_required must be a boolean`,
       );
-    authenticated_metadata[resource] =
-      declared === undefined ? {} : { mission_bound_authorization_required: declared };
+    authenticated_metadata[resource] = declared === undefined ? {} : { mission_required: declared };
   }
   return { classification, authenticated_metadata };
 }
@@ -2434,8 +2481,10 @@ export function aamReconciliationCeiling(): CeilingEntry[] {
  * The AAM nightly-reconciliation Task Template body (consent once), shared by
  * the terminal exhibit and the authorization-server test so the two cannot
  * drift (@spec mission-template#the-mission-template). The scheduler
- * dispatches; the reconciliation sub-agent receives, acting for the consenting
- * human, the template's one listed Subject.
+ * dispatches; the reconciliation sub-agent receives, acting for the template's
+ * one listed Subject, Alice. Bob, an approver-role user who approves for her,
+ * consents (Governance D37, D1498): the ceiling carries `remittance.send`, so
+ * the consent is write-bearing and needs a distinct Approver.
  */
 export function aamReconciliationTemplate(
   issuer: string,
@@ -2448,7 +2497,10 @@ export function aamReconciliationTemplate(
     ceiling: aamReconciliationCeiling(),
     dispatch_policy: { id: "aam-nightly-reconciliation", version: "1" },
     dispatchers: ["ap-agent"],
-    recipients: { subjects: [{ iss: issuer, sub: "bob" }], agents: ["subagent-invoice-extractor"] },
+    recipients: {
+      subjects: [{ iss: issuer, sub: "alice" }],
+      agents: ["subagent-invoice-extractor"],
+    },
     per_instance_lifetime_s: AAM_RECONCILIATION_LIFETIME_S,
     max_active: 5,
     rate_per_min: 30,
@@ -3149,6 +3201,14 @@ export interface ApprovalFloorClassification {
    */
   cross_domain?: boolean;
   actions: Record<string, ApprovalFloorActionClass>;
+  /**
+   * @spec mission-template#prohibited-classes, progressive#fresh-approval,
+   * mission#other-types (D1497): the declared class of an entry of this
+   * type at this resource that names no action, `actions` absent or empty,
+   * which RFC 9396 Section 2.2 lets another type define. Never for
+   * `mission_resource_access`, whose entries are classified per action.
+   */
+  entry_class?: ApprovalFloorActionClass;
 }
 
 /**
@@ -3167,8 +3227,9 @@ export interface ApprovalFloorPolicy {
 /**
  * Load + validate config/approval-floor.json. Parsed strictly: a duplicated
  * member, an unknown member, an unknown action class, an empty floor, a
- * non-boolean `cross_domain` or a second classification for one type and
- * resource refuses at load. The
+ * non-boolean `cross_domain`, a second classification for one type and
+ * resource, empty `actions` with no `entry_class`, or an `entry_class` for
+ * `mission_resource_access` refuses at load. The
  * payments resource resolves to the possibly env-overridden
  * CANONICAL_RESOURCE, like the ceiling.
  */
@@ -3235,12 +3296,36 @@ export function loadApprovalFloor(
     };
   });
   if (floors.length === 0) throw new ConfigError(file, "floors must be non-empty");
+  return {
+    policy_id: reqString(file, root, "policy_id", "approval-floor"),
+    deployment_scope: reqString(file, root, "deployment_scope", "approval-floor"),
+    floors,
+    classification: parseApprovalFloorClassification(root.classification, file),
+  };
+}
+
+/**
+ * @spec mission#approval-authentication (D1498): validate an approval floor's
+ * `classification` list strictly, as {@link loadApprovalFloor} does, so a rule
+ * recording only the classification its write test reads is validated alike.
+ */
+export function parseApprovalFloorClassification(
+  raw: unknown,
+  file = "approval-floor.json",
+): ApprovalFloorClassification[] {
+  const only = (obj: Record<string, unknown>, keys: readonly string[], ctx: string) => {
+    for (const k of Object.keys(obj)) {
+      if (!keys.includes(k)) throw new ConfigError(file, `${ctx} has unknown member ${k}`);
+    }
+  };
+  const isClass = (v: unknown): v is ApprovalFloorActionClass =>
+    typeof v === "string" && (APPROVAL_FLOOR_ACTION_CLASSES as readonly string[]).includes(v);
   const remap = (uri: string) => (uri === DEFAULT_PAYMENTS_RESOURCE ? CANONICAL_RESOURCE : uri);
   const seen = new Set<string>();
-  const classification = asArray(file, root.classification, "classification").map((rawEntry, i) => {
+  return asArray(file, raw, "classification").map((rawEntry, i) => {
     const ctx = `classification[${i}]`;
     const e = asObject(file, rawEntry, ctx);
-    only(e, ["type", "resource", "cross_domain", "actions"], ctx);
+    only(e, ["type", "resource", "cross_domain", "actions", "entry_class"], ctx);
     const type = reqString(file, e, "type", ctx);
     const resource = remap(reqString(file, e, "resource", ctx));
     if (Object.hasOwn(e, "cross_domain") && typeof e.cross_domain !== "boolean") {
@@ -3250,8 +3335,17 @@ export function loadApprovalFloor(
     if (seen.has(key))
       throw new ConfigError(file, `${ctx} classifies ${type} at ${resource} a second time`);
     seen.add(key);
-    const actions = asObject(file, e.actions, `${ctx}.actions`);
-    if (Object.keys(actions).length === 0)
+    // @spec mission#other-types (D1497): another type's entry naming no action
+    // takes the class declared for its type at its resource; an operation-based
+    // entry is classified per action, so it declares none.
+    const declared = Object.hasOwn(e, "entry_class");
+    if (declared && !isClass(e.entry_class))
+      throw new ConfigError(file, `${ctx}.entry_class is not a known action class`);
+    if (declared && type === "mission_resource_access")
+      throw new ConfigError(file, `${ctx}.entry_class is not declared for mission_resource_access`);
+    const actions =
+      declared && e.actions === undefined ? {} : asObject(file, e.actions, `${ctx}.actions`);
+    if (!declared && Object.keys(actions).length === 0)
       throw new ConfigError(file, `${ctx}.actions must be non-empty`);
     for (const [action, cls] of Object.entries(actions)) {
       if (!isClass(cls))
@@ -3262,14 +3356,9 @@ export function loadApprovalFloor(
       resource,
       ...(typeof e.cross_domain === "boolean" ? { cross_domain: e.cross_domain } : {}),
       actions: actions as Record<string, ApprovalFloorActionClass>,
+      ...(declared ? { entry_class: e.entry_class as ApprovalFloorActionClass } : {}),
     };
   });
-  return {
-    policy_id: reqString(file, root, "policy_id", "approval-floor"),
-    deployment_scope: reqString(file, root, "deployment_scope", "approval-floor"),
-    floors,
-    classification,
-  };
 }
 
 /** The validated shipped approval-authentication floor (@see loadApprovalFloor). */

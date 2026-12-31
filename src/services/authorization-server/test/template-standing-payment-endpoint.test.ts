@@ -223,7 +223,9 @@ const proposal = (over: Record<string, unknown> = {}, issuer = ISSUER) => ({
   ],
   dispatch_policy: { id: "sp-endpoint", version: "1" },
   dispatchers: ["ap-agent"],
-  recipients: { subjects: [{ iss: issuer, sub: "bob" }], agents: ["subagent-invoice-extractor"] },
+  // Bob, holding the approver role, consents for Alice: a standing payment
+  // writes, so its Approver is not its Subject (D37, D1497).
+  recipients: { subjects: [{ iss: issuer, sub: "alice" }], agents: ["subagent-invoice-extractor"] },
   per_instance_lifetime_s: 900,
   max_active: 1,
   rate_per_min: 30,
@@ -581,7 +583,7 @@ describe("standing-payment dispatch grant (@spec template#grant-type, #813)", ()
       body: JSON.stringify({
         ...proposal({
           recipients: {
-            subjects: [{ iss: OFF_ISSUER, sub: "bob" }],
+            subjects: [{ iss: OFF_ISSUER, sub: "alice" }],
             agents: ["subagent-invoice-extractor"],
           },
         }),
@@ -619,7 +621,7 @@ describe("standing-payment dispatch grant (@spec template#grant-type, #813)", ()
           grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
           subject_token: access_token,
           subject_token_type: "urn:ietf:params:oauth:token-type:access_token",
-          requested_token_type: "urn:ietf:params:oauth:token-type:access_token",
+          requested_token_type: "urn:ietf:params:oauth:token-type:mission-designation",
           audience: DESIGNEE,
           client_assertion: await clientAssertion(ISSUER, clientKey),
           client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",

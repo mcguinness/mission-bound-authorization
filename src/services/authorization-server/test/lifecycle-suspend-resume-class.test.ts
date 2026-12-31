@@ -1,13 +1,12 @@
 /**
- * @spec status#conformance ("Mission Lifecycle, revoke only": "one that serves
- * `suspend` serves `resume`, without widening who may perform either"), #1724
- * C8 (D847).
+ * @spec status#lifecycle-operations ("An AS that offers `suspend` MUST also
+ * offer `resume`. Authorize them independently."), #1724 C8 (D847).
  *
- * Three assemblies: revoke only, revoke with the other base operations
- * (`lifecycle-extended`), and the full reference provider. An operation is
- * served when a request naming an unknown Mission reaches the Mission lookup
- * (the not-found refusal), and unserved when it is refused `invalid_request`
- * before any lookup. Covered:
+ * Three assemblies: containment alone, whose endpoint serves `contain` and no
+ * base operation; the base operations (`lifecycle-extended`); and the full
+ * reference provider. An operation is served when a request naming an
+ * unknown Mission reaches the Mission lookup (the not-found refusal), and
+ * unserved when it is refused `invalid_request` before any lookup. Covered:
  *  - in every assembly, `suspend` is served only together with `resume`;
  *  - where both are served, a client the deployment authorizes for one of
  *    them only is refused the other, as an unknown Mission is refused.
@@ -32,8 +31,12 @@ const without = (off: readonly ProviderCapability[]): Set<ProviderCapability> =>
   new Set(ALL_PROVIDER_CAPABILITIES.filter((c) => !off.includes(c)));
 
 const ASSEMBLIES: ReadonlyArray<{ name: string; port: number; capabilities?: Set<ProviderCapability> }> = [
-  { name: "revoke only", port: 15402, capabilities: without(["lifecycle-extended", ...STATUS_SURFACES]) },
-  { name: "revoke with the other base operations", port: 15403, capabilities: without(STATUS_SURFACES) },
+  {
+    name: "containment alone",
+    port: 15402,
+    capabilities: without(["lifecycle-extended", ...STATUS_SURFACES.filter((c) => c !== "containment")]),
+  },
+  { name: "the base operations", port: 15403, capabilities: without(STATUS_SURFACES) },
   { name: "the full reference provider", port: 15404 },
 ];
 const UNKNOWN_MISSION = "msn_unknown_0000000000000000000000";
@@ -106,14 +109,14 @@ describe("a Lifecycle deployment that serves suspend serves resume, without wide
     const served: Record<string, [boolean, boolean]> = {};
     for (const r of running) served[r.name] = [await serves(r, "suspend"), await serves(r, "resume")];
     expect(served).toEqual({
-      "revoke only": [false, false],
-      "revoke with the other base operations": [true, true],
+      "containment alone": [false, false],
+      "the base operations": [true, true],
       "the full reference provider": [true, true],
     });
   });
 
   it("where both are served, a client authorized for suspend alone is refused resume, and one authorized for resume alone is refused suspend, as an unknown Mission is refused", async () => {
-    const r = running.find((x) => x.name === "revoke with the other base operations") as Running;
+    const r = running.find((x) => x.name === "the base operations") as Running;
     const request = (client: LifecycleTestClient, missionId: string, operation: string) =>
       lifecycleRequest(r.issuer, client, { mission_id: missionId, operation, nonce: `nonce-${operation}-${crypto.randomUUID()}` });
     const m = approve(r);

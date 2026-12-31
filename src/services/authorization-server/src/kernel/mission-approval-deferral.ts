@@ -40,6 +40,7 @@ import {
 } from "./governed-policy-approval.js";
 import { IntentError } from "./intent.js";
 import type { MissionKernel } from "./kernel.js";
+import { LifecycleNotificationError } from "./lifecycle-outbox.js";
 import type {
   AuthorityEntry,
   IntentSubmissionEvidenceEntry,
@@ -334,6 +335,16 @@ export class MissionApprovalDeferralStore {
     return this.row(code)?.approval_event_id;
   }
 
+  /**
+   * The provider grant bound to the Mission this approval created, once that
+   * Mission ended: the adapter, which holds the provider, removes it.
+   */
+  endedMissionGrant(code: string): string | undefined {
+    const missionId = this.row(code)?.mission_id;
+    const mission = missionId ? this.kernel.get(missionId) : undefined;
+    return mission?.state === "terminated" && mission.grant_id ? mission.grant_id : undefined;
+  }
+
   /** The recorded reason a policy evaluation or a resolution did not authorize activation. */
   resolutionReason(code: string): string | undefined {
     return this.row(code)?.resolution_reason ?? undefined;
@@ -510,6 +521,13 @@ export class MissionApprovalDeferralStore {
       submissionEvidence?: IntentSubmissionEvidenceFact[];
       /** The reviewer's verified authentication, which a recorded direct approval needs (#1470). */
       authentication?: DirectApprovalAuthentication;
+      /**
+       * @spec mission-base#approval (#2095): the approval service that made a
+       * headless decision, which the Mission keeps
+       * ({@link MissionKernel.approvalDecisionProvenance}); a decision with
+       * non-interactive `authentication` and no service creates no Mission.
+       */
+      decisionService?: string;
     },
   ): MissionRecord {
     const row = this.row(code);
@@ -540,6 +558,7 @@ export class MissionApprovalDeferralStore {
         approvalEventId: current.approval_event_id,
         ...(input.submissionEvidence?.length ? { submissionEvidence: input.submissionEvidence } : {}),
         ...(input.authentication ? { authentication: input.authentication } : {}),
+        ...(input.decisionService !== undefined ? { decisionService: input.decisionService } : {}),
       });
       if (mission.approval_basis.type !== "direct") {
         throw new MissionApprovalDeferralError("not_pending", "this approval event already committed another basis");
@@ -568,6 +587,13 @@ export class MissionApprovalDeferralStore {
    * resolved but whose credential was never delivered is redeemed and then
    * cancelled: it delivers nothing, and every later poll is `access_denied`.
    * A credential already delivered is left alone.
+   *
+   * @spec deferred-approval#approved-pending (T-F3, D1460): the redemption
+   * compare-and-set serializes the cancellation with the delivery's
+   * confirmation. A cancellation that wins also ends the Mission the
+   * approval created, which nothing can now reach, `revoked` and attributed
+   * to the cancelling client, in the same transaction. A Mission that
+   * already ended keeps its ending.
    */
   cancel(code: string, clientId: string): boolean {
     const row = this.row(code);
@@ -578,13 +604,29 @@ export class MissionApprovalDeferralStore {
       return this.row(code)?.state === "cancelled";
     }
     if (state !== "approved") return false;
-    return (
-      this.db
-        .prepare(
-          "UPDATE mission_approval_deferrals SET redeemed = 1, resolution_reason = 'cancelled' WHERE deferral_code = ? AND state = 'approved' AND redeemed = 0",
-        )
-        .run(code).changes === 1
-    );
+    let won = false;
+    try {
+      withTransaction(this.db, () => {
+        won =
+          this.db
+            .prepare(
+              "UPDATE mission_approval_deferrals SET redeemed = 1, resolution_reason = 'cancelled' WHERE deferral_code = ? AND state = 'approved' AND redeemed = 0",
+            )
+            .run(code).changes === 1;
+        const stored = won && row.mission_id ? this.kernel.get(row.mission_id) : undefined;
+        const mission = stored ? this.kernel.applyExpiry(stored) : undefined;
+        if (mission && (mission.state === "active" || mission.state === "suspended")) {
+          this.kernel.transition(mission.id, "revoke", { actingParty: { id: clientId, kind: "client" } });
+        }
+      });
+    } catch (e) {
+      // The cancellation and the Mission's end committed and only the
+      // event's publication failed: the request-path drain retries it, and
+      // the cancellation answers as committed. A failure before the commit
+      // rolled both back and propagates.
+      if (!(e instanceof LifecycleNotificationError)) throw e;
+    }
+    return won;
   }
 
   /** True when a pending approval was polled less than the interval ago. */

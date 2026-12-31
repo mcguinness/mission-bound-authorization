@@ -51,6 +51,7 @@ import { DEFERRED_GRANT_TYPE } from "../src/kernel/deferred.js";
 import { FIXTURE_BROWSER_LOGIN, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
 import { asTokenSigningKeyPair } from "./subject-possession.helper.js";
 import { FAR_EXPIRES_AT } from "./relative-expiry.helper.js";
+import { actorClients } from "./actor-profiles.helper.js";
 
 const PORT = 14741;
 const BARE_PORT = 14742;
@@ -222,7 +223,8 @@ async function accessToken(
   details: AuthorityEntry[] = mission.authority_set,
 ): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
-  return new SignJWT({
+  const jti = crypto.randomUUID();
+  const token = await new SignJWT({
     client_id: mission.client_id,
     cnf: { jkt: holder.jkt },
     authorization_details: details,
@@ -234,8 +236,14 @@ async function accessToken(
     .setAudience(RESOURCE)
     .setIssuedAt(now)
     .setExpirationTime(now + 300)
-    .setJti(crypto.randomUUID())
+    .setJti(jti)
     .sign(tokenKey);
+  // As the AS records each token it issues, under a live grant (@spec
+  // mission-base#gating, #2095, D1383 P0): a subject token whose issuance is
+  // not recorded selects no further issuance.
+  const grantId = await new target.as.provider.Grant({ accountId: mission.subject.sub, clientId: mission.client_id }).save();
+  target.as.tokenIssuanceStore.record({ iss: target.issuer, jti, grantId, authorizationDetails: details, missionId: mission.id });
+  return token;
 }
 
 /** POST /token as `client`, with its own client assertion and DPoP proof, and the dpop-nonce retry. */
@@ -419,9 +427,12 @@ beforeAll(async () => {
       approvalSessions: new ApprovalSessionStore(),
       testTokenSigningJwk: (await exportJWK(signing.privateKey)) as JWK,
       testClients: [
+        // The other child actors, registered as clients issued refresh
+        // tokens, so each Child Mission receives the refresh form (D1411).
+        ...actorClients("child-l", "carry-a", "gc-a", "gc-b"),
         {
           client_id: "child-a",
-          grant_types: [TOKEN_EXCHANGE_GRANT_TYPE],
+          grant_types: [TOKEN_EXCHANGE_GRANT_TYPE, "refresh_token"],
           response_types: [],
           redirect_uris: [],
           token_endpoint_auth_method: "private_key_jwt",

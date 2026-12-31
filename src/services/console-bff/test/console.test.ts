@@ -7,12 +7,12 @@
  */
 
 import { exportJWK, generateKeyPair, type JWK } from "jose";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { AccessRequestService } from "@mission/access-request";
 import { MissionKernel, validateMissionIntent } from "@mission/authorization-server";
 import { DERIVATION_POLICY } from "@mission/demo-data";
 import { type Receipt, signStatement, type SignedStatement, TransparencyService } from "@mission/transparency";
-import { AuthzError, ConsoleBff } from "../src/index.js";
+import { AuthzError, ConsoleBff, type ConsoleLifecycleOutcome, type ConsoleOperations, ConsoleRequestError } from "../src/index.js";
 import { testAuthoritySourceCatalog } from "@mission/authorization-server/test-support";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
 
@@ -89,20 +89,81 @@ describe("M11 session, role, and CSRF enforcement (D35)", () => {
 });
 
 describe("M11 operator console: fleet + lifecycle", () => {
-  it("enumerates the fleet and drives lifecycle with CSRF", () => {
+  it("enumerates the fleet, with the Approver column from the record's approval basis and the observed termination", () => {
     const op = bff.sessions.create("olivia", ["operator"]);
-    approveMission(2);
-    const fleet = bff.fleet(op);
-    expect(fleet.length).toBeGreaterThanOrEqual(2);
-    const target = fleet[0] as { id: string };
-    const res = bff.lifecycle(op, target.id, "revoke", op.csrf);
-    expect(res.state).toBe("terminated");
-    expect(res.termination?.reason).toBe("revoked");
-    const row = bff.fleet(op).find((r) => r.id === target.id);
+    const m = approveMission(2);
+    kernel.transition(m.id, "revoke");
+    const row = bff.fleet(op).find((r) => r.id === m.id);
     expect(row?.state).toBe("terminated");
     expect(row?.termination?.reason).toBe("revoked");
     // The Approver column is the record's approval_basis.consent_principal.
     expect(row?.approver).toBe("bob");
+  });
+
+  /** A console whose protected surfaces are recorders, answering each call with `outcome`. */
+  const recording = () => {
+    const calls: string[] = [];
+    const answer = (id: string, operation: ConsoleLifecycleOutcome["operation"]): ConsoleLifecycleOutcome => ({ id, operation, ok: true, status: 200, detail: "recorded" });
+    const operations: ConsoleOperations = {
+      revoke: async (id) => {
+        calls.push(`revoke ${id}`);
+        return answer(id, "revoke");
+      },
+      transition: async (id, operation) => {
+        calls.push(`${operation} ${id}`);
+        return answer(id, operation);
+      },
+    };
+    const surfaced = new ConsoleBff({
+      kernel, ars, transparency, operations,
+      retrieveEvidence: () => undefined, producerJwks, serviceJwks, receiptFor: () => undefined,
+    });
+    return { surfaced, calls };
+  };
+
+  it("sends revoke to the record DELETE surface and suspend, resume and complete to the Lifecycle surface, transitioning nothing in process (@spec mission-base#management, status#mission-lifecycle-endpoint, D1460 C-F1)", async () => {
+    const { surfaced, calls } = recording();
+    const op = surfaced.sessions.create("olivia", ["operator"]);
+    const m = approveMission(3);
+    const transition = vi.spyOn(kernel, "transition");
+    try {
+      for (const operation of ["revoke", "suspend", "resume", "complete"]) {
+        expect(await surfaced.lifecycle(op, m.id, operation, op.csrf)).toEqual({ id: m.id, operation, ok: true, status: 200, detail: "recorded" });
+      }
+      expect(transition).not.toHaveBeenCalled();
+    } finally {
+      transition.mockRestore();
+    }
+    expect(calls).toEqual([`revoke ${m.id}`, `suspend ${m.id}`, `resume ${m.id}`, `complete ${m.id}`]);
+    expect(kernel.get(m.id)?.state).toBe("active");
+  });
+
+  it("refuses before any surface is called: a missing session, the wrong role or CSRF token, an unknown operation (400), and a console without protected surfaces (503)", async () => {
+    const { surfaced, calls } = recording();
+    const m = approveMission(4);
+    const op = surfaced.sessions.create("olivia", ["operator"]);
+    await expect(surfaced.lifecycle(undefined, m.id, "suspend", op.csrf)).rejects.toThrow(AuthzError);
+    await expect(surfaced.lifecycle(surfaced.sessions.create("bob", ["approver"]), m.id, "suspend", op.csrf)).rejects.toThrow(/operator required/);
+    await expect(surfaced.lifecycle(op, m.id, "suspend", "wrong-csrf")).rejects.toThrow(/CSRF/);
+    for (const operation of ["contain", "delete", "", "__proto__"]) {
+      const refused = surfaced.lifecycle(op, m.id, operation, op.csrf);
+      await expect(refused).rejects.toThrow(ConsoleRequestError);
+      await expect(refused).rejects.toMatchObject({ status: 400 });
+    }
+    expect(calls).toEqual([]);
+    // The console without protected surfaces (the path with no authorization server).
+    const transition = vi.spyOn(kernel, "transition");
+    try {
+      for (const operation of ["revoke", "suspend", "resume", "complete"]) {
+        await expect(bff.lifecycle(bff.sessions.create("olivia", ["operator"]), m.id, operation, "x")).rejects.toThrow(/CSRF/);
+        const session = bff.sessions.create("olivia", ["operator"]);
+        await expect(bff.lifecycle(session, m.id, operation, session.csrf)).rejects.toMatchObject({ name: "ConsoleRequestError", status: 503 });
+      }
+      expect(transition).not.toHaveBeenCalled();
+    } finally {
+      transition.mockRestore();
+    }
+    expect(kernel.get(m.id)?.state).toBe("active");
   });
 });
 

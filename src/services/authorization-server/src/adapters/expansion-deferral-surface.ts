@@ -17,7 +17,7 @@
  * compared with it: a deferral whose disclosure changed since it was rendered
  * approves nothing.
  */
-import { authorityHash, intentHash, type JsonValue, proposalHash } from "@mission/core";
+import { actionsOf, authorityHash, intentHash, type JsonValue, proposalHash } from "@mission/core";
 import type { CounterExposure } from "../kernel/budget-exposure.js";
 import type { CarryoverManifest } from "../kernel/carryover.js";
 import type { DeferralReview, ExpansionDisclosure } from "../kernel/deferred.js";
@@ -176,7 +176,6 @@ export function deferralChildGrants(
   opts: {
     derivationLimits: boolean;
     held: Parameters<typeof childGrantDisclosures>[1]["held"];
-    asyncDelegation: boolean;
   },
 ): DeferralChildGrants {
   const shown = (entries: readonly AuthorityEntry[], figures: readonly RetainedChildMaximum[]) =>
@@ -184,7 +183,6 @@ export function deferralChildGrants(
       ...(opts.derivationLimits ? {} : { derivationLimits: false }),
       figures,
       held: opts.held,
-      asyncDelegation: opts.asyncDelegation,
     });
   return {
     successor: shown(review.successor, review.child_derivation.successor),
@@ -315,7 +313,7 @@ ${childGrantSection(reconsentChildren, "Child Missions created by policy under t
 <li class="review-drawdowns">Policy-adjudicated drawdowns: ${r.policy_adjudicated_drawdowns.count} (${r.policy_adjudicated_drawdowns.per_hour} per hour)</li>
 ${list("review-escalations", "Escalated to human approval", r.escalations, (e) => `<code>${escapeHtml(e.reason)}</code> at <time datetime="${escapeHtml(e.at)}">${escapeHtml(e.at)}</time>`)}
 ${list("review-refusals", "Refused as out of ceiling", r.out_of_ceiling_refusals, (e) => `<time datetime="${escapeHtml(e.at)}">${escapeHtml(e.at)}</time>`)}
-${list("review-discharged", "Entries discharged", r.discharged, (d) => `<code>${escapeHtml(d.entry.resource)}</code> (${d.entry.actions.map((a) => `<code>${escapeHtml(a)}</code>`).join(", ")})`)}
+${list("review-discharged", "Entries discharged", r.discharged, (d) => `<code>${escapeHtml(d.entry.resource)}</code> (${actionsOf(d.entry)?.map((a) => `<code>${escapeHtml(a)}</code>`).join(", ") ?? "names no action"})`)}
 </ul>
 </section>`;
 }

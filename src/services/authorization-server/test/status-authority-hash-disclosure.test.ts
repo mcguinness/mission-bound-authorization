@@ -4,16 +4,20 @@
  * authorizes for audit or correlation use, here a client the deployment
  * binds the `provenance` disclosure privilege to. The `mission_status` and
  * `mission_lifecycle` grants confer none, and neither does Join Disclosure
- * enrollment. The rule covers Status reads and lifecycle confirmations, and
- * a retransmitted confirmation replays the bytes first sent.
+ * enrollment. The rule covers the signed Status read at the Mission Record
+ * endpoint, here by clients other than the Mission's, and lifecycle
+ * confirmations. A retransmitted confirmation replays the bytes first sent.
+ * This reference deployment's disclosure policy requires the Status read
+ * grant beside the privilege on every such response (D1463), a restriction
+ * the Status draft permits.
  */
 
 import type { Server } from "node:http";
 import { CANONICAL_RESOURCE } from "@mission/demo-data";
 import { decodeJwt } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { STATUS_ENDPOINT_PATH } from "../src/adapters/lifecycle-endpoint.js";
 import {
+  ALL_PROVIDER_CAPABILITIES,
   type BuiltAs,
   buildAuthorizationServer,
   MISSION_LIFECYCLE_SCOPE,
@@ -46,6 +50,8 @@ let operator: LifecycleTestClient;
 let auditor: LifecycleTestClient;
 /** Holds `mission_status`, enrolled as a PDP for Join Disclosure, and no disclosure privilege. */
 let enrolledPdp: LifecycleTestClient;
+/** Holds `mission_lifecycle` and the `provenance` disclosure privilege, and no `mission_status`. */
+let unreadAuditor: LifecycleTestClient;
 let approvals = 0;
 
 function approve(): MissionRecord {
@@ -64,18 +70,27 @@ function approve(): MissionRecord {
 
 const nonce = (): string => `nonce-ahd-${crypto.randomUUID()}`;
 
-/** A Status read naming the canonical audience, by `client`. */
+/** A signed Status read at the Mission Record endpoint naming the canonical audience, by `client`. */
 async function read(client: LifecycleTestClient, missionId: string): Promise<LifecycleAnswer> {
-  const res = await fetch(`${ISSUER}${STATUS_ENDPOINT_PATH}`, {
+  const issued = await fetch(`${ISSUER}/token`, {
     method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
-      mission_id: missionId,
-      audience: CANONICAL_RESOURCE,
-      nonce: nonce(),
+      grant_type: "client_credentials",
+      resource: `${ISSUER}/missions`,
+      scope: "mission:read",
       client_assertion_type: CLIENT_ASSERTION_TYPE,
-      client_assertion: await lifecycleClientAssertion(ISSUER, client),
-    }).toString(),
+      client_assertion: await lifecycleClientAssertion(ISSUER, client, { typ: null }),
+    }),
+  });
+  const token = (await issued.json()) as Record<string, unknown>;
+  expect(issued.status, JSON.stringify(token)).toBe(200);
+  const res = await fetch(`${ISSUER}/missions/${encodeURIComponent(missionId)}`, {
+    headers: {
+      authorization: `Bearer ${String(token.access_token)}`,
+      accept: "application/mission-status-response+jwt",
+      "mission-nonce": crypto.randomUUID().replaceAll("-", ""),
+      "mission-audience": CANONICAL_RESOURCE,
+    },
   });
   return readAnswer(res);
 }
@@ -91,14 +106,22 @@ beforeAll(async () => {
   operator = await newLifecycleClient("ahd-operator");
   auditor = await newLifecycleClient("ahd-auditor");
   enrolledPdp = await newLifecycleClient("ahd-enrolled-pdp");
+  unreadAuditor = await newLifecycleClient("ahd-unread-auditor");
+  const readers = [reader, operator, auditor, enrolledPdp];
+  for (const client of readers) client.metadata = { ...client.metadata, grant_types: ["client_credentials"] };
   as = await buildAuthorizationServer({
     issuer: ISSUER,
-    testClients: [reader.metadata, operator.metadata, auditor.metadata, enrolledPdp.metadata],
+    testClients: [...readers.map((client) => client.metadata), unreadAuditor.metadata],
+    missionRecords: {
+      clients: readers.map((client) => ({ id: client.clientId, scopes: ["mission:read" as const], audiences: [CANONICAL_RESOURCE] })),
+      operators: [{ id: "ahd-record-operator", secret: crypto.randomUUID(), owners: [MISSION_CLIENT] }],
+    },
     lifecycleClientGrants: {
       [reader.clientId]: [MISSION_STATUS_SCOPE],
       [operator.clientId]: [MISSION_STATUS_SCOPE, MISSION_LIFECYCLE_SCOPE],
       [auditor.clientId]: { grants: [MISSION_STATUS_SCOPE, MISSION_LIFECYCLE_SCOPE], disclose: ["provenance"] },
       [enrolledPdp.clientId]: [MISSION_STATUS_SCOPE],
+      [unreadAuditor.clientId]: { grants: [MISSION_LIFECYCLE_SCOPE], disclose: ["provenance"] },
     },
     joinEnrollment: { [enrolledPdp.clientId]: { roles: ["pdp"], enforcementScopes: [CANONICAL_RESOURCE] } },
   });
@@ -158,6 +181,16 @@ describe("authority_hash disclosure on Mission Status Responses (@spec status#mi
     expect(replay.text).toBe(first.text);
   });
 
+  it("omits authority_hash from a lifecycle confirmation to a client holding the privilege without the Status read grant: this deployment's disclosure policy requires both, and the operation itself is authorized as before (D1463)", async () => {
+    const m = approve();
+    const members = { mission_id: m.id, operation: "suspend", nonce: nonce() };
+    const first = await lifecycleRequest(ISSUER, unreadAuditor, members);
+    const mission = missionOf(first);
+    expect(mission.state).toBe("suspended");
+    expect(as.kernel.get(m.id)?.state).toBe("suspended");
+    expect(Object.hasOwn(mission, "authority_hash")).toBe(false);
+  });
+
   it("refuses a configuration that names an unknown disclosure privilege", async () => {
     await expect(
       buildAuthorizationServer({
@@ -165,5 +198,50 @@ describe("authority_hash disclosure on Mission Status Responses (@spec status#mi
         lifecycleClientGrants: { "some-client": { grants: [MISSION_STATUS_SCOPE], disclose: ["audit"] } },
       }),
     ).rejects.toThrow(/unknown disclosure privilege audit/);
+  });
+});
+
+describe("authority_hash at a lifecycle confirmation where the deployment serves no Status capability (@spec status#mission-status-response, D1463)", () => {
+  const STATUS_OFF_PORT = 15960;
+  const STATUS_OFF_ISSUER = `http://localhost:${STATUS_OFF_PORT}`;
+  let statusOff: BuiltAs;
+  let statusOffServer: Server;
+  let statusOffAuditor: LifecycleTestClient;
+
+  beforeAll(async () => {
+    statusOffAuditor = await newLifecycleClient("ahd-status-off-auditor");
+    statusOff = await buildAuthorizationServer({
+      issuer: STATUS_OFF_ISSUER,
+      capabilities: new Set(ALL_PROVIDER_CAPABILITIES.filter((c) => c !== "status")),
+      testClients: [statusOffAuditor.metadata],
+      lifecycleClientGrants: {
+        [statusOffAuditor.clientId]: { grants: [MISSION_STATUS_SCOPE, MISSION_LIFECYCLE_SCOPE], disclose: ["provenance"] },
+      },
+    });
+    statusOffServer = statusOff.provider.listen(STATUS_OFF_PORT);
+    await new Promise<void>((r) => statusOffServer.once("listening", () => r()));
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((r) => statusOffServer.close(() => r()));
+  });
+
+  it("omits authority_hash from the confirmation to a client holding the mission_status grant and the provenance privilege, since the deployment's Status capability is off; the suspend itself takes effect", async () => {
+    expect(statusOff.capabilities?.has("status")).toBe(false);
+    const m = statusOff.kernel.approve({
+      intent: validateMissionIntent(
+        JSON.stringify({ goal: "Read Acme invoices", target_resources: [CANONICAL_RESOURCE], expires_at: FIXTURE_EXPIRES_AT }),
+      ),
+      proposedAuthority: [{ type: "mission_resource_access", resource: CANONICAL_RESOURCE, actions: ["payments:invoice.read"] }],
+      subject: { iss: STATUS_OFF_ISSUER, sub: "alice" },
+      approver: { iss: STATUS_OFF_ISSUER, sub: "bob" },
+      clientId: MISSION_CLIENT,
+      approvalEventId: "apev-authority-hash-status-off",
+    });
+    const answer = await lifecycleRequest(STATUS_OFF_ISSUER, statusOffAuditor, { mission_id: m.id, operation: "suspend", nonce: nonce() });
+    const mission = missionOf(answer);
+    expect(mission.state).toBe("suspended");
+    expect(statusOff.kernel.get(m.id)?.state).toBe("suspended");
+    expect(Object.hasOwn(mission, "authority_hash")).toBe(false);
   });
 });

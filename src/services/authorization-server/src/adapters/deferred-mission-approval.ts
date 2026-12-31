@@ -64,8 +64,10 @@ import {
   type AdapterOptions,
   audienceCarriedEntries,
   clientProposalParam,
-  lifecycleMissionError,
-  MissionGrantError,
+  firstIssuanceConfirmations,
+  inactiveMissionRefusal,
+  mintLineageRefreshToken,
+  missionGrantExp,
   newResourceServer,
   resourceServerInfoFor,
   SCOPE_DECIDED_AT_SAVE,
@@ -427,7 +429,12 @@ async function redeemDeferredCode(
   if (redirectUri !== staged.redirect_uri) throw new errors.InvalidGrant("authorization code redirect_uri mismatch");
   if (!pkceS256Matches(params.code_verifier, staged.code_challenge)) throw new errors.InvalidGrant("PKCE verification failed");
   const proofJws = ctx.get("DPoP");
-  if (!proofJws) throw new errors.InvalidRequest("a deferred Mission approval requires a DPoP proof");
+  // D1419 (5), D1478: a missing required proof is a failed proof, answered
+  // as the exchange and handoff legs answer it.
+  if (!proofJws) {
+    refuseTokenEndpointProof(ctx, { description: "a deferred Mission approval requires a DPoP proof" });
+    return;
+  }
   const verified = await verifyTokenEndpointDpop(opts, proofJws);
   if (!verified.ok) {
     refuseTokenEndpointProof(ctx, verified);
@@ -436,14 +443,14 @@ async function redeemDeferredCode(
   if (staged.dpop_jkt !== null && staged.dpop_jkt !== verified.proof.jkt) {
     throw new errors.InvalidGrant("DPoP proof key thumbprint does not match dpop_jkt");
   }
-  const replayed = (): Error => {
+  const replayed = async (): Promise<Error> => {
     // RFC 6749 Section 4.1.2: a code used twice is refused, and what it was
     // first redeemed for is revoked where possible.
     const first = codes.get(staged.code)?.deferral_code;
-    if (first) store.cancel(first, clientId);
+    if (first && store.cancel(first, clientId)) await removeEndedMissionGrant(ctx.oidc.provider, store, first);
     return new errors.InvalidGrant("authorization code already used");
   };
-  if (staged.deferral_code !== null) throw replayed();
+  if (staged.deferral_code !== null) throw await replayed();
   // The one audience the delivery will serve; a selection the pending
   // request cannot honor is refused here, consuming nothing.
   let resource: string | undefined;
@@ -457,7 +464,7 @@ async function redeemDeferredCode(
   try {
     pending = codes.openOnce(staged, verified.proof.jkt, resource);
   } catch (e) {
-    if (e instanceof CodeAlreadyRedeemed) throw replayed();
+    if (e instanceof CodeAlreadyRedeemed) throw await replayed();
     if (e instanceof MissionApprovalDeferralError && e.code === "queue_full") {
       // @spec deferred-approval#queue-pressure: refused until the queue
       // drains; the code is not consumed, so a retry may succeed.
@@ -498,7 +505,11 @@ export async function pollMissionApprovalDeferral(
   code: string,
 ): Promise<void> {
   const proofJws = ctx.get("DPoP");
-  if (!proofJws) throw new errors.InvalidRequest("DPoP proof JWT required");
+  // D1419 (5), D1478: a missing required proof is a failed proof.
+  if (!proofJws) {
+    refuseTokenEndpointProof(ctx, { description: "DPoP proof JWT required" });
+    return;
+  }
   const verified = await verifyTokenEndpointDpop(opts, proofJws);
   if (!verified.ok) {
     refuseTokenEndpointProof(ctx, verified);
@@ -520,7 +531,7 @@ export async function pollMissionApprovalDeferral(
         // a Mission revoked between the approval decision and the resolving
         // poll yields no token, refused as issuance gating refuses any grant
         // other than a Token Exchange, with the Mission's own mission_error.
-        throw new MissionGrantError("mission is not active", lifecycleMissionError(r.observed));
+        throw inactiveMissionRefusal("mission is not active", r.observed);
       case "invalid_dpop_proof":
         // DTR -00 Section 10.1 (#1357): the opening client under another key;
         // the deferral stays redeemable under its own.
@@ -530,18 +541,27 @@ export async function pollMissionApprovalDeferral(
         throw new errors.InvalidGrant("unknown or already-redeemed deferral_code");
     }
   }
-  // The approval is redeemed only once the credential exists: a failure
-  // before then (a token store fault, say) releases the claim, so a later
-  // poll delivers; a claim another poll settled first sends nothing.
+  // The approval is redeemed only once the credentials exist: a failure
+  // before then (a token store fault, say, or a refusal at the save-time
+  // gate) releases the claim, so a later poll delivers a fresh access token
+  // and refresh token of the same lineage, revoking none; a claim another
+  // poll settled first sends nothing. The approval is delivered once: a poll
+  // after the delivery is refused invalid_grant.
   let body: Record<string, unknown>;
   try {
     body = await mintMissionToken(opts, provider, ctx, r.mission, verified.proof.jkt, r.resource);
   } catch (e) {
     store.releaseDelivery(code, r.delivery);
+    // A mint the save-time gate refused because the Mission ended meanwhile
+    // may have bound its grant to the ended Mission.
+    await removeEndedMissionGrant(provider, store, code);
     throw e;
   }
   const settled = store.confirmDelivery(code, r.delivery);
-  if (settled === "cancelled") throw new errors.AccessDenied();
+  if (settled === "cancelled") {
+    await removeEndedMissionGrant(provider, store, code);
+    throw new errors.AccessDenied();
+  }
   if (settled === "superseded") throw new errors.InvalidGrant("unknown or already-redeemed deferral_code");
   ctx.status = 200;
   ctx.body = body;
@@ -553,12 +573,19 @@ export async function pollMissionApprovalDeferral(
  * token the resolving poll returns, and the response body; the caller sends
  * it only once its delivery claim confirms. The Mission's provider grant is
  * bound on first delivery (compare-and-set, so one grant however many polls
- * race). The token carries the Mission's effective Authority Set, is bound to
+ * race), and lives as long as the Mission (missionGrantExp; #2095, D1379).
+ * The token carries the Mission's effective Authority Set, is bound to
  * the poll's DPoP key, and never outlives the Mission; the response carries
- * `mission_id` and `mission_expires_at` from the committed record. Its
- * audience is the resource the submission selected, as the authorization
- * code of a synchronous approval would carry it; with none, the first entry's
- * resource, as on the direct path.
+ * `mission_id` and `mission_expires_at` from the committed record, and the
+ * first-issuance confirmations. Its audience is the resource the submission
+ * selected, as the authorization code of a synchronous approval would carry
+ * it; with none, the first entry's resource, as on the direct path.
+ *
+ * @spec mission-base#token-response (#2095, owner ruling D1379 (1)): the
+ * delivery starts the Mission's own grant lineage, so it carries a refresh
+ * token of the Mission's grant ({@link mintLineageRefreshToken}), minted
+ * once the gated and counted access token is saved: a refusal at the
+ * save-time gate mints none.
  */
 async function mintMissionToken(
   opts: AdapterOptions,
@@ -575,7 +602,11 @@ async function mintMissionToken(
   if (record.grant_id) {
     grantId = record.grant_id;
   } else {
-    const grant = new provider.Grant({ accountId: record.subject.sub, clientId: record.client_id });
+    const grant = new provider.Grant({
+      accountId: record.subject.sub,
+      clientId: record.client_id,
+      exp: missionGrantExp(record.expires_at),
+    } as never);
     for (const entry of effective) (grant as unknown as { addRar: (d: unknown) => void }).addRar(entry);
     grantId = kernel.bindFirstGrant(record.id, await grant.save());
   }
@@ -600,14 +631,25 @@ async function mintMissionToken(
   at.jkt = jkt;
   ctx.oidc.entity("AccessToken", at);
   const jwt = await at.save();
+  const refreshToken = await mintLineageRefreshToken(opts, provider, ctx, {
+    record,
+    grantId,
+    jkt,
+    gty: DEFERRED_GRANT_TYPE,
+    ...(at.scope ? { scope: at.scope } : {}),
+  });
   return {
     access_token: jwt,
     token_type: "DPoP",
     expires_in: at.expiration,
+    ...(refreshToken ? { refresh_token: refreshToken } : {}),
     ...(at.scope ? { scope: at.scope } : {}),
     authorization_details: carried,
     mission_id: record.id,
     mission_expires_at: record.expires_at,
+    // @spec mission-intent#confirming, mission-approval-ceremony#confirming:
+    // the resolving poll first issues tokens under the Mission.
+    ...firstIssuanceConfirmations(record),
   };
 }
 
@@ -626,7 +668,25 @@ export function cancelOnRevocation(store: MissionApprovalDeferralStore) {
     const token = (ctx.oidc.params as Record<string, unknown> | undefined)?.token;
     const clientId = ctx.oidc.client?.clientId;
     if (typeof token === "string" && token.startsWith(MISSION_APPROVAL_DEFERRAL_PREFIX) && clientId) {
-      store.cancel(token, clientId);
+      if (store.cancel(token, clientId)) await removeEndedMissionGrant(ctx.oidc.provider, store, token);
     }
   };
+}
+
+/**
+ * @spec deferred-approval#approved-pending (T-F3, D1460), mission-base#management:
+ * the Mission a winning cancellation ended keeps no provider Grant, as the
+ * Lifecycle endpoint and the record DELETE leave none, so a refresh under it
+ * fails structurally and not only by gating. Removing the Grant is cleanup:
+ * a failure leaves it, and the committed ending still refuses every token
+ * of the lineage.
+ */
+async function removeEndedMissionGrant(provider: Provider, store: MissionApprovalDeferralStore, code: string): Promise<void> {
+  const grantId = store.endedMissionGrant(code);
+  if (!grantId) return;
+  try {
+    await (await provider.Grant.find(grantId))?.destroy();
+  } catch {
+    // The committed ending answers for the lineage.
+  }
 }

@@ -44,6 +44,8 @@ import {
   type BuiltAs,
 } from "../src/index.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
+import { nestedPastStrictReader, withRawBrackets } from "./nested-json.helper.js";
+import { roundedIntegersByEntry } from "../src/kernel/intent.js";
 
 const PORT = 14460;
 const ISSUER = `http://localhost:${PORT}`;
@@ -626,6 +628,98 @@ describe("requested authority the deferral initiation cannot establish as a subs
   });
 });
 
+describe("a delegation limit requested on the deferral initiation is read as at creation (@spec resource-access#entry-validation, child-delegation#fanout, #2096, D1404)", () => {
+  // The deferred token carries the requested entries as submitted, so a
+  // requested delegation limit is the client's, refused as at creation.
+  type Body = { error?: string; error_description?: string; deferral_code?: string; access_token?: string };
+  type Limit = "max_depth" | "max_children" | "max_child_depth";
+  const REFUSAL: Record<Limit, string> = {
+    max_depth: "delegation.max_depth must be a non-negative integer",
+    max_children: "delegation.children.max_children must be a positive integer",
+    max_child_depth: "delegation.children.max_child_depth must be a positive integer",
+  };
+  const ROUNDED = ["1.0000000000000001", "0.99999999999999999"];
+  const REFUSED: Record<Limit, string[]> = {
+    max_depth: ["-1", "1.5", "9007199254740992", ...ROUNDED],
+    max_children: ["0", "-0", "0.0", "-1", "1.5", "9007199254740992", ...ROUNDED],
+    max_child_depth: ["0", "-1", "1.5", "9007199254740992", ...ROUNDED],
+  };
+  const deferralRows = (): number =>
+    (as.deferrals.db.prepare("SELECT COUNT(*) AS n FROM deferrals").get() as { n: number }).n;
+  /** The `requested` array for `mission`'s invoice read, with `member` written as `text`. */
+  const requestedWith = (mission: string, member: Limit, text: string): string => {
+    const entries = (as.kernel.get(mission) as { authority_set: AuthorityEntry[] }).authority_set
+      .filter((e) => e.actions.includes("payments:invoice.read"))
+      .map((e) => {
+        const d = structuredClone(e.delegation) as Record<string, unknown>;
+        (member === "max_depth" ? d : (d.children as Record<string, unknown>))[member] = 7777777;
+        return { ...e, actions: ["payments:invoice.read"], delegation: d };
+      });
+    const out = JSON.stringify(entries);
+    expect(out.split("7777777"), "one entry carries the delegation").toHaveLength(2);
+    return out.replace("7777777", text);
+  };
+  const initiateText = (mission: string, requested: string): Promise<Response> =>
+    tokenRequest({
+      grant_type: DEFERRED_GRANT_TYPE,
+      deferred_authorization: `{"mission_id":${JSON.stringify(mission)},"requested":${requested}}`,
+    });
+
+  it("refuses a requested max_depth, max_children or max_child_depth that is not a safe integer written as an integer at its floor, client-supplied zeros included, with invalid_authorization_details naming it (2^53 by the subset check), opening no deferral; 1.0 and 1e0 open one", async () => {
+    for (const member of Object.keys(REFUSAL) as Limit[]) {
+      for (const text of REFUSED[member]) {
+        const label = `${member} ${text}`;
+        const rows = deferralRows();
+        const res = await initiateText(missionId, requestedWith(missionId, member, text));
+        const body = (await res.json()) as Body;
+        expect(res.status, `${label} ${JSON.stringify(body)}`).toBe(400);
+        expect(body.error, label).toBe("invalid_authorization_details");
+        // 2^53 exceeds the Mission's own limit, so the store's subset check,
+        // which runs before the limits are read, refuses it first.
+        expect(body.error_description, label).toBe(
+          text === "9007199254740992" ? "requested authority is not within the active Mission; use Expansion to widen" : REFUSAL[member],
+        );
+        expect(body.deferral_code, label).toBeUndefined();
+        expect(deferralRows(), label).toBe(rows);
+      }
+      for (const text of ["1.0", "1e0"]) {
+        const res = await initiateText(missionId, requestedWith(missionId, member, text));
+        const body = (await res.json()) as Body;
+        expect(res.status, `${member} ${text} ${JSON.stringify(body)}`).toBe(400);
+        expect(body.error, `${member} ${text}`).toBe("authorization_pending");
+        expect(body.deferral_code, `${member} ${text}`).toBeDefined();
+      }
+    }
+  });
+
+  it("a Mission that is not active answers invalid_grant before a requested limit is read, opening no deferral", async () => {
+    const own = await issueBaseMissionToken();
+    const requested = requestedWith(own.missionId, "max_children", "0");
+    as.kernel.transition(own.missionId, "suspend");
+    const rows = deferralRows();
+    const res = await initiateText(own.missionId, requested);
+    const body = (await res.json()) as Body;
+    expect(res.status, JSON.stringify(body)).toBe(400);
+    expect(body.error).toBe("invalid_grant");
+    expect(body.deferral_code).toBeUndefined();
+    expect(deferralRows()).toBe(rows);
+  });
+
+  it("text the strict reader cannot read, an entry nested past its stack, is refused invalid_request as text that does not parse, opening no deferral", async () => {
+    const nested = `{"mission_id":${JSON.stringify(missionId)},"requested":${nestedPastStrictReader(requestedWith(missionId, "max_depth", ROUNDED[0]))}}`;
+    expect(() => JSON.parse(nested), "JSON.parse reads it").not.toThrow();
+    expect(roundedIntegersByEntry(nested, ["requested"]), "the strict reader does not").toBeUndefined();
+    const rows = deferralRows();
+    const res = await withRawBrackets(() => tokenRequest({ grant_type: DEFERRED_GRANT_TYPE, deferred_authorization: nested }));
+    const body = (await res.json()) as Body;
+    expect(res.status, JSON.stringify(body)).toBe(400);
+    expect(body.error).toBe("invalid_request");
+    expect(body.error_description).toBe("deferred_authorization must be a JSON object");
+    expect(body.deferral_code).toBeUndefined();
+    expect(deferralRows()).toBe(rows);
+  });
+});
+
 describe("requested delegate matchers on the deferral initiation (@spec resource-access#matching-allowed-delegates, #1373)", () => {
   // The deferred token carries the requested entries as submitted, and the
   // subset check reads a delegate matcher's `sub` and `sub_profile` only, so a
@@ -890,7 +984,7 @@ describe("the AROP deferral is bound to the Mission's client and the opening key
 });
 
 describe("the release fence on the AROP deferral's deferred grant (@spec mission#issuance-gating, #250)", () => {
-  it("AROP deferral: a poll whose Mission is revoked after the save-time gate and the signature is refused invalid_grant with mission_error revoked and no token member, and the redeemed deferral_code is spent", async () => {
+  it("AROP deferral: a poll whose Mission is revoked after the save-time gate and the signature is refused access_denied with mission_error revoked and no token member, and the redeemed deferral_code is spent", async () => {
     // A Mission of its own: the file's shared base Mission stays active.
     const own = await issueBaseMissionToken();
     const base = (as.kernel.get(own.missionId) as { authority_set: AuthorityEntry[] }).authority_set;
@@ -915,19 +1009,19 @@ describe("the release fence on the AROP deferral's deferred grant (@spec mission
     }
     expect(committed.missionId()).toBe(own.missionId);
     expect(as.kernel.get(own.missionId)?.termination?.reason).toBe("revoked");
-    expectFenceRefusal({ status: res.status, body: (await res.json()) as Record<string, unknown> }, "invalid_grant");
+    expectFenceRefusal({ status: res.status, body: (await res.json()) as Record<string, unknown> }, "access_denied");
 
     // The deferral was redeemed before the mint, so the refused poll spent it.
     const again = await poll(code);
     const againBody = (await again.json()) as { error?: string; access_token?: string };
     expect(again.status).toBe(400);
-    expect(againBody.error).toBe("invalid_grant");
+    expect(againBody.error).toBe("access_denied");
     expect(againBody.access_token).toBeUndefined();
   });
 });
 
 describe("the AROP deferred grant against a Mission that is not active (@spec mission#issuance-gating, #250)", () => {
-  type PollBody = { error?: string; mission_error?: string; access_token?: string };
+  type PollBody = { error?: string; mission_error?: string; mission_refusal?: string; access_token?: string };
   /** A deferral for invoice.read on a Mission of its own (the shared base Mission stays active); approved when `approve` is set. */
   const openOn = async (approve: boolean): Promise<{ id: string; code: string }> => {
     const own = await issueBaseMissionToken();
@@ -953,14 +1047,15 @@ describe("the AROP deferred grant against a Mission that is not active (@spec mi
   it.each([
     ["revoked", "revoke"],
     ["suspended", "suspend"],
-  ] as const)("an approved deferral whose Mission is %s before the poll is refused invalid_grant with that mission_error, issuing nothing and counting nothing", async (state, op) => {
+  ] as const)("an approved deferral whose Mission is %s before the poll is refused, access_denied with mission_error once revoked and authorization_pending with mission_refusal while suspended, issuing nothing and counting nothing", async (state, op) => {
     const { id, code } = await openOn(true);
     const before = count(id);
     as.kernel.transition(id, op);
     const r = await pollBody(code);
     expect(r.status, JSON.stringify(r.body)).toBe(400);
-    expect(r.body.error).toBe("invalid_grant");
-    expect(r.body.mission_error).toBe(state);
+    expect(r.body.error).toBe(state === "suspended" ? "authorization_pending" : "access_denied");
+    expect(r.body.mission_error).toBe(state === "suspended" ? undefined : state);
+    expect(r.body.mission_refusal).toBe(state === "suspended" ? state : undefined);
     expect(r.body.access_token).toBeUndefined();
     expect(count(id)).toBe(before);
   });
@@ -969,7 +1064,7 @@ describe("the AROP deferred grant against a Mission that is not active (@spec mi
     const { id, code } = await openOn(true);
     const before = count(id);
     as.kernel.transition(id, "suspend");
-    expect((await pollBody(code)).body.error).toBe("invalid_grant");
+    expect((await pollBody(code)).body.error).toBe("authorization_pending");
     as.kernel.transition(id, "resume");
     const r = await pollBody(code);
     expect(r.status, JSON.stringify(r.body)).toBe(200);
@@ -985,15 +1080,16 @@ describe("the AROP deferred grant against a Mission that is not active (@spec mi
     as.kernel.transition(id, op);
     const r = await pollBody(code);
     expect(r.status, JSON.stringify(r.body)).toBe(400);
-    expect(r.body.error).toBe("invalid_grant");
-    expect(r.body.mission_error).toBe(state);
+    expect(r.body.error).toBe(state === "suspended" ? "authorization_pending" : "access_denied");
+    expect(r.body.mission_error).toBe(state === "suspended" ? undefined : state);
+    expect(r.body.mission_refusal).toBe(state === "suspended" ? state : undefined);
     expect(r.body.access_token).toBeUndefined();
   });
 
   it("a pending deferral refused under a suspended Mission pends again after resume", async () => {
     const { id, code } = await openOn(false);
     as.kernel.transition(id, "suspend");
-    expect((await pollBody(code)).body.error).toBe("invalid_grant");
+    expect((await pollBody(code)).body.error).toBe("authorization_pending");
     as.kernel.transition(id, "resume");
     const r = await pollBody(code);
     expect(r.status, JSON.stringify(r.body)).toBe(400);
@@ -1012,7 +1108,7 @@ describe("the AROP deferral initiation on a Mission that is not active (@spec mi
   type Body = {
     error?: string;
     error_description?: string;
-    mission_error?: string;
+    mission_error?: string; mission_refusal?: string;
     deferral_code?: string;
     access_token?: string;
   };

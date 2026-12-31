@@ -7,11 +7,10 @@
  * of its own) is accepted in its place.
  *
  * One AS, built from a key ring this suite creates so it holds every role's
- * private key, serves the seven paths: the five that resolve their subject
+ * private key, serves the six paths: the four that resolve their subject
  * through `verifySubjectPossession` (child creation, Expansion, the Dispatch
- * Handoff, designation, the delegation handle) and the two that verify it
- * themselves (the delegated exchange, which redeems a designation, and the
- * async-delegation transport, which takes a delegation handle). Each path is
+ * Handoff, designation), the delegated exchange, which verifies its
+ * designation itself, and the narrowing exchange. Each path is
  * driven four ways, each from a fresh legitimate credential:
  *
  * - a real transaction token, minted by the transaction endpoint for a real
@@ -53,13 +52,14 @@ import {
 } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { floorApprovalHeaders, renderedRevision, TEST_APPROVAL_PRINCIPALS } from "./approval-fixture.js";
-import { delegationHandleParams } from "./delegation-handle.helper.js";
 import { confirmRing } from "./ring-confirm.helper.js";
 import {
   ACCESS_TOKEN_TOKEN_TYPE,
   JWT_TOKEN_TYPE,
   TOKEN_EXCHANGE_GRANT_TYPE,
 } from "../src/adapters/continuation-grant.js";
+import { DISPATCH_HANDOFF_TOKEN_TYPE } from "../src/adapters/dispatch-handoff.js";
+import { DESIGNATION_TOKEN_TYPE } from "../src/adapters/delegation-exchange.js";
 import { MISSION_DISPATCH_GRANT_TYPE } from "../src/adapters/provider.js";
 import {
   activateSigningKeyGeneration,
@@ -78,6 +78,7 @@ import {
 } from "../src/index.js";
 import { type AsSigningKeys, loadSigningKeyRing } from "../src/kernel/signing-key-ring.js";
 import { FIXTURE_EXPIRES_AT } from "./relative-expiry.helper.js";
+import { actorClients } from "./actor-profiles.helper.js";
 
 const PORT = 14610;
 const ISSUER = `http://localhost:${PORT}`;
@@ -312,14 +313,7 @@ const exchange = (subjectToken: string, extra: Record<string, string>) => ({
 
 async function designation(): Promise<string> {
   const { accessToken } = await mission([delegable()]);
-  const answer = await token("ap-agent", presenter, exchange(accessToken, { requested_token_type: ACCESS_TOKEN_TOKEN_TYPE, audience: SUBAGENT }));
-  expect(answer.status, JSON.stringify(answer.body)).toBe(200);
-  return answer.body.access_token as string;
-}
-
-async function delegationHandle(): Promise<string> {
-  const { accessToken } = await mission([entry(["payments:invoice.read", "payments:remittance.send"])]);
-  const answer = await token("ap-agent", presenter, delegationHandleParams(accessToken, "ap-agent"));
+  const answer = await token("ap-agent", presenter, exchange(accessToken, { requested_token_type: DESIGNATION_TOKEN_TYPE, audience: SUBAGENT }));
   expect(answer.status, JSON.stringify(answer.body)).toBe(200);
   return answer.body.access_token as string;
 }
@@ -390,13 +384,13 @@ const PATHS: Path[] = [
   },
   {
     name: "the Dispatch Handoff",
-    refusal: "invalid_grant",
+    refusal: "invalid_request",
     legitimate: dispatchedInstance,
     send: (subjectToken) =>
-      token("ap-agent", presenter, exchange(subjectToken, { requested_token_type: JWT_TOKEN_TYPE, mission_dispatch_handoff: "true" })),
+      token("ap-agent", presenter, exchange(subjectToken, { requested_token_type: DISPATCH_HANDOFF_TOKEN_TYPE })),
     succeeded: ({ status, body }) => {
       expect(status, JSON.stringify(body)).toBe(200);
-      expect(body.issued_token_type).toBe(JWT_TOKEN_TYPE);
+      expect(body.issued_token_type).toBe(DISPATCH_HANDOFF_TOKEN_TYPE);
       // The handoff grant is signed under the access-token role's active generation (#831 B2).
       expect(decodeProtectedHeader(body.access_token as string).kid).toBe(ring.asToken.kid);
     },
@@ -406,20 +400,10 @@ const PATHS: Path[] = [
     refusal: "invalid_request",
     legitimate: async () => (await mission([delegable()])).accessToken,
     send: (subjectToken) =>
-      token("ap-agent", presenter, exchange(subjectToken, { requested_token_type: ACCESS_TOKEN_TOKEN_TYPE, audience: SUBAGENT })),
+      token("ap-agent", presenter, exchange(subjectToken, { requested_token_type: DESIGNATION_TOKEN_TYPE, audience: SUBAGENT })),
     succeeded: ({ status, body }) => {
       expect(status, JSON.stringify(body)).toBe(200);
       expect(body.token_type).toBe("N_A");
-    },
-  },
-  {
-    name: "the delegation handle",
-    refusal: "invalid_request",
-    legitimate: async () => (await mission([entry(["payments:invoice.read", "payments:remittance.send"])])).accessToken,
-    send: (subjectToken) => token("ap-agent", presenter, delegationHandleParams(subjectToken, "ap-agent")),
-    succeeded: ({ status, body }) => {
-      expect(status, JSON.stringify(body)).toBe(200);
-      expect(decodeJwt(body.access_token as string).aud).toBe("ap-agent");
     },
   },
   {
@@ -427,31 +411,32 @@ const PATHS: Path[] = [
     refusal: "invalid_request",
     legitimate: designation,
     send: (subjectToken) =>
-      token(SUBAGENT, subagentDpop, exchange(subjectToken, { requested_token_type: ACCESS_TOKEN_TOKEN_TYPE, resource: RESOURCE })),
+      token(SUBAGENT, subagentDpop, exchange(subjectToken, { subject_token_type: DESIGNATION_TOKEN_TYPE, requested_token_type: ACCESS_TOKEN_TOKEN_TYPE, resource: RESOURCE })),
     succeeded: ({ status, body }) => {
       expect(status, JSON.stringify(body)).toBe(200);
       expect(decodeJwt(body.access_token as string).client_id).toBe(SUBAGENT);
     },
   },
   {
-    name: "the async-delegation transport (a delegation handle)",
+    // @spec mission-base#exchange (#2095): the base's narrowing exchange.
+    name: "the narrowing exchange",
     refusal: "invalid_request",
-    legitimate: delegationHandle,
+    legitimate: async () => (await mission([entry(["payments:invoice.read", "payments:remittance.send"])])).accessToken,
     send: (subjectToken) =>
-      token("ap-agent", presenter, {
-        grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-        request_refresh_token: "true",
-        subject_token: subjectToken,
-        subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-        resource: RESOURCE,
-        creation_request_id: crypto.randomUUID(),
-        // Pinned as the grant is: the payments resource requires a reference,
-        // so a fresh approval records it (#249 C.3b, D989).
-        authorization_details: JSON.stringify([pinnedToCurrentContract(entry(["payments:invoice.read"]))]),
-      }),
+      token(
+        "ap-agent",
+        presenter,
+        exchange(subjectToken, {
+          requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+          resource: RESOURCE,
+          // Pinned as the grant is (#249 C.3b, D989).
+          authorization_details: JSON.stringify([pinnedToCurrentContract(entry(["payments:invoice.read"]))]),
+        }),
+      ),
     succeeded: ({ status, body }) => {
       expect(status, JSON.stringify(body)).toBe(200);
-      expect(typeof body.refresh_token).toBe("string");
+      expect(decodeJwt(body.access_token as string).aud).toBe(RESOURCE);
+      expect(body.refresh_token).toBeUndefined();
     },
   },
 ];
@@ -493,6 +478,9 @@ beforeAll(async () => {
     issuer: ISSUER,
     signingKeys: { ring: ringFile },
     capabilities: new Set([...ALL_PROVIDER_CAPABILITIES, "delegation"]),
+    // The actors a Child Mission and a template instance are created for,
+    // registered as clients issued refresh tokens (D1411).
+    testClients: actorClients("subagent-extractor", "agent-A1"),
     allowHeadlessAdjudication: true,
     serviceTokenPrincipals: TEST_APPROVAL_PRINCIPALS,
     approvalSessions: sessions,
@@ -584,7 +572,7 @@ async function childGrant(): Promise<string> {
 /** A Dispatch Handoff grant naming the sub-agent, from a real dispatched instance. */
 async function handoffGrant(): Promise<string> {
   const instance = await dispatchedInstance();
-  const answer = await token("ap-agent", presenter, exchange(instance, { requested_token_type: JWT_TOKEN_TYPE, mission_dispatch_handoff: "true" }));
+  const answer = await token("ap-agent", presenter, exchange(instance, { requested_token_type: DISPATCH_HANDOFF_TOKEN_TYPE }));
   expect(answer.status, JSON.stringify(answer.body)).toBe(200);
   return answer.body.access_token as string;
 }

@@ -149,6 +149,70 @@ export interface Termination {
 export type LifecycleOperation = "revoke" | "suspend" | "resume" | "complete";
 
 /**
+ * @spec status#lifecycle-authorization, mission-base#management (D1478 K5),
+ * mission-base#lifecycle (D1480 KF1, KF3): the party whose request commits a
+ * transition: a client authenticated at the Lifecycle endpoint, at the RFC
+ * 7009 revocation endpoint or by an endpoint token at the record `DELETE`; a
+ * record operator; a service principal; a public client's token holder,
+ * named by the token's client identifier with no authentication claimed
+ * (`token-holder`); or the verified source of a protected event
+ * (`event-source`).
+ */
+export interface TransitionActingParty {
+  id: string;
+  kind: "client" | "operator" | "service-principal" | "token-holder" | "event-source";
+}
+
+/**
+ * The operation a {@link TransitionAttribution} records: a Lifecycle
+ * operation, a record `DELETE` (`revoke`), an RFC 7009 revocation that ends
+ * the Mission (`token-revocation`), the AS's own end of a lineage whose
+ * credential was reused (`revoke`, cause `reuse`), or, as reference audit
+ * policy beyond the Status requirement (D1480 KF3), a `discharge`, a
+ * `contain` and a predecessor's supersession (`supersede`).
+ */
+export type AttributedOperation = LifecycleOperation | "token-revocation" | "discharge" | "contain" | "supersede";
+
+/**
+ * @spec status#lifecycle-authorization, mission-base#management (D1478 K5),
+ * mission-base#lifecycle (D1480): the kernel's internal record of who or what
+ * committed one transition, written in the transaction that commits it and
+ * never disclosed by any response. A requested transition records its acting
+ * party, and a supersession also the party accountable for the approval
+ * decision (`authorizedBy`); a scheduled one records that the schedule
+ * applied it, and the party that committed the schedule as the one that
+ * authorized it; a lineage the AS ended on detecting credential reuse
+ * records `reuse`. Expiry needs no row: the termination records its
+ * authoritative deadline.
+ */
+export type TransitionAttribution = {
+  /** The state version the transition committed. */
+  version: number;
+  operation: AttributedOperation;
+  committedAt: string;
+} & (
+  | { cause: "request"; actingParty: TransitionActingParty; authorizedBy?: string }
+  | { cause: "schedule"; authorizedBy: string }
+  | { cause: "reuse" }
+);
+
+/** One attribution as a commit supplies it ({@link TransitionAttribution} without its version and time). */
+export type AttributionInput =
+  | { cause: "request"; operation: AttributedOperation; actingParty: TransitionActingParty; authorizedBy?: string }
+  | { cause: "schedule"; operation: LifecycleOperation; authorizedBy: string }
+  | { cause: "reuse"; operation: "revoke" };
+
+/**
+ * @spec mission-base#lifecycle (D1480 KF1): the source of a lineage
+ * revocation, staged with the request ({@link requestLineageRevocation}) and
+ * recorded when its `revoked` transition commits: an RFC 7009 revocation by
+ * its client or token holder, or the AS's detection of credential reuse.
+ */
+export type LineageRevocationSource =
+  | { cause: "request"; operation: "token-revocation"; actingParty: TransitionActingParty }
+  | { cause: "reuse"; operation: "revoke" };
+
+/**
  * @spec status#mission-lifecycle-endpoint ("Operations"), status#lifecycle-authorization:
  * a `suspend`'s schedule as the request that commits it supplies it: the
  * deadline, the transition applied when it passes, and the committing party
@@ -611,6 +675,27 @@ export interface ApprovalBasisGovernedPolicy {
   };
 }
 
+/**
+ * @spec approval-ceremony#record (#2095): `acr` and `auth_time` (seconds since
+ * the epoch) are required, and `amr` is present only where the approval
+ * surface supplies the methods.
+ */
+export interface ApproverAuthentication {
+  acr: string;
+  auth_time: number;
+  amr?: string[];
+}
+
+/** @spec approval-ceremony#record (#2095): a well-formed stored value. */
+export function isApproverAuthentication(value: unknown): value is ApproverAuthentication {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  return typeof v.acr === "string" && v.acr.length > 0 &&
+    Number.isSafeInteger(v.auth_time) && (v.auth_time as number) >= 0 &&
+    (v.amr === undefined || (Array.isArray(v.amr) && v.amr.every((m) => typeof m === "string" && m.length > 0))) &&
+    Object.keys(v).every((k) => k === "acr" || k === "auth_time" || k === "amr");
+}
+
 /** @spec mission#mission-record */
 export interface MissionRecord {
   id: string;
@@ -625,13 +710,23 @@ export interface MissionRecord {
    * outside it. With `state`, the record's only mutable member.
    */
   termination?: Termination;
-  intent: MissionIntent;
+  /**
+   * @spec intent#record, mission-base#requesting (#2095, D1415): the Mission
+   * Intent extension's member, present exactly when the client submitted a
+   * Mission Intent. A base-only Mission records none, and nothing synthesizes
+   * one. An Intent-bound path reads it through `kernel/intent-extension.ts`,
+   * which refuses a record without one.
+   */
+  intent?: MissionIntent;
   /**
    * @spec mission#mission-record — the `authorization_details` array the
    * client submitted as its authority proposal
    * (@spec mission#authority-proposal), recorded exactly as submitted.
    * Present iff a proposal was submitted; a Mission derived in template mode
-   * records none.
+   * records none. @spec derivation#record, mission-base#disclosure (#2095,
+   * D1417 call 2): internal proposal state on every configuration; no read
+   * projects it (`recordReadBody`), and its `proposal_hash` is disclosed
+   * only where Derivation is implemented.
    */
   proposed_authority?: AuthorityEntry[];
   authority_set: AuthorityEntry[];
@@ -688,7 +783,8 @@ export interface MissionRecord {
    * @spec mission#record-content-members, mission#integrity-anchors (#1917,
    * D1061): OPTIONAL with an implied value, the `mission-intent` anchor over
    * the retained `intent` under `iss` = `issuer`. Absent when the deployment
-   * does not persist it (`KernelOptions.recordAnchors: false`). Read it only
+   * does not persist it (`KernelOptions.recordAnchors: false`), and always
+   * absent, with no implied value, on a record without `intent`. Read it only
    * through `resolvedAnchors(record)`, which computes the implied value and
    * refuses a recorded value that differs from it.
    */
@@ -722,6 +818,21 @@ export interface MissionRecord {
   submission_evidence?: IntentSubmissionEvidenceFact[];
   subject: { iss: string; sub: string };
   /**
+   * @spec approval-ceremony#record, approval-ceremony#principals (#2095): the
+   * one accountable Approver, equal to `subject` for self-approval. The store
+   * keeps it once, as `approval_basis.consent_principal`, and every record it
+   * reads carries it here; a writer need not set it.
+   */
+  approver?: { iss: string; sub: string };
+  /**
+   * @spec approval-ceremony#record, approval-ceremony#authentication (#2095):
+   * the Approver's achieved authentication at the approval, as the approval
+   * surface that resolved it verified it, never anything the client sent.
+   * Fixed at creation and never updated. Absent where the creating path relied
+   * on no authenticated ceremony this server retains.
+   */
+  approver_authentication?: ApproverAuthentication;
+  /**
    * @spec mission#record-principal-members: fixed at creation, immutable. The
    * Approver is `approval_basis.consent_principal`; see {@link ApprovalBasis}.
    */
@@ -737,6 +848,15 @@ export interface MissionRecord {
   authority_source: RecordedAuthoritySource;
   client_id: string;
   policy_version: string;
+  /**
+   * The approval decision's internal transaction identifier: the store's key
+   * for the decision's idempotency, reservations and outcome replay, kept on
+   * every record. @spec commitments#approval-event, mission-base#disclosure
+   * (#2095, D1417 call 2): it is Commitments' `approval_event_id` only where
+   * Commitments is implemented, and a read projects it only through
+   * `recordReadBody` (adapters/mission-record.ts), never under the base-only
+   * configuration.
+   */
   approval_event_id: string;
   created_at: string;
   expires_at: string;
@@ -1026,10 +1146,11 @@ export function isActivatingCommit(
  * @spec mission#the-mission-claim (#702) — the baseline token projection of
  * the record is exactly `{id, issuer}`; they identify the Mission and carry
  * no authority of their own. `authority_hash`, `expires_at`, and
- * `approval_basis` are NOT part of the baseline claim — they are added only
+ * `approval_basis` are NOT part of the baseline claim: they are added only
  * by a companion profile that owns them as its own extension member (e.g.
- * child-delegation's `parent` ref, the attenuation/cross-domain/cross-org
- * lineage anchor, or issuance-grant), never inherited here. A caller that
+ * child-delegation's `parent` ref, or the attenuation chain's lineage
+ * anchor, the only token that carries `authority_hash`, @spec
+ * commitments#disclosure, #2095), never inherited here. A caller that
  * needs the Mission's remaining lifetime reads the token's own `exp`, or
  * introspects for the record's `expires_at` under the profile that requires
  * it.

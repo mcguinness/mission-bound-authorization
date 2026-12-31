@@ -111,6 +111,10 @@
 //                                create does not contain `mission`, unless it is listed in
 //                                GRANDFATHERED_WIRE_NAMES; or a grandfathered entry is no
 //                                longer declared (remove it)
+//   (ac) advertisement gate   - an authorization-server row a Mission metadata member needs
+//                                under the reference's checked-in claims (reference-claims.json)
+//                                is not tested, or those claims drift from the capabilities the
+//                                reference verifies (see scripts/check-advertisement-gate.mjs, D1438)
 
 import fs from "node:fs";
 import path from "node:path";
@@ -119,6 +123,7 @@ import { spawnSync, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { validateExternalPins } from "./check-external-pins.mjs";
 import { validateBundleManifests } from "./check-bundle-manifest.mjs";
+import { validateAdvertisementGate } from "./check-advertisement-gate.mjs";
 import {
   maturityDisplay,
   validateDraftsIndex,
@@ -209,7 +214,7 @@ export const GRANDFATHERED_WIRE_NAMES = new Set([
   // error name of RFC 6749 Section 4.1.2.1, registered only to add its
   // token-endpoint usage location. The name keeps its upstream spelling
   // (CONTRIBUTING, Wire Names Convention); this is not a new wire name.
-  "draft-mcguinness-oauth-mission-issuance-grant|OAuth Extensions Error|temporarily_unavailable",
+  "draft-mcguinness-oauth-mission|OAuth Extensions Error|temporarily_unavailable",
 ]);
 
 // `mission` as a distinct name component: bounded by a non-alphanumeric
@@ -989,6 +994,10 @@ function main() {
   // against the external pin registry, chained the same way as (j). Rejects
   // the check if a bundle consumes a "pending" registry entry.
   for (const e of validateBundleManifests(ROOT)) fail("bundle-manifest", e);
+
+  // (ac) Advertisement gate: the reference's checked-in claims, Token
+  // Exchange's included, and every row they make applicable (D1438).
+  for (const e of validateAdvertisementGate(ROOT).errors) fail("advertisement-gate", e);
 
   // (l) Generated index: DRAFTS.md's marker block must be what the manifest
   // renders today, and every spec_maturity value must have a display word

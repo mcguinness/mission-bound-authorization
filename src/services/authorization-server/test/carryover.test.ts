@@ -52,6 +52,7 @@ import {
   verifyCarryoverEvidence,
 } from "../src/index.js";
 import { aiAgents } from "./actor-profiles.helper.js";
+import { SwitchableRenewal } from "./renewal-forms.helper.js";
 import { testAuthoritySourceCatalog } from "./authority-source.helper.js";
 import { FIXTURE_EXPIRES_AT, LATER_EXPIRES_AT } from "./relative-expiry.helper.js";
 
@@ -102,6 +103,8 @@ const mkKernel = (
     onCommit?: (c: LifecycleCommit) => void;
     reconciliation?: { mappings?: Record<string, string> };
     entryAudiences?: () => readonly string[];
+    renewal?: SwitchableRenewal;
+    now?: () => Date;
   } = {},
 ): MissionKernel =>
   new MissionKernel({
@@ -114,11 +117,12 @@ const mkKernel = (
     ),
     statusKey: key,
     statusKid: "as-status",
-    now: () => clock,
+    now: over.now ?? (() => clock),
     actorProfiles: ACTORS,
     ...(over.file ? { store: { file: over.file } } : {}),
     ...(over.reconciliation ? { authoritySourceReconciliation: over.reconciliation } : {}),
     ...(over.entryAudiences ? { entryAudiences: over.entryAudiences } : {}),
+    ...(over.renewal ? { renewal: over.renewal.resolve } : {}),
     onLifecycleCommit: over.onCommit ?? ((c) => commits.push(c)),
   });
 
@@ -775,6 +779,47 @@ describe("Child Mission Carryover (@spec child-delegation#carryover)", () => {
     expect(redeem(run)).toEqual({ error: "access_denied" });
     expect(kernel.get(manifest.successor.mission_id)).toBeUndefined();
   });
+
+  it("cancels the plan's reservations when the deferral's own client cancels it, pending or approved, and never completes it; another client's cancellation changes nothing (@spec expansion#creation-reservation, D1460)", () => {
+    const states = (run: Run): string[] =>
+      (
+        run.store.db
+          .prepare(
+            "SELECT state FROM carryover_reservations WHERE plan_id = (SELECT carryover_plan_id FROM expansion_deferrals WHERE deferral_code = ?)",
+          )
+          .all(run.code) as Array<{ state: string }>
+      ).map((r) => r.state);
+    const approvedPred = approvePredecessor();
+    addChild(approvedPred.id, "child-a");
+    const approved = openApproved(approvedPred.id);
+    const manifest = manifestOf(approved);
+    expect(states(approved).length).toBeGreaterThan(0);
+    expect(approved.store.cancel(approved.code, "another-agent")).toBe(false);
+    expect(states(approved).every((s) => s === "held")).toBe(true);
+    expect(approved.store.cancel(approved.code, "parent-agent")).toBe(true);
+    expect(states(approved).every((s) => s === "cancelled")).toBe(true);
+    expect(redeem(approved)).toEqual({ error: "access_denied" });
+    expect(kernel.get(manifest.successor.mission_id)).toBeUndefined();
+
+    const pendingPred = approvePredecessor();
+    addChild(pendingPred.id, "child-b");
+    const store = new ExpansionDeferralStore(kernel, () => clock, config());
+    const opened = store.open({
+      predecessorId: pendingPred.id,
+      intent: widerIntent(),
+      proposedAuthority: widerProposal(),
+      clientId: "parent-agent",
+      jkt: "jkt-test",
+      creationRequestId: `crid-${seq++}`,
+    });
+    const pending: Run = { store, code: opened.deferral_code, approvalEventId: "" };
+    const held = states(pending);
+    expect(held.length).toBeGreaterThan(0);
+    expect(held.every((s) => s === "held")).toBe(true);
+    expect(store.cancel(pending.code, "parent-agent")).toBe(true);
+    expect(states(pending)).toEqual(held.map(() => "cancelled"));
+    expect(redeem(pending)).toEqual({ error: "access_denied" });
+  });
 });
 
 describe("Child Mission Carryover exclusion modes (@spec child-delegation#carryover-cas)", () => {
@@ -1213,6 +1258,66 @@ describe("Child Mission Carryover with the switch turned off (@spec child-delega
     const replacementId = manifest.entries[0]?.replacement?.replacement_id as string;
     expect(kernel.get(replacementId)?.state).toBe("active");
     expect(kernel.get(child.id)?.termination?.carried_to).toBe(replacementId);
+  });
+});
+
+describe("Child Mission Carryover decides each row by the shared ending precedence at one instant (@spec child-delegation#child-state, child-delegation#cascade, D1482)", () => {
+  it("a grandchild under a child whose own revocation fell due before completion ends at its parent's instant, with its parent as origin, whether completion or a read decides it first (child-delegation#child-state, D1482)", () => {
+    const start = Date.parse("2026-07-01T00:00:00Z");
+    const deadline = new Date(start + 20_000).toISOString();
+    for (const readFirst of [false, true]) {
+      clock = new Date(start);
+      kernel = mkKernel();
+      const pred = approvePredecessor();
+      const child = addChild(pred.id, "child-a");
+      const grandchild = addChild(child.id, "grandchild-a");
+      kernel.transition(child.id, "suspend", { schedule: { suspend_until: deadline, on_expiry: "revoke", committing_party: "svc:ops" } });
+      const run = openApproved(pred.id, { config: config({ exclusionPolicy: DISCLOSED }) });
+      clock = new Date(start + 30_000);
+      if (readFirst) kernel.currentRecord(grandchild.id);
+      const out = redeem(run);
+      expect("error" in out, `readFirst=${readFirst}`).toBe(false);
+      const childEnd = kernel.get(child.id) as MissionRecord;
+      expect(childEnd.termination, `readFirst=${readFirst}`).toEqual({ reason: "revoked", terminated_at: deadline, version: child.version + 2 });
+      expect(kernel.transitionAttributions(child.id).at(-1)).toMatchObject({ cause: "schedule", authorizedBy: "svc:ops" });
+      expect(kernel.get(grandchild.id)?.termination, `readFirst=${readFirst}`).toEqual({
+        reason: "parent_terminated",
+        terminated_at: deadline,
+        parent: child.id,
+        origin: child.id,
+        origin_reason: "revoked",
+        version: grandchild.version + 2,
+      });
+    }
+  });
+
+  it("one redemption is one decision: on a clock that advances at every reading, the successor, its replacement, the carried row, the predecessor's supersession and the evidence record one instant (D1482)", () => {
+    let t = Date.parse("2026-07-01T00:00:00Z");
+    let ticking = false;
+    kernel = mkKernel({
+      now: () => {
+        const d = new Date(t);
+        if (ticking) t += 1;
+        return d;
+      },
+    });
+    const pred = approvePredecessor();
+    const child = addChild(pred.id, "child-a");
+    const run = openApproved(pred.id);
+    const replacementId = manifestOf(run).entries[0]?.replacement?.replacement_id as string;
+    ticking = true;
+    const out = redeem(run) as { successor: MissionRecord; carryover: { evidence: { created_at: string } } };
+    ticking = false;
+    expect("error" in out).toBe(false);
+    const instants = [
+      out.successor.created_at,
+      kernel.get(replacementId)?.created_at,
+      kernel.get(child.id)?.termination?.terminated_at,
+      kernel.get(pred.id)?.termination?.terminated_at,
+      out.carryover.evidence.created_at,
+    ];
+    expect(instants.every((i) => typeof i === "string")).toBe(true);
+    expect(new Set(instants.map((i) => Date.parse(i as string))).size).toBe(1);
   });
 });
 
@@ -1889,5 +1994,61 @@ describe("a rendered carryover row whose record is gone (@spec child-delegation#
       expect(kernel.get(manifest.successor.mission_id), label).toBeUndefined();
       expect(kernel.get(pred.id)?.state, label).toBe("active");
     }
+  });
+});
+
+describe("an Expansion successor and a carryover replacement keep their predecessors' renewal constraints (@spec mission-base#creation-paths, mission-base#lineage, #2095, D1411)", () => {
+  /** A predecessor of parent-agent with one carried child of child-a, each created under `before`, its expansion approved. */
+  const setUp = (before: ConstructorParameters<typeof SwitchableRenewal>[0]) => {
+    const renewal = new SwitchableRenewal(before);
+    kernel = mkKernel({ renewal });
+    const pred = approvePredecessor();
+    const child = addChild(pred.id, "child-a");
+    const run = openApproved(pred.id);
+    const manifest = manifestOf(run);
+    const replacementId = manifest.entries.find((e) => e.child_id === child.id)?.replacement?.replacement_id as string;
+    return { renewal, pred, child, run, successorId: manifest.successor.mission_id, replacementId };
+  };
+
+  it("a successor and a replacement of none Missions are none, never refresh, even once their clients are issued refresh tokens; each records its own ending authorization (@spec mission-base#creation-paths, #2095, D1411)", () => {
+    const { renewal, pred, child, run, successorId, replacementId } = setUp({ "parent-agent": "none", "child-a": "none" });
+    expect(kernel.renewalOf(pred.id)?.form).toBe("none");
+    expect(kernel.renewalOf(child.id)?.form).toBe("none");
+    renewal.set({ "parent-agent": "refresh+ends", "child-a": "refresh+ends" });
+    const out = redeem(run);
+    expect("error" in out, JSON.stringify(out)).toBe(false);
+    expect(kernel.renewalOf(successorId)).toEqual({ form: "none", ending: { client_id: "parent-agent", breadth: "client-wide" } });
+    expect(kernel.renewalOf(replacementId)).toEqual({ form: "none", ending: { client_id: "child-a", breadth: "client-wide" } });
+  });
+
+  it("a successor of a none Mission whose client can no longer end it is refused: the completion answers unauthorized_client, and no successor or replacement exists (@spec mission-base#creation-paths, #2095, D1411)", () => {
+    const { renewal, pred, run, successorId, replacementId } = setUp({ "parent-agent": "none", "child-a": "refresh" });
+    renewal.set({ "parent-agent": "refresh", "child-a": "refresh" });
+    expect(redeem(run)).toEqual({ error: "unauthorized_client" });
+    expect(kernel.get(successorId)).toBeUndefined();
+    expect(kernel.get(replacementId)).toBeUndefined();
+    expect(kernel.get(pred.id)?.state).toBe("active");
+  });
+
+  it("a replacement of a none child whose client can no longer end it refuses the whole completion, though the successor of a refresh predecessor would be refresh (@spec mission-base#creation-paths, #2095, D1411)", () => {
+    const { renewal, pred, child, run, successorId, replacementId } = setUp({ "parent-agent": "refresh", "child-a": "none" });
+    renewal.set({ "parent-agent": "refresh", "child-a": "refresh" });
+    expect(redeem(run)).toEqual({ error: "unauthorized_client" });
+    expect(kernel.get(successorId)).toBeUndefined();
+    expect(kernel.get(replacementId)).toBeUndefined();
+    expect(kernel.get(child.id)?.state).toBe("active");
+    expect(kernel.get(pred.id)?.state).toBe("active");
+  });
+
+  it("a successor and a replacement of refresh Missions are evaluated for their clients now: none where the client is now issued no refresh tokens and can end them, refused where it can be given no form (@spec mission-base#creation-paths, #2095, D1411)", () => {
+    const first = setUp({ "parent-agent": "refresh", "child-a": "refresh" });
+    first.renewal.set({ "parent-agent": "none", "child-a": "none" });
+    expect("error" in redeem(first.run)).toBe(false);
+    expect(kernel.renewalOf(first.successorId)).toEqual({ form: "none", ending: { client_id: "parent-agent", breadth: "client-wide" } });
+    expect(kernel.renewalOf(first.replacementId)).toEqual({ form: "none", ending: { client_id: "child-a", breadth: "client-wide" } });
+    const second = setUp({ "parent-agent": "refresh", "child-a": "refresh" });
+    second.renewal.set({ "parent-agent": "neither", "child-a": "refresh" });
+    expect(redeem(second.run)).toEqual({ error: "unauthorized_client" });
+    expect(kernel.get(second.successorId)).toBeUndefined();
   });
 });

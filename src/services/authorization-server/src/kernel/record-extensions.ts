@@ -35,6 +35,8 @@ const RECOGNIZED: Record<keyof MissionRecord, true> = {
   proposal_hash: true,
   submission_evidence: true,
   subject: true,
+  approver: true,
+  approver_authentication: true,
   approval_basis: true,
   authority_source: true,
   client_id: true,

@@ -24,6 +24,7 @@
  * activation policy reference whose digest is verified before each creation.
  */
 
+import { actionsOf } from "@mission/core";
 import { type DelegateCandidate, delegatePermitted } from "./delegate-matcher.js";
 import { combineOrigins, type EligibilityOrigin, type RetainedOrigin } from "./eligibility-provenance.js";
 import type { AuthorityEntry, ChildFanoutControls } from "./types.js";
@@ -67,12 +68,17 @@ export function inheritChildActorOrigins(
   return entries.map((entry, i) => {
     const self = own[i] ?? null;
     if (childControls(entry) === undefined) return self;
+    // @spec mission#other-types (D1497 F4): an entry, or a reference, naming
+    // no action cannot be shown to fall within by action, so it resolves no
+    // reference: unresolved.
+    const named = actionsOf(entry);
     const within = references.filter(
       (r) =>
         childControls(r.entry) !== undefined &&
         r.entry.type === entry.type &&
         r.entry.resource === entry.resource &&
-        entry.actions.every((a) => r.entry.actions.includes(a)),
+        named !== undefined &&
+        named.every((a) => actionsOf(r.entry)?.includes(a) === true),
     );
     if (within.length === 0) return null;
     return combineOrigins(self, ...within.map((r) => r.origin));

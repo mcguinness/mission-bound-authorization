@@ -20,6 +20,7 @@
 
 import { randomBytes } from "node:crypto";
 import {
+  actionsOf,
   AAT_DEFAULT_PARAMS,
   AAT_DETAIL_TYPE,
   AAT_TYP,
@@ -137,7 +138,11 @@ function ceilingTools(
   const out = new Map<string, CeilingTool>();
   for (const entry of entries) {
     const keys = Object.keys(entry.constraints ?? {});
-    for (const action of entry.actions) {
+    // @spec mission#other-types (D1497 F4): an entry naming no action names
+    // no operation, so it maps to no tool.
+    const actions = actionsOf(entry);
+    if (actions === undefined) continue;
+    for (const action of actions) {
       const toolId = carriedToolId(entry, action);
       if (toolId === undefined) continue;
       const ops = operations(entry.resource, action);

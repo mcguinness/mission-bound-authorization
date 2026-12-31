@@ -35,11 +35,14 @@ import {
   compareAmounts,
   computeAnchor,
   containmentAtEntries,
+  containmentRemovalFor,
   type ContainmentSelector,
   intentHash,
   isSubsetSetIgnoringCapabilitySources,
   isValidAmount,
   type JsonValue,
+  actionsOf,
+  namesActions,
   parseRfc3339Instant,
   proposalHash,
   ResourceContractDeclarations,
@@ -51,6 +54,7 @@ import {
   type RegisteredActivationPolicy,
   verifiedActivationPolicy,
 } from "./activation-policy.js";
+import { isWriteBearing, isWriteBearingUnderRecordedWriteList, violatesWriteSeparation, type WriteClassification } from "./approval-floor.js";
 import { inheritCapabilitySources } from "./capability-binding.js";
 import { entryDigest } from "./discharge.js";
 import { restrictedSinceAdjudication } from "./expansion.js";
@@ -63,7 +67,7 @@ import {
   parseRetainedChildMaxima,
   type RetainedChildMaximum,
 } from "./standing-consent-limit.js";
-import { IntentError, validateAuthorityProposal } from "./intent.js";
+import { IntentError, refuseProposalNotIJson, validateAuthorityProposal } from "./intent.js";
 import type { MissionKernel } from "./kernel.js";
 import { newMissionId } from "./mission-id.js";
 import { assembleResourceContracts, assertCarriedContractsResolvable, inheritResourceContract } from "./resource-contract.js";
@@ -75,6 +79,7 @@ import {
   type MissionIntent,
   type MissionRecord,
   TERMINAL_STATES,
+  type TransitionActingParty,
 } from "./types.js";
 
 /** @spec progressive#progressive-authorization: the `ceiling_hash` envelope `typ`. */
@@ -191,8 +196,11 @@ export interface MissionCeiling {
 /**
  * @spec progressive#progressive-authorization: the consented ceiling's
  * entries, each with an Authority Set entry's shape. A malformed ceiling is
- * refused `invalid_request`. The approval decision reads them before any
- * write, to hold the ceiling to the approval-authentication floor
+ * refused `invalid_request`, and an entry that fails validation as a
+ * proposal's does, `invalid_authorization_details` for one that is not I-JSON.
+ * Both the offered and the consented ceiling are read here, before either is
+ * rendered, retained or committed. The approval decision reads them before
+ * any write, to hold the ceiling to the approval-authentication floor
  * (mission#approval-authentication, #1255).
  */
 export function consentedCeilingEntries(consent: CeilingConsent): AuthorityEntry[] {
@@ -203,12 +211,15 @@ export function consentedCeilingEntries(consent: CeilingConsent): AuthorityEntry
   const resources: string[] = [];
   for (const e of entries) {
     const resource = (e as { resource?: unknown } | null)?.resource;
-    const actions = (e as { actions?: unknown } | null)?.actions;
-    if (typeof resource !== "string" || !Array.isArray(actions) || actions.length === 0) {
+    if (typeof resource !== "string" || !namesActions(e)) {
       throw new IntentError("invalid_request", "each authority_ceiling entry needs a resource and actions");
     }
     resources.push(resource);
   }
+  // @spec commitments#authority-commitment (#2096): the entries are refused as
+  // a proposal's text is, before the re-serialization below could write a
+  // number beyond the binary64 range as null and commit that instead.
+  refuseProposalNotIJson(entries as JsonValue);
   return validateAuthorityProposal(JSON.stringify(entries), resources);
 }
 
@@ -378,6 +389,26 @@ export function ceilingConsentHash(record: MissionRecord): string | undefined {
  */
 export function ceilingConsentPrincipal(record: MissionRecord): { iss: string; sub: string } {
   return record.ceiling_consent_principal ?? record.approval_basis.consent_principal;
+}
+
+/**
+ * @spec progressive#ceiling-drawdown-basis, mission#approval-authentication
+ * (D37, D1494): the Mission at whose approval `predecessor`'s ceiling was
+ * consented: the oldest of its chain carrying the consent's commitment and
+ * instant. Undefined when the predecessor records neither. The one lookup
+ * both the drawdown adjudication and the recorded gate read.
+ */
+export function consentingMissionOf(kernel: MissionKernel, predecessor: MissionRecord): MissionRecord | undefined {
+  const hash = ceilingConsentHash(predecessor);
+  const at = predecessor.ceiling_consented_at;
+  if (!hash || !at) return undefined;
+  let consenting: MissionRecord | undefined;
+  const seen = new Set<string>();
+  for (let m: MissionRecord | undefined = predecessor; m && !seen.has(m.id); m = m.predecessor ? kernel.get(m.predecessor) : undefined) {
+    seen.add(m.id);
+    if (ceilingConsentHash(m) === hash && m.ceiling_consented_at === at) consenting = m;
+  }
+  return consenting;
 }
 
 /** The stored form of a record's ceiling members, or null when it carries none. */
@@ -951,7 +982,8 @@ export async function encounterFacts(
     bytes = undefined;
   }
   const digest = bytes === undefined ? undefined : catalogDigest(bytes);
-  const sought = requested.filter((e) => encountered.includes(e.resource)).flatMap((e) => e.actions);
+  // @spec mission#other-types (D1497): an entry naming no action seeks no action.
+  const sought = requested.filter((e) => encountered.includes(e.resource)).flatMap((e) => actionsOf(e) ?? []);
   const declared = bytes === undefined ? undefined : declaresActions(bytes, sought);
   const operations = bytes === undefined ? undefined : declaredOperations(bytes);
   const floors = encounterFloors(options, sought, taint.tainted);
@@ -1195,14 +1227,26 @@ export function narrowedCeiling(
   retire: readonly string[],
 ): AuthorityEntry[] {
   if (retire.length === 0) return ceiling;
+  // @spec mission#other-types (D1497 F4): a held entry naming no action holds
+  // no action by name.
   const holds = (e: AuthorityEntry, action: string): boolean =>
-    held.some((h) => h.type === e.type && h.resource === e.resource && h.actions.includes(action));
+    held.some((h) => h.type === e.type && h.resource === e.resource && actionsOf(h)?.includes(action) === true);
   let changed = false;
   const out: AuthorityEntry[] = [];
   for (const e of ceiling) {
-    const actions = e.actions.filter((a) => !retire.includes(a) || holds(e, a));
-    if (actions.length !== e.actions.length) changed = true;
-    if (actions.length > 0) out.push(actions.length === e.actions.length ? e : { ...e, actions });
+    const named = actionsOf(e);
+    // A ceiling entry naming no action cannot lose a retired action alone: it
+    // stays only where the successor holds an entry of its type and resource
+    // that also names none (so holds whatever it may carry), and otherwise
+    // leaves the ceiling whole, which only narrows.
+    if (named === undefined) {
+      if (held.some((h) => h.type === e.type && h.resource === e.resource && actionsOf(h) === undefined)) out.push(e);
+      else changed = true;
+      continue;
+    }
+    const actions = named.filter((a) => !retire.includes(a) || holds(e, a));
+    if (actions.length !== named.length) changed = true;
+    if (actions.length > 0) out.push(actions.length === named.length ? e : { ...e, actions });
   }
   return changed ? out : ceiling;
 }
@@ -1225,7 +1269,9 @@ export type DrawdownFallbackReason =
   | "encounter"
   // @spec approval-governance#recency-high-risk, approval-governance#recency-evaluation
   // (#1470 slice 2, D626): where drawdowns are recorded, the Approval
-  // Governance eligibility gate over the whole successor.
+  // Governance eligibility gate over the whole successor. Its
+  // `governance_consent_ineligible` is also the write-separation recheck's
+  // reason in every drawdown, recorded or not (D37, D1497).
   | DrawdownGovernanceReason;
 
 /** Why the Approval Governance eligibility gate sends a recorded drawdown to a fresh human approval. */
@@ -1251,6 +1297,11 @@ interface WidenedPair {
 function widenedPairs(requested: readonly AuthorityEntry[], effective: readonly AuthorityEntry[]): WidenedPair[] {
   const out: WidenedPair[] = [];
   for (const e of requested) {
+    // An entry naming no action under the one rule (another type's may omit
+    // `actions`, RFC 9396 Section 2.2; D1497) widens no action by name: the
+    // decision sends one the predecessor does not hold to a fresh approval
+    // (unclassified_action) before reading these pairs.
+    if (!namesActions(e)) continue;
     for (const action of e.actions) {
       if (!isSubsetSetIgnoringCapabilitySources([{ ...e, actions: [action] }], effective as AuthorityEntry[])) {
         out.push({ resource: e.resource, action });
@@ -1278,7 +1329,9 @@ export function ceilingAuthorityLeftUndrawn(
   for (const c of ceiling) {
     const vendors = c.constraints?.vendors;
     const vendorPoints: Array<string | undefined> = vendors?.length ? vendors : [undefined];
-    for (const action of c.actions) {
+    // A ceiling entry naming no action (none is consented, D1497) gives no
+    // witness, so it can only send the drawdown to a fresh approval.
+    for (const action of actionsOf(c) ?? []) {
       for (const vendor of vendorPoints) {
         if (!requested.some((s) => authorizesPoint(s, c, action, vendor))) return true;
       }
@@ -1298,7 +1351,8 @@ function authorizesPoint(
   action: string,
   vendor: string | undefined,
 ): boolean {
-  if (s.type !== c.type || s.resource !== c.resource || !s.actions.includes(action)) return false;
+  // @spec mission#other-types (D1497 F4): a successor entry naming no action authorizes none by name.
+  if (s.type !== c.type || s.resource !== c.resource || actionsOf(s)?.includes(action) !== true) return false;
   const vendors = s.constraints?.vendors;
   if (vendors && (vendor === undefined || !vendors.includes(vendor))) return false;
   const sCap = s.constraints?.max_amount;
@@ -1347,9 +1401,21 @@ function chainRestrictions(chain: readonly MissionRecord[]): ContainmentSelector
     // sibling resource overlaps a restriction too.
     const contained = m.containment?.contained ?? [];
     out.push(...contained, ...containmentAtEntries(m.authority_set, contained));
+    // @spec mission#other-types (D1497 F2): an approved entry naming no action
+    // that a selector lands on is dropped whole by the effective set, so it
+    // restricts every action at its resource, whatever actions the selector
+    // names.
+    for (const entry of m.authority_set) {
+      if (namesActions(entry) || containmentRemovalFor(entry, contained) === undefined) continue;
+      out.push({ resource: entry.resource, ...(entry.resource_match === "prefix" ? { resource_match: "prefix" as const } : {}) });
+    }
     for (const d of m.discharged ?? []) {
       const entry = m.authority_set.find((e) => entryDigest(m.issuer, e) === d.entry_digest);
-      if (entry) out.push({ resource: entry.resource, actions: entry.actions });
+      // @spec mission#other-types (D1497 F4): a discharged entry naming no
+      // action, its actions absent or empty, restricts every action at its
+      // resource; a restriction with an empty list would restrict none.
+      const named = entry ? actionsOf(entry) : undefined;
+      if (entry) out.push({ resource: entry.resource, ...(named ? { actions: named } : {}) });
     }
   }
   return out;
@@ -1365,7 +1431,11 @@ function chainRestrictions(chain: readonly MissionRecord[]): ContainmentSelector
 function overlaps(entry: AuthorityEntry, restricted: ContainmentSelector): boolean {
   if (!selectorOverlapsEntry(restricted, entry)) return false;
   if (!restricted.actions) return true;
-  return entry.actions.some((a) => (restricted.actions as string[]).includes(a));
+  // @spec mission#other-types (D1497 F4): an entry naming no action may carry
+  // any action, so a restriction at its resource overlaps it.
+  const actions = actionsOf(entry);
+  if (actions === undefined) return true;
+  return actions.some((a) => (restricted.actions as string[]).includes(a));
 }
 
 /**
@@ -1403,6 +1473,72 @@ export interface DrawdownAdjudicationInputs {
   /** The creation instants of the chain's ceiling drawdowns. */
   chain_drawdowns: string[];
   chain_rate_bound: { maxDrawdowns: number; windowSeconds: number };
+  /**
+   * @spec mission#approval-authentication (D37, D1497): the write-separation
+   * facts the adjudication read. Absent, nothing is adjudicated by policy.
+   */
+  write_separation?: DrawdownWriteSeparation;
+}
+
+/**
+ * @spec mission#approval-authentication (D37, D1494, D1497, D1498): who
+ * consented the ceiling, for whom, whether they hold the approver role, the
+ * authority that consenting approval approved (`consented`: the consenting
+ * Mission's Authority Set and its ceiling as consented), and the write test,
+ * as one adjudication read them: the approval-floor classification
+ * (`floor_classification`), or, for a recording rule version recorded under
+ * the write list, that list (`write_actions`), evaluated by its own bytes.
+ */
+export type DrawdownWriteSeparation = {
+  consent_principal: string;
+  subject: string;
+  approver_holds_role: boolean;
+  consented: AuthorityEntry[];
+} & ({ floor_classification: WriteClassification["classification"] } | { write_actions: string[] });
+
+/** The deployment's approver role and write test, read by an adjudication. */
+export type WriteSeparationSource = { holdsRole: (sub: string) => boolean } & (
+  | { classification: WriteClassification["classification"] }
+  | { writeActions: Iterable<string> }
+);
+
+/**
+ * The write-separation facts of a ceiling consent, read from `source`:
+ * `consented` is the consenting Mission's Authority Set and ceiling.
+ */
+export function drawdownWriteSeparation(
+  consentPrincipal: string,
+  subject: string,
+  source: WriteSeparationSource,
+  consented: readonly AuthorityEntry[],
+): DrawdownWriteSeparation {
+  const facts = {
+    consent_principal: consentPrincipal,
+    subject,
+    approver_holds_role: source.holdsRole(consentPrincipal) === true,
+    consented: [...consented],
+  };
+  return "classification" in source
+    ? { ...facts, floor_classification: source.classification }
+    : { ...facts, write_actions: [...new Set(source.writeActions)].sort() };
+}
+
+/**
+ * @spec mission#approval-authentication, progressive#in-ceiling-expansion
+ * (D37, D1494, D1497, D1498): whether a drawdown under a ceiling consented as
+ * `ws` records breaks write separation: the authority the consenting approval
+ * approved (`ws.consented`) with the predecessor's `ceiling` is write-bearing
+ * under the write test `ws` carries, and its consenting Approver is its
+ * Subject or does not hold the approver role. Absent facts break it.
+ */
+export function drawdownWriteSeparationBroken(ws: DrawdownWriteSeparation | undefined, ceiling: readonly AuthorityEntry[]): boolean {
+  if (!ws) return true;
+  const approved = [...ws.consented, ...ceiling];
+  const writeBearing =
+    "floor_classification" in ws
+      ? isWriteBearing(approved, { classification: ws.floor_classification })
+      : isWriteBearingUnderRecordedWriteList(approved, new Set(ws.write_actions));
+  return violatesWriteSeparation({ approver: ws.consent_principal, subjects: [ws.subject], writeBearing, approverHoldsRole: ws.approver_holds_role });
 }
 
 /**
@@ -1419,6 +1555,8 @@ export function gatherDrawdownInputs(
     isCrossDomain: (resource: string) => boolean;
     /** The adjudication instant; the kernel clock when absent. */
     now?: Date;
+    /** The approver role and write actions; absent, nothing is adjudicated by policy (D37, D1497). */
+    writeSeparation?: WriteSeparationSource;
   },
 ): { inputs: DrawdownAdjudicationInputs; snapshot?: RegisteredActivationPolicy } {
   const { predecessor } = input;
@@ -1432,6 +1570,11 @@ export function gatherDrawdownInputs(
   const cross_domain: Record<string, boolean> = {};
   for (const { resource } of widenedPairs(requested, effective)) cross_domain[resource] = input.isCrossDomain(resource);
   const chain = chainOf(kernel, predecessor.id);
+  // @spec mission#approval-authentication (D37, D1494, D1497): the write
+  // test reads what the consenting approval approved, its Authority Set and
+  // ceiling, as the recorded gate reads them; a consenting Mission that
+  // cannot be found leaves no facts, and nothing is adjudicated by policy.
+  const consenting = input.writeSeparation ? consentingMissionOf(kernel, predecessor) : undefined;
   return {
     inputs: {
       predecessor_id: predecessor.id,
@@ -1453,6 +1596,14 @@ export function gatherDrawdownInputs(
       restrictions: chainRestrictions(chain),
       chain_drawdowns: chainDrawdownInstants(chain),
       chain_rate_bound: { ...options.chainRateBound },
+      ...(input.writeSeparation && consenting
+        ? {
+            write_separation: drawdownWriteSeparation(ceilingConsentPrincipal(predecessor).sub, predecessor.subject.sub, input.writeSeparation, [
+              ...consenting.authority_set,
+              ...(consenting.authority_ceiling ?? []),
+            ]),
+          }
+        : {}),
     },
     ...(snapshot ? { snapshot } : {}),
   };
@@ -1473,6 +1624,13 @@ export function decideDrawdown(i: DrawdownAdjudicationInputs): DrawdownDecision 
     return { outcome: "out_of_ceiling" };
   }
   const fallback = (reason: DrawdownFallbackReason): DrawdownDecision => ({ outcome: "fresh_approval", reason });
+  // @spec progressive#fresh-approval, mission#other-types (D1497): a requested
+  // entry naming no action that the predecessor does not hold widens no action
+  // by name, so the action classes below cannot classify it: it is never
+  // adjudicated by policy.
+  if (requested.some((e) => !namesActions(e) && !isSubsetSetIgnoringCapabilitySources([e], i.effective))) {
+    return fallback("unclassified_action");
+  }
   // @spec discovery#encounter, discovery#adjudication (#1469 stage 1, D607): a
   // widened resource no ceiling entry names is an encounter. Until identity
   // pinning, trusted taint and the floors are in place, no encounter binds by
@@ -1513,6 +1671,15 @@ export function decideDrawdown(i: DrawdownAdjudicationInputs): DrawdownDecision 
   const windowStart = nowMs - i.chain_rate_bound.windowSeconds * 1000;
   const recent = i.chain_drawdowns.filter((at) => Date.parse(at) > windowStart).length;
   if (recent >= i.chain_rate_bound.maxDrawdowns) return fallback("chain_rate_bound");
+  // @spec mission#approval-authentication, progressive#in-ceiling-expansion
+  // (D37, D1494, D1497): a ceiling is authority a drawdown grants with no
+  // Approver, so a consent its Subject gave for itself, or a consenting
+  // Approver without the approver role gave, of write-bearing authority
+  // adjudicates nothing by policy, whether drawdowns are recorded or not, and
+  // for a Mission stored before the rule. The consenting Mission's Authority
+  // Set and ceiling are read with this ceiling, whole, as the recorded gate
+  // reads them.
+  if (drawdownWriteSeparationBroken(i.write_separation, ceiling)) return fallback("governance_consent_ineligible");
   return { outcome: "policy" };
 }
 
@@ -1529,6 +1696,8 @@ export function adjudicateDrawdown(
     predecessor: MissionRecord;
     requested: readonly AuthorityEntry[];
     isCrossDomain: (resource: string) => boolean;
+    /** @spec mission#approval-authentication (D37, D1497, D1498): the deployment's approver role and floor classification. */
+    writeSeparation: WriteSeparationSource;
   },
 ): DrawdownAdjudication {
   const { inputs, snapshot } = gatherDrawdownInputs(kernel, options, input);
@@ -1564,6 +1733,12 @@ export interface CeilingDrawdownInput {
   submissionEvidence?: IntentSubmissionEvidenceFact[];
   /** The requesting client, the basis's `activation_actor`. */
   activationActor: { iss: string; sub: string };
+  /**
+   * D1480 KF3: the requesting client as the AS can establish it, recorded
+   * with the predecessor's supersession. Absent, the supersession records
+   * no attribution.
+   */
+  activatingParty?: TransitionActingParty;
   /** The policy and the held snapshot {@link adjudicateDrawdown} verified. */
   policy: { ref: ActivationPolicyRef; snapshot: RegisteredActivationPolicy };
   /** The predecessor's containment version and discharge-latch count as adjudicated. */
@@ -1593,6 +1768,11 @@ export interface CeilingDrawdownInput {
  * would exceed it is refused before anything is written.
  */
 export function createCeilingDrawdownInCallerTx(kernel: MissionKernel, input: CeilingDrawdownInput): MissionRecord {
+  // D1482: the successor's creation and the predecessor's supersession are one decision.
+  return kernel.decide(() => createCeilingDrawdownAtDecision(kernel, input));
+}
+
+function createCeilingDrawdownAtDecision(kernel: MissionKernel, input: CeilingDrawdownInput): MissionRecord {
   const predecessor = kernel.get(input.predecessorId);
   if (!predecessor || predecessor.state !== "active" || kernel.observe(predecessor).state !== "active") {
     throw new DrawdownRefusal("predecessor_not_active", "predecessor is not active");
@@ -1600,6 +1780,11 @@ export function createCeilingDrawdownInCallerTx(kernel: MissionKernel, input: Ce
   if (!predecessor.authority_ceiling || !predecessor.ceiling_hash || !predecessor.ceiling_consented_at) {
     throw new Error("a ceiling drawdown requires a predecessor that carries a consented ceiling");
   }
+  // @spec mission-base#creation-paths, mission-base#lineage (#2095, D1411):
+  // the drawdown successor's own renewal form, decided for its client now,
+  // before anything is written, keeping the predecessor's renewal
+  // constraints: never `refresh` after a `none` predecessor.
+  const renewal = kernel.renewalForCreation(predecessor.client_id, predecessor.id);
   // @spec metering#bounds (#813, ruling 2): a drawdown successor of a
   // standing-payment lineage keeps the instance's max_budget, as an
   // expansion successor does.
@@ -1816,8 +2001,19 @@ export function createCeilingDrawdownInCallerTx(kernel: MissionKernel, input: Ce
     // adjudication verified, retained for the successor's audit horizon.
     activationPolicies: [{ ref: input.policy.ref, snapshot: input.policy.snapshot }],
     audiences: { inherited: successorAudiences },
+    renewal,
   });
-  if (!kernel.supersedeInCallerTx(id)) {
+  // D1480 KF3: the requesting client, apart from the consent principal whose
+  // ceiling consent the drawdown policy applied, the party accountable for
+  // the approval decision.
+  const consent = ceilingConsentPrincipal(predecessor);
+  if (
+    !kernel.supersedeInCallerTx(id, {
+      ...(input.activatingParty
+        ? { attribution: { actingParty: input.activatingParty, authorizedBy: JSON.stringify({ iss: consent.iss, sub: consent.sub }) } }
+        : {}),
+    })
+  ) {
     throw new Error("ceiling drawdown predecessor supersession failed inside the creation transaction");
   }
   if (governed) kernel.retainDrawdownRecordInCallerTx(id, governed);

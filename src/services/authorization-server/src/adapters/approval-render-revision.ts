@@ -28,7 +28,8 @@ import type { AuthorityEntry, IntentSubmissionEvidenceFact, MissionIntent } from
 
 /** The committed parts of an approval context; each is compared as one value. */
 export interface ApprovalContext {
-  intent_hash: string;
+  /** @spec intent#record (#2095, D1415): null for a base-only request, which carries no Intent. */
+  intent_hash: string | null;
   proposal_hash: string | null;
   /** The material verified provenance the page shows ({@link approvalContext}); null where none was presented. */
   submission_evidence: string | null;
@@ -46,7 +47,7 @@ export const contentDigest = (value: unknown): string =>
 const digest = contentDigest;
 
 /**
- * The approval context for an Intent, its proposal and the Authority Set
+ * The approval context for an Intent (where the request carries one), its proposal and the Authority Set
  * derived from them, as a rendering shows it and a decision re-establishes it.
  * The authority source is the Subject's full resolution: the one a rendering
  * established (#1802), or a fresh one. Throws what source resolution throws
@@ -55,7 +56,8 @@ const digest = contentDigest;
 export function approvalContext(input: {
   kernel: MissionKernel;
   issuer: string;
-  intent: MissionIntent;
+  /** Absent for a base-only request (#2095, D1415). */
+  intent?: MissionIntent;
   proposal: readonly AuthorityEntry[] | undefined;
   authority: readonly AuthorityEntry[];
   clientId: string;
@@ -78,7 +80,7 @@ export function approvalContext(input: {
   };
   const registry = kernel.activationPolicies();
   const context: ApprovalContext = {
-    intent_hash: intentHash(issuer, input.intent as unknown as JsonValue),
+    intent_hash: input.intent !== undefined ? intentHash(issuer, input.intent as unknown as JsonValue) : null,
     proposal_hash: input.proposal?.length ? proposalHash(issuer, input.proposal as unknown as JsonValue[]) : null,
     // @spec mission#submission-processing (step 8), mission#approval-context-changes
     // (#1897, D1031): the normalized verified facts the page shows, without
@@ -106,9 +108,15 @@ export function approvalContext(input: {
  * a fresh decision. Where no expiry later than now remains, it is the rendered
  * one: the commit refuses that approval rather than asking for it again.
  */
-export function decisionExpiry(kernel: MissionKernel, requested: string, rendered: string, ceilings?: ExpiryCeilings): string {
+export function decisionExpiry(kernel: MissionKernel, requested: string | undefined, rendered: string, ceilings?: ExpiryCeilings): string {
   const now = kernel.nowDate();
-  const established = kernel.resolveEffectiveExpiry({ requested, createdAt: now.toISOString(), ...(ceilings ? { ceilings } : {}) });
+  // @spec mission-base#record (#2095, D1415): a base-only request has no
+  // Intent deadline; its lifetime among `ceilings` bounds the expiry.
+  const established = kernel.resolveEffectiveExpiry({
+    ...(requested !== undefined ? { requested } : {}),
+    createdAt: now.toISOString(),
+    ...(ceilings ? { ceilings } : {}),
+  });
   if (Date.parse(established) <= now.getTime()) return rendered;
   return Date.parse(rendered) > now.getTime() && Date.parse(rendered) <= Date.parse(established) ? rendered : established;
 }

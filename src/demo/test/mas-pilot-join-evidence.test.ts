@@ -97,6 +97,15 @@ async function consoleGet(base: string, path: string, token?: string): Promise<{
   return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 }
 
+
+/** A file of one cookie-signing key, as a deployment keeps it for MISSION_COOKIE_KEYS (#2095). */
+function cookieKeysFile(dir: string): string {
+  const file = join(dir, "cookie-keys", "cookie.keys");
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${crypto.randomUUID()}${crypto.randomUUID()}\n`, { mode: 0o600 });
+  return file;
+}
+
 describe("the MAS operator console reads join evidence (@spec authority-server#join-assertion-artifact, #1560)", () => {
   it("reads a Mission's join evidence events behind the console's bearer, that Mission's alone, and the MAS serves them on no route of its own", async () => {
     const config = loadMasPilotConfig();
@@ -314,6 +323,7 @@ describe("the separated MAS process keeps its join evidence across a restart (@s
       keyBindings,
       kernelStore: join(dir, "state", "kernel.db"),
       kernelWitness: kernelWitnessFor(join(dir, "state", "kernel.db"), join(dir, "witness", "kernel.witness")),
+      cookieKeys: cookieKeysFile(dir),
       joinIntrospectionSecret,
       // The restarted process reopens the same scope binding ledger (D1019).
       scopeBindings: ledgerFile,

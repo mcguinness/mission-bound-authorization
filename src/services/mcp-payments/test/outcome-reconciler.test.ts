@@ -493,19 +493,24 @@ describe("the declared outcome reconciler runs the reconciliation (@spec runtime
       // The wire committed and its evidence was lost: the outcome is unresolved.
       await wireWithLostEvidence(h, key());
       const evaluationId = String(h.connectors.ledgerEntries()[0]?.permit_id);
+      const committed = h.connectors.ledgerEntries();
       h.setMissionState("terminated");
       // A new effect under the terminated Mission, for an invoice no wire has
       // settled, commits nothing.
       const fresh = await h.server.callTransactionTool("execute_wire_transfer", { invoice_id: "inv-2", idempotency_key: key() }, TOKEN);
       expect(h.connectors.ledgerEntries().filter((e) => e.invoice_id === "inv-2")).toEqual([]);
       expect(fresh).toMatchObject({ ok: false, denial_reason: "mission_inactive" });
+      // The ending undoes nothing: the committed wire stands as it was, unreversed.
+      expect(h.connectors.ledgerEntries()).toEqual(committed);
+      expect(h.connectors.reversalEntries()).toEqual([]);
       // The termination left the claim in place, and reconciliation records the
       // outcome the ledger attributes to its permit.
       h.clock.advance(PAST_LEASE_MS);
       const run = await h.reconciler.runOnce();
       expect(run.claims?.states).toEqual({ [evaluationId]: "completed" });
       expect(executions(h, "completed").map((e) => (e.kind === "execution" ? e.content.evaluation_id : undefined))).toEqual([evaluationId]);
-      expect(h.connectors.ledgerEntries()).toHaveLength(1);
+      expect(h.connectors.ledgerEntries()).toEqual(committed);
+      expect(h.connectors.reversalEntries()).toEqual([]);
     } finally {
       await h.close();
     }

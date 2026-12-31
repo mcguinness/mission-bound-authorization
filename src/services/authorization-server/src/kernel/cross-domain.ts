@@ -4,8 +4,8 @@
  * Issue a Mission-bound cross-domain grant (ID-JAG): a JWT authorization
  * grant, signed by the Mission issuer, audienced to the target Resource AS,
  * <=300s, exp not exceeding the Mission's expires_at, sender-constrained by
- * cnf, one-time via jti, carrying the mission claim (id/issuer/authority_hash/
- * expires_at unchanged) and the audience-scoped authorization_details. Gated as a
+ * cnf, one-time via jti, carrying the mission claim (id/issuer/expires_at
+ * unchanged, never authority_hash) and the audience-scoped authorization_details. Gated as a
  * derivation (D26 lifecycle). Backs M9.
  */
 
@@ -14,7 +14,6 @@ import type { ActObject } from "@mission/actor-chain";
 import { SignJWT, type CryptoKey, type JWTPayload } from "jose";
 import { isSubsetEntry, isSubsetSetUnderIgnoringCapabilitySources, narrowingPermits } from "@mission/core";
 import type { DelegateCandidate } from "./delegate-matcher.js";
-import { resolvedAnchors } from "./anchors.js";
 import { type OriginProjection, projectThroughEffective } from "./derive.js";
 import { combineOrigins, type DelegationCandidate, retainedOrigins } from "./eligibility-provenance.js";
 import type { MissionKernel } from "./kernel.js";
@@ -271,6 +270,11 @@ export interface IssueGrantInput {
    * own `jti`, so the operation is reconcilable but not replayable.
    */
   operationId?: string;
+  /**
+   * @spec mission-base#exchange (#2095, D1383): the `exp` (seconds) of the
+   * subject token the grant is exchanged from. The grant never outlasts it.
+   */
+  notAfter?: number;
 }
 
 /**
@@ -397,7 +401,7 @@ async function signAdmittedGrant(
 
   const nowS = Math.floor(kernel.nowDate().getTime() / 1000);
   const missionExp = Math.floor(Date.parse(record.expires_at) / 1000);
-  const exp = Math.min(nowS + MAX_GRANT_LIFETIME_S, missionExp);
+  const exp = Math.min(nowS + MAX_GRANT_LIFETIME_S, missionExp, input.notAfter ?? Number.POSITIVE_INFINITY);
 
   // The five legacy claims, in their legacy insertion order. `sub` defaults to
   // the GLOBAL subject; an audience-local `sub` (when passed) replaces it. Any
@@ -408,8 +412,9 @@ async function signAdmittedGrant(
     mission: {
       id: record.id,
       issuer: record.issuer,
-      // @spec mission#integrity-anchors (#1917, D1061): recorded or implied.
-      authority_hash: resolvedAnchors(record).authority_hash,
+      // @spec cross-domain#cross-domain-grant, commitments#disclosure (#2095):
+      // the grant carries no `authority_hash`; the approval commitments stay
+      // with the record, and the Resource AS checks the authority it receives.
       // @spec cross-domain#cross-domain-grant (#1630, D751): the Mission's
       // `expires_at`, unchanged and never the grant's own `exp`, so a Resource
       // AS issuing further credentials from its local token keeps the Mission's

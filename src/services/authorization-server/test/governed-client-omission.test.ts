@@ -23,7 +23,7 @@
  *    for every client, governed or not: the deployment requires PAR;
  *  - a governed client's token requests carry no `mission_intent` and are not
  *    refused for it: a narrowing code exchange and refresh, a self-exchange
- *    (the delegation handle and the family it opens), a designation, and a
+ *    (the narrowing exchange), a designation, and a
  *    governed delegate's delegated exchange. Each keeps its own checks: a
  *    widening request is refused `invalid_authorization_details`, Issuance
  *    Gating and the grant's client binding refuse a refresh, and a designation
@@ -36,8 +36,8 @@ import { AUTHORITY_SOURCES, CANONICAL_RESOURCE, pinnedToCurrentContract } from "
 import { decodeJwt, exportJWK, generateKeyPair, importJWK, SignJWT, UnsecuredJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapters/continuation-grant.js";
+import { DESIGNATION_TOKEN_TYPE } from "../src/adapters/delegation-exchange.js";
 import { ALL_PROVIDER_CAPABILITIES, type BuiltAs, buildAuthorizationServer } from "../src/index.js";
-import { delegationHandleParams } from "./delegation-handle.helper.js";
 import { LATER_EXPIRES_AT } from "./relative-expiry.helper.js";
 
 const PORT = 14779;
@@ -438,25 +438,23 @@ describe("a Mission-governed client's token requests under its Mission-bound gra
     // A Mission that is not active issues nothing.
     as.kernel.transition(m.missionId, "suspend");
     const suspended = await refresh(GOVERNED, m.refreshToken, m.keys, details(NARROWED));
-    expectRefused(suspended, "invalid_grant");
-    expect(suspended.body.mission_error).toBe("suspended");
+    expectRefused(suspended, "mission_refused");
+    expect(suspended.body.mission_refusal).toBe("suspended");
   });
 
-  it("a self-exchange without mission_intent issues the delegation handle and opens a family narrowed to exactly the requested subset; a request beyond the presented token is refused invalid_authorization_details", async () => {
+  it("a self-exchange without mission_intent issues exactly the requested subset; a request beyond the presented token is refused invalid_authorization_details", async () => {
     const m = await issue();
-    const handle = await token(GOVERNED, m.keys, delegationHandleParams(m.accessToken, GOVERNED));
-    expectIssued(handle, [LIST, READ], m.missionId);
-    const familyParams = (entries: unknown[]) => ({
+    // @spec mission-base#exchange (#2095): the narrowing exchange of the Mission access token.
+    const narrowingParams = (entries: unknown[]) => ({
       grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-      request_refresh_token: "true",
-      subject_token: handle.body.access_token as string,
+      subject_token: m.accessToken,
       subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
       resource: RESOURCE,
-      creation_request_id: crypto.randomUUID(),
       ...details(entries),
     });
-    expectIssued(await token(GOVERNED, m.keys, familyParams(NARROWED)), [READ], m.missionId);
-    expectRefused(await token(GOVERNED, m.keys, familyParams(WIDENED)), "invalid_authorization_details");
+    expectIssued(await token(GOVERNED, m.keys, narrowingParams(NARROWED)), [READ], m.missionId);
+    expectRefused(await token(GOVERNED, m.keys, narrowingParams(WIDENED)), "invalid_authorization_details");
   });
 
   it("a governed client's designation and a governed delegate's delegated exchange are issued without mission_intent, each within the presented authority; a designation proven under another key is refused", async () => {
@@ -465,7 +463,7 @@ describe("a Mission-governed client's token requests under its Mission-bound gra
       grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
       subject_token: m.accessToken,
       subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
-      requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      requested_token_type: DESIGNATION_TOKEN_TYPE,
       audience: DELEGATE,
     };
     // Possession of the presented token's own key still applies.
@@ -478,7 +476,7 @@ describe("a Mission-governed client's token requests under its Mission-bound gra
     const delegated = await token(DELEGATE, await newKeys(), {
       grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
       subject_token: designation.body.access_token as string,
-      subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+      subject_token_type: DESIGNATION_TOKEN_TYPE,
       requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
       resource: RESOURCE,
     });

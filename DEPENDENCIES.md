@@ -15,7 +15,6 @@ separately in [notes/oauth-wg-submission-set.md](notes/oauth-wg-submission-set.m
 - I-D.draft-hardt-oauth-aauth-protocol (cited normatively by: aauth-mission-expiry, mission-aauth, mission-aauth-management)
 - I-D.draft-ietf-cose-hash-envelope (cited normatively by: mission-audit)
 - I-D.draft-ietf-oauth-deferred-token-response (cited normatively by: oauth-mission-approval, oauth-mission-approval-revision)
-- I-D.draft-ietf-oauth-identity-assertion-authz-grant (cited normatively by: oauth-mission-cross-domain)
 - I-D.draft-ietf-oauth-identity-chaining (cited normatively by: oauth-mission-cross-domain)
 - I-D.draft-ietf-oauth-rar-metadata-remediation (cited normatively by: oauth-mission)
 - I-D.draft-ietf-oauth-status-list (cited normatively by: oauth-mission-status-list)

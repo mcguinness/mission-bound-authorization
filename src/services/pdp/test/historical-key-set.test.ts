@@ -26,8 +26,8 @@ async function key(kid: string) {
   const jwk = { ...(await exportJWK(publicKey)), kid, alg: "ES256", use: "sig" };
   const sign = () =>
     new SignJWT({ iss: ISSUER }).setProtectedHeader({ alg: "ES256", kid, typ: "mission-status-response+jwt" }).sign(privateKey);
-  const signSet = (listed: Record<string, unknown>[], typ = "jwk-set+jwt") =>
-    new SignJWT({ keys: listed }).setProtectedHeader({ alg: "ES256", kid, typ }).setIssuer(ISSUER).setIssuedAt().sign(privateKey);
+  const signSet = (listed: Record<string, unknown>[], typ = "jwk-set+jwt", iss = ISSUER) =>
+    new SignJWT({ keys: listed }).setProtectedHeader({ alg: "ES256", kid, typ }).setIssuer(iss).setIssuedAt().sign(privateKey);
   return { kid, jwk, sign, signSet };
 }
 
@@ -74,6 +74,16 @@ describe("a historical key set's signer, from the consumer's configuration (@spe
     trust(["as-status", "as-status-2"]);
     t += 1;
     await expect(verify(underReplacement)).resolves.toHaveLength(1);
+  });
+
+  it("refuses a set that names another issuer, though signed under the configured Status key", async () => {
+    const status = await key("as-status");
+    const old = await key("as-status-old");
+    const { fetch } = issuer({ published: [status.jwk], historical: undefined });
+    const { keys } = refreshingStatusKeys(JWKS, ["as-status"], { algs: ["ES256"], fetch, now: () => 0 });
+    const verify = (jws: string) => verifyHistoricalKeySet(jws, { issuer: ISSUER, statusKeys: keys, algs: ["ES256"] });
+    await expect(verify(await status.signSet([revoked(old.jwk)]))).resolves.toHaveLength(1);
+    await expect(verify(await status.signSet([revoked(old.jwk)], "jwk-set+jwt", "https://other.test"))).rejects.toThrow();
   });
 });
 
@@ -250,7 +260,10 @@ describe("the historical key set through the configured issuer (@spec status#his
   const metadata = (extra: Record<string, unknown> = {}) => ({
     issuer: ISSUER,
     jwks_uri: JWKS,
-    mission_status_endpoint: `${ISSUER}/status`,
+    mission_status_supported: true,
+    mission_record_endpoint: `${ISSUER}/missions`,
+    token_endpoint: `${ISSUER}/token`,
+    mission_status_signing_alg_values_supported: ["ES256"],
     ...extra,
   });
 

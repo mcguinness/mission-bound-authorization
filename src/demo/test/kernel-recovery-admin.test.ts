@@ -28,7 +28,9 @@ describe("pnpm kernel-recovery (@spec control-plane#rollback, #250 step 3)", () 
     const witness = join(dir, "witness", "kernel.witness");
     expect(existsSync(store)).toBe(true);
     expect(readRecoveryWitness(witness)).toMatchObject({ generation: 1, committed: 0, intent: null });
-    expect(out).toContain(`start the AS with MISSION_KERNEL_STORE=${store} MISSION_KERNEL_WITNESS=${witness}`);
+    expect(out).toContain(
+      `start the AS with MISSION_KERNEL_STORE=${store} MISSION_KERNEL_WITNESS=${witness} MISSION_COOKIE_KEYS=<path>, the provider's cookie-signing keys kept with the store`,
+    );
     // A second init refuses: the store already has its marker.
     expect(() => kernelRecoveryAdmin(["init", "--store", store, "--witness", witness], {})).toThrow(/already has a recovery marker/);
   });

@@ -261,10 +261,11 @@ describe("the approval page renders only after steps 1 to 3 (@spec mission#direc
       expect(refused.html, approver).toContain('<p class="approval-notice" data-error="approval_forbidden">');
       expectNothingOfTheRequest(refused.html);
       expect(refused.html).not.toContain("bob");
-      // The decision's own check refuses it too.
+      // The decision's own check refuses it too, completing the request access_denied.
       const decided = await decide(flow.uid, headers);
-      expect(decided.status, approver).toBe(403);
-      expect(decided.error, approver).toBe("approval_forbidden");
+      expect(decided.status, approver).toBe(303);
+      expect(decided.error, approver).toBe("access_denied");
+      expect(decided.code, approver).toBeUndefined();
       await nothingCreated(flow.uid);
     }
   });
@@ -355,8 +356,9 @@ describe("the approval page renders only after steps 1 to 3 (@spec mission#direc
     bobs.delete("alice");
     try {
       const decided = await decide(flow.uid, bob, shown.revision);
-      expect(decided.status).toBe(403);
-      expect(decided.error).toBe("approval_forbidden");
+      expect(decided.status).toBe(303);
+      expect(decided.error).toBe("access_denied");
+      expect(decided.code).toBeUndefined();
     } finally {
       bobs.add("alice");
     }

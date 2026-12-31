@@ -84,7 +84,10 @@ const missionIdOf = (token: string): string => (decodeJwt(token).mission as { id
 describe("the payments contract cutover's witnesses in the composed stack, under the shipped configuration (@spec runtime#resource-contract, resource-access#resource-contract, txn-authorization#resource-challenge, #249, D967, D1071)", () => {
   let fgaBootstrap: MockInstance;
   let stack: DemoStack;
+  const previousLegacyIssuers = process.env.MISSION_LEGACY_ISSUERS;
   beforeAll(async () => {
+    // Legacy mode (#2095): this deployment's issuer is in the reference's default configuration.
+    process.env.MISSION_LEGACY_ISSUERS = "http://localhost:14981";
     vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
     vi.setSystemTime(CLOCK_MS);
     fgaBootstrap = vi.spyOn(Fga, "bootstrap").mockResolvedValue({
@@ -116,6 +119,8 @@ describe("the payments contract cutover's witnesses in the composed stack, under
     }
     fgaBootstrap.mockRestore();
     vi.useRealTimers();
+    if (previousLegacyIssuers === undefined) delete process.env.MISSION_LEGACY_ISSUERS;
+    else process.env.MISSION_LEGACY_ISSUERS = previousLegacyIssuers;
   });
 
   const authServer = () => {

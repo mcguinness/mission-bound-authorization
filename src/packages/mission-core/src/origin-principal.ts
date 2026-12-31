@@ -13,6 +13,8 @@
  * the default placement").
  */
 
+import { namesActions } from "./entry-actions.js";
+
 /** @spec cross-domain#mission-subject — the closed `{iss, sub}` shape. */
 export interface OriginPrincipal {
   iss: string;
@@ -106,7 +108,7 @@ export function entitlementPermits(
   action: string,
 ): boolean {
   return authority.some(
-    (a) => a?.resource === resource && Array.isArray(a.actions) && a.actions.includes(action),
+    (a) => a?.resource === resource && namesActions(a) && a.actions.includes(action),
   );
 }
 
@@ -127,7 +129,8 @@ export function narrowToEntitledAuthority<T extends { resource: string; actions:
 ): T[] {
   const narrowed: T[] = [];
   for (const entry of delegated) {
-    if (!entry || typeof entry.resource !== "string" || !Array.isArray(entry.actions)) continue;
+    // An entry naming no action under the one rule (D1497) has none to narrow.
+    if (!entry || typeof entry.resource !== "string" || !namesActions(entry)) continue;
     const actions = entry.actions.filter((a) => entitlementPermits(authority, entry.resource, a));
     if (actions.length > 0) narrowed.push({ ...entry, actions });
   }

@@ -11,6 +11,7 @@
  */
 
 import {
+  actionsOf,
   missionInvariantsEqual,
   SUBJECT_TOKEN_TYPE_ACCESS_TOKEN,
   txnApprovalBindingDigest,
@@ -802,7 +803,8 @@ async function poll(
   // @spec txn-authorization#transaction-token — `parameter_digest` is copied
   // only after it has been verified against the challenge (the approval above
   // is bound to the same value), and `mission` is the challenge's profiled
-  // members, value-equal by construction.
+  // members less `authority_hash`, which the mint drops
+  // (@spec commitments#disclosure, #2095).
   //
   // The mint runs BEFORE the issuance slot is taken: a signing error here
   // leaves nothing reserved, so a later poll completes cleanly instead of
@@ -1085,15 +1087,17 @@ function respondWithToken(
  * creation, so the effective entry a leaf presents carries an ancestor's
  * requirement even where the child's own proposal omitted the member.
  */
-function requiresActionApproval(
+export function requiresActionApproval(
   entries: readonly AuthorityEntry[],
   resource: string,
   action: string,
 ): boolean {
+  // @spec mission#other-types (D1497 F4): an entry naming no action grants
+  // none by name, so it is not the entry covering the operation.
   return entries.some(
     (e) =>
       e.resource === resource &&
-      e.actions.includes(action) &&
+      actionsOf(e)?.includes(action) === true &&
       e.constraints?.requires_action_approval === true,
   );
 }

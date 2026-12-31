@@ -65,6 +65,6 @@ export function kernelRecoveryAdmin(
   const record = reconcileKernelRecovery({ storeFile: store, witnessFile: witness, action: action as RecoveryReconciliation });
   return [
     `${action}: ${store} and ${witness} agree at sequence ${record.committed} (store ${record.store_id}, generation ${record.generation})`,
-    `start the AS with MISSION_KERNEL_STORE=${store} MISSION_KERNEL_WITNESS=${witness}`,
+    `start the AS with MISSION_KERNEL_STORE=${store} MISSION_KERNEL_WITNESS=${witness} MISSION_COOKIE_KEYS=<path>, the provider's cookie-signing keys kept with the store`,
   ].join("\n");
 }

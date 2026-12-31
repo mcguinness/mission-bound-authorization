@@ -6,7 +6,7 @@
  */
 
 import { authorityHash, type CapabilitySourceBinding, capabilitySourceDigest, capabilitySourceIdentity, catalogDigest, extractMcpToolDefinition, isSubsetSetIgnoringCapabilitySources } from "@mission/core";
-import { CATALOG_SERVICES, DERIVATION_POLICY, TRUSTED_TOOL_CATALOGS } from "@mission/demo-data";
+import { APPROVAL_FLOOR, CATALOG_SERVICES, DERIVATION_POLICY, TRUSTED_TOOL_CATALOGS } from "@mission/demo-data";
 import { TOOLS } from "@mission/mcp-payments";
 import { generateKeyPair } from "jose";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -588,13 +588,15 @@ describe("template dispatch inherits the ceiling's recorded bindings", () => {
       review_cadence_s: 86400,
       approval_event_id: "tmpl-cap-consent",
       expires_at: EXP,
-    }, { ...kernel.authoritySourceOptions(), dispatchPolicies: CAP_POLICIES }).id;
+    }, { ...kernel.authoritySourceOptions(), dispatchPolicies: CAP_POLICIES, approvalFloor: APPROVAL_FLOOR, approverApprovesFor: new Map([["bob", new Set(["alice"])]]) }).id;
   });
 
   const dispatch = (actions: string[]) =>
     dispatchFromTemplate(kernel, store, {
       templateId,
       dispatchPolicies: CAP_POLICIES,
+      approvalFloor: APPROVAL_FLOOR,
+      approverApprovesFor: new Map([["bob", new Set(["alice"])]]),
       dispatchEventId: `dsp-cap-${(seq += 1)}`,
       dispatcher: "orchestrator",
       intent: intentOf("reconcile Acme"),

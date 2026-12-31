@@ -10,10 +10,12 @@
 
 import { randomBytes } from "node:crypto";
 import {
+  actionsOf,
   authorityHash,
   containmentRemovalFor,
   type ContainmentSelector,
   intentHash,
+  namesActions,
   proposalHash,
   resourceWithin,
   selectorOverlapsEntry,
@@ -208,6 +210,12 @@ export function createExpansion(kernel: MissionKernel, input: ExpansionInput): E
   if (kernel.applyExpiry(predecessor).state !== "active") {
     throw new Error("predecessor is not active");
   }
+  // @spec mission-base#creation-paths, mission-base#lineage (#2095, D1411):
+  // the successor's own renewal form, decided for its client now, before
+  // anything is written. It keeps the predecessor's renewal constraints: a
+  // successor of a `none` Mission is `none` where its client can end it and
+  // is refused otherwise, never `refresh`.
+  const renewal = kernel.renewalForCreation(predecessor.client_id, predecessor.id);
   assertSuccessorMaxBudget(kernel, predecessor, input.intent);
 
   const proposal = input.proposedAuthority?.length ? input.proposedAuthority : undefined;
@@ -352,6 +360,7 @@ export function createExpansion(kernel: MissionKernel, input: ExpansionInput): E
   kernel.insertRecord(record, undefined, {
     source: resolvedSource,
     audiences: { inherited: successorAudiences },
+    renewal,
     // @spec progressive#sec-drawdown-policy (#1017, D1162): a re-consent pins
     // its policy version again at the successor it commits.
     ...(input.ceilingReconsent?.drawdown_policy ? { drawdownPolicyConsent: input.ceilingReconsent.drawdown_policy } : {}),
@@ -652,22 +661,41 @@ export function restrictedSinceAdjudication(
   // the named resource included.
   const removedNow = events.flatMap((e) => e.removed);
   const lostSince = predecessor.authority_set.flatMap((approved) => {
-    const now = containmentRemovalFor(approved, removedNow);
-    const then = containmentRemovalFor(approved, before);
+    // @spec mission#other-types (D1497 F2): an approved entry naming no action
+    // cannot show which of its authority a removal leaves, so the effective
+    // set drops it whole; any removal landing on it, at the snapshot or now,
+    // is read as whole too.
+    const whole = !namesActions(approved);
+    const removalNow = containmentRemovalFor(approved, removedNow);
+    const removalThen = containmentRemovalFor(approved, before);
+    const now = whole && removalNow ? { whole: true as const } : removalNow;
+    const then = whole && removalThen ? { whole: true as const } : removalThen;
     if (now === undefined || then?.whole) return [];
     const thenActions = then?.whole === false ? then.actions : undefined;
-    return [{ approved, lost: (a: string) => (now.whole || now.actions.has(a)) && !thenActions?.has(a) }];
+    const lost = (a: string) => (now.whole || now.actions.has(a)) && !thenActions?.has(a);
+    // Whether the approved entry lost any action after the snapshot.
+    const lostAny = now.whole || [...now.actions].some(lost);
+    return [{ approved, lost, lostAny }];
   });
   const lostFromApproved = (e: AuthorityEntry, a: string) =>
     lostSince.some((l) => l.lost(a) && selectorOverlapsEntry(l.approved, e));
   if (
-    successor.some((e) =>
-      e.actions.some(
+    successor.some((e) => {
+      const actions = actionsOf(e);
+      // @spec mission#other-types (D1497 F2): an entry naming no action
+      // (another type's may omit `actions`, RFC 9396 Section 2.2) cannot be
+      // compared per action, so it is restricted whenever a removal after the
+      // snapshot, or a loss it caused on an approved entry, overlaps it by
+      // resource, whatever actions that removal names.
+      if (actions === undefined) {
+        return since.some((r) => selectorOverlapsEntry(r, e)) || lostSince.some((l) => l.lostAny && selectorOverlapsEntry(l.approved, e));
+      }
+      return actions.some(
         (a) =>
           lostFromApproved(e, a) ||
           since.some((r) => selects(r, a) && selectorOverlapsEntry(r, e) && !alreadyContained(r, e, a)),
-      ),
-    )
+      );
+    })
   ) {
     return true;
   }
@@ -689,6 +717,9 @@ export function successorMissionClaim(
 
 /** Authority never broadens without approval: the successor's set is exactly what its approval derived. */
 export function successorWidensOnly(predecessor: AuthorityEntry[], successor: AuthorityEntry[]): boolean {
+  // @spec mission#other-types (D1497 F4): an entry naming no action states no
+  // action to compare, so a set holding one is not shown to widen only.
+  if (![...predecessor, ...successor].every((e) => actionsOf(e) !== undefined)) return false;
   // Every predecessor action remains, and the successor adds at least one.
   const predActions = new Set(predecessor.flatMap((e) => e.actions));
   const succActions = new Set(successor.flatMap((e) => e.actions));
