@@ -1304,6 +1304,33 @@ describe("the release fence on the child-creation exchange (@spec mission#issuan
   });
 });
 
+describe("a child-bound grant redeemed without a DPoP proof is refused invalid_dpop_proof, taking nothing (@spec child-delegation#child-client-identity, RFC 9449 Section 4.3, D1419 (5), D1478)", () => {
+  it("the child actor's redemption without a proof is refused invalid_dpop_proof with neither Mission member, binding no grant and counting no derivation; the same assertion with the child's proof then redeems", async () => {
+    const parent = await issueParentMission();
+    const created = await createChildViaExchange({
+      subjectToken: parent.accessToken,
+      parent: parent.missionId,
+      childActor: { sub: "subagent-invoice-extractor", sub_profile: "ai_agent" },
+    });
+    const createdBody = (await created.json()) as { mission_id?: string; access_token?: string };
+    expect(created.status, JSON.stringify(createdBody)).toBe(200);
+    const missionId = createdBody.mission_id as string;
+    const assertion = createdBody.access_token as string;
+    const refused = await tokenRequestOnce(ISSUER, { grant_type: CHILD_GRANT_TYPE, assertion }, await childClientAssertion(), null);
+    const body = (await refused.json()) as Record<string, unknown>;
+    expect(refused.status, JSON.stringify(body)).toBe(400);
+    expect(body.error).toBe("invalid_dpop_proof");
+    expect(Object.keys(body).sort()).toEqual([...BARE_REFUSAL_MEMBERS]);
+    expect(as.kernel.get(missionId)?.grant_id).toBeNull();
+    expect(as.kernel.get(missionId)?.derivation_count).toBe(0);
+    const redeemed = await childTokenRequest({ grant_type: CHILD_GRANT_TYPE, assertion });
+    const redeemedBody = (await redeemed.json()) as { access_token?: string };
+    expect(redeemed.status, JSON.stringify(redeemedBody)).toBe(200);
+    expect((decodeJwt(redeemedBody.access_token as string) as { mission: { id: string } }).mission.id).toBe(missionId);
+    expect(as.kernel.get(missionId)?.derivation_count).toBe(1);
+  });
+});
+
 describe("the release fence on the child's JWT-bearer redemption (@spec mission#issuance-gating, #250)", () => {
   it("child redemption: a child Mission revoked after the save-time gate and the signature is refused invalid_grant with mission_error revoked and no token member", async () => {
     const dedicated = await issueParentMission();

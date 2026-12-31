@@ -25,7 +25,7 @@ import {
   SignJWT,
   type JWK,
 } from "jose";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   type AttenuationOperations,
   chainDigest,
@@ -379,12 +379,26 @@ afterAll(() => {
 });
 
 describe("leaf proof of possession (@spec cross-org-delegation#projection-exchange)", () => {
-  it("refuses a missing DPoP proof (invalid_request)", async () => {
-    const { chain } = await buildChain();
-    const res = await exchange({ subjectToken: present(chain) });
-    const body = (await res.json()) as { error: string };
-    expect(res.status).toBe(400);
-    expect(body.error).toBe("invalid_request");
+  it("refuses a missing DPoP proof invalid_dpop_proof, minting nothing and recording no derivation; the same exchange under the leaf's proof then succeeds (D1419 (5), D1478)", async () => {
+    // A fixed instant for the whole exchange pair (D1091).
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const { chain, leafKeys } = await buildChain();
+      const recorded = evidence.length;
+      const res = await exchange({ subjectToken: present(chain) });
+      const body = (await res.json()) as Record<string, unknown>;
+      expect(res.status, JSON.stringify(body)).toBe(400);
+      expect(body.error).toBe("invalid_dpop_proof");
+      expect(Object.keys(body).sort()).toEqual(["error", "error_description"]);
+      expect(evidence.length).toBe(recorded);
+      const ok = await exchange({ subjectToken: present(chain), leafKeys });
+      const okBody = (await ok.json()) as { access_token?: string };
+      expect(ok.status, JSON.stringify(okBody)).toBe(200);
+      expect(typeof okBody.access_token).toBe("string");
+      expect(evidence.length).toBe(recorded + 1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("refuses a structurally invalid DPoP proof (invalid_dpop_proof)", async () => {

@@ -37,6 +37,7 @@ import { ACCESS_TOKEN_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from "../src/adapt
 import { DISPATCH_HANDOFF_TOKEN_TYPE } from "../src/adapters/dispatch-handoff.js";
 import { MISSION_DISPATCH_GRANT_TYPE } from "../src/adapters/provider.js";
 import { buildAuthorizationServer, type BuiltAs, CHILD_JWT_BEARER_GRANT_TYPE } from "../src/index.js";
+import { tokenRequestOnce } from "./subject-possession.helper.js";
 
 const RESOURCE = CANONICAL_RESOURCE;
 const FAR_EXP = "2027-01-01T00:00:00Z"; // date-literal: controlled-clock
@@ -180,6 +181,28 @@ afterAll(() => {
   server?.closeAllConnections();
   server?.close();
   controlledClock.restore();
+});
+
+describe("a Dispatch without a DPoP proof is refused invalid_dpop_proof, taking nothing (@spec mission-template#dispatch, RFC 9449 Section 4.3, D1419 (5), D1478)", { timeout: 30_000 }, () => {
+  it("the Dispatcher's dispatch without a proof is refused invalid_dpop_proof with neither Mission member, creating no instance and leaving its dispatch_event_id unused; the same dispatch with a proof then creates the instance", async () => {
+    const params = {
+      grant_type: MISSION_DISPATCH_GRANT_TYPE,
+      template_id: templateId,
+      mission_intent: JSON.stringify({ intent: { goal: "reconcile Acme invoices", target_resources: [RESOURCE], expires_at: FAR_EXP } }),
+      dispatch_event_id: `handoff-precedence-${seq++}`,
+    };
+    const missions = as.kernel.allMissions().length;
+    const refused = await tokenRequestOnce(issuer, params, (await clientAuth(DISPATCHER)).client_assertion as string, null);
+    const body = (await refused.json()) as Json;
+    expect(refused.status, JSON.stringify(body)).toBe(400);
+    expect(body.error).toBe("invalid_dpop_proof");
+    expect(Object.keys(body).sort()).toEqual(["error", "error_description"]);
+    expect(as.kernel.allMissions().length).toBe(missions);
+    const dispatched = await tokenAs(DISPATCHER, await newKeys(), params);
+    expect(dispatched.status, JSON.stringify(dispatched.body)).toBe(200);
+    expect(as.kernel.get(dispatched.body.mission_id as string)?.state).toBe("active");
+    expect(as.kernel.allMissions().length).toBe(missions + 1);
+  });
 });
 
 describe("a Dispatch Handoff redemption reads the instance's state after validating the grant and its presenter, and before taking the grant (@spec mission-template#handoff-redemption, mission-base#gating, #2095, D1417)", { timeout: 30_000 }, () => {

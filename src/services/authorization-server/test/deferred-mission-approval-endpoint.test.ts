@@ -975,6 +975,46 @@ describe("deferred Mission approval front channel (@spec deferred-approval#front
   });
 });
 
+describe("a deferred Mission approval request without a DPoP proof is refused invalid_dpop_proof, taking nothing (@spec deferred-approval#deferred-sequencing, RFC 9449 Section 4.3, D1419 (5), D1478)", () => {
+  const pendingCount = () =>
+    (as.kernel.db.prepare("SELECT COUNT(*) AS n FROM mission_approval_deferrals").get() as { n: number }).n;
+
+  it("a pending-request code redeemed without a proof is refused invalid_dpop_proof with neither Mission member, opening no pending approval and leaving the code unconsumed; the same redemption with a proof then defers", async () => {
+    useRoot(rootDoc());
+    const keys = await newKeys();
+    const missions = missionCount();
+    const pending = pendingCount();
+    const fc = await frontChannel();
+    const refused = await redeem(fc.code as string, null);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+    expect(refused.body.error).toBe("invalid_dpop_proof");
+    expect(Object.keys(refused.body).sort()).toEqual(["error", "error_description"]);
+    expect(pendingCount()).toBe(pending);
+    expect(missionCount()).toBe(missions);
+    const deferred = await redeem(fc.code as string, keys);
+    expect(deferred.status, JSON.stringify(deferred.body)).toBe(400);
+    expect(deferred.body.error).toBe("authorization_pending");
+    expect(pendingCount()).toBe(pending + 1);
+  });
+
+  it("a deferral polled without a proof is refused invalid_dpop_proof with neither Mission member, running no completion and creating no Mission; the same poll under the bound key then delivers", async () => {
+    useRoot(rootDoc());
+    const keys = await newKeys();
+    const deferralCode = await openDeferral(keys);
+    const missions = missionCount();
+    const refused = await poll(deferralCode, null);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+    expect(refused.body.error).toBe("invalid_dpop_proof");
+    expect(Object.keys(refused.body).sort()).toEqual(["error", "error_description"]);
+    expect(as.missionApprovalDeferrals?.state(deferralCode)).toBe("pending");
+    expect(missionCount()).toBe(missions);
+    const delivered = await poll(deferralCode, keys);
+    expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
+    expect(typeof delivered.body.access_token).toBe("string");
+    expect(missionCount()).toBe(missions + 1);
+  });
+});
+
 for (const recordPolicy of [false, true]) {
 describe(
   `deferred Mission approval state, lifetime, cancellation and queue${

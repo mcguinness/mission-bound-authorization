@@ -3401,6 +3401,56 @@ describe("the release fence on the expansion deferral's deferred grant and its r
   });
 });
 
+/** The AROP deferrals the deployment has opened. */
+const aropDeferrals = (): number => (as.deferrals.db.prepare("SELECT COUNT(*) AS n FROM deferrals").get() as { n: number }).n;
+
+/** An AROP deferred grant initiation for the whole of `missionId`'s Authority Set. */
+const aropInitiation = (missionId: string): Record<string, string> => ({
+  grant_type: DEFERRED_GRANT_TYPE,
+  deferred_authorization: JSON.stringify({ mission_id: missionId, requested: as.kernel.get(missionId)?.authority_set }),
+});
+
+describe("an AROP deferred grant request without a DPoP proof is refused invalid_dpop_proof, taking nothing (@spec RFC 9449 Section 4.3, DTR -00 Section 10.1, D1419 (5), D1478)", () => {
+  it("an initiation without a proof is refused invalid_dpop_proof with neither Mission member, opening no deferral; the same initiation with a proof then defers", async () => {
+    const pred = await issuePredecessor(["payments:invoice.read"]);
+    const before = aropDeferrals();
+    const refused = await tokenRequestOnce(ISSUER, aropInitiation(pred.missionId), await clientAssertion(), null);
+    const body = (await refused.json()) as Record<string, unknown>;
+    expect(refused.status, JSON.stringify(body)).toBe(400);
+    expect(body.error).toBe("invalid_dpop_proof");
+    expect(Object.keys(body).sort()).toEqual([...BARE_REFUSAL_MEMBERS]);
+    expect(aropDeferrals()).toBe(before);
+    const deferred = await tokenRequest(aropInitiation(pred.missionId));
+    const deferredBody = (await deferred.json()) as { error?: string; deferral_code?: string };
+    expect(deferred.status, JSON.stringify(deferredBody)).toBe(400);
+    expect(deferredBody.error).toBe("authorization_pending");
+    expect(typeof deferredBody.deferral_code).toBe("string");
+    expect(aropDeferrals()).toBe(before + 1);
+  });
+
+  it("a poll without a proof is refused invalid_dpop_proof with neither Mission member, leaving the approved deferral unredeemed and counting no derivation; the same poll under the opening key then delivers", async () => {
+    const pred = await issuePredecessor(["payments:invoice.read"]);
+    const opened = (await (await tokenRequest(aropInitiation(pred.missionId))).json()) as { deferral_code: string };
+    const code = opened.deferral_code;
+    as.deferrals.approve(code, FAR_EXP);
+    const redeemed = () =>
+      (as.deferrals.db.prepare("SELECT redeemed FROM deferrals WHERE deferral_code = ?").get(code) as { redeemed: number }).redeemed;
+    const count = as.kernel.get(pred.missionId)?.derivation_count;
+    const refused = await tokenRequestOnce(ISSUER, { grant_type: DEFERRED_GRANT_TYPE, deferral_code: code }, await clientAssertion(), null);
+    const body = (await refused.json()) as Record<string, unknown>;
+    expect(refused.status, JSON.stringify(body)).toBe(400);
+    expect(body.error).toBe("invalid_dpop_proof");
+    expect(Object.keys(body).sort()).toEqual([...BARE_REFUSAL_MEMBERS]);
+    expect(redeemed()).toBe(0);
+    expect(as.kernel.get(pred.missionId)?.derivation_count).toBe(count);
+    const delivered = await tokenRequest({ grant_type: DEFERRED_GRANT_TYPE, deferral_code: code });
+    const deliveredBody = (await delivered.json()) as { access_token?: string };
+    expect(delivered.status, JSON.stringify(deliveredBody)).toBe(200);
+    expect(typeof deliveredBody.access_token).toBe("string");
+    expect(redeemed()).toBe(1);
+  });
+});
+
 describe("a DPoP nonce challenge at the token endpoint takes nothing, and the retry with its nonce succeeds (@spec RFC 9449 Section 8, mission-base#gating, mission#error-mapping, child-delegation#request-processing, expansion#verification-order, D1470)", () => {
   onNonceAssembly();
   const sendProof = async (params: Record<string, string>, proof: string): Promise<Response> =>
@@ -3547,5 +3597,38 @@ describe("a DPoP nonce challenge at the token endpoint takes nothing, and the re
     const ok = await sendProof(params, await rawProof({ iat: nowS(), jti, nonce }));
     const body = (await ok.json()) as { access_token?: string };
     expect(ok.status, JSON.stringify(body)).toBe(200);
+  });
+
+  it("an AROP deferred grant initiation without a proof is refused invalid_dpop_proof with no DPoP-Nonce challenge, as the exchange leg answers one, opening no deferral; with a proof it is challenged, and the retry with the supplied nonce defers (D1419 (5), D1478)", async () => {
+    const pred = await issuePredecessor(["payments:invoice.read"]);
+    const params = aropInitiation(pred.missionId);
+    const before = aropDeferrals();
+    const exchangeLeg = await tokenRequestOnce(
+      ISSUER,
+      {
+        grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+        subject_token: pred.accessToken,
+        subject_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+        requested_token_type: ACCESS_TOKEN_TOKEN_TYPE,
+        resource: RESOURCE,
+      },
+      await clientAssertion(),
+      null,
+    );
+    const customGrant = await tokenRequestOnce(ISSUER, params, await clientAssertion(), null);
+    for (const [label, res] of [["the exchange leg", exchangeLeg], ["the AROP deferred grant", customGrant]] as const) {
+      const body = (await res.json()) as Record<string, unknown>;
+      expect(res.status, `${label}: ${JSON.stringify(body)}`).toBe(400);
+      expect(body, label).toEqual({ error: "invalid_dpop_proof", error_description: "DPoP proof JWT required" });
+      expect(res.headers.get("dpop-nonce"), label).toBeNull();
+    }
+    expect(aropDeferrals()).toBe(before);
+    const nonce = await expectChallenges(params);
+    expect(aropDeferrals()).toBe(before);
+    const deferred = await send(params, { nonce });
+    const deferredBody = (await deferred.json()) as { error?: string; deferral_code?: string };
+    expect(deferred.status, JSON.stringify(deferredBody)).toBe(400);
+    expect(deferredBody.error).toBe("authorization_pending");
+    expect(aropDeferrals()).toBe(before + 1);
   });
 });
