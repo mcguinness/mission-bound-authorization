@@ -6,7 +6,7 @@
 
 **Submission and candidate preview.** Run `GOEXPERIMENT=jsonv2 go test -v ./issuer -run '^TestRegionalSubmission$'` here. The [external caller](issuer/regions_test.go) reads [two regions](interop/regions.json), wraps the Intent as `{"intent": ...}` and passes the proposal array separately. `issuer.NewWithSubmissions` compiles the application's rules. `Submit` returns an interaction ID; `Submission` returns both original values. Call `Issuer.DeriveCandidate` with that ID and an independently trusted ceiling to [preview the candidate](DERIVATION_PLAN.md). An east-only result leaves west uncovered. Neither region is authorized.
 
-Pending data stays in memory for the issuer's lifetime. Use a bounded workload and authorize disclosure in the host. The ID is not a credential. A nil proposal is absent; the bytes `[]` request an explicit empty array.
+With `NewWithSubmissions`, pending data stays in memory for the issuer's lifetime. Use a bounded workload and authorize disclosure in the host. The ID is not a credential. A nil proposal is absent; the bytes `[]` request an explicit empty array.
 
 | State on `go-port-reconciled` | What you can rely on |
 | --- | --- |
@@ -27,6 +27,7 @@ From `go-impl` with Go 1.27, run the examples and inspect the configuration.
 ```sh
 export GOEXPERIMENT=jsonv2 GOWORK=off
 go doc ./kernel.SubmissionConfig
+go doc ./issuer.Submissions
 go test -count=1 -v -run '^Example' ./kernel ./issuer
 ```
 
@@ -34,9 +35,16 @@ go test -count=1 -v -run '^Example' ./kernel ./issuer
 - [Submit and preview](issuer/example_test.go) with an in-memory issuer.
 - [Recover a historical snapshot](issuer/example_recovery_test.go) using a caller-owned store.
 
-The [next repair](PORT_PLAN.md#library-repair-plan) separates submission from
-persistence. Until then, use only submission, readback and preview on an issuer
-constructed without a store. See [entry points](ARCHITECTURE.md#choose-an-entry-point)
+For submission alone, pass the result of `kernel.CompileSubmission` to
+`issuer.NewSubmissions(rules, maxPending, ttl)`. Each service owns its IDs.
+At capacity, a new submission reclaims expired slots or returns
+`issuer.ErrSubmissionsFull`. Readback and preview stop at the earlier of
+Intent expiry and the retention deadline. Call `PurgeExpired` to release
+expired entries during idle periods. No background worker runs.
+The host still authorizes disclosure.
+
+The [next repair](PORT_PLAN.md#library-repair-plan) makes stored record
+validation configurable. See [entry points](ARCHITECTURE.md#choose-an-entry-point)
 for the caller's responsibilities.
 
 ## Keep schema extensions compatible

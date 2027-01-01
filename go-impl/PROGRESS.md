@@ -6,6 +6,23 @@ C22 (`1a3e1845c`) is the accepted baseline for the architecture review.
 The register records subsequent private proofs separately from integrated capabilities.
 Historical “next” notes below the register describe the checkpoint at the time.
 
+## Submission without persistence
+
+Local repair against `7dd6d3cef`. [NewSubmissions](issuer/submission.go)
+shares compiled rules with standalone validation. Each service owns a bounded
+pending set. Existing issuer constructors retain their original retention policy.
+[Tests](issuer/submissions_test.go) cover isolated IDs, matching previews,
+policy refusal, expiry at both deadlines, cleanup and concurrent admission.
+Before the guards, TestNoStore panicked in RecoverMission. Creation and
+recovery now return ErrUnavailable without a store. Conditional writes
+still return ErrConditionalUnsupported. Pending requests remain intact.
+
+Both modules passed uncached tests, vet and race with Go 1.27 and JSON v2.
+The issuer submission examples passed in a separate module with a local
+replacement and no SQLite dependency. The field guide still needs a walkthrough
+of bounded retention after the Go commit. No trusted archive or approval
+behavior changed. AR-03 remains open.
+
 ## Public API discoverability
 
 Local verification of the [first library repair](PORT_PLAN.md#library-repair-plan)

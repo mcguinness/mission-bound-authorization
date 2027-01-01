@@ -32,6 +32,7 @@ optional adapter    workflows    rules        JSON and commitments
 | Verify integrity | `core.ParseStrict` and `core.VerifyAnchor` | Bound the input and obtain a trusted expected commitment. |
 | Check a proposal without a server | `kernel.ParseMissionIntent`, `kernel.CompileSubmission`, then `SubmissionAdmission.Validate` | Supply time and trusted rules. Take targets from the same Intent. |
 | Preview a candidate | `SubmissionAdmission.DeriveCandidate` | Supply the original explicit proposal and an independent ceiling. Check task coverage. [Preview limits](DERIVATION_PLAN.md) apply even to admitted proposals. |
+| Retain requests without persistence | `kernel.CompileSubmission`, then `issuer.NewSubmissions` | Choose capacity and lifetime, authorize disclosure and schedule idle cleanup if needed. |
 | Retain and preview a request | `issuer.NewWithSubmissions`, `Submit`, then `Issuer.DeriveCandidate` | Authorize disclosure and bound pending data. The interaction ID locates an in-memory request. |
 | Reopen a snapshot | `issuer.New` and `RecoverMission` | Provide trusted storage. Recovery uses payment validation. Establish ownership, approval and live state separately. |
 

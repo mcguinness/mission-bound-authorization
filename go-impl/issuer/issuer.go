@@ -2,7 +2,8 @@
 //
 // # Submit and preview
 //
-// Use [NewWithSubmissions] and [Issuer.Submit] for in-memory intake.
+// Use [NewSubmissions] for bounded in-memory intake with precompiled rules.
+// [NewWithSubmissions] combines legacy intake and optional persistence.
 // The host authorizes disclosure before [Issuer.Submission] or
 // [Issuer.DeriveCandidate]. The interaction ID alone proves no entitlement.
 // For standalone validation and preview use [kernel.CompileSubmission].
@@ -43,9 +44,8 @@ type Store interface {
 
 // Issuer must not be copied after first use.
 type Issuer struct {
-	store     Store
-	pending   pendingInteractions
-	admission *kernel.SubmissionAdmission
+	store   Store
+	pending Submissions
 
 	approvalCredentials approvalCredentials // nil by default: headless adjudication disabled
 
@@ -54,7 +54,8 @@ type Issuer struct {
 	approverApprovesFor map[string]map[string]struct{} // approver -> subjects
 }
 
-// New uses the supplied, non-nil store.
+// New uses the supplied store. Without a store CreateMission and RecoverMission
+// return [ErrUnavailable] and conditional writes return [ErrConditionalUnsupported].
 func New(store Store) *Issuer { return &Issuer{store: store} }
 
 type missionKeys struct {
@@ -65,6 +66,9 @@ type missionKeys struct {
 // CreateMission stores the exact admitted bytes, deriving both indexes from the
 // snapshot. A duplicate does not replace a record or replay approval.
 func (i *Issuer) CreateMission(ctx context.Context, snapshot kernel.MissionSnapshot) error {
+	if i.store == nil {
+		return ErrUnavailable
+	}
 	wire, err := snapshot.MarshalJSON()
 	if err != nil {
 		return fmt.Errorf("create mission: %w", err)
@@ -82,6 +86,9 @@ func (i *Issuer) CreateMission(ctx context.Context, snapshot kernel.MissionSnaps
 // return [ErrCorrupt]. Recovery writes nothing and establishes neither
 // liveness nor approval authenticity.
 func (i *Issuer) RecoverMission(ctx context.Context, id string) (kernel.MissionSnapshot, error) {
+	if i.store == nil {
+		return kernel.MissionSnapshot{}, ErrUnavailable
+	}
 	event, wire, err := i.store.Lookup(ctx, id)
 	if err != nil {
 		return kernel.MissionSnapshot{}, err

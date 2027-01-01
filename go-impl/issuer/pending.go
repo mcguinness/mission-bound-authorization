@@ -30,6 +30,7 @@ type pendingParameters struct {
 // Retain the admitted inner Intent and separate pushed parameters as immutable values.
 // Each lookup returns a value, not a mutable alias to issuer state.
 type pendingInteraction struct {
+	expires          time.Time // Zero for legacy issuer retention.
 	id               string
 	intent, proposal string // Empty proposal means absent, not an admitted [].
 	loginHint        string
@@ -40,15 +41,24 @@ type pendingInteraction struct {
 	forceFreshLogin  bool
 }
 
-type pendingInteractions struct {
-	mu   sync.RWMutex
-	byID map[string]pendingInteraction
+// Submissions retains pending interactions in memory without a Mission store.
+// Construct with [NewSubmissions]. Concurrent use is safe. Do not copy after use.
+type Submissions struct {
+	admission  *kernel.SubmissionAdmission
+	maxPending int
+	ttl        time.Duration
+	mu         sync.RWMutex
+	byID       map[string]pendingInteraction
 }
 
 // admitPending binds the ID assigned by the issuer's interaction machinery,
 // never a client-selected or recycled ID. The parameters are from the same
 // admitted request, including prompt after any upstream normalization.
 func (i *Issuer) admitPending(ctx context.Context, id string, submission, proposal []byte, params pendingParameters, now time.Time) error {
+	return i.pending.admitPending(ctx, id, submission, proposal, params, now)
+}
+
+func (p *Submissions) admitPending(ctx context.Context, id string, submission, proposal []byte, params pendingParameters, now time.Time) error {
 	if id == "" {
 		return errors.New("pending interaction ID required")
 	}
@@ -71,12 +81,12 @@ func (i *Issuer) admitPending(ctx context.Context, id string, submission, propos
 		return fmt.Errorf("submitted intent: %w", err)
 	}
 	if proposal != nil {
-		if i.admission != nil {
+		if p.admission != nil {
 			if len(proposal) > maxSubmissionBytes {
 				return fmt.Errorf("authorization_details exceeds %d bytes: %w", maxSubmissionBytes, kernel.ErrSubmissionRequest)
 			}
 			proposal = slices.Clone(proposal)
-			err = i.admission.Validate(ctx, proposal, intent.TargetResources)
+			err = p.admission.Validate(ctx, proposal, intent.TargetResources)
 		} else {
 			err = kernel.ValidatePaymentProposal(ctx, proposal, intent.TargetResources)
 		}
@@ -85,7 +95,17 @@ func (i *Issuer) admitPending(ctx context.Context, id string, submission, propos
 		}
 	}
 
-	p := &i.pending
+	var expires time.Time
+	if p.ttl > 0 {
+		// ParseMissionIntent has checked this timestamp, including lowercase t/z.
+		expires, err = time.Parse(time.RFC3339Nano, strings.ToUpper(intent.ExpiresAt))
+		if err != nil {
+			return err
+		}
+		if deadline := now.Add(p.ttl); deadline.Before(expires) {
+			expires = deadline
+		}
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -94,10 +114,22 @@ func (i *Issuer) admitPending(ctx context.Context, id string, submission, propos
 	if _, exists := p.byID[id]; exists {
 		return errPendingDuplicate
 	}
+	if p.maxPending > 0 {
+		at := time.Now()
+		if !at.Before(expires) {
+			return ErrSubmissionMissing
+		}
+		if len(p.byID) >= p.maxPending {
+			p.purgeExpired(at)
+			if len(p.byID) >= p.maxPending {
+				return ErrSubmissionsFull
+			}
+		}
+	}
 	if p.byID == nil {
 		p.byID = make(map[string]pendingInteraction)
 	}
-	pending := pendingInteraction{id: id, intent: string(envelope.Intent), proposal: string(proposal), acrValues: params.acrValues}
+	pending := pendingInteraction{expires: expires, id: id, intent: string(envelope.Intent), proposal: string(proposal), acrValues: params.acrValues}
 	if params.loginHint != nil {
 		pending.loginHint, pending.hasLoginHint = *params.loginHint, true
 	}
@@ -114,11 +146,14 @@ func (i *Issuer) admitPending(ctx context.Context, id string, submission, propos
 // lookupPending supplies disclosure data to a trusted internal caller. It is
 // not an approver session lookup or permission to disclose over a service API.
 func (i *Issuer) lookupPending(id string) (pendingInteraction, error) {
-	p := &i.pending
+	return i.pending.lookupPending(id)
+}
+
+func (p *Submissions) lookupPending(id string) (pendingInteraction, error) {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	pending, ok := p.byID[id]
-	if !ok {
+	if !ok || (!pending.expires.IsZero() && !time.Now().Before(pending.expires)) {
 		return pendingInteraction{}, errPendingMissing
 	}
 	return pending, nil
