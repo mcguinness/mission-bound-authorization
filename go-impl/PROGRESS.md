@@ -6,6 +6,27 @@ C22 (`1a3e1845c`) is the accepted baseline for the architecture review.
 The register records subsequent private proofs separately from integrated capabilities.
 Historical “next” notes below the register describe the checkpoint at the time.
 
+## Public API discoverability
+
+Local verification of the [first library repair](PORT_PLAN.md#library-repair-plan)
+against `be7f728e0`. Ordinary `go doc ./kernel.SubmissionConfig` omitted
+`Type`, `Schema` and `Policy` before the declaration split and shows all three
+after it. Field order and runtime behavior are unchanged.
+
+The direct example supplies the admitted targets and independent ceiling.
+The issuer example retains the request and resolves targets by interaction ID.
+Both previews leave authorization to a later decision. Refusals cover a CEL
+denial, disjoint actions, an empty proposal at preview and a missing record.
+Recovery preserves an expired record's bytes without checking live authority.
+
+With Go 1.27.0, `GOEXPERIMENT=jsonv2 GOWORK=off`, both modules passed
+`go test -count=1 ./...` and `go vet ./...`. Kernel and issuer passed
+`go test -race -count=1 ./kernel ./issuer`. All five [examples](README.md#try-the-public-api)
+also ran in a separate module with a local replacement for the Go port.
+`go list -deps -test` there showed no issuer in the kernel examples and no
+SQLite in either package. This checks consumer usability only. AR-03 and
+AR-07 remain open.
+
 ## Candidate preview
 
 Continue Go development on `go-port-reconciled`. The earlier 55 patches through

@@ -68,7 +68,9 @@ func unmarshalAuthorityArray(dst *[]byte, b []byte) error {
 //
 // The result is a preview, not approval, a completeness check or evidence of
 // delegation. The method retains neither input nor output and returns no
-// candidate on error.
+// candidate on error. Use errors.Is to distinguish [ErrNoOverlap] from
+// [ErrDerivationInvalid], [ErrDerivationUnsupported], [ErrDerivationEvaluation]
+// and context cancellation.
 func (a *SubmissionAdmission) DeriveCandidate(ctx context.Context, proposal []byte, targets []string, ceiling AuthorityCeiling) (out AuthorityCandidate, err error) {
 	if ctx == nil {
 		return nil, ErrDerivationEvaluation

@@ -10,7 +10,8 @@ import (
 )
 
 // NewWithSubmissions compiles trusted admission rules once. Pending requests
-// live only in this issuer's memory. A nil store is for submission-only use.
+// live only in this issuer's memory. Bound the workload for its lifetime.
+// With a nil store use only Submit, Submission and DeriveCandidate.
 func NewWithSubmissions(store Store, resource kernel.SubmissionConfig, additional ...kernel.SubmissionConfig) (*Issuer, error) {
 	a, err := kernel.CompileSubmission(resource, additional...)
 	if err != nil {
@@ -20,8 +21,9 @@ func NewWithSubmissions(store Store, resource kernel.SubmissionConfig, additiona
 }
 
 // Submit accepts a mission_intent envelope and separate authorization_details.
-// nil omits the proposal; [] is an explicit empty JSON array. The returned
-// interaction ID identifies a pending request, not an approval or a Mission ID.
+// Wrap the Intent as {"intent": ...}. Each input is limited to 65536 bytes.
+// A nil proposal is absent. [] is an explicit empty JSON array.
+// Success retains copies under a fresh interaction ID. Failure inserts nothing.
 func (i *Issuer) Submit(ctx context.Context, envelope, proposal []byte) (string, error) {
 	if i.admission == nil {
 		return "", errors.New("submission requires NewWithSubmissions")
@@ -34,7 +36,9 @@ func (i *Issuer) Submit(ctx context.Context, envelope, proposal []byte) (string,
 }
 
 // DeriveCandidate previews this issuer's retained, nonempty proposal under a
-// trusted ceiling. Omitted and empty proposals return kernel.ErrDerivationUnsupported.
+// trusted ceiling. The type, size and pairing limits of
+// [kernel.SubmissionAdmission.DeriveCandidate] apply. Omitted and empty
+// proposals return [kernel.ErrDerivationUnsupported].
 // The host must authorize disclosure separately. The preview is
 // neither stored nor approved, and an expired Intent cannot be previewed.
 func (i *Issuer) DeriveCandidate(ctx context.Context, id string, ceiling kernel.AuthorityCeiling) (kernel.AuthorityCandidate, error) {

@@ -1,4 +1,17 @@
-// Package issuer admits and recovers Mission snapshots through caller-owned storage.
+// Package issuer retains pending requests and stores Mission snapshots.
+//
+// # Submit and preview
+//
+// Use [NewWithSubmissions] and [Issuer.Submit] for in-memory intake.
+// The host authorizes disclosure before [Issuer.Submission] or
+// [Issuer.DeriveCandidate]. The interaction ID alone proves no entitlement.
+// For standalone validation and preview use [kernel.CompileSubmission].
+//
+// # Archive and recover
+//
+// Use [New] with a caller-owned [Store] for [Issuer.CreateMission] and
+// [Issuer.RecoverMission]. This path stores admitted snapshots separately
+// from pending requests. Neither submission nor storage approves a Mission.
 package issuer
 
 import (
@@ -64,7 +77,10 @@ func (i *Issuer) CreateMission(ctx context.Context, snapshot kernel.MissionSnaps
 }
 
 // RecoverMission revalidates the stored bytes and checks both indexes.
-// A recovered snapshot does not establish liveness or authenticate approval.
+// Recovery uses default payment validation even with [NewWithSubmissions].
+// A missing ID returns [ErrMissing]. Invalid bytes or mismatched indexes
+// return [ErrCorrupt]. Recovery writes nothing and establishes neither
+// liveness nor approval authenticity.
 func (i *Issuer) RecoverMission(ctx context.Context, id string) (kernel.MissionSnapshot, error) {
 	event, wire, err := i.store.Lookup(ctx, id)
 	if err != nil {

@@ -20,10 +20,24 @@ Run `GOEXPERIMENT=jsonv2 go test -v ./kernel -run '^TestRegionalDerivation'` for
 
 [Phase 5.6](PROGRESS.md#phase-56-policy-selection) checks policy revisions and transform declarations privately.
 
-The **next step** is to make the public configuration fields visible in `go doc` and add
-runnable examples. Follow the [library repair plan](PORT_PLAN.md#library-repair-plan)
-before expanding approval. See [entry points](ARCHITECTURE.md#choose-an-entry-point)
-to choose between standalone operations and issuer workflows.
+### Try the public API
+
+From `go-impl` with Go 1.27, run the examples and inspect the configuration.
+
+```sh
+export GOEXPERIMENT=jsonv2 GOWORK=off
+go doc ./kernel.SubmissionConfig
+go test -count=1 -v -run '^Example' ./kernel ./issuer
+```
+
+- [Validate and preview directly](kernel/example_test.go) without retaining a request.
+- [Submit and preview](issuer/example_test.go) with an in-memory issuer.
+- [Recover a historical snapshot](issuer/example_recovery_test.go) using a caller-owned store.
+
+The [next repair](PORT_PLAN.md#library-repair-plan) separates submission from
+persistence. Until then, use only submission, readback and preview on an issuer
+constructed without a store. See [entry points](ARCHITECTURE.md#choose-an-entry-point)
+for the caller's responsibilities.
 
 ## Keep schema extensions compatible
 

@@ -8,6 +8,14 @@
 // values, call [MissionIntent.Validate]. Both check admission at that time, not
 // historical record consistency, approval or permission to execute.
 //
+// # Check a proposal or preview a candidate
+//
+// Use [CompileSubmission] without an issuer or database. Check a present
+// proposal with [SubmissionAdmission.Validate] against the parsed Intent's
+// targets. To preview, pass the same proposal and targets plus a separately
+// trusted ceiling to [SubmissionAdmission.DeriveCandidate]. Only a subset
+// of Resource Access can be previewed. The caller checks task coverage.
+//
 // # Commitments
 //
 // Pass the validated Intent to core.ComputeAnchor with core.TypeIntent and the
@@ -18,8 +26,10 @@
 //
 // [MissionRecord] and its authority/provenance types are mutable, untrusted wire
 // representations. [NewPaymentRecordValidator] validates original stored record
-// bytes using the embedded payment artifacts. Direct JSON decoding and the
-// state/expiry predicates do not establish consistency or ownership.
+// bytes using the embedded payment artifacts. Use [ParseMissionSnapshot]
+// to retain a validated copy under the default payment rules. Direct JSON
+// decoding and the state/expiry predicates do not establish consistency
+// or ownership.
 package kernel
 
 import (

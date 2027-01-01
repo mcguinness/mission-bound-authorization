@@ -17,15 +17,22 @@ import (
 	"mission-bound-authorization/core"
 )
 
-// SubmissionConfig defines one trusted intake rule. Schema validates one entry;
-// Policy is a CEL predicate over input.proposal and input.target_resources.
-// MaxInputBytes bounds that combined input (1 to 65536). The target defaults
-// to resource. A custom type's schema and labels are public, its policy is not.
+// SubmissionConfig defines one trusted intake rule for [CompileSubmission].
+// A custom type's schema and labels are public. Resource Access restrictions
+// and every CEL predicate remain private.
 type SubmissionConfig struct {
-	Type, targetMember, Schema, Policy string
-	MaxInputBytes                      int
-	// Public labels. An additional type's standalone Schema is also public.
-	// Resource Access restrictions and every CEL predicate remain private.
+	// Type selects the authorization_details entry type. Names must be unique.
+	Type         string
+	targetMember string
+	// Schema is an offline JSON Schema for one entry. For [MissionResourceAccess]
+	// it adds restrictions to the built-in schema.
+	Schema string
+	// Policy is a boolean CEL expression over input.proposal (one entry)
+	// and input.target_resources (the Intent targets).
+	Policy string
+	// MaxInputBytes bounds that combined input, from 1 to 65536 bytes.
+	MaxInputBytes int
+	// Version and Description label the definition.
 	Version, Description  string
 	narrowResourceActions bool
 }
@@ -67,7 +74,9 @@ func (c SubmissionConfig) WithTarget(member string) SubmissionConfig {
 type SubmissionAdmission struct{ models map[string]submissionModel }
 type submissionAdmission = SubmissionAdmission
 
-// CompileSubmission requires the reserved Resource Access definition first.
+// CompileSubmission requires the [MissionResourceAccess] definition first.
+// Additional types support admission only. The target field defaults to resource
+// (see [SubmissionConfig.WithTarget]). Compile once from trusted configuration.
 func CompileSubmission(resource SubmissionConfig, additional ...SubmissionConfig) (*SubmissionAdmission, error) {
 	definitions := slices.Clone(additional)
 	for j := range definitions {
@@ -82,7 +91,11 @@ func CompileSubmission(resource SubmissionConfig, additional ...SubmissionConfig
 }
 
 // Validate checks a present proposal against an already parsed Intent's targets.
-// Success does not grant authority.
+// Pass a JSON array of at most 64 entries and 65536 bytes. Skip this call
+// for an omitted proposal. An empty array passes but cannot be previewed.
+// Use errors.Is with [ErrSubmissionRequest] or [ErrSubmissionDetails] for
+// request and entry errors. Other failures also refuse the whole proposal.
+// Validate retains no inputs and grants no authority.
 func (a *SubmissionAdmission) Validate(ctx context.Context, data []byte, targets []string) error {
 	return a.validate(ctx, data, targets)
 }
