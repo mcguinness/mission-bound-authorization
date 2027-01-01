@@ -26,7 +26,15 @@ type SubmissionConfig struct {
 	MaxInputBytes                      int
 	// Public labels. An additional type's standalone Schema is also public.
 	// Resource Access restrictions and every CEL predicate remain private.
-	Version, Description string
+	Version, Description  string
+	narrowResourceActions bool
+}
+
+// WithResourceActionNarrowing opts the Resource Access definition into
+// literal action intersection during candidate derivation, not admission.
+func (c SubmissionConfig) WithResourceActionNarrowing() SubmissionConfig {
+	c.narrowResourceActions = true
+	return c
 }
 
 // Exact-match subset. Unsupported Resource Access members fail closed.
@@ -43,6 +51,7 @@ type submissionModel struct {
 	policy                             authorityCEL
 	limit                              int
 	targetMember                       string
+	narrowResourceActions              bool
 }
 
 type submissionConfig = SubmissionConfig
@@ -127,6 +136,9 @@ func newSubmissionAdmission(resource submissionConfig, additional []submissionCo
 }
 
 func compileSubmissionModel(c submissionConfig, budget CELCostLimit) (submissionModel, error) {
+	if c.narrowResourceActions && c.Type != MissionResourceAccess {
+		return submissionModel{}, fmt.Errorf("action narrowing requires the Resource Access definition")
+	}
 	if !utf8.ValidString(c.targetMember) || strings.TrimSpace(c.targetMember) == "" || c.Type == MissionResourceAccess && c.targetMember != "resource" {
 		return submissionModel{}, fmt.Errorf("invalid target member %q for submission type %q", c.targetMember, c.Type)
 	}
@@ -152,10 +164,14 @@ func compileSubmissionModel(c submissionConfig, budget CELCostLimit) (submission
 	}
 	pin := sha256.Sum256(fmt.Appendf(nil, "submission-v3/definition-before-targets/decide/%s/jsonschema-v6.0.3/adapters-v2 %q %q %d %q %q",
 		budget.engineIdentity(), c.Type, c.targetMember, c.MaxInputBytes, c.Schema, c.Policy))
+	if c.narrowResourceActions {
+		pin = sha256.Sum256(fmt.Appendf(nil, "submission/literal-action-narrowing-v1/%x", pin))
+	}
 	return submissionModel{
 		pin: pin, schema: schema, policy: policy,
 		version: c.Version, description: c.Description,
 		limit: c.MaxInputBytes, targetMember: c.targetMember,
+		narrowResourceActions: c.narrowResourceActions,
 	}, nil
 }
 
