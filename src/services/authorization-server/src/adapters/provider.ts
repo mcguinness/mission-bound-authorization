@@ -553,6 +553,7 @@ import {
 } from "../kernel/lifecycle-idempotency.js";
 import {
   type EffectiveAuthoritySource,
+  grantedEntriesNamedUnchanged,
   isSubsetSet,
   issuedWhole,
   type OriginProjection,
@@ -2086,9 +2087,14 @@ export function buildProvider(opts: AdapterOptions): Provider {
    * `authorization_details` (Section 6 of RFC 9396) narrows the issued token.
    * `ceiling` is what the grant carries as the effective set narrows it
    * ({@link rarThroughEffectiveSet}); with no request the token carries the
-   * ceiling. A requested entry that is not a subset of the ceiling under its
-   * type's relation is refused `invalid_authorization_details`, never silently
-   * re-narrowed. An admitted request issues the requested entries projected
+   * ceiling. A requested entry that names a ceiling entry unchanged, the
+   * ceiling entry's issuer-held capability bindings set aside, is issued that
+   * ceiling entry as it stands, bindings included (#2097, D1341): rebuilding
+   * it would drop members the rebuild does not carry, such as an explicit
+   * `resource_match: "exact"` or a deployment-defined type's own member. Any
+   * other requested entry that is not a subset of the ceiling under its
+   * type's relation is refused `invalid_authorization_details`, never
+   * silently re-narrowed. An admitted narrower entry is issued projected
    * through the ceiling, which keeps the ceiling's capability-source
    * provenance. The projection drops a pairing it cannot prove (a
    * `capability_sources` binding the ceiling does not record, a `max_amount`
@@ -2104,18 +2110,34 @@ export function buildProvider(opts: AdapterOptions): Provider {
     const requested = JSON.parse(raw) as AuthorityEntry[];
     if (!Array.isArray(requested) || requested.length === 0) return ceiling;
     const granted = Array.isArray(ceiling) ? (ceiling as AuthorityEntry[]) : [];
-    // Every requested entry is within the grant and issued whole, or the
-    // request is refused (#1508, #1513).
-    // @spec resource-access#qualified-narrowing (#1377, D1025): within the
-    // grant under the declared `narrowing`, and only by equality where it is
-    // not permitted for the pair.
-    if (
-      !isSubsetSetUnderIgnoringCapabilitySources(opts.kernel.narrowingDeclaration(), requested, granted) ||
-      !issuedWhole(requested, granted)
-    ) {
-      throw new InvalidAuthorizationDetails("requested authorization_details are not within the authority of the grant");
+    const issued: AuthorityEntry[] = [];
+    const seen = new Set<string>();
+    const add = (entry: AuthorityEntry): void => {
+      const key = JSON.stringify(entry);
+      if (seen.has(key)) return;
+      seen.add(key);
+      issued.push(entry);
+    };
+    for (const entry of requested) {
+      const unchanged = grantedEntriesNamedUnchanged(entry, granted);
+      if (unchanged.length > 0) {
+        for (const g of unchanged) add(g);
+        continue;
+      }
+      // Every other requested entry is within the grant and issued whole, or
+      // the request is refused (#1508, #1513).
+      // @spec resource-access#qualified-narrowing (#1377, D1025): within the
+      // grant under the declared `narrowing`, and only by equality where it is
+      // not permitted for the pair.
+      if (
+        !isSubsetSetUnderIgnoringCapabilitySources(opts.kernel.narrowingDeclaration(), [entry], granted) ||
+        !issuedWhole([entry], granted)
+      ) {
+        throw new InvalidAuthorizationDetails("requested authorization_details are not within the authority of the grant");
+      }
+      for (const fragment of projectThroughEffective([entry], granted)) add(fragment);
     }
-    return projectThroughEffective(requested, granted);
+    return issued;
   }
 
   /**

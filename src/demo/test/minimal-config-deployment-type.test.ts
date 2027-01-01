@@ -359,6 +359,21 @@ describe("a deployment-defined authorization_details type that declares no trans
     accessToken = String(refreshed.body.access_token);
   });
 
+  it("a refresh naming the approved entry unchanged is issued it exactly as approved, resource_match kept, in the response and the signed token (#2097, D1341; @spec mission#refresh-tokens, mission#transformation-capabilities)", async () => {
+    const approved = (as.kernel.get(missionId) as unknown as Json).authority_set;
+    expect(approved).toEqual([ENTRY]);
+    const refreshed = await tokenGrantRequest(asUrl, as.agentClientJwk, dpopKeys, {
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+      authorization_details: JSON.stringify(approved),
+    });
+    expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200);
+    expect(refreshed.body.authorization_details).toEqual(approved);
+    const claims = decodeJwt(String(refreshed.body.access_token));
+    expect((claims.mission as Json).id).toBe(missionId);
+    expect(claims.authorization_details).toEqual(approved);
+  });
+
   it("derivation does not narrow a proposal of the type: one narrower than the entry the policy admits is refused invalid_authorization_details, rendering and creating no Mission (@spec mission#proposal-derivation, mission#transformation-capabilities)", async () => {
     const pushed = await par([NARROWED]);
     expect(pushed.status, JSON.stringify(pushed.body)).toBe(201);
@@ -428,6 +443,29 @@ describe("a mixed ceiling: each entry is held to its own type's rules, so a vali
     expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
     expect(redeemed.body.authorization_details).toEqual([TENANT_ENTRY]);
     expect(decodeJwt(String(redeemed.body.access_token)).authorization_details).toEqual([TENANT_ENTRY]);
+  });
+
+  it("a refresh naming the type's entry carrying tenant_id unchanged is issued it exactly as approved in the response and the signed token (#2097, D1341; @spec mission#refresh-tokens, mission#transformation-capabilities)", async () => {
+    const approved = await approveProposal([TENANT_ENTRY]);
+    expect(approved.refusal).toBeUndefined();
+    expect(approved.record?.authority_set).toEqual([TENANT_ENTRY]);
+    const keys = await generateKeyPair("ES256", { extractable: true });
+    const redeemed = await tokenGrantRequest(asUrl, as.agentClientJwk, keys, {
+      grant_type: "authorization_code",
+      code: String(approved.code),
+      redirect_uri: REDIRECT_URI,
+      code_verifier: VERIFIER,
+      resource: SAAS_RESOURCE,
+    });
+    expect(redeemed.status, JSON.stringify(redeemed.body)).toBe(200);
+    const refreshed = await tokenGrantRequest(asUrl, as.agentClientJwk, keys, {
+      grant_type: "refresh_token",
+      refresh_token: String(redeemed.body.refresh_token),
+      authorization_details: JSON.stringify([TENANT_ENTRY]),
+    });
+    expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200);
+    expect(refreshed.body.authorization_details).toEqual([TENANT_ENTRY]);
+    expect(decodeJwt(String(refreshed.body.access_token)).authorization_details).toEqual([TENANT_ENTRY]);
   });
 
   it("an entry failing its own type's rules is refused invalid_authorization_details at PAR: a mission_resource_access entry carrying tenant_id, and the type's entry with an empty tenant_id (@spec mission#proposal-validation)", async () => {
