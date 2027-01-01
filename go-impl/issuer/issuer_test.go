@@ -10,6 +10,7 @@ import (
 
 	"mission-bound-authorization/core"
 	"mission-bound-authorization/issuer"
+	"mission-bound-authorization/issuer/internal/archivetest"
 	"mission-bound-authorization/kernel"
 )
 
@@ -115,4 +116,9 @@ func TestAlternativeStore(t *testing.T) {
 			t.Fatalf("lookup error lost: %v", err)
 		}
 	}
+}
+
+func TestConfiguredArchive(t *testing.T) {
+	store := &conditionalMemory{testStore: &testStore{}}
+	archivetest.Check(t, func() issuer.ConditionalStore { return store })
 }

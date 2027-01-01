@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"mission-bound-authorization/issuer"
+	"mission-bound-authorization/issuer/internal/archivetest"
 	"mission-bound-authorization/kernel"
 )
 
@@ -113,4 +114,18 @@ func TestConcurrentConditionalHandles(t *testing.T) {
 	if !bytes.Equal(got, revoked) && !bytes.Equal(got, suspended) {
 		t.Fatal("partial or repeated revision")
 	}
+}
+
+func TestConfiguredArchive(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "archive.sqlite")
+	var store *Store
+	archivetest.Check(t, func() issuer.ConditionalStore {
+		if store != nil {
+			if err := store.Close(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		store = openTestIssuer(t, path).Store
+		return store
+	})
 }

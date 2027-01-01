@@ -6,6 +6,14 @@ C22 (`1a3e1845c`) is the accepted baseline for the architecture review.
 The register records subsequent private proofs separately from integrated capabilities.
 Historical “next” notes below the register describe the checkpoint at the time.
 
+## Configured archives
+
+Local AR-03 work against `74c834ce5`. [TestConfiguredArchive](issuer/internal/archivetest/check.go)
+checks mixed payment and review bytes, issuer and pin mismatches, missing
+provenance and one winning revision in memory and across SQLite reopen.
+Both modules passed uncached tests, race and vet with Go 1.27 and JSON v2.
+Bypassing the pin comparison in a Go overlay failed the reopen assertion.
+
 ## Submission without persistence
 
 Local repair against `7dd6d3cef`. [NewSubmissions](issuer/submission.go)

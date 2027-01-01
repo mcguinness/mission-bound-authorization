@@ -89,3 +89,22 @@ func ExampleSubmissionAdmission_DeriveCandidate() {
 	// [{"type":"mission_resource_access","resource":"https://ops.example/east","actions":["inspect"]}]
 	// restart has no overlap true
 }
+
+func ExampleCompileRecords() {
+	role := kernel.RecordRoleConfig{Schema: `{"required":["entry","target_resources"]}`,
+		Policy: `input.entry.repo in input.target_resources && input.entry.operations == ["read"]`}
+	review := kernel.RecordModelConfig{Type: "code_review", Recorded: role, Proposal: role, MaxInputBytes: 4096}
+	records, err := kernel.CompileRecords([]kernel.RecordModelConfig{review})
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	// The host keeps this pin with its independent evidence for each revision.
+	fmt.Println("configured", records.Pin() != [32]byte{})
+	review.Proposal = kernel.RecordRoleConfig{}
+	_, err = kernel.CompileRecords([]kernel.RecordModelConfig{review})
+	fmt.Println("missing proposal rules refused", err != nil)
+	// Output:
+	// configured true
+	// missing proposal rules refused true
+}

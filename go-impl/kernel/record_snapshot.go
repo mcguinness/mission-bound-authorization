@@ -2,16 +2,36 @@ package kernel
 
 import (
 	"bytes"
+	"context"
 	"encoding/json/v2"
 	"errors"
 )
 
-// MissionSnapshot owns original core/direct record JSON accepted by the default
-// payment record validator. Acceptance does not authenticate approval or establish
-// live authority. The zero value has no record. Synchronize replacement with any
-// other access to the same variable.
+// MissionSnapshot owns original core/direct record JSON accepted by
+// [ParseMissionSnapshot] or [Records.ParseSnapshot]. Acceptance does not
+// authenticate approval or establish live authority. The zero value has no
+// record. Synchronize replacement with other access to the same variable.
 type MissionSnapshot struct {
+	pin  [32]byte
 	data []byte // Never mutated after admission, even when a snapshot is copied.
+}
+
+// RecordPin identifies the configured parser. Zero denotes the legacy path
+// or an empty snapshot. This local metadata is excluded from the wire bytes.
+func (s MissionSnapshot) RecordPin() [32]byte { return s.pin }
+
+// ParseSnapshot copies and validates original bytes with the configured
+// historical rules. Bound the whole input before calling. Unknown types fail
+// without fallback. Success checks consistency, not approval or provenance.
+func (r *Records) ParseSnapshot(ctx context.Context, data []byte) (MissionSnapshot, error) {
+	if r == nil || r.admission == nil {
+		return MissionSnapshot{}, errors.New("unconfigured records")
+	}
+	owned := bytes.Clone(data)
+	if err := r.admission.ValidateJSON(ctx, owned); err != nil {
+		return MissionSnapshot{}, err
+	}
+	return MissionSnapshot{data: owned, pin: r.pin}, nil
 }
 
 var errEmptyMissionSnapshot = errors.New("empty Mission snapshot")

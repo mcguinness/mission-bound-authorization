@@ -6,16 +6,28 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"maps"
+	"slices"
+	"sync"
 )
 
-// Host-only source configuration. Both roles consume {entry,target_resources}.
-// No caller-selected policy, adapter callback or authenticated pin is exposed.
-type recordRoleConfig struct{ Schema, Policy string }
-type recordModelConfig struct {
+// RecordRoleConfig checks {entry,target_resources} with JSON Schema and
+// a boolean CEL policy over input.entry and input.target_resources.
+// Include the domain's target binding in the rules.
+type RecordRoleConfig struct{ Schema, Policy string }
+
+// RecordModelConfig defines distinct stored grant and stored proposal
+// contracts for one entry type. MaxInputBytes bounds each contextual input
+// before evaluation (1 to 65536). These rules do not govern new submissions.
+type RecordModelConfig struct {
 	Type               string
-	Recorded, Proposal recordRoleConfig
-	MaxInputBytes      int // Contextual artifact input, before schema evaluation.
+	Recorded, Proposal RecordRoleConfig
+	MaxInputBytes      int
 }
+
+type recordRoleConfig = RecordRoleConfig
+type recordModelConfig = RecordModelConfig
+
 type recordModel struct {
 	roles [2]authorityModel
 	limit int
@@ -81,7 +93,46 @@ func NewPaymentRecordValidator(limits ...CELCostLimit) (RecordValidator, error) 
 	return a, nil
 }
 
-var defaultRecordAdmission, defaultRecordAdmissionError = NewPaymentRecordValidator()
+var defaultRecordAdmission = sync.OnceValues(func() (RecordValidator, error) { return NewPaymentRecordValidator() })
+
+// PaymentRecordConfig returns the embedded legacy stored payment rules.
+func PaymentRecordConfig() RecordModelConfig { return paymentStoredConfig() }
+
+// Records holds immutable, concurrently reusable historical admission rules.
+type Records struct {
+	admission *recordAdmission
+	pin       [32]byte
+}
+
+// CompileRecords compiles trusted host definitions. Both roles are required
+// for every type. No default types are registered.
+func CompileRecords(configs []RecordModelConfig, limits ...CELCostLimit) (*Records, error) {
+	if len(configs) == 0 {
+		return nil, fmt.Errorf("record definitions required")
+	}
+	a, err := newRecordAdmission(configs, limits...)
+	if err != nil {
+		return nil, err
+	}
+	// Fixed-width role digests include type, role, artifacts and engine limits.
+	bundle := []byte("mission-records-v1")
+	for _, name := range slices.Sorted(maps.Keys(a.models)) {
+		for _, role := range a.models[name].roles {
+			bundle = append(bundle, role.identity.pin[:]...)
+		}
+	}
+	return &Records{a, sha256.Sum256(bundle)}, nil
+}
+
+// Pin identifies the complete configuration independent of registration order.
+// Persist it with trusted provenance outside the record. A digest alone proves
+// no origin. A nil or uninitialized receiver returns zero.
+func (r *Records) Pin() [32]byte {
+	if r == nil {
+		return [32]byte{}
+	}
+	return r.pin
+}
 
 func (a *recordAdmission) ValidateJSON(ctx context.Context, data []byte) error {
 	if a == nil || a.models == nil {

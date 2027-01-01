@@ -43,9 +43,13 @@ Intent expiry and the retention deadline. Call `PurgeExpired` to release
 expired entries during idle periods. No background worker runs.
 The host still authorizes disclosure.
 
-The [next repair](PORT_PLAN.md#library-repair-plan) makes stored record
-validation configurable. See [entry points](ARCHITECTURE.md#choose-an-entry-point)
-for the caller's responsibilities.
+Use [kernel.CompileRecords](kernel/example_test.go) to configure stored grants
+and proposals separately. Parse original bytes with `Records.ParseSnapshot`.
+[issuer.NewArchive](issuer/archive.go) requires independent evidence for each
+exact revision and its historical model pin. Preauthorize successor bytes
+before conditional updates. Verification must have no side effects because
+another writer can win. The [next repair](PORT_PLAN.md#library-repair-plan)
+exercises a second domain from a separate consumer module.
 
 ## Keep schema extensions compatible
 

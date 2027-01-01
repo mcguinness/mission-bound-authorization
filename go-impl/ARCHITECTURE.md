@@ -34,7 +34,7 @@ optional adapter    workflows    rules        JSON and commitments
 | Preview a candidate | `SubmissionAdmission.DeriveCandidate` | Supply the original explicit proposal and an independent ceiling. Check task coverage. [Preview limits](DERIVATION_PLAN.md) apply even to admitted proposals. |
 | Retain requests without persistence | `kernel.CompileSubmission`, then `issuer.NewSubmissions` | Choose capacity and lifetime, authorize disclosure and schedule idle cleanup if needed. |
 | Retain and preview a request | `issuer.NewWithSubmissions`, `Submit`, then `Issuer.DeriveCandidate` | Authorize disclosure and bound pending data. The interaction ID locates an in-memory request. |
-| Reopen a snapshot | `issuer.New` and `RecoverMission` | Provide trusted storage. Recovery uses payment validation. Establish ownership, approval and live state separately. |
+| Reopen a snapshot | `issuer.NewArchive` and `RecoverMission` | Provide storage, expected issuer, compiled records and independent provenance. Check approval and live state separately. |
 
 For example, the regional application asks for east and west. Either preview
 path can return east alone. Only the application knows that a comparison needs
@@ -116,8 +116,8 @@ The resource server still has to check the actual operation.
 
 **Where the paths stop.** The legacy payment helper and `issuer.New` remain
 available. See [interop evidence and opt-in differences](README.md#keep-schema-extensions-compatible).
-Discovery metadata is private. Snapshot creation accepts
-an already admitted snapshot, while recovery and CAS use default admission.
+Discovery metadata is private. Legacy archives use payment defaults.
+Configured archives check provenance on insert, reload and both sides of CAS.
 The configured intake registry does not carry into those operations. CEL
 evaluates bounded boolean decisions. Native rules transform authority.
 The review pair fixture lacks intake's required `pr` and `paths`.

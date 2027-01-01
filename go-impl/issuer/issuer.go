@@ -10,7 +10,8 @@
 //
 // # Archive and recover
 //
-// Use [New] with a caller-owned [Store] for [Issuer.CreateMission] and
+// Use [NewArchive] for configured records or [New] for legacy payment storage.
+// Supply a caller-owned [Store] for [Issuer.CreateMission] and
 // [Issuer.RecoverMission]. This path stores admitted snapshots separately
 // from pending requests. Neither submission nor storage approves a Mission.
 package issuer
@@ -45,6 +46,7 @@ type Store interface {
 // Issuer must not be copied after first use.
 type Issuer struct {
 	store   Store
+	archive *archiveRules
 	pending Submissions
 
 	approvalCredentials approvalCredentials // nil by default: headless adjudication disabled
@@ -77,11 +79,15 @@ func (i *Issuer) CreateMission(ctx context.Context, snapshot kernel.MissionSnaps
 	if err := snapshot.DecodeView(&keys); err != nil {
 		return fmt.Errorf("read mission keys: %w", err)
 	}
+	if err := i.checkRecord(ctx, snapshot); err != nil {
+		return err
+	}
 	return i.store.Insert(ctx, keys.ID, keys.ApprovalEventID, wire)
 }
 
 // RecoverMission revalidates the stored bytes and checks both indexes.
-// Recovery uses default payment validation even with [NewWithSubmissions].
+// [New] and [NewWithSubmissions] use payment defaults. [NewArchive] also
+// requires provenance and can return [ErrUntrustedRecord].
 // A missing ID returns [ErrMissing]. Invalid bytes or mismatched indexes
 // return [ErrCorrupt]. Recovery writes nothing and establishes neither
 // liveness nor approval authenticity.
@@ -93,13 +99,19 @@ func (i *Issuer) RecoverMission(ctx context.Context, id string) (kernel.MissionS
 	if err != nil {
 		return kernel.MissionSnapshot{}, err
 	}
-	snapshot, err := kernel.ParseMissionSnapshot(wire)
+	snapshot, err := i.parseRecord(ctx, wire)
 	if err != nil {
+		if ctx.Err() != nil {
+			return kernel.MissionSnapshot{}, ctx.Err()
+		}
 		return kernel.MissionSnapshot{}, fmt.Errorf("%w: snapshot failed validation", ErrCorrupt)
 	}
 	var keys missionKeys
 	if err := snapshot.DecodeView(&keys); err != nil || keys.ID != id || keys.ApprovalEventID != event {
 		return kernel.MissionSnapshot{}, fmt.Errorf("%w: snapshot keys do not match row", ErrCorrupt)
+	}
+	if err := i.checkRecord(ctx, snapshot); err != nil {
+		return kernel.MissionSnapshot{}, err
 	}
 	return snapshot, nil
 }

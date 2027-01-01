@@ -44,6 +44,9 @@ func (i *Issuer) CompareAndSwapState(ctx context.Context, prior kernel.MissionSn
 	if !ok {
 		return fail(ErrConditionalUnsupported)
 	}
+	if err := i.checkRecord(ctx, prior); err != nil {
+		return fail(err)
+	}
 	wire, err := prior.MarshalJSON()
 	if err != nil {
 		return fail(err)
@@ -96,8 +99,11 @@ func (i *Issuer) CompareAndSwapState(ctx context.Context, prior kernel.MissionSn
 		copied = end
 	}
 	successor = append(successor, wire[copied:]...)
-	snapshot, err := kernel.ParseMissionSnapshot(successor)
+	snapshot, err := i.parseRecord(ctx, successor)
 	if err != nil {
+		return fail(err)
+	}
+	if err := i.checkRecord(ctx, snapshot); err != nil {
 		return fail(err)
 	}
 	if err := store.CompareAndSwap(ctx, view.ID, wire, successor); err != nil {

@@ -13,10 +13,11 @@ import (
 // Original wire facts, record relationships and known authority semantics must
 // all pass. It returns no accepted snapshot and establishes no approval trust.
 func validateRecordJSON(data []byte) error {
-	if defaultRecordAdmissionError != nil {
-		return defaultRecordAdmissionError
+	validator, err := defaultRecordAdmission()
+	if err != nil {
+		return err
 	}
-	return defaultRecordAdmission.ValidateJSON(context.Background(), data)
+	return validator.ValidateJSON(context.Background(), data)
 }
 
 // admissionRecord keeps domain entries raw while reusing the concrete envelope.

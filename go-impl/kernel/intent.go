@@ -24,6 +24,10 @@
 //
 // # Records
 //
+// Use [CompileRecords] and [Records.ParseSnapshot] for a host-defined
+// set of historical grant and proposal rules. Keep [Records.Pin] with
+// independent evidence of origin.
+//
 // [MissionRecord] and its authority/provenance types are mutable, untrusted wire
 // representations. [NewPaymentRecordValidator] validates original stored record
 // bytes using the embedded payment artifacts. Use [ParseMissionSnapshot]
