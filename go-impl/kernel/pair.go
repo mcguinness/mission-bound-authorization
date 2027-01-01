@@ -91,11 +91,35 @@ type ceilingSet []policyJSON
 
 var errNoOverlap = errors.New("no authority overlap")
 
-// Private single-target proof. Nonempty inputs only, no configured mapping.
-// Bound the Cartesian product before allocating or executing rules.
 const maxPairEvaluations = 64
+const pairArrayLimit = 64 << 10
 
-func (h pairHost) deriveSet(ctx context.Context, target string, submitted proposalSet, policy ceilingSet) (out []candidateEntry, err error) {
+// Selected by the host, never by a submitted entry. The model extracts the
+// exact target and rejects members outside its supported domain.
+type pairDomain struct {
+	target func(authorityJSON) (string, error)
+	narrow bool
+}
+
+// Keep the single-target proofs using their existing model validators.
+func (h pairHost) deriveSet(ctx context.Context, target string, submitted proposalSet, policy ceilingSet) ([]candidateEntry, error) {
+	domain := pairDomain{target: func(authorityJSON) (string, error) { return target, nil }, narrow: true}
+	return h.deriveTargets(ctx, []string{target}, domain, submitted, policy)
+}
+
+// Count the entry bytes plus brackets and commas for a nonempty array.
+func fitsPairArray[T ~string](entries []T) bool {
+	size := 1
+	for _, raw := range entries {
+		if len(raw) > pairLimit {
+			return false
+		}
+		size += 1 + len(raw)
+	}
+	return size <= pairArrayLimit
+}
+
+func (h pairHost) deriveTargets(ctx context.Context, targets []string, domain pairDomain, submitted proposalSet, policy ceilingSet) (out []candidateEntry, err error) {
 	if ctx == nil {
 		return nil, errPairEvaluation
 	}
@@ -104,40 +128,79 @@ func (h pairHost) deriveSet(ctx context.Context, target string, submitted propos
 			out, err = nil, fmt.Errorf("%w: %w", errPairEvaluation, cause)
 		}
 	}()
-	if context.Cause(ctx) != nil || !h.configured() {
+	if context.Cause(ctx) != nil || !h.configured() || domain.target == nil {
 		return nil, errPairEvaluation
 	}
-	if target == "" || len(target) > pairLimit || len(submitted) == 0 || len(policy) == 0 || len(submitted) > maxAuthorityProposalEntries {
+	if len(targets) == 0 || len(targets) > pairArrayLimit || len(submitted) == 0 || len(policy) == 0 || len(submitted) > maxAuthorityProposalEntries {
 		return nil, errPairInvalid
 	}
 	if len(policy) > maxPairEvaluations/len(submitted) {
 		return nil, fmt.Errorf("%w: pair budget exceeded", errPairEvaluation)
 	}
-	proposals := make([]proposalEntry, len(submitted))
-	for i, raw := range submitted {
-		if proposals[i].authorityJSON, err = h.parse(string(raw)); err == nil {
-			err = h.rules.validateProposal(proposals[i], target)
+	if !fitsPairArray(submitted) || !fitsPairArray(policy) || !fitsPairArray(targets) {
+		return nil, errPairInvalid
+	}
+	allowed := make(map[string]bool)
+	for _, target := range targets {
+		if target == "" {
+			return nil, errPairInvalid
 		}
+		allowed[target] = true
+	}
+	proposals := make([]proposalEntry, len(submitted))
+	matched := make([]string, len(submitted))
+	for i, raw := range submitted {
+		if proposals[i].authorityJSON, err = h.parse(string(raw)); err != nil {
+			return nil, err
+		}
+		matched[i], err = domain.target(proposals[i].authorityJSON)
+		if err != nil {
+			return nil, err
+		}
+		if !allowed[matched[i]] {
+			return nil, errPairInvalid
+		}
+		err = h.rules.validateProposal(proposals[i], matched[i])
 		if err != nil || context.Cause(ctx) != nil {
 			return nil, err
 		}
 	}
 	ceilings := make([]ceilingEntry, len(policy))
+	resources := make([]string, len(policy))
 	for i, raw := range policy {
-		if ceilings[i].authorityJSON, err = h.parse(string(raw)); err == nil {
-			err = h.rules.validateCeiling(ceilings[i])
+		if ceilings[i].authorityJSON, err = h.parse(string(raw)); err != nil {
+			return nil, err
 		}
+		resources[i], err = domain.target(ceilings[i].authorityJSON)
+		if err != nil {
+			return nil, err
+		}
+		err = h.rules.validateCeiling(ceilings[i])
 		if err != nil || context.Cause(ctx) != nil {
 			return nil, err
 		}
 	}
-	for _, p := range proposals {
-		for _, c := range ceilings {
-			candidate, err := h.derivePair(ctx, target, p, c)
+	size := 1
+	for i, p := range proposals {
+		for j, c := range ceilings {
+			if matched[i] != resources[j] {
+				continue
+			}
+			var candidate candidateEntry
+			if domain.narrow {
+				candidate, err = h.derivePair(ctx, matched[i], p, c)
+			} else if p.canonical == c.canonical {
+				candidate, err = h.checkCandidate(matched[i], p, c, p.originalJSON)
+			}
 			if err != nil || context.Cause(ctx) != nil {
 				return nil, err
 			}
 			if candidate != (candidateEntry{}) {
+				size += 1 + len(candidate.originalJSON)
+				target, e := domain.target(candidate.authorityJSON)
+				if e != nil || target != matched[i] || size > pairArrayLimit {
+					return nil, errPairEvaluation
+				}
 				out = append(out, candidate)
 			}
 		}
