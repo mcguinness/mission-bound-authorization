@@ -9,26 +9,9 @@ preview comparison are complete. The [private review check](PROGRESS.md#private-
 requires fresh consent when terms change. Public callers can preview candidates.
 Approval, single-use consumption and durable activation remain open.
 
-**Next we will bind** verified requester, client and presenter identities at intake
-and carry them through [review](PORT_PLAN.md#authenticated-review-and-approval).
-
-**Submission and candidate preview.** Run `GOEXPERIMENT=jsonv2 go test -v ./issuer -run '^TestRegionalSubmission$'` here. The [external caller](issuer/regions_test.go) reads [two regions](interop/regions.json), wraps the Intent as `{"intent": ...}` and passes the proposal array separately. `issuer.NewWithSubmissions` compiles the application's rules. `Submit` returns an interaction ID; `Submission` returns both original values. Call `Issuer.DeriveCandidate` with that ID and an independently trusted ceiling to [preview the candidate](DERIVATION_PLAN.md). An east-only result leaves west uncovered. Neither region is authorized.
-
-With `NewWithSubmissions`, pending data stays in memory for the issuer's lifetime. Use a bounded workload and authorize disclosure in the host. The ID is not a credential. A nil proposal is absent; the bytes `[]` request an explicit empty array.
-
-| State on `go-port-reconciled` | What you can rely on |
-| --- | --- |
-| Foundation through C22 (`5b009cc19`) | Intent parsing, commitments, [snapshot persistence](issuer/README.md) and private approver checks. Storing a record does not approve it. |
-| Private derivation through `48be6b7dd` | Narrow Resource Access entries for one target and check both inputs. A test-only `code_review` model exercises the same host. |
-| Opt-in M3 (`c615935ef`) | Submit and read back east and west. Mixed payment and review admission is tested separately. Discovery metadata remains private. |
-| Custom preview (`d6e189ac3`) | The [external application](#try-a-second-domain) agrees with standalone and retained previews on eight review cases. |
-| Private approval check (`9c581a3d7`) | The issuer reauthenticates the reviewer and compares the disclosed candidate, retained request and trusted policy before any write. |
-
-[Phase 5.4](PROGRESS.md#phase-54-intake-and-private-derivation) rejects `success_criteria` on new Intents. In private derivation, both omission and `[]` can produce candidates from trusted policy. Submit preserves the distinction. The public preview rejects both with `kernel.ErrDerivationUnsupported`. Only canonically equal entries survive by default. Compile the Resource Access definition with `WithResourceActionNarrowing()` to allow literal action intersection.
-
-Run `GOEXPERIMENT=jsonv2 go test -v ./kernel -run '^TestRegionalDerivation'` for the [private proof](kernel/regions_test.go). An east-only ceiling leaves west uncovered. The test reports that gap without approving the task.
-
-[Phase 5.6](PROGRESS.md#phase-56-policy-selection) checks policy revisions and transform declarations privately.
+[Next work](PORT_PLAN.md#roadmap) binds verified requester, client and presenter
+identities at intake. See [the architecture](ARCHITECTURE.md#choose-an-entry-point)
+to choose a package and [the evidence log](PROGRESS.md) for tested boundaries.
 
 ### Try the public API
 
@@ -39,11 +22,24 @@ export GOEXPERIMENT=jsonv2 GOWORK=off
 go doc ./kernel.SubmissionConfig
 go doc ./issuer.Submissions
 go test -count=1 -v -run '^Example' ./kernel ./issuer
+go test -count=1 -v ./issuer -run '^TestRegionalSubmission$'
 ```
 
 - [Validate and preview directly](kernel/example_test.go) without retaining a request.
 - [Submit and preview](issuer/example_test.go) with an in-memory issuer.
 - [Recover a historical snapshot](issuer/example_recovery_test.go) using a caller-owned store.
+
+In the [regional example](issuer/regions_test.go), `issuer.NewWithSubmissions`
+compiles the rules. Submit the Intent envelope and proposal separately.
+Use the interaction ID to read back the originals or [preview](DERIVATION_PLAN.md)
+against a trusted ceiling. Only east survives, leaving the task incomplete.
+This constructor retains requests for the issuer's lifetime. Bound the workload
+and authorize disclosure separately. An ID alone gives no access.
+
+New Intents reject `success_criteria`. Submission preserves absent proposals
+and explicit `[]`. Both yield `kernel.ErrDerivationUnsupported` at public preview.
+Resource Access keeps canonically equal entries by default. Compile with
+`WithResourceActionNarrowing()` to allow literal action intersection.
 
 For submission alone, pass the result of `kernel.CompileSubmission` to
 `issuer.NewSubmissions(rules, maxPending, ttl)`. Each service owns its IDs.
@@ -77,17 +73,11 @@ with explicit expectations. The standalone test imports no issuer or SQLite.
 The retained test uses `issuer.NewSubmissions` with the same compiled rules.
 The application's original admission-only configuration still refuses kernel preview.
 
-To retain an unchanged
-entry under a canonically equal ceiling, use [WithPreview and PreviewExact](kernel/exact_preview_test.go).
-Run `go test ./kernel -run ExampleSubmissionConfig_WithPreview -v` from `go-impl`.
-The archive uses a separate record. Run `go test ./kernel -run '^TestPermissionIntersection$'`
-from `go-impl` for the [private proof](PROGRESS.md#private-permission-intersection).
-For [custom permission intersection](kernel/permission_preview_test.go), set
+Choose [exact preview](kernel/exact_preview_test.go) for whole-entry equality.
+For [permission intersection](kernel/permission_preview_test.go), set
 `Operation: kernel.PreviewIntersectPermissions` and `PermissionField: "operations"`
-in the trusted preview configuration. Run `go test ./kernel -run ExamplePreviewConfig -v`.
-Only select independent grants. Keep required checks in the unchanged scope.
-The [private issuer check](ARCHITECTURE.md#private-review-binding) binds a
-decision to one disclosure. Public approval and atomic consumption remain open.
+in the trusted configuration. Select only independent grants. Keep required
+checks in the unchanged scope. Both examples run with the public API tests above.
 
 ## Keep schema extensions compatible
 

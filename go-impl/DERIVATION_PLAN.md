@@ -37,7 +37,7 @@ The source references below use the reviewed upstream snapshot `d6ba390c8`. The 
 
 **Go choice:** return a preview, not the broadest guaranteed grant or a task verdict. Do not infer mandatory operations from prose or count entries. Two east fragments cannot substitute for west. An entry with only `inspect` cannot satisfy a requirement for `restart` too.
 
-## D0: review the API and limits
+## Regional preview contract
 
 With a configured issuer, a pending interaction ID and a host-selected `kernel.AuthorityCeiling`:
 
@@ -45,13 +45,13 @@ With a configured issuer, a pending interaction ID and a host-selected `kernel.A
 candidate, err := host.DeriveCandidate(ctx, id, ceiling)
 ```
 
-- **D0.1 A. Trusted input.** Accept a distinct, typed ceiling, not a versioned policy. The host selects policy separately. A failed lookup stops the host before derivation. A type name does not establish trust.
-- **D0.2 B. Bounded narrowing.** Support exact `mission_resource_access` targets and literal actions. Intersect actions only when the host compiles the Resource Access definition with `WithResourceActionNarrowing()`. Otherwise carry only canonically equal entries unchanged. Refuse unsupported types, members, match modes and restrictions before filtering. No region extension, amounts, vendors or delegation in the public subset. Test multiple actions with a separate admission configuration, not by weakening the inspect-only example.
-- **D0.3 A. Ownership.** Check each fragment against its exact proposal and ceiling and the Intent targets. Discard pair indices. Return an independent candidate with a JSON array representation. Preserve original bytes, order, fragments and duplicates. Do not persist the preview or claim delegation provenance.
-- **D0.4 A. Nonempty ceiling.** Missing, empty or malformed ceilings are invalid input, never unrestricted or an explicit deny-all. Valid but disjoint operands yield no overlap.
-- **D0.5 A. Errors.** Make no overlap, invalid input, unsupported semantics and evaluation failure distinguishable with `errors.Is`. Preserve cancellation causes. Return no usable entries on error. Keep raw requests and policy out of diagnostics. Defer OAuth translation to the adapter.
-- **D0.6 A. Proposal presence.** Require a nonempty explicit proposal. Preserve omission versus `[]` at intake. Both are unsupported modes here. Never substitute the ceiling or enter configured mapping.
-- **D0.7 A. Boundary.** The configured issuer looks up its own retained submission. Reject foreign or unknown IDs and unconfigured issuers. Accept no replacement proposal or target list. Direct callers of `kernel.SubmissionAdmission.DeriveCandidate` must bind the proposal and targets to the same admitted Intent themselves. Admission alone never enables narrowing. Keep `pairHost` private and the legacy path unchanged.
+- **Trusted input.** Accept a distinct, typed ceiling, not a versioned policy. The host selects policy separately. A failed lookup stops the host before derivation. A type name does not establish trust.
+- **Bounded narrowing.** Support exact `mission_resource_access` targets and literal actions. Intersect actions only when the host compiles the Resource Access definition with `WithResourceActionNarrowing()`. Otherwise carry only canonically equal entries unchanged. Refuse unsupported types, members, match modes and restrictions before filtering. No region extension, amounts, vendors or delegation in the public subset. Test multiple actions with a separate admission configuration, not by weakening the inspect-only example.
+- **Ownership.** Check each fragment against its exact proposal and ceiling and the Intent targets. Discard pair indices. Return an independent candidate with a JSON array representation. Preserve original bytes, order, fragments and duplicates. Do not persist the preview or claim delegation provenance.
+- **Nonempty ceiling.** Missing, empty or malformed ceilings are invalid input, never unrestricted or an explicit deny-all. Valid but disjoint operands yield no overlap.
+- **Errors.** Make no overlap, invalid input, unsupported semantics and evaluation failure distinguishable with `errors.Is`. Preserve cancellation causes. Return no usable entries on error. Keep raw requests and policy out of diagnostics. Defer OAuth translation to the adapter.
+- **Proposal presence.** Require a nonempty explicit proposal. Preserve omission versus `[]` at intake. Both are unsupported modes here. Never substitute the ceiling or enter configured mapping.
+- **Boundary.** The configured issuer looks up its own retained submission. Reject foreign or unknown IDs and unconfigured issuers. Accept no replacement proposal or target list. Direct callers of `kernel.SubmissionAdmission.DeriveCandidate` must bind the proposal and targets to the same admitted Intent themselves. Admission alone never enables narrowing. Keep `pairHost` private and the legacy path unchanged.
 
 No new storage, approval state, policy provider, HTTP contract, public plugin API or completeness flag. No issuance, capability-source synthesis or execution.
 
@@ -83,4 +83,11 @@ Run from `go-impl` with `GOEXPERIMENT=jsonv2 GOWORK=off`.
 - `go test -count=1 -v ./issuer -run '^TestRegionalSubmission$'` exercises issuer ownership, task coverage and unchanged readback.
 - `./interop/check.sh origin/main` checks the [regional cases](interop/regional-derivation.json) alongside the private set and submission suites.
 
-The preview accepts at most 64 targets, 64 proposal entries and 64 pairs across all targets. Each entry is limited to 1024 bytes and each array to 64 KiB. Every entry must use one to four distinct literal actions. The preview refuses constraints, delegation, explicit match modes and other authority types. The second-model proof uses private review rules and does not connect review intake to approval.
+Each call supports at most 64 targets, 64 proposal entries and 64 pairs.
+Each entry is limited to 1024 bytes and each array to 64 KiB. This regional
+Resource Access configuration requires one to four distinct literal actions
+and refuses constraints, delegation, explicit match modes and other types.
+
+For a separate custom type, [configure exact matching or permission intersection](README.md#try-a-second-domain).
+The [external comparison](PROGRESS.md#external-preview-comparison) tests both
+public preview paths. Approval checks remain private.

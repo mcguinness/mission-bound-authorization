@@ -92,7 +92,9 @@ protocol traces.
   A denial, unsupported operation, engine failure or malformed output never
   supplies a grant. Do not fall back to another model. Keep error causes
   distinguishable for the caller. Engine types stay behind consumer-owned
-  interfaces. See the [declarative authority gate](PORT_PLAN.md#declarative-authority-gate-before-c11).
+  interfaces. A future Cedar adapter could supply decisions. CEL artifacts
+  remain engine-specific and pinned. OPA is historical comparison evidence.
+  See the [declarative authority gate](PORT_PLAN.md#declarative-authority-gate-before-c11).
 - Applications own storage lifetime and adapter choice. The issuer owns record
   checks. The store preserves bytes and enforces atomicity and uniqueness;
   it does not interpret vendors, permissions or approval policy. SQLite is
@@ -153,13 +155,12 @@ Exact matching against a ceiling is a conservative Go policy choice.
 
 ## Implemented boundaries and gaps
 
-| Checkpoint | Demonstrated | Not demonstrated |
-|---|---|---|
-| C01–C11 | Strict JSON, canonical commitments, direct/core record admission and owned snapshots. The private registry admits payment and illustrative code review in both stored roles (`kernel/record_admission_test.go:15-85`). | Configured models throughout intake, storage and derivation. A stored proposal, a submitted proposal and an approved grant have different contracts. |
-| C12–C17 | IDs, state decisions, expiry before refusal, restart recovery and conditional writes against exact bytes (`issuer/internal/transition/transition.go:18-54`). | Authenticated lifecycle operations, permanent ID nonreuse, descendants, atomic event and terminal records, delivery and retry. |
-| C18–C22 | The issuer retains the request, authenticates the headless approver independently, checks explicit approval, entitlement and authentication strength/freshness (`issuer/pending.go`, `issuer/approval_credentials.go`). | Evidence intake, effective disclosure, source trust, write governance, consuming approval, creating an approved Mission or issuing tokens. |
-| AR-01/07 | `TestResourceSetCommitments` (`0f33149c5`) and `TestReviewPairDeriveSet` (`d3753a2a4`) exercise one private host. Permissions intersect; required checks accumulate. | Public extension API or runtime enforcement. The review rules are test-only. |
-| M3 (AR-02) | Opt-in `NewWithSubmissions`, `Submit` and `Submission` support configured admission, including payment plus review, and detached original-byte readback in issuer-scoped memory. See `TestIssuerSubmissionInterop`, `TestConfiguredPending` and `TestRegionalSubmission`. | Durable pending state, authenticated requester, evidence and approval. The host authorizes disclosure. The interaction ID identifies the request. |
+See the [evidence log](PROGRESS.md) for individual checkpoints. A caller can
+configure submission, preview and storage separately. Each checks a different
+contract. Admitting a proposal does not establish containment or source trust.
+The [external review comparison](PROGRESS.md#external-preview-comparison)
+covers single-pair preview with PR and paths. The older private review fixture
+tests accumulation of required checks, a separate operation outside public preview.
 
 **Mission Shaper (proposed client boundary).** A client can construct Intent and
 optional proposed authority directly or use a Shaper. Neither path supplies
@@ -173,7 +174,6 @@ Discovery metadata is private. Legacy archives use payment defaults.
 Configured archives check provenance on insert, reload and both sides of CAS.
 The configured intake registry does not carry into those operations. CEL
 evaluates bounded boolean decisions. Native rules transform authority.
-The review pair fixture lacks intake's required `pr` and `paths`.
 
 Mixed admission does not establish containment: `kernel/record_admission_test.go:53-65`
 admits entries independently. Local artifact identity checks do not prove which
@@ -183,41 +183,26 @@ complete deployment authentication policy.
 
 ## Learning sequence and integration gates
 
-These are proposals, not a new public API or an implementation mandate.
-The [remediation register](PROGRESS.md#architecture-remediation-register) tracks
-acceptance. Steps 1–3 record the gates that shaped the existing private proofs.
+The [remediation register](PROGRESS.md#architecture-remediation-register)
+tracks acceptance. Keep these tests when extending the public contracts.
 
-1. **Derive one candidate privately.** Use native Resource Access rules, one
-   target, one validated proposal and one trusted policy entry. A 100 USD Acme
-   request under a 500 USD ceiling and the reverse must both yield exactly the
-   expected 100 USD Acme grant, including action and currency. Check the exact
-   output and commitments, not just an upper bound. An empty result or a 1 USD
-   grant would also pass a mere upper-bound test. Distinguish an incompatible
-   vendor from malformed data, unsupported semantics and evaluation failure.
-2. **Challenge the result.** Bound evaluation and output. Parse and validate the
-   result under its own contract. Independently reject a well-formed but wider
-   candidate. Keep input commitments intact. Never copy `capability_sources`
-   from either operand; resolve trusted bindings before committing authority.
-   A standalone private shared-actions slice can come first if it validates
-   inputs and output, checks containment and explicitly refuses unsupported
-   semantics such as amounts. Test those refusals. This does not close AR-01.
-   Retain C23a's malformed-sibling test idea, not its exported parser or
-   artificial target. Keep C23b parked.
-3. **Repeat with different semantics (AR-07).** From a working first-model
-   baseline, add type-specific private rules without changing the shared host,
-   the first implementation or its tests. Prove
-   this in the same patch or the immediately following separately scoped patch,
-   with no intervening production expansion. Require proof before integration
-   or generic claims.
-   `code_review` uses `repo` and `operations`, not `resource` and `actions`.
-   Prove classification, projection, matching and containment separately when
-   needed. A missing classifier cannot make `code_review.approve` read-only.
-4. **Connect retained input privately.** Use the exact east/west submission
-   from `TestRegionalSubmission` and a separately trusted east-only ceiling.
-   Expect east only, independently check containment against both inputs,
-   leave the retained bytes intact and flag missing task coverage. Characterize
-   refusal, currency siblings and empty inputs first. Require pinned transforms
-   and one review shape across intake, storage and derivation for mixed-model use.
+1. **Check the exact candidate and commitments.** The private payment proof
+   requires both a 100 USD Acme request under a 500 USD ceiling and the
+   reverse to yield 100 USD for the same action and currency. An upper-bound
+   check alone would allow an empty result or a 1 USD grant. Distinguish an
+   incompatible vendor from malformed data, unsupported semantics and failure.
+2. **Challenge each boundary.** Validate the output independently. Keep input
+   commitments intact. Resolve trusted bindings before committing authority.
+   Never copy `capability_sources` from either operand. Retain the C23a
+   malformed-sibling case. Keep its exported parser, artificial target and
+   the parked C23b implementation out of the accepted path.
+3. **Repeat with different semantics.** Apply the [second-model gate](PORT_PLAN.md#patch-and-learning-gates)
+   to classification, projection, matching and containment separately. A
+   missing classifier cannot make `code_review.approve` read-only.
+4. **Exercise retained input.** The [regional walkthrough](DERIVATION_PLAN.md)
+   checks east-only coverage and preserves original inputs. Check currency
+   conflicts and empty inputs separately. Mixed models need pinned transforms
+   and one review shape across intake, storage and derivation.
 5. **Keep set derivation bounded.** Validate all inputs before filtering. For a nonempty
    proposal, intersect each entry with each compatible policy entry. Preserve
    order, fragments and duplicates. Each grant needs a single same-type proposal
