@@ -48,8 +48,20 @@ and proposals separately. Parse original bytes with `Records.ParseSnapshot`.
 [issuer.NewArchive](issuer/archive.go) requires independent evidence for each
 exact revision and its historical model pin. Preauthorize successor bytes
 before conditional updates. Verification must have no side effects because
-another writer can win. The [next repair](PORT_PLAN.md#library-repair-plan)
-exercises a second domain from a separate consumer module.
+another writer can win.
+
+### Try a second domain
+
+The [review consumer](examples/review/review.go) uses Go 1.27 and [local replacements](examples/review/go.mod) for both modules.
+Start in `go-impl` with `GOWORK=off GOEXPERIMENT=jsonv2` exported.
+```sh
+cd examples/review
+CGO_ENABLED=0 go test -v .    # Standalone admission and preview
+go test -v ./archive         # Memory and SQLite, requires CGO and a C compiler
+```
+
+The application intersects one pair and keeps only `read`. Kernel preview refuses custom types.
+The archive uses a separate record. [Authenticated review](PORT_PLAN.md#library-repair-plan) comes next.
 
 ## Keep schema extensions compatible
 

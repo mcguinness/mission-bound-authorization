@@ -6,6 +6,14 @@ C22 (`1a3e1845c`) is the accepted baseline for the architecture review.
 The register records subsequent private proofs separately from integrated capabilities.
 Historical “next” notes below the register describe the checkpoint at the time.
 
+## External review consumer
+
+Local tests against `7478d8123` passed with race and vet in [the consumer](examples/review/go.mod).
+Standalone tests passed without CGO. Two temporary overlays widened the result
+against each input separately. Both failed closed. AR-01 and AR-07 remain open
+for kernel integration. The [archive](examples/review/archive/archive_test.go)
+simulates independent provenance and checks exact recovery, issuer, pin and stale writes.
+
 ## Configured archives
 
 Local AR-03 work against `74c834ce5`. [TestConfiguredArchive](issuer/internal/archivetest/check.go)

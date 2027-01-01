@@ -1,0 +1,16 @@
+{
+  "id":"review-17","issuer":"https://as.example",
+  "intent":{"goal":"Inspect PR 17","target_resources":["https://git.example/project"],"expires_at":"2026-01-02T00:00:00Z"},
+  "proposed_authority":[{"type":"code_review","repo":"https://git.example/project","pr":17,"revision":"abc123","paths":["src/b.go","src/a.go"],"operations":["read","comment"],"required_checks":["lint"]}],
+  "authority_set":[{"type":"code_review","repo":"https://git.example/project","pr":17,"revision":"abc123","paths":["src/b.go","src/a.go"],"operations":["read"],"required_checks":["lint"]}],
+  "intent_hash":"sha-256:9MVgbz3QCzA9Sp86e02n9-Q8RVIWszOBAhgA_dqBqPE",
+  "proposal_hash":"sha-256:wNHg3Ko9ISv53T95DcN3a5m7YULN6WauSfzGQ2YA6z8",
+  "authority_hash":"sha-256:9YQ9RsXeh9Mqk1TuPOC5RU-10TFbPpbuduQN6lvVM1k",
+  "subject":{"iss":"https://as.example","sub":"dev"},"approver":{"iss":"https://as.example","sub":"lead"},
+  "approval_basis":{"type":"direct","consent_principal":{"iss":"https://as.example","sub":"lead"},
+    "activation":{"approval_event_id":"review-event"},"activation_actor":{"iss":"https://as.example","sub":"lead"},
+    "root_commitment":"sha-256:9YQ9RsXeh9Mqk1TuPOC5RU-10TFbPpbuduQN6lvVM1k"},
+  "authority_source":{"type":"user_delegated"},"client_id":"review-bot","policy_version":"review-v1",
+  "approval_event_id":"review-event","created_at":"2026-01-01T00:00:00Z","expires_at":"2026-01-01T01:00:00Z",
+  "state":"active","version":1,"derivation_limit":null,"derivation_count":0,"grant_id":null,"status_list_idx":null
+}
