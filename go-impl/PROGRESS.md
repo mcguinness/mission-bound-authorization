@@ -6,6 +6,26 @@ C22 (`1a3e1845c`) is the accepted baseline for the architecture review.
 The register records subsequent private proofs separately from integrated capabilities.
 Historical “next” notes below the register describe the checkpoint at the time.
 
+## External preview comparison
+
+D05 step four against `77678328f`. The [standalone caller](examples/review/standalone_test.go)
+and [retained caller](examples/review/retained/retained_test.go) each compare
+[eight cases](examples/review/internal/previewtest/preview.go) with the unchanged
+application and explicit expectations. PR 17 yields only `read`. Reordered paths
+give no overlap. For either a missing lint requirement or a duplicate permission,
+the application rejects the ceiling at intake and the kernel rejects it during derivation.
+The retained Intent and proposal survive success and refusal unchanged.
+
+Both callers passed without CGO. The standalone test dependency list excludes
+issuer and SQLite. Temporary overlays returning the proposal from the application
+or disabling kernel narrowing broke both comparisons. Replacing the retained
+ceiling with the proposal broke only the retained comparison. Uncached tests,
+race and vet passed across all three modules with Go 1.27 and JSON v2.
+
+This covers a single review pair for AR-01 and AR-07. Broader transformation
+and lifecycle coverage, reference parity and the guide walkthrough remain open.
+The next step binds policy and declaration revisions during authenticated approval.
+
 ## Opt-in permission intersection
 
 D05 step three against `90d591151`. [TestPermissionPreview](kernel/permission_preview_test.go)
@@ -17,8 +37,8 @@ the retained proposal. Use keyed PreviewConfig literals for the added field.
 A temporary Go 1.27 module ran the public tests with CGO disabled and no issuer
 or SQLite dependency. Disabling narrowing lost the match. Bypassing either
 containment check separately broke the private proof. Uncached tests, race
-and vet passed in all three modules with JSON v2. AR-01 and AR-07 remain
-open for comparison with the independent application. Approval, reference
+and vet passed in all three modules with JSON v2. At this checkpoint the independent
+comparison was still pending for AR-01 and AR-07. Approval, reference
 parity and the guide walkthrough remain separate work.
 
 ## Opt-in exact preview

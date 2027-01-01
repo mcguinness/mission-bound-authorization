@@ -72,7 +72,7 @@ Phase 3 reviewed the 9,413 commits in `F..U` and grouped the work into 130 capab
 | Q3 M2/M3 | Use [the retained two exact URIs](interop/regions.json) and a separately supplied east-only ceiling in the [Phase 5.5 proof](PROGRESS.md#phase-55-regional-derivation). | Return exactly east, independently verify both bounds, leave pending bytes intact and flag missing west. A west-only ceiling yields west alone. Check no overlap, wrong target and failure. Distinct proposals may yield the same candidate while retaining distinct commitments. This private proof is separate from the [public preview](DERIVATION_PLAN.md). Neither activates a Mission. |
 | Q4 M2/M4 | Establish trusted policy selection, revision and transform declarations before discovery and shaping. | Exercise U canonical identity-only behavior for undeclared transforms. Reject unavailable policy. Preserve the private host's total cost bound across targets. Demonstrate the same review shape from submission through derivation with `pr` and `paths` intact (AR-07). |
 | Before Q5 | [Repair the library boundaries](#library-repair-plan). | Demonstrate a second domain from a separate Go module using only documented contracts. |
-| Before Q5 | [Support explicitly configured custom preview](#custom-derivation-plan). | Compare standalone and retained candidates with the independent application. |
+| Before Q5 | [Support explicitly configured custom preview](#custom-derivation-plan). | [Standalone and retained comparison](PROGRESS.md#external-preview-comparison) covers the independent application’s single-pair review cases. |
 | Q5 M5/M6 | Implement authenticated disclosure, approval and durable state together. | Check requester, Subject and approver independently. Bind candidate and revisions, commit once, reopen and race both stores. AR-03 applies before trusted writes or recovery. |
 | Q6 M7/M8 | Connect real OAuth issuance to enforcement. | East succeeds once. West, drift, replay, stale status and wrong caller have zero protected effects. Test concurrent first issuance, contract and lease together. |
 | Q7 M9–M11 | Finish companions, external application and coverage review. | Run frozen S00–S14 and current S15. Resolve skipped or excluded cases, product scope and remaining differences individually. Keep live PDP and browser results separate from collection. |
@@ -136,7 +136,7 @@ unconfigured custom refusals unchanged throughout.
 4. **Consumer verification.** Run the same review inputs through the standalone
    kernel and the retained request API. Compare results with the independent
    application. Keep the standalone test free of issuer and SQLite imports.
-5. **Approval integration.** Bind the declaration and policy revision to the
+5. **Approval integration (next, with Q5).** Bind the declaration and policy revision to the
    disclosed candidate. Recheck retained inputs and trusted policy before
    commit. Material drift requires fresh review.
 
@@ -164,7 +164,7 @@ Phase 5.4 implements D01 and the private part of D02. Other choices remain open.
 | D02 | Derivation | [Private rules](PROGRESS.md#phase-54-intake-and-private-derivation) cover mapping, conflicts and canonical identity. See the [Q4 private proof](PROGRESS.md#phase-56-policy-selection) for selection and revision checks. |
 | D03 | Identity | Require authenticated requester and client binding and trusted Subject selection. Define self-approval, workload representatives, freshness and disclosure. |
 | D04 | Durable approval | Specify model and policy pins, implied fields, legacy reads, event atomicity and recovery. Reject unavailable pins. |
-| D05 | Extensibility | [Custom derivation](#custom-derivation-plan) supports opt-in exact matching and literal permission intersection. Consumer comparison and policy revision binding remain open. Keep discovery metadata and generic policy selection private. |
+| D05 | Extensibility | [Custom derivation](#custom-derivation-plan) supports opt-in exact matching and literal permission intersection. [Consumer verification](PROGRESS.md#external-preview-comparison) covers PR 17. Policy revision binding remains open. Keep discovery metadata and generic policy selection private. |
 | D06 | Legacy migration | Keep both constructors. Current TS accepts empty vendors, duplicate vendors and unknown action where configured Go refuses. Those differences were accepted for opt-in only. Require new evidence and approval before any legacy change. |
 | D07 | Release scope | Decide governed and standing policy, progressive drawdown, device, deferral, join, provenance and AAuth separately. Scheduling later leaves the obligation open. |
 | D08 | Following main | Review each complete increment as below. Decide when to promote the reviewed current pin independently of Git ancestry. |

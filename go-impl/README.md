@@ -56,12 +56,18 @@ The [review consumer](examples/review/review.go) uses Go 1.27 and [local replace
 Start in `go-impl` with `GOWORK=off GOEXPERIMENT=jsonv2` exported.
 ```sh
 cd examples/review
-CGO_ENABLED=0 go test -v .    # Standalone admission and preview
+CGO_ENABLED=0 go test -v .          # Kernel and independent application
+CGO_ENABLED=0 go test -v ./retained # In-memory issuer and independent application
 go test -v ./archive         # Memory and SQLite, requires CGO and a C compiler
 ```
 
-The application intersects one pair and keeps only `read`. Its admission-only
-configuration still refuses custom kernel preview. To retain an unchanged
+For PR 17, the application and both public preview paths keep only `read`.
+The [shared cases](examples/review/internal/previewtest/preview.go) compare each path
+with explicit expectations. The standalone test imports no issuer or SQLite.
+The retained test uses `issuer.NewSubmissions` with the same compiled rules.
+The application's original admission-only configuration still refuses kernel preview.
+
+To retain an unchanged
 entry under a canonically equal ceiling, use [WithPreview and PreviewExact](kernel/exact_preview_test.go).
 Run `go test ./kernel -run ExampleSubmissionConfig_WithPreview -v` from `go-impl`.
 The archive uses a separate record. Run `go test ./kernel -run '^TestPermissionIntersection$'`
@@ -70,8 +76,8 @@ For [custom permission intersection](kernel/permission_preview_test.go), set
 `Operation: kernel.PreviewIntersectPermissions` and `PermissionField: "operations"`
 in the trusted preview configuration. Run `go test ./kernel -run ExamplePreviewConfig -v`.
 Only select independent grants. Keep required checks in the unchanged scope.
-The [next step](PORT_PLAN.md#custom-derivation-plan) compares the application
-with standalone and retained kernel previews.
+The [next step](PORT_PLAN.md#custom-derivation-plan) is to bind the disclosed
+candidate to trusted policy and configuration revisions at approval.
 
 ## Keep schema extensions compatible
 

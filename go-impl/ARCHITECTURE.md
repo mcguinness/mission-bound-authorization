@@ -102,9 +102,10 @@ protocol traces.
 
 The host declares what a permission means. The kernel owns the bounded
 operation and checks its result. The [external review consumer](examples/review/review.go)
-remains an independent comparison. Its application code handles narrowing
-today. The kernel offers two opt-in operations for one custom type per
-compiled configuration. Both use the same direct and retained preview APIs.
+implements its own intersection. The [standalone test](examples/review/standalone_test.go)
+and [retained test](examples/review/retained/retained_test.go) each compare that implementation
+with a public API using the same single-pair cases. The kernel offers two
+opt-in operations for one custom type per compiled configuration.
 
 For PR 17 the proposal requests `read, comment` and policy permits `read, annotate`.
 The repository, revision, ordered paths and required checks match.
