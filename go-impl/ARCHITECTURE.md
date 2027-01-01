@@ -98,6 +98,57 @@ protocol traces.
   it does not interpret vendors, permissions or approval policy. SQLite is
   optional. See the [issuer contracts](issuer/README.md).
 
+## Custom derivation
+
+The host declares what a permission means. The kernel owns the bounded
+operation and checks its result. The [external review consumer](examples/review/review.go)
+remains an independent comparison. Its application code handles narrowing
+today. The following table describes the [planned public behavior](PORT_PLAN.md#custom-derivation-plan).
+
+For PR 17 the proposal requests `read, comment` and policy permits `read, annotate`.
+The repository, revision, ordered paths and required checks match.
+
+| Trusted configuration for this type | PR 17 result | Identical valid entries |
+|---|---|---|
+| Admission only, the current default | Unsupported | Unsupported |
+| Exact preview | No overlap | Retain the original proposal entry |
+| Literal intersection on `operations` | `read` | Keep permissions in proposal order |
+
+**Declare the operation at construction.** Keep `DeriveCandidate` as the call
+for direct and retained previews. Compile an optional typed preview definition
+alongside the trusted submission rules. It selects a target member, an operation
+and explicit ceiling and candidate contracts. The proposal keeps its own intake
+contract. Reject incomplete or conflicting definitions. Pin the operation and
+its version, member names, role contracts and limits with the model revision.
+The host selects the ceiling independently. Request data cannot install rules.
+
+**Preserve scope.** Exact preview requires canonical equality of the whole
+entry. Literal intersection applies to one required top-level array of unique,
+nonempty literal permissions. The deployment must establish that removing a
+member can only reduce authority. Removing a required check can expand it.
+Require a closed shape and compare every other member losslessly, including
+presence and array order. Refuse numbers outside the supported exact domain.
+Keep original input bytes for commitments. A valid scope mismatch or empty
+intersection contributes no candidate.
+
+The [private proof](kernel/permission_pair.go) trusts the host to supply closed
+schemas for each role. It accepts one to four distinct permissions matching
+`[A-Za-z0-9_.:-]{1,64}`. Scope numbers must be integer tokens from
+−9007199254740991 to 9007199254740991. Fractions, exponents and negative
+zero are refused before canonical comparison.
+
+**Check each result twice.** The private [pair engine](kernel/pair.go)
+preflights all operands and charges the full pair count before filtering.
+Validate the candidate under its own contract. Check containment against its
+specific proposal and ceiling separately, without repeating the transform.
+On invalid input, unsupported semantics, evaluation failure or cancellation,
+discard all output. Never substitute policy mapping for failed narrowing.
+
+Keep arbitrary Go callbacks private. The application may preview other
+semantics locally. A preview grants no rights. The [OAuth binding](../draft-mcguinness-oauth-mission.md#transformation-capabilities)
+requires separate declarations for narrowing, delegation and projection.
+Exact matching against a ceiling is a conservative Go policy choice.
+
 ## Implemented boundaries and gaps
 
 | Checkpoint | Demonstrated | Not demonstrated |

@@ -6,6 +6,23 @@ C22 (`1a3e1845c`) is the accepted baseline for the architecture review.
 The register records subsequent private proofs separately from integrated capabilities.
 Historical “next” notes below the register describe the checkpoint at the time.
 
+## Private permission intersection
+
+Local D05 proof against `f914315fb` for AR-01 and AR-07. The same
+[private rules](kernel/permission_pair.go) run through `pairHost.deriveTargets`
+with two target and permission field pairs. [TestPermissionIntersection](kernel/permission_pair_test.go)
+keeps only `read` for PR 17 and keeps `read, print` in proposal order for a
+document. Exact mode retains the original entry on reordered keys and omits
+the differing review pair. Invalid siblings and rejected candidates leave no output.
+
+Two temporary Go overlays bypassed the containment calls in `kernel/pair.go`
+individually. Skipping the proposal check leaked `annotate`. Skipping the
+ceiling check leaked `comment`. Each failed the forced-output assertion.
+With Go 1.27, `GOEXPERIMENT=jsonv2 GOWORK=off`, uncached tests, race and vet
+passed in the main, SQLite and external review modules. Public custom preview
+still returns `ErrDerivationUnsupported`. The external consumer still supplies
+its own transform. Both remediation items remain open for integration.
+
 ## External review consumer
 
 Local tests against `7478d8123` passed with race and vet in [the consumer](examples/review/go.mod).

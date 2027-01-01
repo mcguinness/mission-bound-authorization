@@ -61,7 +61,9 @@ go test -v ./archive         # Memory and SQLite, requires CGO and a C compiler
 ```
 
 The application intersects one pair and keeps only `read`. Kernel preview refuses custom types.
-The archive uses a separate record. [Authenticated review](PORT_PLAN.md#library-repair-plan) comes next.
+The archive uses a separate record. Run `go test ./kernel -run '^TestPermissionIntersection$'`
+from `go-impl` for the [private proof](PROGRESS.md#private-permission-intersection).
+The [next step](PORT_PLAN.md#custom-derivation-plan) is opt-in exact matching.
 
 ## Keep schema extensions compatible
 

@@ -4,9 +4,10 @@
 
 ## Roadmap
 
-**Make the public Go API discoverable first.** Complete the
-[library repair plan](#library-repair-plan) before expanding authenticated
-approval. Apply the [library design criteria](ARCHITECTURE.md#library-design)
+**Custom derivation precedes authenticated approval.** The
+[external consumer](PROGRESS.md#external-review-consumer) exposed a gap between
+admission and preview. Follow the [custom derivation plan](#custom-derivation-plan)
+and apply the [library design criteria](ARCHITECTURE.md#library-design)
 to every public capability alongside reference comparisons.
 
 Continue on `go-port-reconciled` in `.worktrees/go-port-reconciled`. Start from the [working M3 example](README.md#where-we-are). Each milestone describes an outcome. Use the [implementation queue](#implementation-queue) for order and the [coverage plan](COVERAGE_PLAN.md) for the behaviors that must be accounted for before completion.
@@ -70,6 +71,7 @@ Phase 3 reviewed the 9,413 commits in `F..U` and grouped the work into 130 capab
 | Q3 M2/M3 | Use [the retained two exact URIs](interop/regions.json) and a separately supplied east-only ceiling in the [Phase 5.5 proof](PROGRESS.md#phase-55-regional-derivation). | Return exactly east, independently verify both bounds, leave pending bytes intact and flag missing west. A west-only ceiling yields west alone. Check no overlap, wrong target and failure. Distinct proposals may yield the same candidate while retaining distinct commitments. This private proof is separate from the [public preview](DERIVATION_PLAN.md). Neither activates a Mission. |
 | Q4 M2/M4 | Establish trusted policy selection, revision and transform declarations before discovery and shaping. | Exercise U canonical identity-only behavior for undeclared transforms. Reject unavailable policy. Preserve the private host's total cost bound across targets. Demonstrate the same review shape from submission through derivation with `pr` and `paths` intact (AR-07). |
 | Before Q5 | [Repair the library boundaries](#library-repair-plan). | Demonstrate a second domain from a separate Go module using only documented contracts. |
+| Before Q5 | [Support explicitly configured custom preview](#custom-derivation-plan). | Compare standalone and retained candidates with the independent application. |
 | Q5 M5/M6 | Implement authenticated disclosure, approval and durable state together. | Check requester, Subject and approver independently. Bind candidate and revisions, commit once, reopen and race both stores. AR-03 applies before trusted writes or recovery. |
 | Q6 M7/M8 | Connect real OAuth issuance to enforcement. | East succeeds once. West, drift, replay, stale status and wrong caller have zero protected effects. Test concurrent first issuance, contract and lease together. |
 | Q7 M9–M11 | Finish companions, external application and coverage review. | Run frozen S00–S14 and current S15. Resolve skipped or excluded cases, product scope and remaining differences individually. Keep live PDP and browser results separate from collection. |
@@ -111,7 +113,35 @@ legacy payment path available throughout.
    regional and payment regressions. Record missing semantics as open work
    under AR-01 and AR-07.
 
-**After the repair**, give reviewers an authenticated disclosure path. Verify
+### Custom derivation plan
+
+Use the [custom derivation contract](ARCHITECTURE.md#custom-derivation).
+Each stage has its own acceptance test. Keep Resource Access behavior and
+unconfigured custom refusals unchanged throughout.
+
+1. **Private proof.** Exercise one pair from PR 17 and a second domain with
+   different target and permission members through the same private rules.
+   Compare exact carriage with intersection. Inject a candidate wider than
+   only the proposal, then only the ceiling. Both must fail without output.
+   Check altered scope, missing restrictions and malformed permissions.
+2. **Exact preview.** Expose opt-in whole-entry equality for one configured
+   type with an explicit target. Test reordered keys, reordered arrays,
+   missing versus explicit fields and invalid siblings. Defer mixed types
+   and targetless entries. Preserve the aggregate 64-pair limit.
+3. **Literal intersection.** Expose the proved operation after both containment
+   controls pass. Test cancellation, ownership, disjoint entries and late
+   failure. Keep the kernel's 1024-byte entry bound even when the caller
+   admits larger proposals.
+4. **Consumer verification.** Run the same review inputs through the standalone
+   kernel and the retained request API. Compare results with the independent
+   application. Keep the standalone test free of issuer and SQLite imports.
+5. **Approval integration.** Bind the declaration and policy revision to the
+   disclosed candidate. Recheck retained inputs and trusted policy before
+   commit. Material drift requires fresh review.
+
+### Authenticated review and approval
+
+Give reviewers an authenticated disclosure path. Verify
 requester, client, presenter, Subject and approver independently. Test an
 unrelated reviewer, changed terms and expiry during approval. Race two
 approvals and force a write failure to test rollback. Require one successful commit
@@ -133,7 +163,7 @@ Phase 5.4 implements D01 and the private part of D02. Other choices remain open.
 | D02 | Derivation | [Private rules](PROGRESS.md#phase-54-intake-and-private-derivation) cover mapping, conflicts and canonical identity. See the [Q4 private proof](PROGRESS.md#phase-56-policy-selection) for selection and revision checks. |
 | D03 | Identity | Require authenticated requester and client binding and trusted Subject selection. Define self-approval, workload representatives, freshness and disclosure. |
 | D04 | Durable approval | Specify model and policy pins, implied fields, legacy reads, event atomicity and recovery. Reject unavailable pins. |
-| D05 | Extensibility | Keep schema and boolean CEL checks, native transformation and independent containment. Choose the shared review shape and aggregate pair budget. The regional caller consumes the explicit Resource Access preview. Keep discovery metadata and generic policy selection private. |
+| D05 | Extensibility | [Custom derivation](#custom-derivation-plan) uses explicit native operations and independent containment. Public configuration and revision binding remain open. Keep discovery metadata and generic policy selection private. |
 | D06 | Legacy migration | Keep both constructors. Current TS accepts empty vendors, duplicate vendors and unknown action where configured Go refuses. Those differences were accepted for opt-in only. Require new evidence and approval before any legacy change. |
 | D07 | Release scope | Decide governed and standing policy, progressive drawdown, device, deferral, join, provenance and AAuth separately. Scheduling later leaves the obligation open. |
 | D08 | Following main | Review each complete increment as below. Decide when to promote the reviewed current pin independently of Git ancestry. |
