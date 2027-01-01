@@ -2,9 +2,10 @@
 
 [Current status and next decision](README.md#where-we-are) · [Roadmap](PORT_PLAN.md#roadmap) · [Architecture](ARCHITECTURE.md)
 
-C22 (`1a3e1845c`) is the accepted baseline for the architecture review.
-The register records subsequent private proofs separately from integrated capabilities.
-Historical “next” notes below the register describe the checkpoint at the time.
+Start with the [active queue](PORT_PLAN.md#implementation-queue). This log records
+what each checkpoint demonstrated. The [remediation register](#architecture-remediation-register)
+tracks obligations that survive individual proofs. Historical tests and source
+pins describe the code at their recorded revisions.
 
 ## Private review binding
 
@@ -20,9 +21,8 @@ requires a fresh decision. Expiry and stale authentication fail independently.
 Temporary overlays bypassing the review ID, terms comparison and declaration
 identity respectively accepted an old decision, altered candidate and unrelated
 rules. Uncached tests, vet and race passed across all three modules with JSON v2.
-The private check neither consumes the request nor writes a Mission. AR-03
-remains a prerequisite for trusted writes. Public integration, reference parity
-and a field guide walkthrough remain open.
+The check neither consumes the request nor writes a Mission. AR-03 remains
+a prerequisite for trusted writes. Public approval and reference parity remain open.
 
 ## External preview comparison
 
@@ -40,115 +40,70 @@ or disabling kernel narrowing broke both comparisons. Replacing the retained
 ceiling with the proposal broke only the retained comparison. Uncached tests,
 race and vet passed across all three modules with Go 1.27 and JSON v2.
 
-This covers a single review pair for AR-01 and AR-07. Broader transformation
-and lifecycle coverage, reference parity and the guide walkthrough remain open.
-The next step binds policy and declaration revisions during authenticated approval.
+This comparison covers one review pair. AR-01 and AR-07 remain open for
+broader transformations and lifecycle operations.
 
 ## Opt-in permission intersection
 
-D05 step three against `90d591151`. [TestPermissionPreview](kernel/permission_preview_test.go)
+At `77678328f`, [TestPermissionPreview](kernel/permission_preview_test.go)
 keeps only `read` on PR 17. Changed paths or required checks give no overlap.
 Cancellation, oversized entries and late rejection return no output.
-TestRetainedPermissionPreview narrows document rights to `print` and preserves
-the retained proposal. Use keyed PreviewConfig literals for the added field.
-
-A temporary Go 1.27 module ran the public tests with CGO disabled and no issuer
-or SQLite dependency. Disabling narrowing lost the match. Bypassing either
-containment check separately broke the private proof. Uncached tests, race
-and vet passed in all three modules with JSON v2. At this checkpoint the independent
-comparison was still pending for AR-01 and AR-07. Approval, reference
-parity and the guide walkthrough remain separate work.
+TestRetainedPermissionPreview narrows document rights to `print` without
+changing the proposal. Disabling narrowing lost the match. The public tests
+also ran in a separate Go module without CGO, issuer or SQLite.
 
 ## Opt-in exact preview
 
-Local D05 work against `8750e6650`. [TestExactPreview](kernel/exact_preview_test.go)
-and TestRetainedExactPreview preserve proposal bytes on reordered keys.
+At `90d591151`, [TestExactPreview](kernel/exact_preview_test.go) and
+TestRetainedExactPreview preserve proposal bytes on reordered keys.
 Changed arrays and optional fields do not match. Invalid siblings, mixed
-types and excess pairs return no candidate. Before the fix, candidate CEL
-exhaustion lost its budget error. The regression checks both error categories.
-All three modules passed uncached tests, race and vet with Go 1.27 and JSON v2.
-At this checkpoint custom intersection, approval and the walkthrough were open.
+types and excess pairs return no candidate. Candidate CEL exhaustion retains
+both budget and evaluation errors.
 
 ## Private permission intersection
 
-Local D05 proof against `f914315fb` for AR-01 and AR-07. The same
-[private rules](kernel/permission_pair.go) run through `pairHost.deriveTargets`
-with two target and permission field pairs. [TestPermissionIntersection](kernel/permission_pair_test.go)
-keeps only `read` for PR 17 and keeps `read, print` in proposal order for a
-document. Exact mode retains the original entry on reordered keys and omits
-the differing review pair. Invalid siblings and rejected candidates leave no output.
-
-Two temporary Go overlays bypassed the containment calls in `kernel/pair.go`
-individually. Skipping the proposal check leaked `annotate`. Skipping the
-ceiling check leaked `comment`. Each failed the forced-output assertion.
-With Go 1.27, `GOEXPERIMENT=jsonv2 GOWORK=off`, uncached tests, race and vet
-passed in the main, SQLite and external review modules. Public custom preview
-still returns `ErrDerivationUnsupported`. The external consumer still supplies
-its own transform. Both remediation items remain open for integration.
+At `8750e6650`, [TestPermissionIntersection](kernel/permission_pair_test.go)
+keeps `read` on PR 17 and `read, print` in proposal order for a document.
+Bypassing the proposal check leaked `annotate`. Bypassing the ceiling check
+leaked `comment`. Both mutations failed the forced-output assertion.
 
 ## External review consumer
 
-Local tests against `7478d8123` passed with race and vet in [the consumer](examples/review/go.mod).
-Standalone tests passed without CGO. Two temporary overlays widened the result
-against each input separately. Both failed closed. AR-01 and AR-07 remain open
-for kernel integration. The [archive](examples/review/archive/archive_test.go)
-simulates independent provenance and checks exact recovery, issuer, pin and stale writes.
+At `f914315fb`, the [standalone application](examples/review/review.go) ran
+without CGO. Two injected results widened against opposite inputs and failed
+closed. The [archive](examples/review/archive/archive_test.go) simulates
+independent provenance and tests exact recovery, issuer, pin and stale writes.
 
 ## Configured archives
 
-Local AR-03 work against `74c834ce5`. [TestConfiguredArchive](issuer/internal/archivetest/check.go)
-checks mixed payment and review bytes, issuer and pin mismatches, missing
+At `7478d8123`, [shared archive checks](issuer/internal/archivetest/check.go)
+check mixed payment and review bytes, issuer and pin mismatches, missing
 provenance and one winning revision in memory and across SQLite reopen.
-Both modules passed uncached tests, race and vet with Go 1.27 and JSON v2.
-Bypassing the pin comparison in a Go overlay failed the reopen assertion.
+Bypassing the pin comparison failed the reopen assertion.
 
 ## Submission without persistence
 
-Local repair against `7dd6d3cef`. [NewSubmissions](issuer/submission.go)
-shares compiled rules with standalone validation. Each service owns a bounded
-pending set. Existing issuer constructors retain their original retention policy.
-[Tests](issuer/submissions_test.go) cover isolated IDs, matching previews,
-policy refusal, expiry at both deadlines, cleanup and concurrent admission.
-Before the guards, TestNoStore panicked in RecoverMission. Creation and
-recovery now return ErrUnavailable without a store. Conditional writes
-still return ErrConditionalUnsupported. Pending requests remain intact.
-
-Both modules passed uncached tests, vet and race with Go 1.27 and JSON v2.
-The issuer submission examples passed in a separate module with a local
-replacement and no SQLite dependency. The field guide still needs a walkthrough
-of bounded retention after the Go commit. No trusted archive or approval
-behavior changed. AR-03 remains open.
+At `74c834ce5`, [NewSubmissions](issuer/submission.go) shares compiled rules
+with standalone validation. [Tests](issuer/submissions_test.go) cover isolated
+IDs, preview agreement, expiry, cleanup and concurrent admission. Without
+a store, creation and recovery return ErrUnavailable, conditional writes
+return ErrConditionalUnsupported and pending requests remain intact.
 
 ## Public API discoverability
 
-Local verification of the [first library repair](PORT_PLAN.md#library-repair-plan)
-against `be7f728e0`. Ordinary `go doc ./kernel.SubmissionConfig` omitted
-`Type`, `Schema` and `Policy` before the declaration split and shows all three
-after it. Field order and runtime behavior are unchanged.
-
-The direct example supplies the admitted targets and independent ceiling.
-The issuer example retains the request and resolves targets by interaction ID.
-Both previews leave authorization to a later decision. Refusals cover a CEL
-denial, disjoint actions, an empty proposal at preview and a missing record.
-Recovery preserves an expired record's bytes without checking live authority.
-
-With Go 1.27.0, `GOEXPERIMENT=jsonv2 GOWORK=off`, both modules passed
-`go test -count=1 ./...` and `go vet ./...`. Kernel and issuer passed
-`go test -race -count=1 ./kernel ./issuer`. All five [examples](README.md#try-the-public-api)
-also ran in a separate module with a local replacement for the Go port.
-`go list -deps -test` there showed no issuer in the kernel examples and no
-SQLite in either package. This checks consumer usability only. AR-03 and
-AR-07 remain open.
+At `7dd6d3cef`, `go doc ./kernel.SubmissionConfig` exposes Type, Schema and
+Policy. The [examples](README.md#try-the-public-api) ran from a separate
+module. Dependency inspection found no issuer in kernel examples and no
+SQLite in either package. Tests cover CEL denial, disjoint actions, empty
+proposals and missing records. Recovering expired bytes establishes no live authority.
 
 ## Candidate preview
 
-Continue Go development on `go-port-reconciled`. The earlier 55 patches through
-`4d3c8f2f0` match the replay through `c615935ef`. The remaining seven patches
-through `519286257` contribute the [regional preview](DERIVATION_PLAN.md).
+The regional [preview](DERIVATION_PLAN.md) established the Resource Access baseline.
 
 - D1/D2 (`4e3086650`, `70fe48525`) preflight both sets and charge the full
   product before filtering. The private review model uses repository targets.
-  Its refusal of `pr` and `paths` leaves AR-07 open for retained review requests.
+  For PR and path coverage see the [external comparison](#external-preview-comparison).
 - D3 (`c41780f63`, `10e9bf7dc`, `5e3bff79e`) adds explicit previews to the
   compiled kernel and configured issuer. The issuer rechecks the retained
   Intent and returns detached results. The application checks task coverage.
@@ -168,19 +123,8 @@ through `519286257` contribute the [regional preview](DERIVATION_PLAN.md).
   ending at `c615935efeb286d75a44fbcc0a570b95df471636` on
   `go-port-reconciled`. At these checkpoints the Go trees and interop
   workflow blobs match. Earlier entries retain their original commit IDs.
-- M3 ships on this branch through opt-in `NewWithSubmissions`, `Submit` and
-  `Submission`. Request retention and detached readback are in-memory and
-  issuer-scoped. The interaction ID carries no disclosure authority.
-  Legacy construction and payment intake remain available. Discovery
-  metadata and native derivation remain private. Trusted requester and Subject
-  binding, approval, durable pending state and enforcement remain open.
-- The planned checks at this checkpoint covered stored bytes, implied anchors,
-  empty `success_criteria`, proposal presence and pair/set failure stages.
-  Then use the existing two-region request with a separately trusted east-only
-  ceiling in a private proof. Verify the exact candidate and both containment
-  checks, report missing task coverage, and preserve the original pending bytes
-  and commitments. West-only, wrong target, no overlap and failed evaluation
-  need explicit assertions. See the [roadmap](PORT_PLAN.md#roadmap).
+- M3 preserved the legacy payment path while adding opt-in configured intake
+  and detached readback. The interaction ID carries no disclosure authority.
 
 ### Phase 4 plan verification
 
@@ -291,11 +235,11 @@ Q5 must recheck revisions before committing any decision.
 
 ## Architecture remediation register
 
-The [decisions of record](ARCHITECTURE.md#decisions-of-record) originally put
-AR-02 immediately after the AR-01/07 private proof. The M3 opt-in path meets
-the configured submission need for the next private derivation proof. AR-02
-and AR-04 still gate any legacy intake cutover. AR-03 gates trusted creation,
-recovery and CAS. AR-05/06 retain the withdrawn experiment records.
+Configured intake and [custom preview](#external-preview-comparison) have
+working public callers. AR-02 and AR-04 still gate legacy intake cutover.
+[Configured archives](#configured-archives) provide evidence for AR-03.
+Trusted approval writes still require issuer and provenance checks.
+AR-05 and AR-06 preserve the reasons for withdrawing two experiments.
 
 Stop at an unmet deadline. To close, retain the ID here and cite the accepted
 checkpoint, changed paths, named tests, commands/results and a negative control
@@ -303,7 +247,7 @@ that fails at the intended assertion without the repair. Run `go test -count=1 .
 in each affected module under the [patch gates](PORT_PLAN.md#patch-and-learning-gates).
 A trace, fake, green experiment or planned test is not closure.
 
-- **AR-01 | Open, private proof.** Native Go implements the supported
+- **AR-01 | Open beyond bounded preview.** Native Go implements the supported
   standard resource semantics. Deployment decisions remain boolean CEL;
   the earlier CEL transform experiment is not the selected design.
   Strictly validate the result against its own contract. Assert
@@ -338,7 +282,7 @@ A trace, fake, green experiment or planned test is not closure.
   - **Private commitment evidence.** `TestResourceSetCommitments` checks both
     Acme USD 100/500 orderings. Distinct proposal commitments yield the same
     USD 100 candidate commitment. Neither input changes. No approval is implied.
-- **AR-02 | Open, first repair after AR-01.** C19 `287e94aa2` hardwires
+- **AR-02 | Open for legacy intake.** C19 `287e94aa2` hardwires
   `issuer/pending.go` to public `ValidatePaymentProposal` in `kernel/payment_proposal.go`
   with rewritten CEL source. Replace that dependency with deployment-selected
   submission artifacts, not stored-role validation or another domain parser.
@@ -425,7 +369,7 @@ A trace, fake, green experiment or planned test is not closure.
   resource as a synthetic intake target. Preserve decimal text and reject the
   whole set for a malformed unrelated sibling before filtering. Resolve [open
   semantics](ARCHITECTURE.md#decisions-still-needed) before asserting parity.
-- **AR-06 | Withdrawn, parked C23b.** Do not restore `../notes/go-port-c23b-wip/issuer/`
+- **AR-06 | Withdrawn, parked C23b.** Do not restore the experimental
   `payment_derivation.go` or the snapshot's `paymentCeiling` field. Go payment
   intersection bypasses artifact ownership. At derivation and issuer integration,
   adapt `payment_derivation_test.go` cases for exact decimal clamps, action/vendor
