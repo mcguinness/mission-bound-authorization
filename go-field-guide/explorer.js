@@ -510,6 +510,21 @@ function showMaintenance() {
     'Review changed behavior before updating pins. Links open reviewed material. A moved line alone does not establish a behavior change. Direct matches can miss indirect dependencies.',
     reader,
   )
+  const procedure = node('details', '', reader)
+  node('summary', 'How to review a change', procedure)
+  const list = node('ol', '', procedure)
+  for (const step of [
+    'Inspect affected readings, lessons and tests below. Check upstream behavior and refusal paths before updating the reviewed pins.',
+    'Review changes to the scenario stages. Keep partial evidence separate from complete flows.',
+    'Run make check, make observe and make refresh in go-field-guide, then run node browser-test.cjs.',
+    'For significant changes, have two Astra judges independently check the learning path and the implementation evidence. Fix findings and recheck affected paths.',
+  ])
+    node('li', step, list)
+  node(
+    'p',
+    'The weekly workflow runs on the default branch once installed. Local comparisons need an explicit refresh. Go drift fails CI. Reference and draft drift are advisory. See Continuous review in go-field-guide/README.md for topic branches.',
+    procedure,
+  )
   showProgress(reader, true)
   for (const c of guide.Drift) {
     const box = node('article', '', reader)

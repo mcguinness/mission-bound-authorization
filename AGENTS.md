@@ -91,3 +91,11 @@ Rules every agent follows:
 - Never force-push over another session's commits.
 - Parked issues and dormant PRs (for example #281) move only on the
   owner's word.
+
+## Go port field guide
+
+For changes on the Go port branch, keep the guide in the same branch.
+Follow [the field guide review procedure](go-field-guide/README.md#continuous-review)
+when changing Go behavior, reference behavior, draft obligations or walkthroughs.
+For significant guide changes, run both Astra judges described there.
+Keep their reports local. Never promote a mapping from a passing test alone.

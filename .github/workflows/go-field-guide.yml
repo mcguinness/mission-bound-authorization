@@ -1,7 +1,12 @@
 name: Go field guide
 on:
   pull_request:
-    paths: ['go-field-guide/**', 'go-impl/**', '.github/workflows/go-field-guide.yml']
+    paths: ['go-field-guide/**', 'go-impl/**', 'src/**', 'draft-*.md', 'family-manifest.json', 'conformance-manifest.json', 'candidate-gate.json', '.github/workflows/go-field-guide.yml']
+  push:
+    branches: [main, 'go-port-*']
+    paths: ['go-field-guide/**', 'go-impl/**', 'src/**', 'draft-*.md', 'family-manifest.json', 'conformance-manifest.json', 'candidate-gate.json', '.github/workflows/go-field-guide.yml']
+  schedule:
+    - cron: '17 6 * * 1'
   workflow_dispatch:
 
 permissions:
@@ -29,8 +34,18 @@ jobs:
         with:
           node-version: 22
       - run: make check
-      - name: Check that the selected Go tree still matches the port
-        run: git diff --exit-code "$(sed -n 's/^const goPin = "\(.*\)"/\1/p' main.go)" HEAD -- ../go-impl
+      - run: node review-summary.test.cjs
+      - name: Check committed changes and summarize review scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+        run: ./check-drift.sh "$BASE"
+      - name: Keep the review report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guide-drift
+          path: ${{ runner.temp }}/guide-drift.json
+          retention-days: 14
       - run: make observe
       - name: Verify reproducible rendering
         run: |

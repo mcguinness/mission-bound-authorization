@@ -187,3 +187,46 @@ extract the prior stages from the repository root is given below.
 ```sh
 git show HEAD:go-field-guide/progress.json | jq '.Rows | map_values(.Stage)'
 ```
+
+## Continuous review
+
+Maintain this directory on the Go port branch. Keep related implementation
+and guide changes in the same branch or PR. Commit the Go changes first
+so the guide can pin the immutable source revision in a follow-up commit.
+A change confined to the guide never requires repinning Go.
+
+1. Fetch origin and run `make drift`. For a PR or a topic branch with
+   reference or draft changes, run `./check-drift.sh BASE` with its base
+   commit. That command compares each changed upstream area to HEAD and
+   otherwise uses origin/main. It also checks the branch against its common
+   ancestor with origin/main so earlier branch changes, first pushes and
+   manual runs are included. The report goes to guide-drift.json under
+   RUNNER_TEMP or TMPDIR, falling back to /tmp. Use the same comparison
+   flags with `go run .` to explore a proposed revision offline.
+2. Review changed declarations, draft clauses and TypeScript leads.
+   Check the receiving scenarios and refusal paths. For reference behavior
+   changes run the port's existing `go-impl/interop/check.sh` with the
+   candidate revision from the repository root. Preserve the frozen tree.
+   Add a walkthrough or document the remaining gap for new public behavior.
+3. Review the pin and fingerprint differences as described above. Update the
+   progress baseline when reassessing scenarios. Run `make check`,
+   `make observe`, `make refresh` and `node browser-test.cjs`. Verify
+   the final page against the intended commits. Review unexplained losses.
+4. For significant changes to behavior, mappings, coverage stages, navigation
+   or lessons, use two independent Astra judges. Give each the built page,
+   affected IDs, revisions and a fresh review brief. Ask the learning judge
+   to click from the question to the reading, Go lesson, evidence and back,
+   including a phone viewport. Ask the mapping judge to trace the same
+   evidence against Git, including a refusal or a gap, and distinguish
+   private proofs from public behavior. Both should inspect affected
+   Maintenance links. Keep reports local, fix findings, and repeat affected
+   checks before accepting claims.
+
+The workflow checks relevant pull requests and pushes to main and go-port-*
+branches. It also supports manual dispatch and a Monday 06:17 UTC schedule
+once installed on the default branch. The scheduled job checks that branch.
+An unpublished local branch needs local checks. The summary and JSON
+artifact identify upstream changes for review. Any change under go-impl relative to its pin
+fails the check. Reference and draft drift is advisory to allow the port
+to lag deliberately. The workflow never changes pins or runs a model.
+Astra review is a separate step for the agent maintaining the guide.
