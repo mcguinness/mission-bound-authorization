@@ -18,7 +18,7 @@ import (
 	"strings"
 )
 
-const goPin = "7c0a3b8b1360c65afc3b0c7bbeb9c50ab5c48a6f"
+const goPin = "50e6ab721d2fb4a9636f42c23c52ffc487abfbe8"
 const draftPin = "6501e3606eb1cda009f83fe0b79cf004673ff973"
 
 //go:embed page.html

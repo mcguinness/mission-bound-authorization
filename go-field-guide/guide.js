@@ -144,7 +144,7 @@ function scenario(c) {
       ' The issuer stores the request in memory only after successful intake. The interaction ID grants no authority.',
     'The host must authorize disclosure separately. Submission returns detached original Intent bytes and preserves the proposal as submitted · ' +
       proposal(c) +
-      '. The public journey ends here.',
+      '. This simulation continues through a private test helper. The separate public preview requires an explicit nonempty proposal.',
     testName(c) +
       ' submits and reads the request, then independently supplies the ceiling · ' +
       list(c.Policy) +
@@ -185,7 +185,7 @@ for (const c of cases) {
 $('case').onchange = () => jump(selectCase(findCase($('case').value)))
 $('compare').onchange = () => jump({ compare: findCase($('compare').value) })
 const stepLinks = steps.map((s, i) => {
-  if (i === 3) node('div', 'End of public submission API', $('steps')).className = 'boundary'
+  if (i === 3) node('div', 'Simulation continues in test code', $('steps')).className = 'boundary'
   const a = node('a', '', $('steps'))
   node('span', i + 1, a)
   node('b', '', a)
@@ -518,7 +518,7 @@ function evidence() {
       observed($('panel'), symbol)
       node(
         'p',
-        'Separate issuer test · The caller submits both entries, nil and [], clears its copies and checks detached readback.',
+        'Separate issuer test · The caller previews both entries under different ceilings. Omission and [] refuse preview. Readback preserves all three inputs.',
       )
       node(
         'pre',
@@ -760,7 +760,8 @@ function architecture() {
     'Pending data stays in issuer memory. The host controls disclosure. The interaction ID carries no permission.',
     flow,
   )
-  node('div', 'End of public submission API', flow).className = 'boundary'
+  node('div', 'Simulation continues in test code', flow).className = 'boundary'
+  link('Compare the public preview and its refusals', flowURL('submission/preview'), flow)
   node('h2', 'Test orchestration and private kernel', flow)
   const path = [
     'TestRegionalDerivation',
@@ -796,12 +797,12 @@ function architecture() {
     ],
     [
       'issuer',
-      'Submission, pending state and lifecycle. Readback ends the public journey.',
+      'Submission, readback, candidate preview and lifecycle.',
       (s) => s.Path.startsWith('go-impl/issuer/') && !s.Path.includes('/sqlite/'),
     ],
     [
       'kernel',
-      'Intent validation, admission and private derivation.',
+      'Intent validation, admission, explicit previews and private policy mapping.',
       (s) => s.Path.startsWith('go-impl/kernel/'),
     ],
     [

@@ -39,10 +39,10 @@
     "Title": "Derive candidates",
     "Reading": "oauth/authorization-derivation",
     "Rule": "Use independent policy to bound candidates under the applicable derivation mode.",
-    "Go": "A test supplies a ceiling to private kernel logic. Submit never invokes this helper.",
+    "Go": "After Submit, the host can call Issuer.DeriveCandidate with a trusted ceiling for an explicit proposal. Mapping from policy alone remains private.",
     "Gap": "Integrate trusted runtime policy selection before disclosure.",
     "Regional": 5,
-    "Decision": "authority/policy"
+    "Decision": "submission/preview"
   },
   {
     "ID": "par-response",

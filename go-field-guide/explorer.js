@@ -83,6 +83,10 @@ function showFlows() {
     const k = mode === 'go' ? d.Symbol : d.Test
     node('h4', k, box)
     if (mode === 'test') observed(box, k)
+    if (mode === 'test' && id === 'submission/preview') {
+      for (const query of ['checkRegionalPreview', 'checkInspectionTask', 'TestRegionalPreviewExpires'])
+        link('Inspect ' + query, { view: 'architecture', item: guide.Sources[k].Path, query }, box)
+    }
     renderCode(guide.Sources[k], box)
   }
   const s = sections.get(d.Reading)

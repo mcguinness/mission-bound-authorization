@@ -1,5 +1,14 @@
 {
   "Files": {
+    "issuer/submission": [
+      "Issuer.DeriveCandidate"
+    ],
+    "kernel/submission_derivation": [
+      "SubmissionAdmission.DeriveCandidate"
+    ],
+    "kernel/submission_derivation_test": [
+      "TestDeriveCandidateRefusals"
+    ],
     "core/parse_test": [
       "TestParseStrictRejectsInvalidJSON"
     ],
@@ -147,8 +156,8 @@
     },
     {
       "ID": "submission",
-      "Title": "Submission and readback",
-      "Question": "Which bytes can the host recover?",
+      "Title": "Submission and candidate preview",
+      "Question": "What survives an east-only ceiling, and what did the client request?",
       "Gap": "No PAR endpoint, disclosure authorization or durable pending store is provided.",
       "Steps": [
         {
@@ -174,6 +183,30 @@
           "Symbol": "Issuer.Submission",
           "Test": "TestRegionalSubmission",
           "Lesson": "The caller can clear returned slices without changing the strings held in pending state."
+        },
+        {
+          "ID": "preview",
+          "Title": "Preview a retained proposal",
+          "Actor": "Configured issuer",
+          "Input": "The issuer’s own pending ID and a trusted east-only ceiling supplied by the host.",
+          "Output": "East survives. The caller still needs west to compare both regions. Readback keeps both entries. The preview grants no authority.",
+          "Refusal": "A foreign ID fails lookup. The issuer rechecks expiry. An omitted proposal or [] cannot enter policy mapping through this API.",
+          "Reading": "oauth/derivation-modes",
+          "Symbol": "Issuer.DeriveCandidate",
+          "Test": "TestRegionalSubmission",
+          "Lesson": "The method reads detached bytes and passes the retained targets to the kernel. A caller can clear the returned slice and preview again under a different ceiling."
+        },
+        {
+          "ID": "bounds",
+          "Title": "Check the preview bounds",
+          "Actor": "Compiled admission rules",
+          "Input": "A nonempty proposal, its admitted Intent targets and an independently trusted ceiling. Direct callers must keep the proposal and targets together.",
+          "Output": "Only canonically equal entries survive by default. WithResourceActionNarrowing enables literal action intersection on the same exact resource.",
+          "Refusal": "Both arrays must validate. More than 64 pairs fails even when some targets differ. Disjoint input returns ErrNoOverlap. No candidate escapes on failure.",
+          "Reading": "oauth/proposal-derivation",
+          "Symbol": "SubmissionAdmission.DeriveCandidate",
+          "Test": "TestDeriveCandidateRefusals",
+          "Lesson": "A named result lets the deferred cancellation check clear the candidate before return. Use errors.Is to match the evaluation error and the cancellation cause."
         }
       ]
     },
