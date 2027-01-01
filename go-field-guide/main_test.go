@@ -203,7 +203,7 @@ func TestDraftReader(t *testing.T) {
 	if g.ByRequirement["core.submission.proposal-checks-before-evidence"] != "submissionAdmission.validateEntry" {
 		t.Fatal("missing admission mapping")
 	}
-	path := []string{"Issuer.admitPending", "SubmissionAdmission.Validate", "submissionAdmission.validate", "submissionAdmission.validateEntry", "checkSubmissionTarget"}
+	path := []string{"Submissions.admitPending", "SubmissionAdmission.Validate", "submissionAdmission.validate", "submissionAdmission.validateEntry", "checkSubmissionTarget"}
 	for i, key := range path[1:] {
 		if !slices.ContainsFunc(g.Outgoing[path[i]], func(e Edge) bool { return e.To == key && e.Kind == "direct" }) {
 			t.Errorf("missing validation hop to %s", key)
@@ -247,7 +247,7 @@ func TestLibrary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(g.Books) != 41 || len(g.Requirements) != 3088 || len(g.Files) != 93 {
+	if len(g.Books) != 41 || len(g.Requirements) != 3088 || len(g.Files) != 111 {
 		t.Fatal("review changed inventory")
 	}
 	for _, r := range g.Requirements {

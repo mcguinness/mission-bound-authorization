@@ -385,7 +385,7 @@ function draft(s) {
   link('Read full section →', sectionURL(reading))
   if (step === 2) link('Mapped validation check · Submission Processing Order', { symbol: validation })
   if (step === 1) link('Submission envelope', sectionURL(sections.get('oauth/submission-envelope')))
-  if (step === 3) link('Readback implementation', inspect('Issuer.Submission'))
+  if (step === 3) link('Readback implementation', inspect('Submissions.Submission'))
   if (step === 4) link('Test helper', inspect('DeriveRegions'))
   if (step === 6) link('Test assertions', inspect('TestRegionalDerivation'))
 }
@@ -737,10 +737,10 @@ function architecture() {
     ['Configure', ['NewWithSubmissions', 'CompileSubmission']],
     [
       'Submit',
-      ['Issuer.Submit', 'Issuer.admitPending', 'ParseMissionIntent', 'parseMissionIntent', 'ParseStrict'],
+      ['Issuer.Submit', 'Submissions.Submit', 'Submissions.admitPending', 'ParseMissionIntent', 'parseMissionIntent', 'ParseStrict'],
     ],
-    ['Proposal validation', ['Issuer.admitPending', ...admission].filter(reached)],
-    ['Separate readback', ['Issuer.Submission', 'Issuer.lookupPending']],
+    ['Proposal validation', ['Submissions.admitPending', ...admission].filter(reached)],
+    ['Separate readback', ['Issuer.Submission', 'Submissions.Submission', 'Submissions.lookupPending']],
   ]) {
     const row = node('div', '', flow)
     if (text === 'Proposal validation' && current.Proposal === null) {

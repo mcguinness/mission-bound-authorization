@@ -26,6 +26,32 @@ func TestReceipt(t *testing.T) {
 		t.Fatal("invalid json")
 	}
 	want := r
+	if _, e := r.check(&want); e == nil {
+		t.Fatal("missing review module")
+	}
+	r.Revision = "old"
+	if stale, e := r.check(&want); !stale || e != nil {
+		t.Fatal("legacy receipt should be stale", e)
+	}
+	r.Revision = want.Revision
+	r.Modules["examples/review"] = "pass"
+	if _, e := r.check(&want); e == nil {
+		t.Fatal("missing review tests")
+	}
+	r.Tests["example.org/review::TestStandalonePreview"] = "pass"
+	r.Tests["example.org/review/retained::TestRetainedPreview"] = "fail"
+	if _, e := r.check(&want); e == nil {
+		t.Fatal("masked review failure")
+	}
+	r.Modules["examples/review"] = "fail"
+	if stale, e := r.check(&want); stale || e != nil {
+		t.Fatal("review failure misattributed", e)
+	}
+	r.Tests["example.org/review2::TestOther"] = "pass"
+	if _, e := r.check(&want); e == nil {
+		t.Fatal("unexpected package")
+	}
+	delete(r.Tests, "example.org/review2::TestOther")
 	if stale, e := r.check(&want); stale || e != nil {
 		t.Fatal(e)
 	}

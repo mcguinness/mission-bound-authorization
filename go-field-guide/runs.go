@@ -14,6 +14,20 @@ import (
 
 const command = "GOWORK=off GOEXPERIMENT=jsonv2 CGO_ENABLED=1 go test -mod=readonly -count=1 -json ./..."
 
+var observationModules = []string{".", "issuer/sqlite", "examples/review"}
+
+func testModule(pkg string) string {
+	switch {
+	case pkg == "example.org/review" || strings.HasPrefix(pkg, "example.org/review/"):
+		return "examples/review"
+	case pkg == "mission-bound-authorization/issuer/sqlite" || strings.HasPrefix(pkg, "mission-bound-authorization/issuer/sqlite/"):
+		return "issuer/sqlite"
+	case strings.HasPrefix(pkg, "mission-bound-authorization/"):
+		return "."
+	}
+	return ""
+}
+
 type Receipt struct {
 	Revision, Tree, Toolchain, Command, Started string
 	Modules, Tests                              map[string]string
@@ -62,7 +76,7 @@ func observe(r *Receipt) error {
 		return e
 	}
 	r.Started = time.Now().UTC().Format(time.RFC3339Nano)
-	for _, m := range []string{".", "issuer/sqlite"} {
+	for _, m := range observationModules {
 		cmd := exec.Command("go", "test", "-mod=readonly", "-count=1", "-json", "./...")
 		cmd.Dir = filepath.Join(dir, m)
 		cmd.Env = append(os.Environ(), "GOFLAGS=", "GOWORK=off", "GOEXPERIMENT=jsonv2", "CGO_ENABLED=1", "GOTOOLCHAIN=local")
@@ -83,10 +97,16 @@ func (r *Receipt) check(want *Receipt) (bool, error) {
 	if _, e := time.Parse(time.RFC3339Nano, r.Started); e != nil {
 		return false, e
 	}
-	if len(r.Modules) != 2 {
-		return false, fmt.Errorf("expected both Go modules")
+	modules := observationModules
+	// Before the external example was added we observed only the first two
+	// modules. An old receipt may render a stale warning, never current results.
+	if r.Revision != want.Revision && len(r.Modules) == 2 {
+		modules = modules[:2]
 	}
-	for _, m := range []string{".", "issuer/sqlite"} {
+	if len(r.Modules) != len(modules) {
+		return false, fmt.Errorf("expected module outcomes for %v", modules)
+	}
+	for _, m := range modules {
 		if v := r.Modules[m]; v != "pass" && v != "fail" {
 			return false, fmt.Errorf("invalid module outcome %q", v)
 		}
@@ -94,12 +114,9 @@ func (r *Receipt) check(want *Receipt) (bool, error) {
 	seen := map[string]bool{}
 	for k, v := range r.Tests {
 		pkg, name, ok := strings.Cut(k, "::")
-		if !ok || !strings.HasPrefix(pkg, "mission-bound-authorization/") || name == "" || (v != "fail" && v != "pass" && v != "skip") {
+		m := testModule(pkg)
+		if !ok || m == "" || r.Modules[m] == "" || name == "" || (v != "fail" && v != "pass" && v != "skip") {
 			return false, fmt.Errorf("invalid result %q", k)
-		}
-		m := "."
-		if pkg == "mission-bound-authorization/issuer/sqlite" || strings.HasPrefix(pkg, "mission-bound-authorization/issuer/sqlite/") {
-			m = "issuer/sqlite"
 		}
 		seen[m] = true
 		if v == "fail" && r.Modules[m] != "fail" {

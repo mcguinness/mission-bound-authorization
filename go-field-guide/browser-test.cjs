@@ -164,7 +164,7 @@ async function test(browser) {
     await at('reader').getByText(/Preview a retained proposal/).click()
     assert.match(await read('reader'), /omitted proposal or \[\]/i)
     await at('reader').getByText('Go source', { exact: true }).click()
-    assert.match(await read('reader'), /Issuer\.DeriveCandidate/)
+    assert.match(await read('reader'), /Submissions\.DeriveCandidate/)
     await at('reader').getByText('Test evidence', { exact: true }).click()
     for (const name of ['checkRegionalPreview', 'checkInspectionTask', 'TestRegionalPreviewExpires']) {
       await at('reader').getByText('Inspect ' + name, { exact: true }).click()
@@ -176,6 +176,22 @@ async function test(browser) {
     assert.match(await read('reader'), /64 pairs/)
     await at('reader').getByText('Test evidence', { exact: true }).click()
     assert.match(await read('reader'), /TestDeriveCandidateRefusals/)
+    await at('reader').getByText('Next decision →').click()
+    assert.match(await read('reader'), /Only read survives/)
+    await at('reader').getByText('Test evidence', { exact: true }).click()
+    assert.match(await read('reader'), /TestRetainedPreview/)
+    for (const label of ['Review inputs and expected results', 'Compare application and kernel results']) {
+      await at('reader').getByText(label, { exact: true }).click()
+      await page.locator('#reader .highlight').first().waitFor()
+      assert.match(page.url(), /previewtest/)
+      await page.goBack()
+    }
+    await at('reader').getByText('← All flows').click()
+    await page.locator('.flow-card').filter({ hasText: 'Private approver checks' }).click()
+    await at('reader').getByText(/Recheck the disclosed terms/).click()
+    assert.match(await read('reader'), /fresh review/)
+    await at('reader').getByText('Test evidence', { exact: true }).click()
+    assert.match(await read('reader'), /TestReviewBinding/)
     await at('reader').getByText('← All flows').click()
     await page.locator('.flow-card').nth(1).click()
     await at('reader').getByText('Test evidence', { exact: true }).click()
@@ -200,13 +216,17 @@ async function test(browser) {
       assert.equal(await page.locator('#reader .reading').count(), 1)
       await at('reader').getByText('Reset', { exact: true }).click()
       assert.match(await read('reader'), /issuer\/sqlite/)
+      assert.match(await read('reader'), /Review example · PASS/)
+      assert.match(await read('reader'), /example\.org\/review\/retained/)
       assert.equal(await page.locator('#reader .reading:not(:has(a))').count(), 0)
       const missing = await page.evaluate(() => {
         const expected = guide.Flows.flatMap((f) =>
           f.Steps.map((d) => {
             const file = guide.Sources[d.Test].Path
             return (
-              file.slice(0, file.lastIndexOf('/')).replace(/^go-impl/, 'mission-bound-authorization') +
+              file.slice(0, file.lastIndexOf('/'))
+                .replace(/^go-impl\/examples\/review(?=\/|$)/, 'example.org/review')
+                .replace(/^go-impl/, 'mission-bound-authorization') +
               '::' +
               d.Test
             )

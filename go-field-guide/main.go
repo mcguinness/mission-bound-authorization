@@ -18,7 +18,7 @@ import (
 	"strings"
 )
 
-const goPin = "50e6ab721d2fb4a9636f42c23c52ffc487abfbe8"
+const goPin = "3ce6f57141c13d0dad3c4b862edc1a83a3499250"
 const draftPin = "6501e3606eb1cda009f83fe0b79cf004673ff973"
 
 //go:embed page.html
@@ -257,8 +257,8 @@ func collect() (Guide, error) {
 		"core/anchors":               {"ComputeAnchor"},
 		"issuer/sqlite/sqlite":       {"Open"},
 		"issuer/regions_test":        {"TestRegionalSubmission"},
-		"issuer/submission":          {"NewWithSubmissions", "Issuer.Submit", "Issuer.Submission"},
-		"issuer/pending":             {"Issuer.admitPending", "Issuer.lookupPending"},
+		"issuer/submission":          {"NewWithSubmissions", "Issuer.Submit", "Issuer.Submission", "Submissions.Submit", "Submissions.Submission"},
+		"issuer/pending":             {"Submissions.admitPending", "Submissions.lookupPending"},
 		"kernel/intent":              {"ParseMissionIntent", "parseMissionIntent"},
 		"kernel/submission":          {"CompileSubmission", "SubmissionAdmission.Validate", "submissionAdmission.validate", "submissionAdmission.validateEntry", "checkSubmissionTarget"},
 		"kernel/submission_test":     {"TestSubmissionPayment", "checkSubmission"},
@@ -345,7 +345,7 @@ func build() (Guide, error) {
 
 func main() {
 	candidate := flag.Bool("review", false, "print candidate fingerprints without building the guide")
-	run := flag.Bool("observe", false, "test both modules in an isolated pinned export")
+	run := flag.Bool("observe", false, "test all modules in an isolated pinned export")
 	path := flag.String("runs", "runs.json", "receipt path or - for expected results only")
 	port := flag.String("port", "HEAD", "Go comparison revision")
 	reference := flag.String("reference", "origin/main", "TypeScript comparison revision")
@@ -395,7 +395,11 @@ func main() {
 	if err = writeChanged("index.html", b); err != nil {
 		log.Fatal(err)
 	}
-	if g.Run != nil && (g.Stale || g.Run.Modules["."] == "fail" || g.Run.Modules["issuer/sqlite"] == "fail") {
-		log.Fatal("stale or failed observations, see Runs")
+	if g.Run != nil {
+		for _, result := range g.Run.Modules {
+			if g.Stale || result == "fail" {
+				log.Fatal("stale or failed observations, see Runs")
+			}
+		}
 	}
 }

@@ -97,7 +97,7 @@ the regional proof.
 
 ## Flows and coverage
 
-**Flows** adds eight walkthroughs with 24 decisions to the regional simulator.
+**Flows** adds eight walkthroughs with 26 decisions to the regional simulator.
 Choose a decision to follow the input, outcome and refusal into a Go declaration,
 named test, Go lesson or draft section. **Protocol** traces 20 interactions
 across client, issuer, approver and resource lanes. Switch overlays to inspect
@@ -106,7 +106,7 @@ protocol, including optional branches. It is not a recorded execution trace.
 
 **Specification** indexes 41 pinned documents and 3,088 requirements. A
 manifest anchor may identify a broader section than the exact reading.
-**Architecture** indexes 93 Go files, including test code and the SQLite module.
+**Architecture** indexes 111 Go files across the library, SQLite and external review modules.
 
 **Coverage** separates S00 through S15, 130 capabilities, 39 regression
 controls and 36 derivation comparisons. A control and a scenario with the
@@ -128,7 +128,7 @@ make refresh
 ```
 
 Observation exports the pinned go-impl tree to a temporary directory, runs
-both modules with caching of test results disabled and records terminal
+all three modules with caching of test results disabled and records terminal
 events by package and full test name in ignored runs.json. Runs links each
 named result back to its declaration. Parent tests and subtests are separate.
 Receipts are trusted local input, without authentication. Never import an

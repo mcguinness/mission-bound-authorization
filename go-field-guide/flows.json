@@ -1,7 +1,7 @@
 {
   "Files": {
     "issuer/submission": [
-      "Issuer.DeriveCandidate"
+      "Submissions.DeriveCandidate"
     ],
     "kernel/submission_derivation": [
       "SubmissionAdmission.DeriveCandidate"
@@ -48,7 +48,7 @@
       "TestPendingApprovalSubjectEntitlement"
     ],
     "issuer/pending": [
-      "Issuer.pendingForApproval",
+      "Issuer.checkReviewer",
       "pendingInteraction.approverAuthenticationSatisfies"
     ],
     "issuer/approval_authentication_test": [
@@ -87,6 +87,18 @@
     "internal/lifecycle/decision_test": [
       "TestDecideLifecycleOperation",
       "TestDueSuspendedMissionCannotResume"
+    ],
+    "issuer/candidate_review": [
+      "Issuer.checkReview"
+    ],
+    "issuer/review_binding_test": [
+      "TestReviewBinding"
+    ],
+    "kernel/exact_preview": [
+      "SubmissionConfig.WithPreview"
+    ],
+    "examples/review/retained/retained_test": [
+      "TestRetainedPreview"
     ]
   },
   "Flows": [
@@ -168,7 +180,7 @@
           "Output": "admitPending stores the request under the supplied ID and returns nil. The public Submit wrapper generates and returns the ID.",
           "Refusal": "An invalid entry prevents insertion.",
           "Reading": "oauth/submission-processing",
-          "Symbol": "Issuer.admitPending",
+          "Symbol": "Submissions.admitPending",
           "Test": "TestConfiguredPending",
           "Lesson": "The deferred unlock protects all return paths after acquiring the pending map lock."
         },
@@ -180,7 +192,7 @@
           "Output": "Detached inner Intent and proposal bytes preserve absence and explicit emptiness.",
           "Refusal": "An unknown ID or an unconfigured issuer fails.",
           "Reading": "oauth/submission-envelope",
-          "Symbol": "Issuer.Submission",
+          "Symbol": "Submissions.Submission",
           "Test": "TestRegionalSubmission",
           "Lesson": "The caller can clear returned slices without changing the strings held in pending state."
         },
@@ -192,7 +204,7 @@
           "Output": "East survives. The caller still needs west to compare both regions. Readback keeps both entries. The preview grants no authority.",
           "Refusal": "A foreign ID fails lookup. The issuer rechecks expiry. An omitted proposal or [] cannot enter policy mapping through this API.",
           "Reading": "oauth/derivation-modes",
-          "Symbol": "Issuer.DeriveCandidate",
+          "Symbol": "Submissions.DeriveCandidate",
           "Test": "TestRegionalSubmission",
           "Lesson": "The method reads detached bytes and passes the retained targets to the kernel. A caller can clear the returned slice and preview again under a different ceiling."
         },
@@ -201,12 +213,24 @@
           "Title": "Check the preview bounds",
           "Actor": "Compiled admission rules",
           "Input": "A nonempty proposal, its admitted Intent targets and an independently trusted ceiling. Direct callers must keep the proposal and targets together.",
-          "Output": "Only canonically equal entries survive by default. WithResourceActionNarrowing enables literal action intersection on the same exact resource.",
+          "Output": "Resource Access defaults to canonical equality. WithResourceActionNarrowing enables literal action intersection on the same exact resource.",
           "Refusal": "Both arrays must validate. More than 64 pairs fails even when some targets differ. Disjoint input returns ErrNoOverlap. No candidate escapes on failure.",
           "Reading": "oauth/proposal-derivation",
           "Symbol": "SubmissionAdmission.DeriveCandidate",
           "Test": "TestDeriveCandidateRefusals",
           "Lesson": "A named result lets the deferred cancellation check clear the candidate before return. Use errors.Is to match the evaluation error and the cancellation cause."
+        },
+        {
+          "ID": "custom",
+          "Title": "Narrow review operations",
+          "Actor": "Review application",
+          "Input": "PR 17 requests read and comment. Trusted policy permits read and annotate. The host enables intersection on operations.",
+          "Output": "Only read survives. The independent application and the retained preview agree.",
+          "Refusal": "Changing the path order gives no overlap. Omitting the required lint check fails validation.",
+          "Reading": "oauth/proposal-derivation",
+          "Symbol": "SubmissionConfig.WithPreview",
+          "Test": "TestRetainedPreview",
+          "Lesson": "WithPreview returns a configured copy. Select only independent permissions. Removing a required check could expand authority."
         }
       ]
     },
@@ -324,9 +348,9 @@
           "Output": "The configured approver must be entitled for the known subject. This private fixture can use a login hint.",
           "Refusal": "An unknown subject or reversed relationship fails.",
           "Reading": "oauth/subject-establishment",
-          "Symbol": "Issuer.pendingForApproval",
+          "Symbol": "Issuer.checkReviewer",
           "Test": "TestPendingApprovalSubjectEntitlement",
-          "Lesson": "Nested map membership is directional. Production subject establishment must be independent of untrusted hints."
+          "Lesson": "Nested map membership is directional. The separate candidate review takes its Subject from trusted policy."
         },
         {
           "ID": "freshness",
@@ -339,6 +363,18 @@
           "Symbol": "pendingInteraction.approverAuthenticationSatisfies",
           "Test": "TestPendingApprovalAuthenticationBoundaries",
           "Lesson": "A separate presence bit distinguishes an explicit zero maximum age from an omitted one."
+        },
+        {
+          "ID": "binding",
+          "Title": "Recheck the disclosed terms",
+          "Actor": "Issuer",
+          "Input": "A separate private review path takes a trusted Subject, current policy and the decision for a specific disclosure.",
+          "Output": "An unchanged review passes a precondition. The interaction remains unconsumed.",
+          "Refusal": "Changing the policy revision requires fresh review even when the candidate still says read.",
+          "Reading": "oauth/approval-event",
+          "Symbol": "Issuer.checkReview",
+          "Test": "TestReviewBinding",
+          "Lesson": "Comparable Go values bind the original inputs, reviewer, policy and candidate. Pointer identity limits the compiled rules to one process."
         }
       ]
     },
@@ -382,7 +418,7 @@
           "Reading": "oauth/record-identity-members",
           "Symbol": "Issuer.RecoverMission",
           "Test": "TestRecoveryFailures",
-          "Lesson": "A decoded view is insufficient. Recovery calls ParseMissionSnapshot before comparing both keys."
+          "Lesson": "Recovery parses the record before comparing both keys. A configured archive also verifies provenance."
         }
       ]
     },

@@ -87,6 +87,11 @@ function showFlows() {
       for (const query of ['checkRegionalPreview', 'checkInspectionTask', 'TestRegionalPreviewExpires'])
         link('Inspect ' + query, { view: 'architecture', item: guide.Sources[k].Path, query }, box)
     }
+    if (mode === 'test' && id === 'submission/custom') {
+      const item = 'go-impl/examples/review/internal/previewtest/preview.go'
+      link('Review inputs and expected results', { view: 'architecture', item, query: 'Cases' }, box)
+      link('Compare application and kernel results', { view: 'architecture', item, query: 'Case.Compare' }, box)
+    }
     renderCode(guide.Sources[k], box)
   }
   const s = sections.get(d.Reading)
@@ -406,7 +411,9 @@ function comparisons() {
 function observed(box, name, file) {
   const path = file || guide.Sources[name.split('/')[0]].Path
   const key =
-    path.slice(0, path.lastIndexOf('/')).replace(/^go-impl/, 'mission-bound-authorization') + '::' + name
+    path.slice(0, path.lastIndexOf('/'))
+      .replace(/^go-impl\/examples\/review(?=\/|$)/, 'example.org/review')
+      .replace(/^go-impl/, 'mission-bound-authorization') + '::' + name
   const status = guide.Stale
     ? 'Stale receipt'
     : guide.Run?.Tests[key]?.toUpperCase() || 'No recorded result'
@@ -418,7 +425,7 @@ function showRuns() {
   if (!r)
     return node(
       'p',
-      'No run data embedded. Build with go run . -observe to record both Go modules.',
+      'No run data embedded. Build with go run . -observe to record all Go modules.',
       reader,
     )
   if (guide.Stale)
@@ -436,7 +443,9 @@ function showRuns() {
     'Main module · ' +
       r.Modules['.'].toUpperCase() +
       ' / SQLite · ' +
-      r.Modules['issuer/sqlite'].toUpperCase(),
+      r.Modules['issuer/sqlite'].toUpperCase() +
+      ' / Review example · ' +
+      r.Modules['examples/review'].toUpperCase(),
     reader,
   )
   node(
@@ -486,7 +495,7 @@ function showRuns() {
       (f) =>
         f.Path.endsWith('_test.go') &&
         f.Path.slice(0, f.Path.lastIndexOf('/')) ===
-          pkg.replace('mission-bound-authorization', 'go-impl') &&
+          pkg.replace('mission-bound-authorization', 'go-impl').replace('example.org/review', 'go-impl/examples/review') &&
         Object.hasOwn(f.Names, top),
     )
     if (file) link(test, { view: 'architecture', item: file.Path, query: top }, row)

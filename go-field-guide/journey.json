@@ -23,7 +23,8 @@
       "lane": "Public API",
       "path": [
         "Issuer.Submit",
-        "Issuer.admitPending",
+        "Submissions.Submit",
+        "Submissions.admitPending",
         "ParseMissionIntent",
         "SubmissionAdmission.Validate",
         "parseMissionIntent",
@@ -35,7 +36,7 @@
       "rule": "Admission checks whether a proposal is valid input. Policy may still omit a valid entry during derivation. The subset rule below concerns that later decision.",
       "learn": "admitPending locks the map only after validation. A deferred Unlock runs on return, including error paths. A failed validation never reaches the map write.",
       "id": 2,
-      "example": "Issuer.admitPending",
+      "example": "Submissions.admitPending",
       "reading": "oauth/proposal-validation"
     },
     {
@@ -43,14 +44,15 @@
       "lane": "Public API",
       "path": [
         "Issuer.Submission",
-        "Issuer.lookupPending",
+        "Submissions.Submission",
+        "Submissions.lookupPending",
         "TestRegionalSubmission",
         "ComputeAnchor"
       ],
       "rule": "Readback is a Go API choice. The test recomputes commitments to check that the original bytes survived. No Mission is approved or recorded here.",
       "learn": "Converting a stored string to []byte gives the caller mutable bytes without exposing stored state. A nil slice represents omission. The two bytes [] preserve an explicit empty proposal. The test clears returned slices and reads again.",
       "id": 3,
-      "example": "Issuer.Submission",
+      "example": "Submissions.Submission",
       "reading": "oauth/integrity-anchors"
     },
     {
@@ -106,22 +108,32 @@
     },
     {
       "from": "Issuer.Submit",
-      "to": "Issuer.admitPending",
+      "to": "Submissions.Submit",
       "kind": "direct"
     },
     {
-      "from": "Issuer.admitPending",
+      "from": "Submissions.Submit",
+      "to": "Submissions.admitPending",
+      "kind": "direct"
+    },
+    {
+      "from": "Submissions.admitPending",
       "to": "ParseMissionIntent",
       "kind": "direct"
     },
     {
-      "from": "Issuer.admitPending",
+      "from": "Submissions.admitPending",
       "to": "SubmissionAdmission.Validate",
       "kind": "direct"
     },
     {
       "from": "Issuer.Submission",
-      "to": "Issuer.lookupPending",
+      "to": "Submissions.Submission",
+      "kind": "direct"
+    },
+    {
+      "from": "Submissions.Submission",
+      "to": "Submissions.lookupPending",
       "kind": "direct"
     },
     {
