@@ -4,12 +4,17 @@
 
 ## Roadmap
 
-**The four library repairs are complete.** Custom derivation extends the
-public API before authenticated approval. The
-[external consumer](PROGRESS.md#external-review-consumer) exposed a gap between
-admission and preview. Follow the [custom derivation plan](#custom-derivation-plan)
-and apply the [library design criteria](ARCHITECTURE.md#library-design)
-to every public capability alongside reference comparisons.
+**Current work is authenticated approval (Q5).** The four library repairs
+and the [external preview comparison](PROGRESS.md#external-preview-comparison)
+are complete. Step five of [custom derivation](#custom-derivation-plan)
+continues here. The issuer can privately check a decision against the terms
+shown to a reviewer. That check has no storage or activation effects.
+
+**Resume with identity binding at intake.** Retain the verified requester,
+client and presenter with the original submission. Test that a substituted
+identity fails review even when the candidate is unchanged. Keep Subject
+selection independent of request hints. Apply the [library design criteria](ARCHITECTURE.md#library-design)
+and reference comparisons to each subsequent capability.
 
 Continue on `go-port-reconciled` in `.worktrees/go-port-reconciled`. Start from the [working M3 example](README.md#where-we-are). Each milestone describes an outcome. Use the [implementation queue](#implementation-queue) for order and the [coverage plan](COVERAGE_PLAN.md) for the behaviors that must be accounted for before completion.
 
@@ -71,9 +76,9 @@ Phase 3 reviewed the 9,413 commits in `F..U` and grouped the work into 130 capab
 | Q2 M2 | [Characterization results](PROGRESS.md#phase-53-authority-derivation) extend [der-01](../vectors/mission-resource-access/derivation.json) and [TestResourceAmounts](kernel/resource_set_test.go). | Keep both sibling orders on both sides, disjoint actions, malformed siblings, missing restrictions, cancellation and all-or-nothing failures. See D02 for the private rules. |
 | Q3 M2/M3 | Use [the retained two exact URIs](interop/regions.json) and a separately supplied east-only ceiling in the [Phase 5.5 proof](PROGRESS.md#phase-55-regional-derivation). | Return exactly east, independently verify both bounds, leave pending bytes intact and flag missing west. A west-only ceiling yields west alone. Check no overlap, wrong target and failure. Distinct proposals may yield the same candidate while retaining distinct commitments. This private proof is separate from the [public preview](DERIVATION_PLAN.md). Neither activates a Mission. |
 | Q4 M2/M4 | Establish trusted policy selection, revision and transform declarations before discovery and shaping. | Exercise U canonical identity-only behavior for undeclared transforms. Reject unavailable policy. Preserve the private host's total cost bound across targets. Demonstrate the same review shape from submission through derivation with `pr` and `paths` intact (AR-07). |
-| Before Q5 | [Repair the library boundaries](#library-repair-plan). | Demonstrate a second domain from a separate Go module using only documented contracts. |
-| Before Q5 | [Support explicitly configured custom preview](#custom-derivation-plan). | [Standalone and retained comparison](PROGRESS.md#external-preview-comparison) covers the independent application’s single-pair review cases. |
-| Q5 M5/M6 | Implement authenticated disclosure, approval and durable state together. | Check requester, Subject and approver independently. Bind candidate and revisions, commit once, reopen and race both stores. AR-03 applies before trusted writes or recovery. |
+| Completed prerequisite | [Repair the library boundaries](#library-repair-plan). | Demonstrate a second domain from a separate Go module using only documented contracts. |
+| Completed prerequisite | [Support explicitly configured custom preview](#custom-derivation-plan). | [Standalone and retained comparison](PROGRESS.md#external-preview-comparison) covers the independent application’s single-pair review cases. |
+| Q5 M5/M6 (active) | Implement authenticated disclosure, approval and durable state together. | Check requester, Subject and approver independently. Bind candidate and revisions, commit once, reopen and race both stores. AR-03 applies before trusted writes or recovery. |
 | Q6 M7/M8 | Connect real OAuth issuance to enforcement. | East succeeds once. West, drift, replay, stale status and wrong caller have zero protected effects. Test concurrent first issuance, contract and lease together. |
 | Q7 M9–M11 | Finish companions, external application and coverage review. | Run frozen S00–S14 and current S15. Resolve skipped or excluded cases, product scope and remaining differences individually. Keep live PDP and browser results separate from collection. |
 

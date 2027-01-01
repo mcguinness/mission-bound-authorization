@@ -4,6 +4,14 @@
 
 ## Where we are
 
+**Authenticated approval is in progress.** The library repairs and external
+preview comparison are complete. The [private review check](PROGRESS.md#private-review-binding)
+requires fresh consent when terms change. Public callers can preview candidates.
+Approval, single-use consumption and durable activation remain open.
+
+**Next we will bind** verified requester, client and presenter identities at intake
+and carry them through [review](PORT_PLAN.md#authenticated-review-and-approval).
+
 **Submission and candidate preview.** Run `GOEXPERIMENT=jsonv2 go test -v ./issuer -run '^TestRegionalSubmission$'` here. The [external caller](issuer/regions_test.go) reads [two regions](interop/regions.json), wraps the Intent as `{"intent": ...}` and passes the proposal array separately. `issuer.NewWithSubmissions` compiles the application's rules. `Submit` returns an interaction ID; `Submission` returns both original values. Call `Issuer.DeriveCandidate` with that ID and an independently trusted ceiling to [preview the candidate](DERIVATION_PLAN.md). An east-only result leaves west uncovered. Neither region is authorized.
 
 With `NewWithSubmissions`, pending data stays in memory for the issuer's lifetime. Use a bounded workload and authorize disclosure in the host. The ID is not a credential. A nil proposal is absent; the bytes `[]` request an explicit empty array.
@@ -13,6 +21,8 @@ With `NewWithSubmissions`, pending data stays in memory for the issuer's lifetim
 | Foundation through C22 (`5b009cc19`) | Intent parsing, commitments, [snapshot persistence](issuer/README.md) and private approver checks. Storing a record does not approve it. |
 | Private derivation through `48be6b7dd` | Narrow Resource Access entries for one target and check both inputs. A test-only `code_review` model exercises the same host. |
 | Opt-in M3 (`c615935ef`) | Submit and read back east and west. Mixed payment and review admission is tested separately. Discovery metadata remains private. |
+| Custom preview (`d6e189ac3`) | The [external application](#try-a-second-domain) agrees with standalone and retained previews on eight review cases. |
+| Private approval check (`9c581a3d7`) | The issuer reauthenticates the reviewer and compares the disclosed candidate, retained request and trusted policy before any write. |
 
 [Phase 5.4](PROGRESS.md#phase-54-intake-and-private-derivation) rejects `success_criteria` on new Intents. In private derivation, both omission and `[]` can produce candidates from trusted policy. Submit preserves the distinction. The public preview rejects both with `kernel.ErrDerivationUnsupported`. Only canonically equal entries survive by default. Compile the Resource Access definition with `WithResourceActionNarrowing()` to allow literal action intersection.
 

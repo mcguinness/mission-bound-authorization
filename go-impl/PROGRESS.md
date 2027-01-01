@@ -8,7 +8,9 @@ Historical “next” notes below the register describe the checkpoint at the ti
 
 ## Private review binding
 
-D05 step five against `d6e189ac3`. [TestReviewBinding](issuer/review_binding_test.go)
+Checkpoint `9c581a3d7` begins authenticated approval (Q5) from `d6e189ac3`.
+Run `GOEXPERIMENT=jsonv2 GOWORK=off go test -count=1 ./issuer -run ^TestReviewBinding$` from `go-impl`.
+[TestReviewBinding](issuer/review_binding_test.go)
 checks PR 17 and Resource Access through the same issuer path (AR-01, AR-07).
 Bob can review for Alice despite a different login hint. A second entitled
 reviewer cannot submit Bob's decision. Changing the policy revision invalidates
