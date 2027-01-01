@@ -38,3 +38,32 @@ func TestImpact(t *testing.T) {
 		t.Fatal("incorrect file association")
 	}
 }
+
+func TestScenarioStages(t *testing.T) {
+	g := Guide{Coverage: []Obligation{{ID: "S01", Kind: "Scenario"}}, Progress: Progress{Baseline: "review", Rows: map[string]Assessment{}}, Flows: []Flow{{ID: "a", Steps: []Decision{{ID: "b"}}}}, Sources: map[string]Source{"TestScenario": {Kind: "Test only"}}}
+	check := func(r Assessment, want bool) {
+		t.Helper()
+		g.Progress.Rows["S01"] = r
+		if e := g.validateProgress(); (e == nil) != want {
+			t.Fatalf("%v: %v", r, e)
+		}
+	}
+	r := Assessment{Stage: "Absent", Scope: "reviewed boundary"}
+	check(r, true)
+	r.Stage = "Partial"
+	check(r, false)
+	r.Decision = "a/b"
+	check(r, true)
+	r.Stage = "Implemented"
+	check(r, true)
+	r.Stage = "Tested"
+	check(r, false)
+	r.ScenarioTest = "TestScenario"
+	check(r, true)
+	r.Stage = "Independently verified"
+	check(r, false)
+	r.IndependentReview = "review record"
+	check(r, true)
+	r.Stage = "Unknown"
+	check(r, false)
+}

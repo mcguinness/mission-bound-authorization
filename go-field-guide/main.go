@@ -46,6 +46,7 @@ type Rule struct {
 }
 
 type Guide struct {
+	Progress             Progress
 	Drift                []Comparison
 	Run                  *Receipt
 	Stale                bool
@@ -309,6 +310,9 @@ func collect() (Guide, error) {
 		return g, err
 	}
 	if err = g.coverage(); err != nil {
+		return g, err
+	}
+	if err = g.progress(); err != nil {
 		return g, err
 	}
 	g.Files, err = inventory()

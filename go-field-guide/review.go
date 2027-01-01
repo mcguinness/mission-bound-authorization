@@ -49,6 +49,7 @@ func fingerprints(g Guide) map[string]string {
 	add("regional constants", g.Constants)
 	add("protocol", g.Protocol)
 	add("coverage", g.Coverage)
+	add("scenario progress", g.Progress)
 	add("comparison", g.Comparisons)
 	for _, f := range g.Flows {
 		add("flow/"+f.ID, f)

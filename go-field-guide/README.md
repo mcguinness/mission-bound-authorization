@@ -167,3 +167,23 @@ A moved item retains identical indexed content. Review new and unlinked
 items manually, including changes to types, package configuration, helper
 calls and TypeScript behavior outside scenario leads. The index does not
 infer transitive behavior. Review and update mappings before moving pins.
+
+## Scenario progression
+
+The scenario scale in progress.json is a human assessment of whole paths.
+Absent describes a missing integrated path. Partial needs a linked decision
+and an explanation of what remains. Implemented needs a complete path.
+Tested also needs a named whole-scenario test in the source index. Independently
+verified additionally requires a review reference. A test receipt never
+promotes an assessment. Capabilities and regression controls keep their
+own scopes and do not inherit scenario stages.
+
+The first review records all scenarios as first assessments. On subsequent
+reviews, set Baseline to the previous reviewed guide commit and Previous
+to its row ID to Stage mapping. Inspect increases and decreases, check the
+evidence and update the scenario fingerprint only after review. One way to
+extract the prior stages from the repository root is given below.
+
+```sh
+git show HEAD:go-field-guide/progress.json | jq '.Rows | map_values(.Stage)'
+```

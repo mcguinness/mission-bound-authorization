@@ -265,17 +265,20 @@ function showCoverage() {
   const nav = node('nav', '', reader)
   nav.className = 'rail'
   const groups = {
+    progress: 'Scenario progress',
     Scenario: '16 scenarios',
     Capability: '130 capabilities',
     Control: '39 regression controls',
     compare: '36 derivation comparisons',
   }
-  const row = guide.Coverage.find((o) => o.ID === item)
+  const viaProgress = item.startsWith('progress/')
+  const row = guide.Coverage.find((o) => o.ID === (viaProgress ? item.slice(9) : item))
   const group = row?.Kind || item || 'Scenario'
   for (const [key, label] of Object.entries(groups)) {
     const a = link(label, { item: key, query: '' }, nav)
     if (key === group) a.setAttribute('aria-current', 'page')
   }
+  if (group === 'progress') return showProgress(reader)
   if (group === 'compare') return comparisons()
   if (!row) {
     const form = node('form', '', reader)
@@ -298,15 +301,17 @@ function showCoverage() {
       const line = node('div', '', reader)
       line.className = 'reading'
       link(o.ID + ' · ' + o.Title, { item: o.ID }, line)
+      if (o.Kind === 'Scenario') node('small', guide.Progress.Rows[o.ID].Stage, line)
       node('small', o.Milestone || 'Donor preservation', line)
     }
     return
   }
-  link('← Filtered results', { item: group }, reader)
+  link('← Filtered results', { item: viaProgress ? 'progress' : group }, reader)
   const box = node('article', '', reader)
   node('h2', row.Kind + ' · ' + row.ID + ' ' + row.Milestone + ' ' + row.Family, box)
   node('h3', row.Title, box)
   if (row.Kind === 'Scenario') {
+    assessment(row.ID, box)
     node(
       'p',
       'TypeScript source leads · Inspect these locations as starting points. They do not prove all acceptance conditions or a passing run.',
@@ -347,7 +352,8 @@ function showCoverage() {
   if (row.Flow) {
     link('Related Go decision · ' + row.Flow, flowURL(row.Flow), box)
     node('p', 'Partial context only. End-to-end parity remains unverified.', box).className = 'notice'
-  } else node('p', 'Gap · No end-to-end Go evidence mapped to this row.', box).className = 'notice'
+  } else if (row.Kind !== 'Scenario')
+    node('p', 'Gap · No end-to-end Go evidence mapped to this row.', box).className = 'notice'
   node('small', 'go-impl/COVERAGE_PLAN.md · ' + guide.Go, box)
 }
 function comparisons() {
@@ -504,6 +510,7 @@ function showMaintenance() {
     'Review changed behavior before updating pins. Links open reviewed material. A moved line alone does not establish a behavior change. Direct matches can miss indirect dependencies.',
     reader,
   )
+  showProgress(reader, true)
   for (const c of guide.Drift) {
     const box = node('article', '', reader)
     node('h2', c.Name, box)
@@ -582,4 +589,81 @@ function showMaintenance() {
       }
     }
   }
+}
+
+const ranks = ['Absent', 'Partial', 'Implemented', 'Tested', 'Independently verified']
+function progressDelta(id) {
+  const p = guide.Progress
+  const prior = p.Previous[id]
+  if (!prior) return 'First assessment'
+  const n = ranks.indexOf(p.Rows[id].Stage) - ranks.indexOf(prior)
+  return !n ? 'Unchanged' : (n > 0 ? 'Gained from ' : 'Lost from ') + prior
+}
+function showProgress(parent, compact = false) {
+  const p = guide.Progress
+  const ids = Object.keys(p.Rows).sort()
+  const count = (term) => ids.filter((id) => progressDelta(id).startsWith(term)).length
+  node('h2', 'Scenario progress', parent)
+  node(
+    'p',
+    'Compared with guide ' +
+      p.Baseline +
+      ' · ' +
+      count('Gained') +
+      ' gained · ' +
+      count('Lost') +
+      ' lost · ' +
+      count('First') +
+      ' first assessments · ' +
+      count('Unchanged') +
+      ' unchanged',
+    parent,
+  )
+  if (compact) {
+    link('Inspect scenario progress', { view: 'coverage', item: 'progress', query: '' }, parent)
+    return
+  }
+  node(
+    'p',
+    'Each stage describes the reviewed Go scenario. Absent means the integrated path is missing. Partial identifies a demonstrated step. Implemented requires a complete path, Tested requires a named scenario test, and independent verification requires a separate review. Run outcomes are reported separately.',
+    parent,
+  )
+  const nav = node('nav', '', parent)
+  nav.className = 'rail'
+  for (const k of ['', ...ranks]) {
+    const a = link(
+      (k || 'All') + ' · ' + ids.filter((id) => !k || p.Rows[id].Stage === k).length,
+      { query: k },
+      nav,
+    )
+    if (query === k) a.setAttribute('aria-current', 'page')
+  }
+  let shown = 0
+  for (const id of ids) {
+    const r = p.Rows[id]
+    if (query && query !== r.Stage) continue
+    shown++
+    const row = node('div', '', parent)
+    row.className = 'reading'
+    const o = guide.Coverage.find((o) => o.ID === id)
+    link(id + ' · ' + o.Title, { item: 'progress/' + id }, row)
+    node('small', r.Stage + ' · ' + progressDelta(id), row)
+    node('p', r.Scope, row)
+  }
+  if (!shown) node('p', 'No scenarios at this stage.', parent)
+}
+function assessment(id, box) {
+  const r = guide.Progress.Rows[id]
+  node('h4', 'Go scenario · ' + r.Stage, box)
+  node('p', r.Scope, box)
+  if (r.Decision) {
+    link('Inspect Go step · ' + r.Decision, flowURL(r.Decision), box)
+    link('Step test evidence', flowURL(r.Decision + '/test'), box)
+  }
+  if (r.ScenarioTest) observed(box, r.ScenarioTest)
+  else
+    node('p', 'No whole-scenario test mapped. A step test cannot establish parity.', box).className =
+      'notice'
+  if (r.IndependentReview) node('p', 'Independent review · ' + r.IndependentReview, box)
+  link('All scenario progress', { item: 'progress', query: '' }, box)
 }
