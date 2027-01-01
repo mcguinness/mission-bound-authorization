@@ -164,7 +164,7 @@ Phase 5.4 implements D01 and the private part of D02. Other choices remain open.
 | D02 | Derivation | [Private rules](PROGRESS.md#phase-54-intake-and-private-derivation) cover mapping, conflicts and canonical identity. See the [Q4 private proof](PROGRESS.md#phase-56-policy-selection) for selection and revision checks. |
 | D03 | Identity | Require authenticated requester and client binding and trusted Subject selection. Define self-approval, workload representatives, freshness and disclosure. |
 | D04 | Durable approval | Specify model and policy pins, implied fields, legacy reads, event atomicity and recovery. Reject unavailable pins. |
-| D05 | Extensibility | [Custom derivation](#custom-derivation-plan) supports opt-in exact matching. Custom permission intersection and policy revision binding remain open. Keep discovery metadata and generic policy selection private. |
+| D05 | Extensibility | [Custom derivation](#custom-derivation-plan) supports opt-in exact matching and literal permission intersection. Consumer comparison and policy revision binding remain open. Keep discovery metadata and generic policy selection private. |
 | D06 | Legacy migration | Keep both constructors. Current TS accepts empty vendors, duplicate vendors and unknown action where configured Go refuses. Those differences were accepted for opt-in only. Require new evidence and approval before any legacy change. |
 | D07 | Release scope | Decide governed and standing policy, progressive drawdown, device, deferral, join, provenance and AAuth separately. Scheduling later leaves the obligation open. |
 | D08 | Following main | Review each complete increment as below. Decide when to promote the reviewed current pin independently of Git ancestry. |

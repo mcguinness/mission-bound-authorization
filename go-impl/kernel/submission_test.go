@@ -312,6 +312,13 @@ func TestExactPreviewPin(t *testing.T) {
 	if pin(base) == original || pin(base.WithPreview(exact)) != original {
 		t.Fatal("preview declaration pin")
 	}
+	intersection := exact
+	intersection.Operation, intersection.PermissionField = PreviewIntersectPermissions, "operations"
+	narrowed := pin(base.WithPreview(intersection))
+	intersection.PermissionField = "rights"
+	if narrowed == original || narrowed == pin(base.WithPreview(intersection)) {
+		t.Fatal("preview operation or field missing from pin")
+	}
 	change := exact
 	change.Ceiling.Policy = "false"
 	exact.Candidate.Schema = "false"

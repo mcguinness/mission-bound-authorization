@@ -183,3 +183,29 @@ func TestRetainedExactPreview(t *testing.T) {
 		t.Fatalf("readback: %s %v", retained, err)
 	}
 }
+
+func TestRetainedPermissionPreview(t *testing.T) {
+	resource := kernel.SubmissionConfig{Type: kernel.MissionResourceAccess, Schema: "{}", Policy: "false", MaxInputBytes: 4096}
+	role := kernel.PreviewRoleConfig{Schema: "{}", Policy: "true"}
+	doc := kernel.SubmissionConfig{Type: "document", Schema: "{}", Policy: "true", MaxInputBytes: 4096}.
+		WithTarget("uri").WithPreview(kernel.PreviewConfig{Operation: kernel.PreviewIntersectPermissions, PermissionField: "rights", Ceiling: role, Candidate: role})
+	host, err := issuer.NewWithSubmissions(nil, resource, doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const proposal = `[{"type":"document","uri":"https://ops.example/east","rights":["read","print"]}]`
+	id, err := host.Submit(t.Context(), requestUntil(time.Now().Add(time.Hour)), []byte(proposal))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = `[{"type":"document","uri":"https://ops.example/east","rights":["print"]}]`
+	got, err := host.DeriveCandidate(t.Context(), id, kernel.AuthorityCeiling(want))
+	if err != nil || string(got) != want {
+		t.Fatalf("preview: %s %v", got, err)
+	}
+	clear(got)
+	_, retained, err := host.Submission(id)
+	if err != nil || string(retained) != proposal {
+		t.Fatalf("readback: %s %v", retained, err)
+	}
+}

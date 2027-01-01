@@ -75,7 +75,7 @@ func (c SubmissionConfig) WithTarget(member string) SubmissionConfig {
 // SubmissionAdmission is a compiled, immutable set of intake rules.
 type SubmissionAdmission struct {
 	models  map[string]submissionModel
-	preview *exactPreview
+	preview *customPreview
 }
 type submissionAdmission = SubmissionAdmission
 
@@ -150,14 +150,18 @@ func newSubmissionAdmission(resource submissionConfig, additional []submissionCo
 			model.publicSchema = c.Schema
 		}
 		if c.hasPreview {
-			if a.preview != nil || c.Type == MissionResourceAccess || c.targetMember == "type" || c.preview.Operation != PreviewExact {
-				return nil, fmt.Errorf("expected one custom exact preview with a distinct target member")
+			if a.preview != nil || c.Type == MissionResourceAccess || c.targetMember == "type" {
+				return nil, fmt.Errorf("expected one custom preview with a distinct target member")
 			}
-			a.preview, err = compileExactPreview(c, budget)
+			a.preview, err = compileCustomPreview(c, budget)
 			if err != nil {
 				return nil, err
 			}
-			model.pin = sha256.Sum256(fmt.Appendf(nil, "preview-exact-v1/%x/%q/%q/%q/%q", model.pin,
+			operation := "preview-exact-v1"
+			if a.preview.permissions != nil {
+				operation = fmt.Sprintf("preview-intersect-permissions-v1/%q", c.preview.PermissionField)
+			}
+			model.pin = sha256.Sum256(fmt.Appendf(nil, "%s/%x/%q/%q/%q/%q", operation, model.pin,
 				c.preview.Ceiling.Schema, c.preview.Ceiling.Policy, c.preview.Candidate.Schema, c.preview.Candidate.Policy))
 		}
 		a.models[c.Type] = model

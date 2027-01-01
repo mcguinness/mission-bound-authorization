@@ -6,6 +6,21 @@ C22 (`1a3e1845c`) is the accepted baseline for the architecture review.
 The register records subsequent private proofs separately from integrated capabilities.
 Historical “next” notes below the register describe the checkpoint at the time.
 
+## Opt-in permission intersection
+
+D05 step three against `90d591151`. [TestPermissionPreview](kernel/permission_preview_test.go)
+keeps only `read` on PR 17. Changed paths or required checks give no overlap.
+Cancellation, oversized entries and late rejection return no output.
+TestRetainedPermissionPreview narrows document rights to `print` and preserves
+the retained proposal. Use keyed PreviewConfig literals for the added field.
+
+A temporary Go 1.27 module ran the public tests with CGO disabled and no issuer
+or SQLite dependency. Disabling narrowing lost the match. Bypassing either
+containment check separately broke the private proof. Uncached tests, race
+and vet passed in all three modules with JSON v2. AR-01 and AR-07 remain
+open for comparison with the independent application. Approval, reference
+parity and the guide walkthrough remain separate work.
+
 ## Opt-in exact preview
 
 Local D05 work against `8750e6650`. [TestExactPreview](kernel/exact_preview_test.go)
@@ -14,7 +29,7 @@ Changed arrays and optional fields do not match. Invalid siblings, mixed
 types and excess pairs return no candidate. Before the fix, candidate CEL
 exhaustion lost its budget error. The regression checks both error categories.
 All three modules passed uncached tests, race and vet with Go 1.27 and JSON v2.
-Custom intersection, approval and the field guide walkthrough remain open.
+At this checkpoint custom intersection, approval and the walkthrough were open.
 
 ## Private permission intersection
 

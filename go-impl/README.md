@@ -66,7 +66,12 @@ entry under a canonically equal ceiling, use [WithPreview and PreviewExact](kern
 Run `go test ./kernel -run ExampleSubmissionConfig_WithPreview -v` from `go-impl`.
 The archive uses a separate record. Run `go test ./kernel -run '^TestPermissionIntersection$'`
 from `go-impl` for the [private proof](PROGRESS.md#private-permission-intersection).
-The [next step](PORT_PLAN.md#custom-derivation-plan) is opt-in permission intersection.
+For [custom permission intersection](kernel/permission_preview_test.go), set
+`Operation: kernel.PreviewIntersectPermissions` and `PermissionField: "operations"`
+in the trusted preview configuration. Run `go test ./kernel -run ExamplePreviewConfig -v`.
+Only select independent grants. Keep required checks in the unchanged scope.
+The [next step](PORT_PLAN.md#custom-derivation-plan) compares the application
+with standalone and retained kernel previews.
 
 ## Keep schema extensions compatible
 

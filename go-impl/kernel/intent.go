@@ -14,8 +14,9 @@
 // proposal with [SubmissionAdmission.Validate] against the parsed Intent's
 // targets. To preview, pass the same proposal and targets plus a separately
 // trusted ceiling to [SubmissionAdmission.DeriveCandidate]. Preview supports
-// limited Resource Access and opt-in [SubmissionConfig.WithPreview] exact
-// matches. The caller checks task coverage.
+// limited Resource Access. For custom types [SubmissionConfig.WithPreview]
+// enables exact matching or literal permission intersection. The caller
+// checks task coverage.
 //
 // # Commitments
 //

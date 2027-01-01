@@ -65,7 +65,7 @@ func unmarshalAuthorityArray(dst *[]byte, b []byte) error {
 // Each entry is limited to 1024 bytes, each array to 64 KiB, and the call to
 // 64 targets, 64 proposal entries and 64 total pairs.
 // By default only canonically equal entries survive. Trusted type-level opt-in
-// permits action intersection only within this same domain.
+// permits intersection of Resource Access actions or custom permissions.
 //
 // The result is a preview, not approval, a completeness check or evidence of
 // delegation. The method retains neither input nor output and returns no
@@ -117,9 +117,9 @@ func (a *SubmissionAdmission) DeriveCandidate(ctx context.Context, proposal []by
 			return nil, ErrDerivationInvalid
 		}
 		if header.Type == preview.typ {
-			exact := exactPairRules{preview, rules.admit, ctx, targets}
-			host = pairHost{preview.typ, exact}
-			domain = pairDomain{target: exact.target}
+			custom := customPairRules{preview, rules.admit, ctx, targets}
+			host = pairHost{preview.typ, custom}
+			domain = pairDomain{target: custom.target, narrow: preview.permissions != nil}
 		}
 	}
 	entries, err := host.deriveTargets(ctx, targets, domain, p, c)

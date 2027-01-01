@@ -103,8 +103,8 @@ protocol traces.
 The host declares what a permission means. The kernel owns the bounded
 operation and checks its result. The [external review consumer](examples/review/review.go)
 remains an independent comparison. Its application code handles narrowing
-today. The kernel supports opt-in exact preview. [Literal intersection](PORT_PLAN.md#custom-derivation-plan)
-remains private for custom types.
+today. The kernel offers two opt-in operations for one custom type per
+compiled configuration. Both use the same direct and retained preview APIs.
 
 For PR 17 the proposal requests `read, comment` and policy permits `read, annotate`.
 The repository, revision, ordered paths and required checks match.
@@ -113,7 +113,7 @@ The repository, revision, ordered paths and required checks match.
 |---|---|---|
 | Admission only, the current default | Unsupported | Unsupported |
 | [Exact preview](kernel/exact_preview.go) | No overlap | Retain the original proposal entry |
-| Planned literal intersection on `operations` | `read` | Keep permissions in proposal order |
+| [Literal intersection](kernel/permission_preview_test.go) on `operations` | `read` | Keep permissions in proposal order |
 
 **Declare the operation at construction.** Keep `DeriveCandidate` as the call
 for direct and retained previews. Compile an optional typed preview definition
@@ -132,7 +132,7 @@ presence and array order. Refuse numbers outside the supported exact domain.
 Keep original input bytes for commitments. A valid scope mismatch or empty
 intersection contributes no candidate.
 
-The [private proof](kernel/permission_pair.go) trusts the host to supply closed
+The [permission implementation](kernel/permission_pair.go) trusts the host to supply closed
 schemas for each role. It accepts one to four distinct permissions matching
 `[A-Za-z0-9_.:-]{1,64}`. Scope numbers must be integer tokens from
 −9007199254740991 to 9007199254740991. Fractions, exponents and negative
