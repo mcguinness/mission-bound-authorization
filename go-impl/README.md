@@ -14,7 +14,7 @@ Pending data stays in memory for the issuer's lifetime. Use a bounded workload a
 | Committed private proofs through `d3753a2a4` | Narrow Resource Access entries and check the result against both inputs. A test-only `code_review` model exercises the same host. |
 | Private submission proofs (adfdd180c, db6941a22) | Validate payment or infrastructure proposals and mixed payment/review arrays. Tests cover exact Intent targets and refusal of a bad second entry. No issuer switch. |
 
-**Next:** Derive an east-only candidate from the retained two-region proposal and a separate trusted policy ceiling.
+**M2: Candidate preview.** The same test calls `host.DeriveCandidate(ctx, id, ceiling)` with a trusted east-only ceiling. The application checks each exact resource and action. The preview covers inspecting east but lacks `inspect` on west, so the comparison stops. Repeating with a west-only ceiling returns west, not a combination of previews. Neither call approves or executes anything. [Walkthrough](DERIVATION_PLAN.md) · [Checkpoints](PROGRESS.md#next-checkpoint-candidate-derivation).
 
 ## Keep schema extensions compatible
 

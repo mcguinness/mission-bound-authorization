@@ -22,6 +22,10 @@ Each row describes a developer outcome and the evidence needed to claim it. Thes
 
 For each operation identify the trusted configuration, independent host checks and second model. Follow the [integration gates](ARCHITECTURE.md#learning-sequence-and-integration-gates), not milestone numbering, for implementation order.
 
+## Next after M3: derive a candidate (M2, F02/U2)
+
+[Review the derivation plan](DERIVATION_PLAN.md) before implementation. Reuse M3's retained Intent and proposal. Under a separate, trusted east-only ceiling, return only east for review. The application reports that the comparison needs west too. Neither region is authorized. Prove multi-target containment and the second model before issuer integration. M4 remains shaping; this step uses direct submission.
+
 ## Stored record admission compatibility baseline
 
 Default admission checks the wire envelope, record relationships and original

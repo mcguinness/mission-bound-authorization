@@ -6,6 +6,18 @@ C22 (`1a3e1845c`) is the accepted baseline for the architecture review.
 The register records subsequent private proofs separately from integrated capabilities.
 Historical “next” notes below the register describe the checkpoint at the time.
 
+## Next checkpoint: candidate derivation
+
+M3 `4d3c8f2f0` retains both regions. Option A (candidate only) is agreed. [Detailed plan and acceptance cases](DERIVATION_PLAN.md). The configured issuer supports a local candidate preview. D4 compares regional derivation only, not the complete authorization flow.
+
+| ID | Status | Evidence required before advancing |
+|---|---|---|
+| D0 | Reviewed | Seven decisions in the derivation plan. Concrete exported API review remains before D3. |
+| D1 | Private proof, awaiting review | `TestResourceTargets` checks exact results, identity versus narrowing, full validation, global limits and cancellation. AR-01 remains open. |
+| D2 | Private proof, awaiting review | `TestReviewPairTargets` exercises two repositories through unchanged D1 orchestration. Dropping either required check fails containment. The private model refuses `pr` and `paths` accepted at intake. AR-07 remains open for retained requests. |
+| D3 | Implemented locally, awaiting review | `TestRegionalSubmission` checks east-only, west-only and combined requirements against one preview, then re-derives and verifies unchanged readback. |
+| D4 | Regional comparison run locally | `bash go-impl/interop/derive.sh 6501e3606` from repository root. Frozen `0788b4dc1` and current TS agree on all 13 vectors. Go returns the same eight ordered candidates and refuses both disjoint cases with `ErrNoOverlap` instead of `invalid_authorization_details`. Go refuses explicit exact, omitted and empty proposals where both TS helpers return east. No skips. |
+
 ## Architecture remediation register
 
 Against [decisions of record](ARCHITECTURE.md#decisions-of-record). This order
