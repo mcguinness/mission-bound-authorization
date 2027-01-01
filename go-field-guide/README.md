@@ -147,3 +147,14 @@ Go field guide workflow checks the pinned Go tree against the checkout,
 reviewed fingerprints, tests, reproducible rendering and offline navigation.
 Review new pins explicitly. A successful build alone cannot promote a
 context link to a reviewed mapping.
+
+## Compare source revisions
+
+Fetch origin first. Maintenance compares the reviewed Go tree to HEAD and
+the reviewed TypeScript and draft trees independently to origin/main. The
+frozen TypeScript tree stays fixed. Only committed changes are visible.
+The displayed comparison is a snapshot, even when the file is opened later.
+Use `make drift` for JSON or `make refresh` to update the offline page.
+Override the comparisons with `go run . -drift -port HEAD -drafts origin/main
+-reference origin/main`. Missing revisions fail explicitly. Renames appear as
+deletion and addition. Reviewed pins and fingerprints never move automatically.

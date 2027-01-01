@@ -485,3 +485,21 @@ function showRuns() {
   }
   if (!last) node('p', 'No matching results.', reader)
 }
+
+function showMaintenance(){
+ node('h1','Maintenance',reader)
+ node('p','This build compares committed snapshots. Lessons, readings and run results still use reviewed revisions. Local edits and later commits are outside this report.',reader)
+ node('p','Scope covers go-impl/, src/, root drafts, manifests and the candidate gate. After fetching origin, run make refresh in go-field-guide/ to compare the checked-out Go branch with its pin and the reference and drafts on origin/main with theirs.',reader)
+ for(const c of guide.Drift){
+ const box=node('article','',reader)
+ node('h2',c.Name,box)
+ node('p','Reviewed · '+c.Reviewed,box)
+ node('p','Compared · '+c.Current,box)
+ node('h3',c.Changes.length?c.Changes.length+' changed '+(c.Changes.length===1?'file':'files'):'No file changes in scope',box)
+ for(const change of c.Changes){
+ const line=node('div','',box);line.className='reading'
+ node('small',({A:'Added',D:'Deleted',M:'Modified',T:'Type changed'})[change.Status]||change.Status,line)
+ node('p',change.Path,line)
+ }
+ }
+}

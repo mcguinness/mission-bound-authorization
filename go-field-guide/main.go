@@ -46,6 +46,7 @@ type Rule struct {
 }
 
 type Guide struct {
+	Drift                []Comparison
 	Run                  *Receipt
 	Stale                bool
 	Comparisons          json.RawMessage
@@ -342,6 +343,10 @@ func main() {
 	candidate := flag.Bool("review", false, "print candidate fingerprints without building the guide")
 	run := flag.Bool("observe", false, "test both modules in an isolated pinned export")
 	path := flag.String("runs", "runs.json", "receipt path or - for expected results only")
+	port := flag.String("port", "HEAD", "Go comparison revision")
+	reference := flag.String("reference", "origin/main", "TypeScript comparison revision")
+	drafts := flag.String("drafts", "origin/main", "draft comparison revision")
+	report := flag.Bool("drift", false, "print comparison JSON without replacing the guide")
 	flag.Parse()
 	explicit := false
 	flag.Visit(func(f *flag.Flag) {
@@ -364,6 +369,17 @@ func main() {
 	g, err := build()
 	if err != nil {
 		log.Fatal(err)
+	}
+	if err = g.drift(*port, *reference, *drafts); err != nil {
+		log.Fatal(err)
+	}
+	if *report {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		if err = enc.Encode(g.Drift); err != nil {
+			log.Fatal(err)
+		}
+		return
 	}
 	if err = g.attach(*path, *run, explicit); err != nil {
 		log.Fatal(err)

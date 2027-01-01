@@ -660,6 +660,7 @@ const views = {
   spec: 'Specification',
   search: 'Search',
   runs: 'Runs',
+  maintenance: 'Maintenance',
 }
 function render() {
   const [route, params] = location.hash.split('?')
@@ -702,6 +703,7 @@ function render() {
     node('a', 'Return to east', reader).href = '#regions/east/5/draft'
     return
   }
+  if (view === 'maintenance') return showMaintenance()
   if (view === 'runs') return showRuns()
   if (view === 'flows') return showFlows()
   if (view === 'protocol') return showProtocol()
