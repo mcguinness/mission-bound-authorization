@@ -76,8 +76,8 @@ For [custom permission intersection](kernel/permission_preview_test.go), set
 `Operation: kernel.PreviewIntersectPermissions` and `PermissionField: "operations"`
 in the trusted preview configuration. Run `go test ./kernel -run ExamplePreviewConfig -v`.
 Only select independent grants. Keep required checks in the unchanged scope.
-The [next step](PORT_PLAN.md#custom-derivation-plan) is to bind the disclosed
-candidate to trusted policy and configuration revisions at approval.
+The [private issuer check](ARCHITECTURE.md#private-review-binding) binds a
+decision to one disclosure. Public approval and atomic consumption remain open.
 
 ## Keep schema extensions compatible
 

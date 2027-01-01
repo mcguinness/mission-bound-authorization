@@ -136,9 +136,10 @@ unconfigured custom refusals unchanged throughout.
 4. **Consumer verification.** Run the same review inputs through the standalone
    kernel and the retained request API. Compare results with the independent
    application. Keep the standalone test free of issuer and SQLite imports.
-5. **Approval integration (next, with Q5).** Bind the declaration and policy revision to the
-   disclosed candidate. Recheck retained inputs and trusted policy before
-   commit. Material drift requires fresh review.
+5. **Approval integration (Q5, in progress).** [Private review binding](PROGRESS.md#private-review-binding)
+   rechecks the disclosure against retained inputs and current trusted policy.
+   Next bind verified requester, client and presenter at intake. Carry those
+   identities through review and enforce current terms inside atomic consumption.
 
 ### Authenticated review and approval
 
@@ -164,7 +165,7 @@ Phase 5.4 implements D01 and the private part of D02. Other choices remain open.
 | D02 | Derivation | [Private rules](PROGRESS.md#phase-54-intake-and-private-derivation) cover mapping, conflicts and canonical identity. See the [Q4 private proof](PROGRESS.md#phase-56-policy-selection) for selection and revision checks. |
 | D03 | Identity | Require authenticated requester and client binding and trusted Subject selection. Define self-approval, workload representatives, freshness and disclosure. |
 | D04 | Durable approval | Specify model and policy pins, implied fields, legacy reads, event atomicity and recovery. Reject unavailable pins. |
-| D05 | Extensibility | [Custom derivation](#custom-derivation-plan) supports opt-in exact matching and literal permission intersection. [Consumer verification](PROGRESS.md#external-preview-comparison) covers PR 17. Policy revision binding remains open. Keep discovery metadata and generic policy selection private. |
+| D05 | Extensibility | [Custom derivation](#custom-derivation-plan) supports opt-in exact matching and literal permission intersection. [Consumer verification](PROGRESS.md#external-preview-comparison) covers PR 17. Policy revision checks are private and transaction integration remains open. Keep discovery metadata and generic policy selection private. |
 | D06 | Legacy migration | Keep both constructors. Current TS accepts empty vendors, duplicate vendors and unknown action where configured Go refuses. Those differences were accepted for opt-in only. Require new evidence and approval before any legacy change. |
 | D07 | Release scope | Decide governed and standing policy, progressive drawdown, device, deferral, join, provenance and AAuth separately. Scheduling later leaves the obligation open. |
 | D08 | Following main | Review each complete increment as below. Decide when to promote the reviewed current pin independently of Git ancestry. |

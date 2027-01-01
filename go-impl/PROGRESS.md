@@ -6,6 +6,22 @@ C22 (`1a3e1845c`) is the accepted baseline for the architecture review.
 The register records subsequent private proofs separately from integrated capabilities.
 Historical “next” notes below the register describe the checkpoint at the time.
 
+## Private review binding
+
+D05 step five against `d6e189ac3`. [TestReviewBinding](issuer/review_binding_test.go)
+checks PR 17 and Resource Access through the same issuer path (AR-01, AR-07).
+Bob can review for Alice despite a different login hint. A second entitled
+reviewer cannot submit Bob's decision. Changing the policy revision invalidates
+the old decision even when both previews yield only `read`. Fresh disclosure
+requires a fresh decision. Expiry and stale authentication fail independently.
+
+Temporary overlays bypassing the review ID, terms comparison and declaration
+identity respectively accepted an old decision, altered candidate and unrelated
+rules. Uncached tests, vet and race passed across all three modules with JSON v2.
+The private check neither consumes the request nor writes a Mission. AR-03
+remains a prerequisite for trusted writes. Public integration, reference parity
+and a field guide walkthrough remain open.
+
 ## External preview comparison
 
 D05 step four against `77678328f`. The [standalone caller](examples/review/standalone_test.go)

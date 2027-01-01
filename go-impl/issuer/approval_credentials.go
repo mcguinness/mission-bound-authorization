@@ -35,7 +35,7 @@ type approvalCredentials map[[sha256.Size]byte]serviceApproverRegistration
 // requestedID. serviceToken is the separately presented service credential.
 // A resolution authenticates a decision, not entitlement or a Mission grant.
 func (i *Issuer) resolvePendingApproval(activeID, requestedID, serviceToken string, body []byte, now time.Time) (*approvalResolution, error) {
-	const maxDecisionBytes, maxServiceTokenBytes = 1024, 4096
+	const maxDecisionBytes = 1024
 	var input struct {
 		Decision string `json:"decision"`
 	}
@@ -43,13 +43,9 @@ func (i *Issuer) resolvePendingApproval(activeID, requestedID, serviceToken stri
 		(input.Decision != "approve" && input.Decision != "deny") {
 		return nil, errApprovalDecision
 	}
-	if len(i.approvalCredentials) == 0 || serviceToken == "" || len(serviceToken) > maxServiceTokenBytes {
-		return nil, errApproverUnauthenticated
-	}
-	registration, ok := i.approvalCredentials[sha256.Sum256([]byte(serviceToken))]
-	if !ok || !slices.Contains(registration.scopes, missionApprovalScope) || registration.approver == "" ||
-		registration.acr == "" || registration.authTime == nil || *registration.authTime < 0 || *registration.authTime > now.Unix() {
-		return nil, errApproverUnauthenticated
+	resolved, err := i.authenticateApprover(serviceToken, now)
+	if err != nil {
+		return nil, err
 	}
 	if activeID == "" || activeID != requestedID {
 		return nil, errApprovalInteractionMismatch
@@ -58,12 +54,25 @@ func (i *Issuer) resolvePendingApproval(activeID, requestedID, serviceToken stri
 	if err != nil {
 		return nil, err
 	}
+	resolved.interactionID = pending.id
+	resolved.decision = input.Decision
+	return resolved, nil
+}
+
+func (i *Issuer) authenticateApprover(serviceToken string, now time.Time) (*approvalResolution, error) {
+	const maxServiceTokenBytes = 4096
+	if len(i.approvalCredentials) == 0 || serviceToken == "" || len(serviceToken) > maxServiceTokenBytes {
+		return nil, errApproverUnauthenticated
+	}
+	registration, ok := i.approvalCredentials[sha256.Sum256([]byte(serviceToken))]
+	if !ok || !slices.Contains(registration.scopes, missionApprovalScope) || registration.approver == "" ||
+		registration.acr == "" || registration.authTime == nil || *registration.authTime < 0 || *registration.authTime > now.Unix() {
+		return nil, errApproverUnauthenticated
+	}
 	return &approvalResolution{
-		issuer:        i,
-		interactionID: pending.id,
-		approver:      registration.approver,
-		acr:           registration.acr,
-		authTime:      *registration.authTime,
-		decision:      input.Decision,
+		issuer:   i,
+		approver: registration.approver,
+		acr:      registration.acr,
+		authTime: *registration.authTime,
 	}, nil
 }

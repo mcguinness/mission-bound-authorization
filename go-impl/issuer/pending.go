@@ -177,18 +177,25 @@ func (i *Issuer) pendingForApproval(id string, resolved *approvalResolution, dec
 	if pending.hasLoginHint {
 		subject = pending.loginHint
 	}
+	if err := i.checkReviewer(subject, pending, resolved, decisionTime); err != nil {
+		return pendingInteraction{}, err
+	}
+	return pending, nil
+}
+
+func (i *Issuer) checkReviewer(subject string, pending pendingInteraction, resolved *approvalResolution, decisionTime time.Time) error {
 	if _, known := i.knownSubjects[subject]; subject == "" || !known {
-		return pendingInteraction{}, errApprovalForbidden
+		return errApprovalForbidden
 	}
 	if subject != resolved.approver {
 		if _, allowed := i.approverApprovesFor[resolved.approver][subject]; !allowed {
-			return pendingInteraction{}, errApprovalForbidden
+			return errApprovalForbidden
 		}
 	}
 	if !pending.approverAuthenticationSatisfies(resolved, decisionTime) {
-		return pendingInteraction{}, errApprovalAuthentication
+		return errApprovalAuthentication
 	}
-	return pending, nil
+	return nil
 }
 
 func (p pendingInteraction) approverAuthenticationSatisfies(resolved *approvalResolution, decisionTime time.Time) bool {

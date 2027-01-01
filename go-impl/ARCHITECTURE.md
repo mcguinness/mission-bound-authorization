@@ -229,6 +229,23 @@ acceptance. Steps 1–3 record the gates that shaped the existing private proofs
    `src/services/authorization-server/src/kernel/derive.ts:207-302` and
    `draft-mcguinness-oauth-mission.md:1210-1233`.
 
+### Private review binding
+
+The [issuer check](issuer/candidate_review.go) covers one in-memory review.
+The trusted host supplies the Subject, compiled rules, declaration revision,
+policy revision, ceiling and time independently at disclosure and decision.
+A revision label cannot install replacement rules. Replacing the immutable
+rules requires fresh admission. The host must provide current, non-reused revisions.
+
+1. `discloseReview` authenticates the reviewer, checks entitlement and derives
+   the candidate from retained inputs. Keep the returned terms issuer-side.
+2. `checkReview` requires the random review ID and explicit approval. It
+   authenticates again, rederives and compares the full terms. Discard stale
+   reviews and disclose again on drift.
+
+Success is repeatable and has no approval effects. A future transaction must
+keep policy and terms current through consumption and enforce single use.
+
 ## Runtime approval and issuance
 
 Learning order is not runtime order. These are integration requirements to
