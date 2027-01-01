@@ -33,6 +33,22 @@ func (i *Issuer) Submit(ctx context.Context, envelope, proposal []byte) (string,
 	return id, nil
 }
 
+// DeriveCandidate previews this issuer's retained, nonempty proposal under a
+// trusted ceiling. Omitted and empty proposals return kernel.ErrDerivationUnsupported.
+// The host must authorize disclosure separately. The preview is
+// neither stored nor approved, and an expired Intent cannot be previewed.
+func (i *Issuer) DeriveCandidate(ctx context.Context, id string, ceiling kernel.AuthorityCeiling) (kernel.AuthorityCandidate, error) {
+	intent, proposal, err := i.Submission(id)
+	if err != nil {
+		return nil, err
+	}
+	retained, err := kernel.ParseMissionIntent(intent, time.Now())
+	if err != nil {
+		return nil, kernel.ErrDerivationInvalid
+	}
+	return i.admission.DeriveCandidate(ctx, proposal, retained.TargetResources, ceiling)
+}
+
 // Submission returns detached copies of the inner Intent and proposal (nil if
 // omitted) for a trusted host. The host must authorize disclosure separately.
 func (i *Issuer) Submission(id string) (intent, proposal []byte, err error) {

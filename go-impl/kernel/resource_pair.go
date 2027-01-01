@@ -95,6 +95,19 @@ func validPairResource(raw string) bool {
 		(u.Scheme != "http" && u.Scheme != "https" || u.User == nil && u.Hostname() != "")
 }
 
+// The regional proof permits literal actions only, not the broader private
+// payment rules. Apply this boundary to both inputs and every output.
+func regionalTarget(entry authorityJSON) (string, error) {
+	var e resourcePairEntry
+	if json.Unmarshal([]byte(entry.originalJSON), &e) != nil || e.Resource == "" {
+		return "", errPairInvalid
+	}
+	if e.Constraints != nil || len(e.Extra) != 0 {
+		return "", errPairUnsupported
+	}
+	return e.Resource, nil
+}
+
 func (r resourcePairRules) validateProposal(p proposalEntry, target string) error {
 	if r.targets[0] == r.targets[1] || !validPairResource(r.targets[0]) || !validPairResource(r.targets[1]) {
 		return fmt.Errorf("%w: missing or invalid resource configuration", errPairEvaluation)

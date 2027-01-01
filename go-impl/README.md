@@ -4,7 +4,7 @@
 
 ## Where we are
 
-**M3: Submission.** Run `GOEXPERIMENT=jsonv2 go test -v ./issuer -run '^TestRegionalSubmission$'` here. The [external caller](issuer/regions_test.go) reads [two regions](interop/regions.json), wraps the Intent as `{"intent": ...}` and passes the proposal array separately. `issuer.NewWithSubmissions` compiles the application's rules. `Submit` returns an interaction ID; `Submission` returns both original values. Neither region is authorized yet.
+**Submission and candidate preview.** Run `GOEXPERIMENT=jsonv2 go test -v ./issuer -run '^TestRegionalSubmission$'` here. The [external caller](issuer/regions_test.go) reads [two regions](interop/regions.json), wraps the Intent as `{"intent": ...}` and passes the proposal array separately. `issuer.NewWithSubmissions` compiles the application's rules. `Submit` returns an interaction ID; `Submission` returns both original values. Call `Issuer.DeriveCandidate` with that ID and an independently trusted ceiling to [preview the candidate](DERIVATION_PLAN.md). An east-only result leaves west uncovered. Neither region is authorized.
 
 Pending data stays in memory for the issuer's lifetime. Use a bounded workload and authorize disclosure in the host. The ID is not a credential. A nil proposal is absent; the bytes `[]` request an explicit empty array.
 
@@ -14,7 +14,7 @@ Pending data stays in memory for the issuer's lifetime. Use a bounded workload a
 | Private derivation through `48be6b7dd` | Narrow Resource Access entries for one target and check both inputs. A test-only `code_review` model exercises the same host. |
 | Opt-in M3 (`c615935ef`) | Submit and read back east and west. Mixed payment and review admission is tested separately. Discovery metadata remains private. |
 
-[Phase 5.4](PROGRESS.md#phase-54-intake-and-private-derivation) rejects `success_criteria` on new Intents. In private derivation, both omission and `[]` can produce candidates from trusted policy. Submit preserves the distinction and grants no authority.
+[Phase 5.4](PROGRESS.md#phase-54-intake-and-private-derivation) rejects `success_criteria` on new Intents. In private derivation, both omission and `[]` can produce candidates from trusted policy. Submit preserves the distinction. The public preview rejects both with `kernel.ErrDerivationUnsupported`. Only canonically equal entries survive by default. Compile the Resource Access definition with `WithResourceActionNarrowing()` to allow literal action intersection.
 
 Run `GOEXPERIMENT=jsonv2 go test -v ./kernel -run '^TestRegionalDerivation'` for the [private proof](kernel/regions_test.go). An east-only ceiling leaves west uncovered. The test reports that gap without approving the task.
 
@@ -38,6 +38,8 @@ Go tests also run offline with cached Go dependencies.
 CI checks the frozen tree and the reviewed current pin. It also checks the PR merge result or fetched main when that candidate differs from the current pin.
 When behavior changes, preserve the failing example and resolve the difference
 before updating expectations. Issuer retention is checked in Go.
+
+The [13 regional cases](interop/regional-derivation.json) exercise the public kernel preview. See [the recorded differences](PROGRESS.md#candidate-preview).
 
 The [derivation cases](interop/derivation.json) compare direct TS calls with
 the private Go set implementation. Each name in an input or output array selects

@@ -275,6 +275,7 @@ func TestSubmissionConfigurationAndPin(t *testing.T) {
 	for _, edit := range []func(*submissionConfig){
 		func(c *submissionConfig) { c.Schema += "\n" }, func(c *submissionConfig) { c.Policy += "\n" },
 		func(c *submissionConfig) { c.MaxInputBytes-- }, func(c *submissionConfig) { c.Type += "-other" },
+		func(c *submissionConfig) { *c = c.WithResourceActionNarrowing() },
 	} {
 		c := base
 		edit(&c)

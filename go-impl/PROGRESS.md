@@ -6,9 +6,30 @@ C22 (`1a3e1845c`) is the accepted baseline for the architecture review.
 The register records subsequent private proofs separately from integrated capabilities.
 Historical “next” notes below the register describe the checkpoint at the time.
 
+## Candidate preview
+
+Continue Go development on `go-port-reconciled`. The earlier 55 patches through
+`4d3c8f2f0` match the replay through `c615935ef`. The remaining seven patches
+through `519286257` contribute the [regional preview](DERIVATION_PLAN.md).
+
+- D1/D2 (`4e3086650`, `70fe48525`) preflight both sets and charge the full
+  product before filtering. The private review model uses repository targets.
+  Its refusal of `pr` and `paths` leaves AR-07 open for retained review requests.
+- D3 (`c41780f63`, `10e9bf7dc`, `5e3bff79e`) adds explicit previews to the
+  compiled kernel and configured issuer. The issuer rechecks the retained
+  Intent and returns detached results. The application checks task coverage.
+  Private policy mapping and revision selection remain separate. A caller
+  supplying a ceiling must establish its provenance and authorize disclosure.
+- D4 (`70f9e421e`) and the donor notes (`519286257`) cover 13 regional
+  comparisons. Eight ordered results match. Two disjoint cases map Go
+  `ErrNoOverlap` to TS `invalid_authorization_details`. TS returns east for
+  explicit exact matching, omission and an empty proposal. The Go preview
+  refuses all three as unsupported. These differences are intentional within
+  this API. The existing private derivation suite keeps its mapping cases.
+
 ## Reconciled checkpoint
 
-- Preserved donor `go-port-01n` ended at `4d3c8f2f0ad36b4a6dedac74fc492ab3dfb0b8ec`.
+- At M3 the donor `go-port-01n` was at `4d3c8f2f0ad36b4a6dedac74fc492ab3dfb0b8ec`.
   All 55 commits were replayed on `d6ba390c848e77091c9781eb44a5d47a00c62105`,
   ending at `c615935efeb286d75a44fbcc0a570b95df471636` on
   `go-port-reconciled`. At these checkpoints the Go trees and interop

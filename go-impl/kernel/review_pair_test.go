@@ -101,6 +101,76 @@ func TestReviewPairRefusals(t *testing.T) {
 	}
 }
 
+type reviewForcedResult struct {
+	reviewPairRules
+	raw string
+}
+
+func (r reviewForcedResult) intersect(proposalEntry, ceilingEntry) (string, error) {
+	return r.raw, nil
+}
+
+func TestReviewPairTargets(t *testing.T) {
+	const other = "https://git.example/org/tools"
+	targets := []string{reviewRepo, other}
+	h := pairHost{reviewPairType, reviewPairRules{}}
+	d := pairDomain{narrow: true, target: func(entry authorityJSON) (string, error) {
+		e, err := decodeReviewPair(entry)
+		return e.Repo, err
+	}}
+	second := strings.Replace(reviewComment, reviewRepo, other, 1)
+	p := proposalSet{reviewTests, submittedJSON(second)}
+	c := ceilingSet{policyJSON(second), reviewLint}
+	check := func(p proposalSet, c ceilingSet, want ...string) {
+		t.Helper()
+		got, err := h.deriveTargets(t.Context(), targets, d, p, c)
+		if err != nil || len(got) != len(want) {
+			t.Fatalf("want %v, got %v, %v", want, got, err)
+		}
+		for i, entry := range got {
+			if entry.originalJSON != want[i] {
+				t.Fatalf("entry %d: want %s, got %s", i, want[i], entry.originalJSON)
+			}
+		}
+	}
+	refuse := func(p proposalSet, c ceilingSet, want error) {
+		t.Helper()
+		if got, err := h.deriveTargets(t.Context(), targets, d, p, c); got != nil || !errors.Is(err, want) {
+			t.Fatalf("want no candidate and %v, got %v, %v", want, got, err)
+		}
+	}
+	check(p, c[1:], reviewBoth)
+	check(p, c, reviewBoth, second)
+	// The ceiling cannot relax a stricter proposal, or vice versa.
+	check(proposalSet{reviewBoth}, ceilingSet{reviewTests}, reviewBoth)
+	check(proposalSet{reviewTests}, ceilingSet{reviewBoth}, reviewBoth)
+	refuse(p[:1], c[:1], errNoOverlap)
+	refuse(p[:1], ceilingSet{policyJSON(strings.Replace(reviewLint, `"abc"`, `"def"`, 1))}, errNoOverlap)
+	targets = targets[:1]
+	refuse(p, c, errPairInvalid)
+	targets = targets[:2]
+	d.narrow = false
+	check(p, c, second)
+	d.narrow = true
+	missing := strings.Replace(second, `"operations":["comment"],`, "", 1)
+	refuse(proposalSet{p[0], submittedJSON(missing)}, c[1:], errPairInvalid)
+	refuse(p[:1], ceilingSet{reviewLint, policyJSON(missing)}, errPairInvalid)
+	for _, field := range []string{`,"pr":17`, `,"paths":["src/"]`} {
+		extra := strings.TrimSuffix(second, "}") + field + "}"
+		refuse(proposalSet{p[0], submittedJSON(extra)}, c[1:], errPairUnsupported)
+		refuse(p[:1], ceilingSet{reviewLint, policyJSON(extra)}, errPairUnsupported)
+	}
+	for _, raw := range []string{reviewLint, strings.Replace(reviewBoth, `,"lint"`, "", 1)} {
+		h.rules = reviewForcedResult{raw: raw}
+		refuse(p[:1], c[1:], errPairEvaluation)
+	}
+	h.rules = nil
+	refuse(p, c, errPairEvaluation)
+	h.rules = reviewPairRules{}
+	d.target = nil
+	refuse(p, c, errPairEvaluation)
+}
+
 func TestReviewPairContainment(t *testing.T) {
 	h := pairHost{reviewPairType, reviewPairRules{}}
 	parse := func(raw string) authorityJSON {

@@ -14,7 +14,7 @@ else
 fi
 
 export GOEXPERIMENT=jsonv2 GOWORK=off GOFLAGS=-mod=readonly
-go -C go-impl test -count=1 ./kernel ./issuer
+go -C go-impl test -count=1 ./kernel ./issuer ./interop
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 check_ts() (
@@ -23,7 +23,7 @@ check_ts() (
   git archive --prefix=src/ "$3" | tar -xf - -C "$work/$2"
   cd "$work/$2/src"
   pnpm install --frozen-lockfile --ignore-scripts --reporter=append-only
-  for suite in submissions derivation transforms; do
+  for suite in submissions derivation regional-derivation transforms; do
     cp "$fixtures/$suite.mts" services/authorization-server/
     node_modules/.bin/tsx "services/authorization-server/$suite.mts" "$1" "$fixtures"
   done
