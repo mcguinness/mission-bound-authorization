@@ -13,8 +13,9 @@
 // Use [CompileSubmission] without an issuer or database. Check a present
 // proposal with [SubmissionAdmission.Validate] against the parsed Intent's
 // targets. To preview, pass the same proposal and targets plus a separately
-// trusted ceiling to [SubmissionAdmission.DeriveCandidate]. Only a subset
-// of Resource Access can be previewed. The caller checks task coverage.
+// trusted ceiling to [SubmissionAdmission.DeriveCandidate]. Preview supports
+// limited Resource Access and opt-in [SubmissionConfig.WithPreview] exact
+// matches. The caller checks task coverage.
 //
 // # Commitments
 //

@@ -302,3 +302,20 @@ func TestSubmissionConfigurationAndPin(t *testing.T) {
 		t.Fatalf("submission pin must differ from the stored proposal role: %v", err)
 	}
 }
+
+func TestExactPreviewPin(t *testing.T) {
+	base := SubmissionConfig{Type: "review", Schema: "{}", Policy: "true", MaxInputBytes: 4096}.WithTarget("repo")
+	role := PreviewRoleConfig{Schema: "{}", Policy: "true"}
+	exact := PreviewConfig{Operation: PreviewExact, Ceiling: role, Candidate: role}
+	pin := func(c SubmissionConfig) authorityBundleDigest { return compileSubmissionTest(t, c).models[c.Type].pin }
+	original := pin(base.WithPreview(exact))
+	if pin(base) == original || pin(base.WithPreview(exact)) != original {
+		t.Fatal("preview declaration pin")
+	}
+	change := exact
+	change.Ceiling.Policy = "false"
+	exact.Candidate.Schema = "false"
+	if pin(base.WithPreview(change)) == original || pin(base.WithPreview(exact)) == original {
+		t.Fatal("preview role missing from pin")
+	}
+}

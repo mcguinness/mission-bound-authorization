@@ -103,7 +103,8 @@ protocol traces.
 The host declares what a permission means. The kernel owns the bounded
 operation and checks its result. The [external review consumer](examples/review/review.go)
 remains an independent comparison. Its application code handles narrowing
-today. The following table describes the [planned public behavior](PORT_PLAN.md#custom-derivation-plan).
+today. The kernel supports opt-in exact preview. [Literal intersection](PORT_PLAN.md#custom-derivation-plan)
+remains private for custom types.
 
 For PR 17 the proposal requests `read, comment` and policy permits `read, annotate`.
 The repository, revision, ordered paths and required checks match.
@@ -111,8 +112,8 @@ The repository, revision, ordered paths and required checks match.
 | Trusted configuration for this type | PR 17 result | Identical valid entries |
 |---|---|---|
 | Admission only, the current default | Unsupported | Unsupported |
-| Exact preview | No overlap | Retain the original proposal entry |
-| Literal intersection on `operations` | `read` | Keep permissions in proposal order |
+| [Exact preview](kernel/exact_preview.go) | No overlap | Retain the original proposal entry |
+| Planned literal intersection on `operations` | `read` | Keep permissions in proposal order |
 
 **Declare the operation at construction.** Keep `DeriveCandidate` as the call
 for direct and retained previews. Compile an optional typed preview definition

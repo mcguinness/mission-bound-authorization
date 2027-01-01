@@ -35,6 +35,8 @@ type SubmissionConfig struct {
 	// Version and Description label the definition.
 	Version, Description  string
 	narrowResourceActions bool
+	preview               PreviewConfig
+	hasPreview            bool
 }
 
 // WithResourceActionNarrowing opts the Resource Access definition into
@@ -71,16 +73,20 @@ func (c SubmissionConfig) WithTarget(member string) SubmissionConfig {
 }
 
 // SubmissionAdmission is a compiled, immutable set of intake rules.
-type SubmissionAdmission struct{ models map[string]submissionModel }
+type SubmissionAdmission struct {
+	models  map[string]submissionModel
+	preview *exactPreview
+}
 type submissionAdmission = SubmissionAdmission
 
 // CompileSubmission requires the [MissionResourceAccess] definition first.
-// Additional types support admission only. The target field defaults to resource
-// (see [SubmissionConfig.WithTarget]). Compile once from trusted configuration.
+// Additional types support admission only unless [SubmissionConfig.WithPreview]
+// is set. The target defaults to resource for admission. Custom previews
+// require [SubmissionConfig.WithTarget]. Compile once from trusted configuration.
 func CompileSubmission(resource SubmissionConfig, additional ...SubmissionConfig) (*SubmissionAdmission, error) {
 	definitions := slices.Clone(additional)
 	for j := range definitions {
-		if definitions[j].targetMember == "" {
+		if definitions[j].targetMember == "" && !definitions[j].hasPreview {
 			definitions[j].targetMember = "resource"
 		}
 	}
@@ -142,6 +148,17 @@ func newSubmissionAdmission(resource submissionConfig, additional []submissionCo
 			model.pin = sha256.Sum256(fmt.Appendf(nil, "submission-v4/exact-resource/%x/%q", model.pin, submissionResourceSchema))
 		} else {
 			model.publicSchema = c.Schema
+		}
+		if c.hasPreview {
+			if a.preview != nil || c.Type == MissionResourceAccess || c.targetMember == "type" || c.preview.Operation != PreviewExact {
+				return nil, fmt.Errorf("expected one custom exact preview with a distinct target member")
+			}
+			a.preview, err = compileExactPreview(c, budget)
+			if err != nil {
+				return nil, err
+			}
+			model.pin = sha256.Sum256(fmt.Appendf(nil, "preview-exact-v1/%x/%q/%q/%q/%q", model.pin,
+				c.preview.Ceiling.Schema, c.preview.Ceiling.Policy, c.preview.Candidate.Schema, c.preview.Candidate.Policy))
 		}
 		a.models[c.Type] = model
 	}

@@ -340,7 +340,13 @@ func (h pairHost) checkCandidate(target string, p proposalEntry, c ceilingEntry,
 	}
 	entry, err := h.parse(raw)
 	candidate := candidateEntry{entry}
-	if err != nil || h.rules.validateCandidate(candidate, target) != nil {
+	if err == nil {
+		err = h.rules.validateCandidate(candidate, target)
+		if errors.Is(err, ErrCELBudgetExhausted) {
+			return candidateEntry{}, errors.Join(errPairEvaluation, ErrCELBudgetExhausted)
+		}
+	}
+	if err != nil {
 		return candidateEntry{}, fmt.Errorf("%w: invalid candidate", errPairEvaluation)
 	}
 	if ok, err := h.rules.contains(p.authorityJSON, candidate); err != nil || !ok {

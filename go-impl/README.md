@@ -60,10 +60,13 @@ CGO_ENABLED=0 go test -v .    # Standalone admission and preview
 go test -v ./archive         # Memory and SQLite, requires CGO and a C compiler
 ```
 
-The application intersects one pair and keeps only `read`. Kernel preview refuses custom types.
+The application intersects one pair and keeps only `read`. Its admission-only
+configuration still refuses custom kernel preview. To retain an unchanged
+entry under a canonically equal ceiling, use [WithPreview and PreviewExact](kernel/exact_preview_test.go).
+Run `go test ./kernel -run ExampleSubmissionConfig_WithPreview -v` from `go-impl`.
 The archive uses a separate record. Run `go test ./kernel -run '^TestPermissionIntersection$'`
 from `go-impl` for the [private proof](PROGRESS.md#private-permission-intersection).
-The [next step](PORT_PLAN.md#custom-derivation-plan) is opt-in exact matching.
+The [next step](PORT_PLAN.md#custom-derivation-plan) is opt-in permission intersection.
 
 ## Keep schema extensions compatible
 

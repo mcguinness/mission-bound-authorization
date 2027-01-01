@@ -59,8 +59,9 @@ func unmarshalAuthorityArray(dst *[]byte, b []byte) error {
 // trusted policy, never from request data. This method checks neither provenance
 // nor issuer ownership.
 //
-// Only mission_resource_access entries with type, resource and 1 to 4 distinct
-// literal actions are supported. Any resource_match, including exact, is refused.
+// Each call accepts a single type across both arrays. Resource Access requires
+// type, resource and 1 to 4 distinct literal actions. Any resource_match,
+// including exact, is refused. For custom types see [SubmissionConfig.WithPreview].
 // Each entry is limited to 1024 bytes, each array to 64 KiB, and the call to
 // 64 targets, 64 proposal entries and 64 total pairs.
 // By default only canonically equal entries survive. Trusted type-level opt-in
@@ -108,6 +109,19 @@ func (a *SubmissionAdmission) DeriveCandidate(ctx context.Context, proposal []by
 	}}
 	host := pairHost{MissionResourceAccess, rules}
 	domain := pairDomain{target: regionalTarget, narrow: model.narrowResourceActions}
+	if preview := a.preview; preview != nil {
+		var header struct {
+			Type string `json:"type"`
+		}
+		if err := json.Unmarshal([]byte(p[0]), &header); err != nil {
+			return nil, ErrDerivationInvalid
+		}
+		if header.Type == preview.typ {
+			exact := exactPairRules{preview, rules.admit, ctx, targets}
+			host = pairHost{preview.typ, exact}
+			domain = pairDomain{target: exact.target}
+		}
+	}
 	entries, err := host.deriveTargets(ctx, targets, domain, p, c)
 	switch {
 	case err == nil:

@@ -6,6 +6,16 @@ C22 (`1a3e1845c`) is the accepted baseline for the architecture review.
 The register records subsequent private proofs separately from integrated capabilities.
 Historical “next” notes below the register describe the checkpoint at the time.
 
+## Opt-in exact preview
+
+Local D05 work against `8750e6650`. [TestExactPreview](kernel/exact_preview_test.go)
+and TestRetainedExactPreview preserve proposal bytes on reordered keys.
+Changed arrays and optional fields do not match. Invalid siblings, mixed
+types and excess pairs return no candidate. Before the fix, candidate CEL
+exhaustion lost its budget error. The regression checks both error categories.
+All three modules passed uncached tests, race and vet with Go 1.27 and JSON v2.
+Custom intersection, approval and the field guide walkthrough remain open.
+
 ## Private permission intersection
 
 Local D05 proof against `f914315fb` for AR-01 and AR-07. The same

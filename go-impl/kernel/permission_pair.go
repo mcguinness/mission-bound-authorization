@@ -20,9 +20,13 @@ type permissionRules struct {
 }
 
 func (r permissionRules) target(e authorityJSON) (string, error) {
+	return entryTarget(e, r.targetField)
+}
+
+func entryTarget(e authorityJSON, field string) (string, error) {
 	var fields map[string]jsontext.Value
 	var target string
-	if json.Unmarshal([]byte(e.originalJSON), &fields) != nil || json.Unmarshal(fields[r.targetField], &target) != nil || target == "" {
+	if json.Unmarshal([]byte(e.originalJSON), &fields) != nil || json.Unmarshal(fields[field], &target) != nil || target == "" {
 		return "", errPairInvalid
 	}
 	return target, nil
@@ -35,6 +39,14 @@ func (r permissionRules) validate(e authorityJSON, role authorityJSONSchema, tar
 	if actual, err := r.target(e); err != nil || actual != target {
 		return errPairInvalid
 	}
+	if checkScopeNumbers(e) != nil || role.Validate(e.originalJSON) != nil {
+		return errPairInvalid
+	}
+	_, err := r.split(e)
+	return err
+}
+
+func checkScopeNumbers(e authorityJSON) error {
 	// Scope comparison uses JCS. Accept only integer tokens in the exact
 	// range of binary64, even inside nested objects. Reject negative zero.
 	const maxSafeInteger = 1<<53 - 1
@@ -54,11 +66,7 @@ func (r permissionRules) validate(e authorityJSON, role authorityJSONSchema, tar
 			}
 		}
 	}
-	if role.Validate(e.originalJSON) != nil {
-		return errPairInvalid
-	}
-	_, err := r.split(e)
-	return err
+	return nil
 }
 
 func (r permissionRules) validateProposal(p proposalEntry, target string) error {

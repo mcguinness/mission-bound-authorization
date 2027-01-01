@@ -157,3 +157,29 @@ func TestSubmissions(t *testing.T) {
 		t.Fatalf("got %d successes for one slot", wins)
 	}
 }
+
+func TestRetainedExactPreview(t *testing.T) {
+	resource := kernel.SubmissionConfig{Type: kernel.MissionResourceAccess, Schema: "{}", Policy: "false", MaxInputBytes: 4096}
+	role := kernel.PreviewRoleConfig{Schema: "{}", Policy: "true"}
+	review := kernel.SubmissionConfig{Type: "review", Schema: "{}", Policy: "true", MaxInputBytes: 4096}.
+		WithTarget("repo").WithPreview(kernel.PreviewConfig{Operation: kernel.PreviewExact, Ceiling: role, Candidate: role})
+	host, err := issuer.NewWithSubmissions(nil, resource, review)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const proposal = `[{"type":"review", "repo":"https://ops.example/east","pr":17}]`
+	id, err := host.Submit(t.Context(), requestUntil(time.Now().Add(time.Hour)), []byte(proposal))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ceiling := kernel.AuthorityCeiling(`[{"repo":"https://ops.example/east","pr":17,"type":"review"}]`)
+	got, err := host.DeriveCandidate(t.Context(), id, ceiling)
+	if err != nil || string(got) != proposal {
+		t.Fatalf("preview: %s %v", got, err)
+	}
+	clear(got)
+	_, retained, err := host.Submission(id)
+	if err != nil || string(retained) != proposal {
+		t.Fatalf("readback: %s %v", retained, err)
+	}
+}
