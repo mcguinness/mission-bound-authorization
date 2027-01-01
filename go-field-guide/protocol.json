@@ -1,0 +1,214 @@
+[
+  {
+    "ID": "discover",
+    "From": "Client",
+    "To": "Issuer",
+    "Title": "Discover capabilities",
+    "Reading": "oauth/discovery",
+    "Rule": "Find supported types, profiles and transformation capabilities before constructing a request.",
+    "Go": "Admission configuration is local. Discovery metadata remains private.",
+    "Gap": "Expose and verify interoperable metadata for the selected deployment."
+  },
+  {
+    "ID": "shape",
+    "From": "Client",
+    "To": "Client",
+    "Title": "Construct the Intent",
+    "Reading": "oauth/mission-intent",
+    "Rule": "Describe the task, targets and limits. A proposal is optional.",
+    "Go": "The regional caller constructs the envelope directly. The parser checks it at intake.",
+    "Gap": "A reusable client shaper and completeness checks are pending.",
+    "Decision": "foundations/parse"
+  },
+  {
+    "ID": "submit",
+    "From": "Client",
+    "To": "Issuer",
+    "Title": "Submit request",
+    "Reading": "oauth/submission-via-par",
+    "Rule": "Push the Intent and optional authorization details through PAR.",
+    "Go": "The issuer accepts local envelope and proposal bytes, returning a pending interaction ID.",
+    "Gap": "The local ID is not a PAR request URI. Authenticated transport and evidence intake are open.",
+    "Regional": 2,
+    "Decision": "submission/accept"
+  },
+  {
+    "ID": "derive",
+    "From": "Issuer",
+    "To": "Issuer",
+    "Title": "Derive candidates",
+    "Reading": "oauth/authorization-derivation",
+    "Rule": "Use independent policy to bound candidates under the applicable derivation mode.",
+    "Go": "A test supplies a ceiling to private kernel logic. Submit never invokes this helper.",
+    "Gap": "Integrate trusted runtime policy selection before disclosure.",
+    "Regional": 5,
+    "Decision": "authority/policy"
+  },
+  {
+    "ID": "par-response",
+    "From": "Issuer",
+    "To": "Client",
+    "Title": "Return request_uri",
+    "Reading": "oauth/submission-par-carriage",
+    "Rule": "The issuer returns a request_uri identifying the pushed request.",
+    "Go": "The local interaction ID only locates pending data.",
+    "Gap": "No PAR response or external request URI is issued."
+  },
+  {
+    "ID": "authorize",
+    "From": "Client",
+    "To": "Issuer",
+    "Title": "Start authorization",
+    "Reading": "oauth/submission-par-carriage",
+    "Rule": "Redeem request_uri in the front channel. Pushed parameters remain authoritative. Ignore front-channel Intent, proposal, scope and resource overrides.",
+    "Go": "No front-channel endpoint is demonstrated.",
+    "Gap": "Bind the redirect to the pushed request and reject direct Intent submission."
+  },
+  {
+    "ID": "disclose",
+    "From": "Issuer",
+    "To": "Approver",
+    "Title": "Disclose derived authority",
+    "Reading": "oauth/approval-preparation",
+    "Rule": "Present the actual candidate, subject and material terms before consent.",
+    "Go": "Detached pending readback is available to a trusted host. It returns the submitted inputs.",
+    "Gap": "Authorize disclosure and render effective terms to the authenticated approver.",
+    "Regional": 3,
+    "Decision": "submission/read"
+  },
+  {
+    "ID": "approve",
+    "From": "Approver",
+    "To": "Issuer",
+    "Title": "Approve or refuse",
+    "Reading": "oauth/approval-event",
+    "Rule": "Obtain the approver’s decision on the derived authority.",
+    "Go": "Private checks cover credentials and entitlement for a pending interaction.",
+    "Gap": "Bind and consume a fresh decision exactly once.",
+    "Decision": "approval/authenticate"
+  },
+  {
+    "ID": "commit",
+    "From": "Issuer",
+    "To": "Issuer",
+    "Title": "Commit and activate",
+    "Reading": "oauth/approval-commit",
+    "Rule": "Bind the approved content to a Mission and its grant.",
+    "Go": "Commitment and snapshot primitives exist independently.",
+    "Gap": "Atomic approval, Mission creation and grant binding remain open.",
+    "Decision": "commitments/compute"
+  },
+  {
+    "ID": "grant",
+    "From": "Issuer",
+    "To": "Client",
+    "Title": "Return the authorization code",
+    "Reading": "oauth/approval-code-protection",
+    "Rule": "Return the code for the approved grant through the protected authorization response.",
+    "Go": "No integrated authorization endpoint is demonstrated.",
+    "Gap": "Prove binding, redirect checks, replay protection and expiry."
+  },
+  {
+    "ID": "redeem",
+    "From": "Client",
+    "To": "Issuer",
+    "Title": "Request a token",
+    "Reading": "oauth/issuance-gating",
+    "Rule": "Resolve the grant lineage and check current Mission state and permitted authority at issuance.",
+    "Go": "No live redemption path is demonstrated.",
+    "Gap": "Check the grant and Mission atomically before issuing."
+  },
+  {
+    "ID": "issue",
+    "From": "Issuer",
+    "To": "Client",
+    "Title": "Issue a bounded token",
+    "Reading": "oauth/token-response",
+    "Rule": "Return the constrained authority and Mission identification as required for the selected token format.",
+    "Go": "No integrated token issuer is demonstrated.",
+    "Gap": "Verify claims, audience, proof of possession and actual token restrictions."
+  },
+  {
+    "ID": "enforce",
+    "From": "Client",
+    "To": "Resource",
+    "Title": "Request an operation",
+    "Reading": "oauth/rs-enforcement",
+    "Rule": "The resource server checks the token and actual operation before any effect.",
+    "Go": "Candidate containment is a derivation check only.",
+    "Gap": "Verify business permission, final arguments and downstream refusal."
+  },
+  {
+    "ID": "refresh",
+    "From": "Client",
+    "To": "Issuer",
+    "Title": "Refresh authority",
+    "Reading": "oauth/refresh-tokens",
+    "Rule": "Apply issuance checks again under the live Mission.",
+    "Go": "No refresh service is demonstrated.",
+    "Gap": "Reject expired or revoked lineages and prevent widening."
+  },
+  {
+    "ID": "exchange",
+    "From": "Client",
+    "To": "Issuer",
+    "Title": "Exchange a token",
+    "Reading": "oauth/self-exchange",
+    "Rule": "Keep the Mission identity and bound the derived token by the applicable inputs.",
+    "Go": "No token exchange endpoint is demonstrated.",
+    "Gap": "Verify the subject token and the exchange audience."
+  },
+  {
+    "ID": "delegate",
+    "From": "Client",
+    "To": "Issuer",
+    "Title": "Delegate to another actor",
+    "Reading": "oauth/delegated-exchange",
+    "Rule": "Validate the actor chain and the requested delegation before exchange.",
+    "Go": "No integrated delegated exchange is demonstrated.",
+    "Gap": "Prove actor eligibility, attenuation and chain limits."
+  },
+  {
+    "ID": "state",
+    "From": "Issuer",
+    "To": "Issuer",
+    "Title": "Change lifecycle state",
+    "Reading": "oauth/lifecycle",
+    "Rule": "Track transitions and prevent later issuance from inactive Missions.",
+    "Go": "Internal operations can persist expiry before refusing resume.",
+    "Gap": "Authenticated lifecycle operations and issuance integration remain open.",
+    "Decision": "lifecycle/apply"
+  },
+  {
+    "ID": "revoke",
+    "From": "Issuer",
+    "To": "Resource",
+    "Title": "Observe revocation",
+    "Reading": "oauth/revocation",
+    "Rule": "Revocation blocks further issuance. Stateless receivers can still honor an unexpired token.",
+    "Go": "No live status or signal delivery path is demonstrated.",
+    "Gap": "Bound the freshness of receiver decisions. This logical dependency implies no push channel."
+  },
+  {
+    "ID": "evidence",
+    "From": "Client",
+    "To": "Issuer",
+    "Title": "Supply submission evidence",
+    "Reading": "oauth/intent-submission-evidence",
+    "Rule": "When evidence is used, verify it during submission before relying on its claims.",
+    "Go": "The pending issuer rejects submitted evidence.",
+    "Gap": "Add trusted verification and disclosure. This optional branch belongs at submission.",
+    "Regional": 2
+  },
+  {
+    "ID": "audit",
+    "From": "Issuer",
+    "To": "Issuer",
+    "Title": "Retain evidence for audit",
+    "Reading": "oauth/audit-horizon",
+    "Rule": "Retain the Mission record and evidence through the deployment’s audit horizon, including the declared post-expiry period.",
+    "Go": "Snapshot storage is a prerequisite. It does not verify a transparency feed.",
+    "Gap": "Demonstrate retention and independent evidence verification.",
+    "Decision": "storage/recover"
+  }
+]

@@ -1,0 +1,149 @@
+# Go Field Guide
+
+From this directory, build with Go 1.27.0 and Git. The repository must
+contain the Go commit, the draft snapshot and the referenced spec and TypeScript trees.
+The original frozen donor commit `0788b4dc` is a provenance label. The
+generator reads its identical `src` tree at `27fb0be7`, also reachable
+through `85a5ed2d2` on main. A full history checkout suffices.
+
+```sh
+GOWORK=off go run .
+```
+
+Open the ignored `index.html` directly in a browser. All data, styles and
+scripts travel with the file. No server, working tree or network is needed
+to read it. The page distinguishes expected behavior from optional local test results.
+
+## Explore
+
+- Start at the east containment checks. Use Previous and Next or select a
+  numbered step. Tab to the inspector and use Left, Right, Home or End.
+- Compare **omitted** with **empty** to see a change in retained input with
+  the same candidate. Try **both** to see policy order and output order.
+  **No fallback** stops at refusal with two nil result slices.
+- Follow callers and callees from Architecture or Go path. The path is a
+  curated reading sequence. A source marked as a reference lies outside
+  the selected example. Test calls, interface dispatch and fixture reads
+  have separate labels. SQLite is a separate module.
+- Search for `checkCandidate`, `proposal_hash` or
+  `resource-access.subset.exact-under-exact-literal`. Search distinguishes
+  mapped requirements from contextual mentions. Follow local cross-references
+  within each draft or move between headings with Previous and Next. External
+  citations remain text. Three requirements have partial Go evidence.
+- At step 2, open **Validating Proposed Entries** and follow the mapped
+  submission check. Compare the admission branch for a nonempty proposal,
+  an explicit empty array and omission. The payment refusal tests exercise
+  separate inputs. They do not prove evidence ordering or OAuth responses.
+- Selecting a declaration keeps it across all four inspector tabs. A missing
+  lesson or test is labeled separately from general case evidence.
+- Copy the URL fragment to revisit the same view in another copy of the
+  page. Back restores the previous selection and reading position.
+
+## Check
+
+Run the standard-library generator tests here.
+
+```sh
+GOWORK=off go test -count=1 ./...
+```
+
+For a separate optional UI check, run `node browser-test.cjs` with Chrome
+installed and `playwright-core` available to Node. The script opens the file
+offline at three widths and checks cases, tabs, search and history. These
+tools are unnecessary for the build and for reading the guide.
+
+Exercise the actual library from the repository root with the pinned Go
+tree checked out. Confirm all three named tests, ten regional derivation subtests and the
+payment refusal cases pass.
+
+```sh
+(cd go-impl && GOWORK=off GOEXPERIMENT=jsonv2 go test -mod=readonly -count=1 -v ./issuer ./kernel -run '^Test(RegionalSubmission|RegionalDerivation|SubmissionPayment)$')
+```
+
+## Review and refresh
+
+1. Fetch origin. Compare the Go branch and draft snapshot separately against
+   the full revisions in [main.go](main.go). The generator uses Git blobs
+   and ignores uncommitted library changes. The frozen and reviewed TypeScript
+   references supply source leads independent of both inputs.
+2. Review upstream changes before adjusting the pins. Each draft must match
+   its manifest hash and its own review commit. Check the reading section,
+   parent anchor, applicability and scope. Leave the repository ledger alone.
+3. Review [journey.json](journey.json) and [cases.go](cases.go). The Go AST
+   supplies declaration spans and table cells. Only known table expressions
+   are decoded. The generator checks call names in the AST. Receiver identity,
+   interface targets, conditional paths and explanations require human review.
+   New syntax or missing references must be resolved before proceeding.
+4. To inspect changed fingerprints without replacing the page or accepting
+   them, run the following in this directory.
+
+   ```sh
+   candidate=$(mktemp)
+   GOWORK=off go run . -review > "$candidate" && diff -u reviewed.json "$candidate"
+   ```
+
+   Review each difference against the source, including test constants,
+   expected outputs, both bounds and refusal stages. Update only reviewed
+   entries in [reviewed.json](reviewed.json). A line move outside a declaration
+   needs no fingerprint change. The normal build fails on stale evidence and
+   leaves any previously generated page at its old, visible revisions.
+5. Repeat the library, generator and browser checks, then rebuild. Compare
+   repeated builds for identical bytes. Keep the generated page local.
+
+The fingerprints cover the indexed source and reviewed mappings. They do
+not track every transitive dependency or demonstrate live authorization.
+Authenticated disclosure, approval, issuance and enforcement remain outside
+the regional proof.
+
+## Flows and coverage
+
+**Flows** adds eight walkthroughs with 22 decisions to the regional simulator.
+Choose a decision to follow the input, outcome and refusal into a Go declaration,
+named test, Go lesson or draft section. **Protocol** traces 20 interactions
+across client, issuer, approver and resource lanes. Switch overlays to inspect
+the implementation and remaining integration work. The diagram describes a
+protocol, including optional branches. It is not a recorded execution trace.
+
+**Specification** indexes 41 pinned documents and 3,088 requirements. A
+manifest anchor may identify a broader section than the exact reading.
+**Architecture** indexes 89 Go files, including test code and the SQLite module.
+
+**Coverage** separates S00 through S15, 130 capabilities, 39 regression
+controls and 36 derivation comparisons. A control and a scenario with the
+same number are distinct. The curated catalog in coverage.json preserves
+the Phase 3 register, preservation notes and compatibility ledger. The build
+checks plan references and scenario source leads at the pinned revisions.
+The comparison fixture supplies expected results for both TypeScript
+revisions and Go. Only the Go side has observed runs here.
+
+## Record and maintain results
+
+Run these commands from this directory. Observation needs Go 1.27.0, tar,
+a C compiler for SQLite and access to the pinned modules or a populated cache.
+
+```sh
+make check
+make observe
+make refresh
+```
+
+Observation exports the pinned go-impl tree to a temporary directory, runs
+both modules with caching of test results disabled and records terminal
+events by package and full test name in ignored runs.json. Runs links each
+named result back to its declaration. Parent tests and subtests are separate.
+Receipts are trusted local input, without authentication. Never import an
+untrusted receipt as independent evidence. No live service or TS run is implied.
+
+Use `GOWORK=off go run . -runs path/to/receipt.json` to import another receipt
+or `GOWORK=off go run . -runs -` to omit observations. A normal build reads
+runs.json when present. A different toolchain, command, revision or tree
+withholds outcomes and returns an error after rendering a stale warning.
+A failed module also returns an error after rendering. Malformed input stops
+generation. A missing test has no recorded outcome.
+
+Refresh skips generation when inputs, toolchain and output are unchanged.
+Changed builds replace the page atomically only if its bytes differ. The
+Go field guide workflow checks the pinned Go tree against the checkout,
+reviewed fingerprints, tests, reproducible rendering and offline navigation.
+Review new pins explicitly. A successful build alone cannot promote a
+context link to a reviewed mapping.

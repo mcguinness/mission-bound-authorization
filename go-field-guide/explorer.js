@@ -1,0 +1,487 @@
+// The regional case simulator retains its existing deep links. Other journeys
+// are generated from the same declaration, test and reading indexes.
+function flowURL(id) {
+  return { view: 'flows', item: id, query: '' }
+}
+function declarationURL(key) {
+  const id = guide.Links[key]?.[0]
+  if (!guide.StepsBySource[key] && id)
+    return flowURL(id + '/' + (guide.Sources[key].Kind === 'Test only' ? 'test' : 'go'))
+  return inspect(key, guide.StepsBySource[key]?.[0] || step)
+}
+function flowLinks(key, parent) {
+  for (const id of guide.Links[key] || []) {
+    const [fid, sid] = id.split('/')
+    const f = guide.Flows.find((f) => f.ID === fid)
+    link('Flow · ' + f.Title + ' / ' + f.Steps.find((d) => d.ID === sid).Title, flowURL(id), parent)
+  }
+}
+function flowCard(parent, title, question, destination) {
+  const a = link('', destination, parent)
+  a.className = 'flow-card'
+  node('h3', title, a)
+  node('p', question, a)
+  node('span', 'Explore →', a)
+}
+function showFlows() {
+  if (!item) {
+    node('h1', 'Explore the Go port', reader)
+    node(
+      'p',
+      'Choose a question. Each path separates the implementation, the test that exercises it and the remaining integration work.',
+      reader,
+    )
+    const grid = node('div', '', reader)
+    grid.className = 'packages'
+    flowCard(
+      grid,
+      'Regional inspection',
+      'Can I inspect both regions? Compare ten inputs and outcomes.',
+      journey,
+    )
+    for (const f of guide.Flows) flowCard(grid, f.Title, f.Question, flowURL(f.ID))
+    return
+  }
+  const [fid, sid, mode = 'decision', extra] = item.split('/')
+  const f = guide.Flows.find((x) => x.ID === fid)
+  const i = sid ? f?.Steps.findIndex((s) => s.ID === sid) : 0
+  const d = f?.Steps[i]
+  link('← All flows', flowURL(''), reader)
+  if (!d || extra || !['decision', 'go', 'test', 'learn'].includes(mode)) {
+    node('p', 'Unknown flow or decision.', reader)
+    return
+  }
+  const id = fid + '/' + d.ID
+  node('h1', f.Title, reader)
+  node('p', f.Question, reader)
+  const nav = node('nav', '', reader)
+  nav.className = 'rail'
+  f.Steps.forEach((s, n) => {
+    const a = link(n + 1 + ' · ' + s.Title, flowURL(fid + '/' + s.ID), nav)
+    if (i === n) a.setAttribute('aria-current', 'step')
+  })
+  const box = node('article', '', reader)
+  node('h2', d.Actor + ' · ' + guide.Sources[d.Symbol].Kind, box)
+  node('h3', d.Title, box)
+  for (const [label, k] of [
+    ['Decision', 'decision'],
+    ['Go source', 'go'],
+    ['Test evidence', 'test'],
+    ['Learn Go', 'learn'],
+  ]) {
+    const a = link(label, flowURL(id + '/' + k), box)
+    if (k === mode) a.setAttribute('aria-current', 'page')
+  }
+  if (mode === 'decision') {
+    for (const k of ['Input', 'Output', 'Refusal']) {
+      const p = node('p', '', box)
+      node('b', k + ' · ', p)
+      p.append(d[k])
+    }
+  } else if (mode === 'learn') node('p', d.Lesson, box)
+  else {
+    const k = mode === 'go' ? d.Symbol : d.Test
+    node('h4', k, box)
+    if (mode === 'test') observed(box, k)
+    renderCode(guide.Sources[k], box)
+  }
+  const s = sections.get(d.Reading)
+  link('Draft context · ' + sectionTitle(s), sectionURL(s), box)
+  if (mapping(d.Symbol)) link('Mapped requirement · ' + guide.Rules[d.Symbol].ID, readRule(d.Symbol), box)
+  node('p', 'Integration gap · ' + f.Gap, box).className = 'notice'
+  for (const o of guide.Coverage)
+    if (o.Flow === id) link('Coverage · ' + o.ID, { view: 'coverage', item: o.ID, query: '' }, box)
+  if (i) link('← Previous decision', flowURL(fid + '/' + f.Steps[i - 1].ID), reader)
+  if (i + 1 < f.Steps.length) link('Next decision →', flowURL(fid + '/' + f.Steps[i + 1].ID), reader)
+}
+
+function showProtocol() {
+  const [id = 'submit', mode = 'Rule'] = (item || 'submit').split('/')
+  const p = guide.Protocol.find((x) => x.ID === id)
+  const modes = { Rule: 'Protocol', Go: 'Go implementation', Gap: 'Integration gaps' }
+  node('h1', 'Mission authorization', reader)
+  if (!p || !Object.hasOwn(modes, mode)) {
+    node('p', 'Unknown protocol selection.', reader)
+    return
+  }
+  node(
+    'p',
+    'Read down for the direct OAuth path. Arrows cross actor boundaries. A dot marks work within one actor. These are protocol relationships, not Go calls.',
+    reader,
+  )
+  const nav = node('nav', '', reader)
+  nav.className = 'rail'
+  for (const [k, v] of Object.entries(modes)) {
+    const a = link(v, { item: id + '/' + k }, nav)
+    if (k === mode) a.setAttribute('aria-current', 'page')
+  }
+  const layout = node('div', '', reader)
+  layout.className = 'sequence'
+  const lane = node('div', '', layout)
+  const actors = ['Client', 'Issuer', 'Approver', 'Resource']
+  const heads = node('div', '', lane)
+  heads.className = 'actors'
+  actors.forEach((a) => node('small', a, heads))
+  for (const [i, x] of guide.Protocol.entries()) {
+    if (x.ID === 'refresh') node('h2', 'Optional branches and later events', lane)
+    const a = link('', { item: x.ID + '/' + mode }, lane)
+    a.className = 'exchange'
+    if (x === p) a.setAttribute('aria-current', 'step')
+    const from = actors.indexOf(x.From),
+      to = actors.indexOf(x.To)
+    const track = node('div', '', a)
+    track.className = 'track'
+    const arrow = node('span', from === to ? '●' : from < to ? '▶' : '◀', track)
+    arrow.style.left = 12.5 + 25 * Math.min(from, to) + '%'
+    arrow.style.width = 25 * Math.abs(from - to) + '%'
+    arrow.className = from === to ? 'self' : from < to ? 'right' : 'left'
+    node('b', x.Title, a)
+    node('small', x.From + (from === to ? ' · internal' : ' → ' + x.To), a)
+  }
+  const detail = node('article', '', layout)
+  node('h2', modes[mode], detail)
+  node('h3', p.Title, detail)
+  node('p', p[mode], detail)
+  if (mode !== 'Go') node('p', 'Go · ' + p.Go, detail)
+  if (mode !== 'Gap') node('p', 'Gap · ' + p.Gap, detail).className = 'notice'
+  link('Read ' + sections.get(p.Reading).Title, sectionURL(sections.get(p.Reading)), detail)
+  if (p.Decision) link('Inspect Go decision →', flowURL(p.Decision), detail)
+  if (p.Regional) link('Regional example · Step ' + p.Regional, inspect('', p.Regional), detail)
+  for (const o of guide.Coverage)
+    if (o.Topic === p.ID) link('Scenario · ' + o.ID, { view: 'coverage', item: o.ID, query: '' }, detail)
+  if (!p.Regional && !p.Decision)
+    node('p', 'No Go walkthrough linked for this interaction.', detail).className = 'meta'
+}
+
+function showFile() {
+  link('← Architecture', { item: '' }, reader)
+  node('h1', 'Go source', reader)
+  node('p', 'Pinned reading index · A declaration alone does not demonstrate a protocol behavior.', reader)
+  if (item === 'files') {
+    for (const group of ['Library', 'Internal package', 'SQLite module', 'Test only']) {
+      const box = node('details', '', reader)
+      node('summary', group, box)
+      for (const f of guide.Files) {
+        const label = f.Path.includes('/sqlite/')
+          ? 'SQLite module'
+          : f.Kind === 'Implementation'
+            ? 'Library'
+            : f.Kind
+        if (group === label) link(f.Path + ' · ' + f.Kind, { item: f.Path }, node('div', '', box))
+      }
+    }
+    return
+  }
+  const f = guide.Files.find((f) => f.Path === item)
+  link('All files', { item: 'files' }, reader)
+  if (!f) {
+    node('p', 'Unknown file.', reader)
+    return
+  }
+  node('h3', f.Package + ' · ' + f.Kind, reader)
+  for (const [key, src] of Object.entries(guide.Sources)) if (src.Path === item) flowLinks(key, reader)
+  const select = node('select', '', reader)
+  select.setAttribute('aria-label', 'Go declaration')
+  node('option', 'Jump to declaration', select).value = ''
+  for (const [name, line] of Object.entries(f.Names)) node('option', name, select).value = line
+  renderCode({ ...f, Line: 1, End: f.Code.trimEnd().split('\n').length }, reader)
+  select.onchange = () => {
+    const line = reader.querySelector('[data-line="' + select.value + '"]')
+    reader.querySelectorAll('.highlight').forEach((el) => el.classList.remove('highlight'))
+    if (line) {
+      line.classList.add('highlight')
+      line.scrollIntoView({ block: 'center' })
+    }
+  }
+  if (query && Object.hasOwn(f.Names, query)) {
+    select.value = f.Names[query]
+    requestAnimationFrame(() => {
+      if (select.isConnected) select.onchange()
+    })
+  }
+}
+
+function requirementMeta(r, parent) {
+  const a = r.Applicability
+  const condition =
+    a.capability ||
+    (a.all_of ? 'All of ' + a.all_of.join(', ') : a.any_of ? 'Any of ' + a.any_of.join(', ') : a.kind)
+  node('p', r.Role + ' · ' + r.Strength + ' · ' + condition, parent).className = 'meta'
+  node('p', 'Profiles · ' + (r.Profiles?.join(', ') || 'None assigned'), parent).className = 'meta'
+}
+function requirementsList(rows, parent, title) {
+  if (!rows.length) return
+  const group = node('details', '', parent)
+  node('summary', title + ' · ' + rows.length, group)
+  const populate = () => {
+    if (group.children.length > 1) return
+    for (const r of rows) {
+      const row = node('div', '', group)
+      row.className = 'reading'
+      marked(link('', { item: r.ID }, row), r.ID)
+      node('small', guide.ByRequirement[r.ID] ? 'Partial Go evidence' : 'No reviewed Go mapping', row)
+      requirementMeta(r, row)
+    }
+  }
+  if (query && rows.length <= 25) {
+    populate()
+    group.open = true
+  }
+  group.ontoggle = () => {
+    if (group.open) populate()
+  }
+}
+function requirementDetail(r) {
+  const article = node('article', '', reader)
+  const s = sections.get(r.Section)
+  node('h3', sectionTitle(s), article)
+  node('code', r.ID, article)
+  requirementMeta(r, article)
+  node(
+    'p',
+    'No reviewed Go mapping for this requirement. Its presence in the manifest does not establish port coverage.',
+    article,
+  ).className = 'notice'
+  prose(node('blockquote', '', article), s, r.Text)
+  if (r.Reading && r.Reading !== r.Section)
+    link('Read exact passage · ' + sections.get(r.Reading).Title, { item: r.Reading }, article)
+  if (!r.Reading)
+    node(
+      'p',
+      'No unique exact passage located. The manifest anchor is shown for context.',
+      article,
+    ).className = 'meta'
+  link('Read manifest section · #' + r.Anchor, { item: r.Section }, article)
+  node('p', s.Spec + ' · ' + s.Revision, article).className = 'meta'
+}
+
+function showCoverage() {
+  node('h1', 'Coverage', reader)
+  node(
+    'p',
+    'Planning and comparison records. A scenario describes the required end-to-end behavior. A linked Go example can demonstrate just one part.',
+    reader,
+  )
+  const nav = node('nav', '', reader)
+  nav.className = 'rail'
+  const groups = {
+    Scenario: '16 scenarios',
+    Capability: '130 capabilities',
+    Control: '39 regression controls',
+    compare: '36 derivation comparisons',
+  }
+  const row = guide.Coverage.find((o) => o.ID === item)
+  const group = row?.Kind || item || 'Scenario'
+  for (const [key, label] of Object.entries(groups)) {
+    const a = link(label, { item: key, query: '' }, nav)
+    if (key === group) a.setAttribute('aria-current', 'page')
+  }
+  if (group === 'compare') return comparisons()
+  if (!row) {
+    const form = node('form', '', reader)
+    form.className = 'controls'
+    const input = node('input', '', form)
+    input.type = 'search'
+    input.placeholder = 'ID, milestone or term'
+    input.value = query
+    input.setAttribute('aria-label', 'Filter coverage')
+    node('button', 'Filter', form)
+    form.onsubmit = (e) => {
+      e.preventDefault()
+      jump({ query: input.value.trim() })
+    }
+    const entries = guide.Coverage.filter(
+      (o) => o.Kind === group && [o.ID, o.Title, o.Milestone, o.Family, ...o.Criteria].some(matches),
+    )
+    if (!entries.length) node('p', 'No matching coverage rows.', reader)
+    for (const o of entries) {
+      const line = node('div', '', reader)
+      line.className = 'reading'
+      link(o.ID + ' · ' + o.Title, { item: o.ID }, line)
+      node('small', o.Milestone || 'Donor preservation', line)
+    }
+    return
+  }
+  link('← Filtered results', { item: group }, reader)
+  const box = node('article', '', reader)
+  node('h2', row.Kind + ' · ' + row.ID + ' ' + row.Milestone + ' ' + row.Family, box)
+  node('h3', row.Title, box)
+  if (row.Kind === 'Scenario') {
+    node(
+      'p',
+      'TypeScript source leads · Inspect these locations as starting points. They do not prove all acceptance conditions or a passing run.',
+      box,
+    )
+    for (const [n, pin] of [guide.FrozenTS, guide.ReviewedTS].entries()) {
+      const line = row.Lines[n]
+      node('h4', n ? 'Reviewed TypeScript' : 'Frozen TypeScript', box)
+      if (!line) {
+        node('p', 'Outside this baseline.', box)
+        continue
+      }
+      node('code', row.Path + ':' + line + ' · ' + pin, box)
+    }
+    const interaction = guide.Protocol.find((x) => x.ID === row.Topic)
+    link(
+      'Related protocol topic · ' + interaction.Title,
+      { view: 'protocol', item: row.Topic + '/Gap', query: '' },
+      box,
+    )
+  }
+  if (row.Kind === 'Capability') {
+    node(
+      'p',
+      'Phase 3 comparison notes · Historical descriptions, without imported test results.',
+      box,
+    ).className = 'meta'
+    for (const [label, pin, v] of [
+      ['Frozen TypeScript', guide.FrozenTS, row.Frozen],
+      ['Reviewed TypeScript', guide.ReviewedTS, row.Reviewed],
+    ]) {
+      node('h4', label + ' · ' + pin.slice(0, 9), box)
+      node('p', v, box)
+    }
+  }
+  node('h4', 'Go acceptance criteria · shared plan rows', box)
+  for (const line of row.Criteria) node('p', line, box)
+  if (row.Flow) {
+    link('Related Go decision · ' + row.Flow, flowURL(row.Flow), box)
+    node('p', 'Partial context only. End-to-end parity remains unverified.', box).className = 'notice'
+  } else node('p', 'Gap · No end-to-end Go evidence mapped to this row.', box).className = 'notice'
+  node('small', 'go-impl/COVERAGE_PLAN.md · ' + guide.Go, box)
+}
+function comparisons() {
+  node('h3', 'Private derivation expectations', reader)
+  node(
+    'p',
+    'Pinned fixture · Go, frozen TypeScript and reviewed TypeScript evaluate the same inputs. These are expected results, separate from actual runs and from proposal intake.',
+    reader,
+  )
+  const select = node('select', '', reader)
+  select.setAttribute('aria-label', 'Derivation example')
+  for (const c of guide.Comparisons.cases) node('option', c.name, select).value = c.name
+  const c = guide.Comparisons.cases.find((c) => c.name === query) || guide.Comparisons.cases[0]
+  select.value = c.name
+  select.onchange = () => jump({ query: select.value })
+  const box = node('article', '', reader)
+  node('p', 'Proposal · ' + list(c.proposal ?? null, 'Omitted'), box)
+  node('p', 'Ceiling · ' + list(c.ceiling), box)
+  const value = (x) => (Array.isArray(x) ? list(x) : x)
+  for (const [label, pin, result, intake] of [
+    ['Frozen TS', guide.FrozenTS, c.frozen, c.frozenIntakeError],
+    ['Reviewed TS', guide.ReviewedTS, c.current, c.currentIntakeError],
+    ['Go', guide.Go, c.goError || c.go],
+  ]) {
+    node('h4', label + ' · ' + pin.slice(0, 9), box)
+    node('p', 'Derivation · ' + value(result), box)
+    if (intake) node('p', 'Separate intake error · ' + intake, box)
+  }
+  for (const key of new Set([...(c.proposal || []), ...c.ceiling])) {
+    const d = node('details', '', box)
+    node('summary', key, d)
+    node('pre', JSON.stringify(guide.Comparisons.entries[key], null, 2), d)
+  }
+  observed(box, 'TestDerivationInterop/' + c.name, 'go-impl/kernel/derivation_interop_test.go')
+  link(
+    'Read TestDerivationInterop',
+    {
+      view: 'architecture',
+      item: 'go-impl/kernel/derivation_interop_test.go',
+      query: 'TestDerivationInterop',
+    },
+    box,
+  )
+}
+
+function observed(box, name, file) {
+  const path = file || guide.Sources[name.split('/')[0]].Path
+  const key =
+    path.slice(0, path.lastIndexOf('/')).replace(/^go-impl/, 'mission-bound-authorization') + '::' + name
+  const status = guide.Stale
+    ? 'Stale receipt'
+    : guide.Run?.Tests[key]?.toUpperCase() || 'No recorded result'
+  link(status + ' · ' + name, { view: 'runs', item: '', query: key }, box)
+}
+function showRuns() {
+  node('h1', 'Go test runs', reader)
+  const r = guide.Run
+  if (!r)
+    return node(
+      'p',
+      'No run data embedded. Build with go run . -observe to record both Go modules.',
+      reader,
+    )
+  if (guide.Stale)
+    node(
+      'p',
+      'Stale receipt. The revision, source tree, toolchain or command differs. Results are withheld until you rerun go run . -observe.',
+      reader,
+    ).className = 'notice'
+  node('p', 'Local observation · ' + r.Started + ' · ' + r.Toolchain, reader)
+  node('p', 'Go revision · ' + r.Revision + ' · Tree · ' + r.Tree, reader)
+  node('pre', r.Command, reader)
+  if (guide.Stale) return
+  node(
+    'p',
+    'Main module · ' +
+      r.Modules['.'].toUpperCase() +
+      ' / SQLite · ' +
+      r.Modules['issuer/sqlite'].toUpperCase(),
+    reader,
+  )
+  node(
+    'p',
+    'Each row records one named Go test or subtest. Parent tests count separately. A pass applies only to its assertions. These runs do not establish end-to-end conformance or execute TypeScript.',
+    reader,
+  )
+  const form = node('form', '', reader)
+  form.className = 'controls'
+  const input = node('input', '', form)
+  input.type = 'search'
+  input.placeholder = 'Package or test'
+  input.value = query
+  input.setAttribute('aria-label', 'Filter tests')
+  node('button', 'Filter', form)
+  form.onsubmit = (e) => {
+    e.preventDefault()
+    jump({ query: input.value.trim(), item: '' })
+  }
+  link('Reset', { query: '', item: '' }, form)
+  const entries = Object.entries(r.Tests).filter(([id]) =>
+    query.includes('::') ? id === query : matches(id),
+  )
+  const nav = node('nav', '', reader)
+  nav.className = 'rail'
+  for (const status of ['', 'fail', 'skip', 'pass']) {
+    const a = link(
+      (status.toUpperCase() || 'All') + ' · ' + entries.filter(([, v]) => !status || status === v).length,
+      { item: status },
+      nav,
+    )
+    if (status === item) a.setAttribute('aria-current', 'page')
+  }
+  let last, group
+  for (const [id, v] of entries) {
+    if (item && v !== item) continue
+    const [pkg, test] = id.split('::')
+    if (pkg !== last) {
+      last = pkg
+      group = node('section', '', reader)
+      node('h3', pkg, group)
+    }
+    const row = node('div', '', group)
+    row.className = 'reading'
+    const top = test.split('/')[0]
+    const file = guide.Files.find(
+      (f) =>
+        f.Path.endsWith('_test.go') &&
+        f.Path.slice(0, f.Path.lastIndexOf('/')) ===
+          pkg.replace('mission-bound-authorization', 'go-impl') &&
+        Object.hasOwn(f.Names, top),
+    )
+    if (file) link(test, { view: 'architecture', item: file.Path, query: top }, row)
+    else node('span', test, row)
+    node('small', v.toUpperCase(), row)
+  }
+  if (!last) node('p', 'No matching results.', reader)
+}

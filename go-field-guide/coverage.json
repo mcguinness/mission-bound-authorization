@@ -1,0 +1,1641 @@
+[
+  {
+    "ID": "A01",
+    "Kind": "Capability",
+    "Title": "Strict submission, exact targets and pending intake",
+    "Milestone": "M3",
+    "Family": "F03",
+    "Frozen": "Closed Mission envelope, strict intent and separate RAR proposal, and exact target membership. Intake distinguishes omission from an empty proposal.",
+    "Reviewed": "Bounded intake adds carrier and error-precedence checks, registered types and standalone advertised schemas. The separate shared regional fixture executed against U only.",
+    "Flow": "submission/accept"
+  },
+  {
+    "ID": "A02",
+    "Kind": "Capability",
+    "Title": "Authority derivation and independent containment",
+    "Milestone": "M2",
+    "Family": "F02",
+    "Frozen": "Derives action and constraint subsets from trusted ceilings and retains per-entry capability binding and source rules.",
+    "Reviewed": "Mixed source ceilings select rules per entry. Shipped controls add prefix, qualified narrowing, strict URI and unknown-member handling, independently from callable transformations.",
+    "Flow": "authority/amount"
+  },
+  {
+    "ID": "A03",
+    "Kind": "Capability",
+    "Title": "Approver identity, session and entitlement",
+    "Milestone": "M5",
+    "Family": "F05",
+    "Frozen": "Trusted headless credential and active interaction, directional entitlement, requested ACR and authentication age govern approval independently of the subject.",
+    "Reviewed": "Approver login RP and session handling are separate from agents. Current mounts also validate workload and organizational principal and subject credential classes.",
+    "Flow": "approval/entitlement"
+  },
+  {
+    "ID": "A04",
+    "Kind": "Capability",
+    "Title": "Direct approval rendering and material change",
+    "Milestone": "M5",
+    "Family": "F05",
+    "Frozen": "Direct approval displays requested and derived authority and binds approved context to a decision.",
+    "Reviewed": "Latest render revision binds the deciding principal, effective expiry, candidate and verified facts; material change forces renewed review. Current authentication floor covers consumption bounds.",
+    "Flow": "approval/authenticate"
+  },
+  {
+    "ID": "A05",
+    "Kind": "Capability",
+    "Title": "Approval commit, code coupling and event identity",
+    "Milestone": "M5",
+    "Family": "F05",
+    "Frozen": "Direct consent binds a provider authorization code to the approving interaction. Frozen creates the Mission and completes the interaction in sequential operations.",
+    "Reviewed": "Approval holds couple Mission creation and provider code settlement; approval event identity has an independent retention floor and cannot be inferred from correlation IDs.",
+    "Flow": "storage/insert"
+  },
+  {
+    "ID": "A06",
+    "Kind": "Capability",
+    "Title": "Trusted authority source and eligibility provenance",
+    "Milestone": "M5",
+    "Family": "F05",
+    "Frozen": "Issuer-controlled source catalog, principal constraints, consent and activation policy bound ceiling and issuer rights.",
+    "Reviewed": "Current source bindings, retained eligibility and historical roots are explicit. Unknown source values remain opaque until an operation requires their semantics. Dependency reconciliation has bounded freshness.",
+    "Flow": ""
+  },
+  {
+    "ID": "A07",
+    "Kind": "Capability",
+    "Title": "Record anchors, direct basis and opaque provenance",
+    "Milestone": "M1/M5",
+    "Family": "F01/F05",
+    "Frozen": "Record and commitment parsing required explicit core hashes; direct creation inherited a narrower recognized shape.",
+    "Reviewed": "Resolves omitted anchors on authoritative inputs, checks recorded values, and preserves opaque fields without authority. Optional implied direct members must agree, direct adjudication is human or absent, created_at is atomic creation time.",
+    "Flow": "commitments/compute"
+  },
+  {
+    "ID": "A08",
+    "Kind": "Capability",
+    "Title": "Catalog status and capability disclosures",
+    "Milestone": "M4/M7",
+    "Family": "F04/F07",
+    "Frozen": "Mission-derived service catalog and trusted capability resolver are shipped; metadata advertises service discovery.",
+    "Reviewed": "Current switches conditionally publish introspection, revocation propagation and derivation limits. Descriptor bindings and optional render disclosures fail closed; an off switch leaves a committed finite bound intact.",
+    "Flow": ""
+  },
+  {
+    "ID": "A09",
+    "Kind": "Capability",
+    "Title": "Owned snapshots, lifecycle transitions and storage",
+    "Milestone": "M6",
+    "Family": "F06",
+    "Frozen": "Issuer tracks IDs, lifecycle state, version, expiry, suspension and terminal markers with conditional storage.",
+    "Reviewed": "Termination records, release ordering, recovery and replay become durable. D1006 retires legacy consumer state reinterpretation; issuer store can upgrade older records. Unknown reasons remain representable.",
+    "Flow": "lifecycle/apply"
+  },
+  {
+    "ID": "A10",
+    "Kind": "Capability",
+    "Title": "Authenticated lifecycle endpoint, scheduling and idempotent retry",
+    "Milestone": "M6",
+    "Family": "F06",
+    "Frozen": "Lifecycle state and idempotency helpers exist; current lifecycle endpoint, explicit schedules and named external witness are absent.",
+    "Reviewed": "Authenticated lifecycle request forms, nonce and operation class restrictions, scheduled transitions, atomic write and retransmit, external recovery witness and recovery 503.",
+    "Flow": ""
+  },
+  {
+    "ID": "A11",
+    "Kind": "Capability",
+    "Title": "OAuth provider, callers, proof and governed-resource gates",
+    "Milestone": "M7",
+    "Family": "F07",
+    "Frozen": "Real oidc-provider integration serves PAR, authorization-code, refresh, exchange, DPoP, RAR and introspection.",
+    "Reviewed": "Governed-resource exclusion and client omission refusal, audience separation, proof classes and custom transport hooks cover later profiles. Provider package internals and its in-memory models are TS-specific.",
+    "Flow": ""
+  },
+  {
+    "ID": "A12",
+    "Kind": "Capability",
+    "Title": "Token carriage, original audiences and issuance release",
+    "Milestone": "M7",
+    "Family": "F07",
+    "Frozen": "Assurance-gated subset carriage, projected effective set, RAR and scope, token issuance records and mission-bound grants.",
+    "Reviewed": "Original approved audiences survive derivation; qualified narrowing and mixed per-entry scope/RAR projections remain within approved carriage. Release fence rechecks due lifecycle state, issuance reservations and audience.",
+    "Flow": ""
+  },
+  {
+    "ID": "A13",
+    "Kind": "Capability",
+    "Title": "Introspection and signed Mission Status disclosure",
+    "Milestone": "M7/M9",
+    "Family": "F07/F12",
+    "Frozen": "Introspection is state-aware; status-list storage exists and there are frozen suspension projection tests.",
+    "Reviewed": "Dedicated disclosure authorization, owner-scoped reads, protected joins, minimal markers, nonce and rate bounds, freshness ceiling and conditional introspection advertisement.",
+    "Flow": ""
+  },
+  {
+    "ID": "A14",
+    "Kind": "Capability",
+    "Title": "AROP reevaluation and DTR token workflow",
+    "Milestone": "M7/M9",
+    "Family": "F10",
+    "Frozen": "AROP DTR token stays a subset of active Mission and originating request and preserves its Mission reference. Expansion is separate under D42.",
+    "Reviewed": "Current requires subset before beginning deferral, makes inactive branches explicit, locally binds the reevaluated context and persists guarded workflow state.",
+    "Flow": ""
+  },
+  {
+    "ID": "A15",
+    "Kind": "Capability",
+    "Title": "Transaction challenge and workflow tokens",
+    "Milestone": "M7/M9",
+    "Family": "F10",
+    "Frozen": "Transaction Challenge binds a single-use token to a specific transaction and enforces a workflow store.",
+    "Reviewed": "Current transaction authorization pins issuer namespace, retains workflow state and approval material and uses the same protected Mission gate at release.",
+    "Flow": ""
+  },
+  {
+    "ID": "A16",
+    "Kind": "Capability",
+    "Title": "Child and asynchronous delegation",
+    "Milestone": "M9",
+    "Family": "F11",
+    "Frozen": "Delegation matching, family accounting and child derivation with attenuation are shipped, including asynchronous delegation.",
+    "Reviewed": "Current child and async endpoints handle eligibility provenance, retained per-child figures, derivation reservations, restart accounting, strict exchange and grandfathered finite bounds.",
+    "Flow": ""
+  },
+  {
+    "ID": "A17",
+    "Kind": "Capability",
+    "Title": "Containment, outbox and revocation propagation",
+    "Milestone": "M9",
+    "Family": "F12",
+    "Frozen": "Containment and suspension dependence, signals fanout, lifecycle outbox and control-plane faults are covered.",
+    "Reviewed": "Current supports declared dependencies, conditional revocation switch, scheduled active checks, overlapping emissions and consumer freshness/commit-order behavior.",
+    "Flow": ""
+  },
+  {
+    "ID": "A18",
+    "Kind": "Capability",
+    "Title": "Cross-domain ID-JAG and continuation",
+    "Milestone": "M9",
+    "Family": "F13",
+    "Frozen": "Cross-domain audience-scoped ID-JAG trust and continuation assertions with retained chain state are exercised.",
+    "Reviewed": "Current supports separate destination client, conveyed delegation, proof and subject credential classes, restart durability and qualified narrowing.",
+    "Flow": ""
+  },
+  {
+    "ID": "A19",
+    "Kind": "Capability",
+    "Title": "Cross-organization chains, holder mint and offline verification",
+    "Milestone": "M9",
+    "Family": "F13",
+    "Frozen": "Cross-org delegation and continuation grant exist with policy and chain checks.",
+    "Reviewed": "Current has mapped roots, checked holder-side mint, selected attenuation and explicit continuation/gating. Bound types and signer purpose must survive mapping.",
+    "Flow": ""
+  },
+  {
+    "ID": "A20",
+    "Kind": "Capability",
+    "Title": "Issuer evidence, Discharge and work products",
+    "Milestone": "M9",
+    "Family": "F14",
+    "Frozen": "Issuer evidence, discharge pinning and work-product release/incident flows exist.",
+    "Reviewed": "Current adds discharge selector retention and carryover nonrestoration. Base work-products files and witnesses include unchanged paths.",
+    "Flow": ""
+  },
+  {
+    "ID": "A21",
+    "Kind": "Capability",
+    "Title": "Request provenance acceptance and replay",
+    "Milestone": "M3/M9",
+    "Family": "F03/F14",
+    "Frozen": "Submission envelope can reject or verify configured evidence; AS-native request provenance and its durable replay/acceptance protocol are absent.",
+    "Reviewed": "Current adds registered exact-JSON assertion verification, bounded work, intended-AS checks, atomic replay acceptance, resume/retry semantics and durable restart handling, including withdrawing accepted type.",
+    "Flow": ""
+  },
+  {
+    "ID": "A22",
+    "Kind": "Capability",
+    "Title": "Expansion, successor activation and Carryover",
+    "Milestone": "M9",
+    "Family": "F15",
+    "Frozen": "Separate expansion activates successor and supersedes predecessor after fresh approval. No current carryover manifest or full deferral render surface.",
+    "Reviewed": "Current renders and retains a carryover manifest; applies restoration and discharge constraints, deferral decision binding, end-to-end rate controls and restart remediation.",
+    "Flow": ""
+  },
+  {
+    "ID": "A23",
+    "Kind": "Capability",
+    "Title": "Template consent, durable dispatch and handoff",
+    "Milestone": "M5/M9",
+    "Family": "F15",
+    "Frozen": "Template store and dispatch are shipped with a bounded policy and no per-dispatch human approval.",
+    "Reviewed": "Current adds consent render binding, current policy rechecks, Dispatch Handoff, proof by established DPoP key, retained policy figures and release settlement across faults/restart.",
+    "Flow": ""
+  },
+  {
+    "ID": "A24",
+    "Kind": "Capability",
+    "Title": "Historical signing keys, role isolation and rotation",
+    "Milestone": "M7/M9",
+    "Family": "F07/F14",
+    "Frozen": "Issuer and profile-specific signing exist in the shared TS provider construction; role-scoped persistent ring and explicit historical surface absent.",
+    "Reviewed": "Current persistent rings, role generations, verify-only retired keys, separate historical endpoint and atomic binding files with rotation/write-failure witnesses.",
+    "Flow": ""
+  },
+  {
+    "ID": "A25",
+    "Kind": "Capability",
+    "Title": "Opt-in governed policy, standing attribution and activation snapshots",
+    "Milestone": "M5/M9",
+    "Family": "F05/F15",
+    "Frozen": "No current governed-policy basis builder or portable approval-governance record suite.",
+    "Reviewed": "Current records policy and accountable approval, pins activation snapshots, retains direct/template/drawdown evidence, and requires accurate standing-consent attribution and per-child commitment.",
+    "Flow": ""
+  },
+  {
+    "ID": "A26",
+    "Kind": "Capability",
+    "Title": "Progressive encounters, drawdown and commitment preservation",
+    "Milestone": "M9",
+    "Family": "F15",
+    "Frozen": "Separate Expansion and Templates are shipped; progressive encounters and ceiling drawdown are absent.",
+    "Reviewed": "Current progressive offer, consent and drawdown use a pinned policy and propagate retained per-child, resource contract and audience commitments. Restart remediation and floor agreement are covered.",
+    "Flow": ""
+  },
+  {
+    "ID": "A27",
+    "Kind": "Capability",
+    "Title": "Standing payment, budget exposure and consumption bounds",
+    "Milestone": "M5/M8/M9",
+    "Family": "F15",
+    "Frozen": "Amount-bearing Resource Access and template checks exist; no current standing payment template data or metered dispatch and consumption-bound floor.",
+    "Reviewed": "Current standing payment validates budget/currency and retained floor, displays monitored counter exposure and supports bounded token batching. Budget meter stays separately configured.",
+    "Flow": ""
+  },
+  {
+    "ID": "A28",
+    "Kind": "Capability",
+    "Title": "Device authorization, cancellation and throttling",
+    "Milestone": "M7/M10",
+    "Family": "F07/F17",
+    "Frozen": "Base provider and direct authorization are shipped; current device authorization adapter and terminal cancellation handling are absent.",
+    "Reviewed": "Device intake and separately bound approval page, normalized user code, throttled verification, and terminal cancellation that survives every writer.",
+    "Flow": ""
+  },
+  {
+    "ID": "A29",
+    "Kind": "Capability",
+    "Title": "Deferred direct approval and code redemption",
+    "Milestone": "M5/M7",
+    "Family": "F05/F07",
+    "Frozen": "Direct approval and AROP deferred token exist as separate flows; direct Mission Approval Deferral profile absent.",
+    "Reviewed": "Current explicit deferral keeps independent authorization code, authenticated poll and expiry, preserves evidence, and cancels on revocation.",
+    "Flow": ""
+  },
+  {
+    "ID": "A30",
+    "Kind": "Capability",
+    "Title": "Join Assertions and protected verification evidence",
+    "Milestone": "M9",
+    "Family": "F14",
+    "Frozen": "No current Join Assertion endpoint or retained evidence store; ordinary issuer evidence leaves identity join to consumers.",
+    "Reviewed": "Current enrollee service restricts visibility and retains Join Assertion evidence through its audit horizon.",
+    "Flow": ""
+  },
+  {
+    "ID": "A31",
+    "Kind": "Capability",
+    "Title": "Provider composition, launch configuration and service telemetry",
+    "Milestone": "M10",
+    "Family": "F18",
+    "Frozen": "Service assembly, package wiring, startup configuration and trace witness exist.",
+    "Reviewed": "Current assembly owns independently scoped issuers, optional capabilities, provenance stores, rotations and startup remediation; server/build files retain TS-specific wiring.",
+    "Flow": ""
+  },
+  {
+    "ID": "A32",
+    "Kind": "Capability",
+    "Title": "Actor profile and instance assertions",
+    "Milestone": "M7/M9",
+    "Family": "F07/F11",
+    "Frozen": "Base normalized actor chain and instance assertion patterns ship, with local presenter and delegation rules.",
+    "Reviewed": "Current delegated handlers and continuation surfaces specialize actor eligibility, customer credential class and audience handling; instance-assertion helper retains legacy path.",
+    "Flow": ""
+  },
+  {
+    "ID": "A33",
+    "Kind": "Capability",
+    "Title": "Resource contract references and operation profiles",
+    "Milestone": "M7/M9",
+    "Family": "F02/F07/F15",
+    "Frozen": "Operation profile and capability bindings exist with basic derivation checks.",
+    "Reviewed": "Current resource contract construction attaches registered required references for built-ins, preserves them through successors and dispatch, honors configured cutover and omits invented references for deployment-defined entries.",
+    "Flow": ""
+  },
+  {
+    "ID": "A34",
+    "Kind": "Capability",
+    "Title": "Creation request identity and deferred retry",
+    "Milestone": "M9",
+    "Family": "F15",
+    "Frozen": "Creation request identifiers already scope durable deduplication to authenticated client and operation across child, async delegation and expansion.",
+    "Reviewed": "Live deferred expansion holds its request key beyond the replay horizon, including upgraded stores. Child, async-family and successor creation use one semantic operation fingerprint and durable result.",
+    "Flow": ""
+  },
+  {
+    "ID": "K01",
+    "Kind": "Capability",
+    "Title": "Strict JSON, canonicalization and foundational commitments",
+    "Milestone": "M1",
+    "Family": "F01",
+    "Frozen": "Strict JSON at admission, RFC 8785 bytes and issuer/domain-separated Intent, Authority Set and proposal anchors.",
+    "Reviewed": "Own data members include __proto__; JCS refuses lone surrogates. Standalone core fixture establishes anchor compatibility outside the reference runtime.",
+    "Flow": "foundations/decode"
+  },
+  {
+    "ID": "K02",
+    "Kind": "Capability",
+    "Title": "Approval and companion commitment domains",
+    "Milestone": "M5",
+    "Family": "F05",
+    "Frozen": "Approval Context and Submission Evidence separately committed; approval context excludes uncommitted inputs.",
+    "Reviewed": "Standing consent references carry activation/approval policy digests; entry commitments and governed approval basis have separate domains, with updated Approval Context vectors.",
+    "Flow": ""
+  },
+  {
+    "ID": "K03",
+    "Kind": "Capability",
+    "Title": "Capability binding identity and committed source definitions",
+    "Milestone": "M2",
+    "Family": "F02",
+    "Frozen": "Canonical tool-definition and retrieved catalog digests, normalized source identity, uniqueness and binding to approved actions.",
+    "Reviewed": "Core helper itself is blob-stable; current derivation and use check retained contract and actual target separately from the capability source.",
+    "Flow": ""
+  },
+  {
+    "ID": "K04",
+    "Kind": "Capability",
+    "Title": "Resource Access entry and independent subset relation",
+    "Milestone": "M2",
+    "Family": "F02",
+    "Frozen": "Literal action and resource semantics with exact bounds, subset comparison and capability-source handling.",
+    "Reviewed": "Closed entry, action and delegation-member checks, valid prefix containment, contract reference checks and complete validation of both operands before narrowing.",
+    "Flow": "authority/check"
+  },
+  {
+    "ID": "K05",
+    "Kind": "Capability",
+    "Title": "Exact money and bounded constraint evaluation",
+    "Milestone": "M2",
+    "Family": "F02",
+    "Frozen": "Exact decimal amounts, action/vendor narrowing and cent-sensitive comparisons.",
+    "Reviewed": "Additional Common Constraints include tenant, recipient_domain, time window, resource issued bounds, classification and tools, with structural DNS A-labels, no :60, and refusal if operands or required facts are invalid.",
+    "Flow": "authority/amount"
+  },
+  {
+    "ID": "K06",
+    "Kind": "Capability",
+    "Title": "URI validation, matching and operation-target establishment",
+    "Milestone": "M8",
+    "Family": "F09",
+    "Frozen": "No standalone operation-target package surface; entry checks used exact audience/resource assumptions.",
+    "Reviewed": "One absolute URI grammar; HTTP(S) entry userinfo refuses; prefix containment uses normalized path-segment boundaries. PEP establishes the released target from the contract argument with ambiguity and invalid input refused.",
+    "Flow": ""
+  },
+  {
+    "ID": "K07",
+    "Kind": "Capability",
+    "Title": "Declared narrowing and deployment-defined transformation gates",
+    "Milestone": "M2",
+    "Family": "F02",
+    "Frozen": "No qualified narrowing declaration or per-entry-type transformation catalogue.",
+    "Reviewed": "A qualified, resolvable narrowing declaration governs applicability; without it compare exact JCS bytes without normalization. Deployment-defined entries can pass unchanged; delegation and scope projection have separate declared gates.",
+    "Flow": "authority/policy"
+  },
+  {
+    "ID": "K08",
+    "Kind": "Capability",
+    "Title": "Resource contract version and evaluation context",
+    "Milestone": "M8",
+    "Family": "F09",
+    "Frozen": "No standalone contract references or evaluation-context descriptor binding.",
+    "Reviewed": "Current contract selection is resource-bound; superseded versions survive within retention and retired versions refuse. Released context follows the resolved contract and checks declared descriptors.",
+    "Flow": ""
+  },
+  {
+    "ID": "K09",
+    "Kind": "Capability",
+    "Title": "Reference composition and policy loaders",
+    "Milestone": "M10",
+    "Family": "F18",
+    "Frozen": "Demo topology, payment actions, vendors, actors, catalog, policies and development seed clients.",
+    "Reviewed": "Adds role-pinned issuer keys, contract-bound scope mappings, own-member maps, dependency sources, progressive drawdown, governed/standing policies, signal agreements and store topology. Each is composition data.",
+    "Flow": ""
+  },
+  {
+    "ID": "K10",
+    "Kind": "Capability",
+    "Title": "Per-audience scope projection and retained mappings",
+    "Milestone": "M7",
+    "Family": "F07",
+    "Frozen": "No standalone projection package or mixed-mode definition in frozen core.",
+    "Reviewed": "Projection is per audience, safely handles exact/prefix resource mappings and OIDC scopes, validates plain-resource eligibility, supports RAR, scope-only and mixed audiences, and refuses delegated routing, unsupported constraints or widening on stale mappings.",
+    "Flow": ""
+  },
+  {
+    "ID": "K11",
+    "Kind": "Capability",
+    "Title": "Token profile and confirmation claims",
+    "Milestone": "M7",
+    "Family": "F07",
+    "Frozen": "Token issuance helpers and confirmation checks lived at calling surfaces; no shared profile reader.",
+    "Reviewed": "Common Mission access profile and strict confirmation parser bind supported credential shapes. Dispatched instance tokens require cnf.",
+    "Flow": ""
+  },
+  {
+    "ID": "K12",
+    "Kind": "Capability",
+    "Title": "DPoP time window and replay cache pressure",
+    "Milestone": "M7",
+    "Family": "F07",
+    "Frozen": "Replay cache and per-verifier proof checking.",
+    "Reviewed": "One asymmetric inclusive millisecond window; live jti stays through its final acceptable instant, no live eviction at capacity, retryable refusal, and deferred proof verification precedes consumption.",
+    "Flow": ""
+  },
+  {
+    "ID": "K13",
+    "Kind": "Capability",
+    "Title": "Issuer key roles, history and refresh",
+    "Milestone": "M7",
+    "Family": "F07",
+    "Frozen": "No standalone issuer key role/cache package.",
+    "Reviewed": "IssuerKeys supports role-local pinned thumbprints/algorithms, bounded freshness from request/response age, trust reload, historical resolution and verifies-only JWK operations.",
+    "Flow": ""
+  },
+  {
+    "ID": "K14",
+    "Kind": "Capability",
+    "Title": "Credential authority and actual enforcement facts",
+    "Milestone": "M8",
+    "Family": "F08",
+    "Frozen": "No shared bound credential-authority object.",
+    "Reviewed": "Strict credential authority separates PEP-established facts from PDP-held conditions; constraints and discharge use the relevant entry/source state. Context uses matched operation target.",
+    "Flow": ""
+  },
+  {
+    "ID": "K15",
+    "Kind": "Capability",
+    "Title": "Lifecycle DTO, termination evidence and retired-state behavior",
+    "Milestone": "M6",
+    "Family": "F06",
+    "Frozen": "Legacy lifecycle values with earlier observed-state semantics.",
+    "Reviewed": "Active, suspended and terminated with typed termination facts; preserve legacy facts without invented terminated_at. Issuer store may upgrade historical data; consumer interprets the reported retired state.",
+    "Flow": "storage/recover"
+  },
+  {
+    "ID": "K16",
+    "Kind": "Capability",
+    "Title": "Propagated reference and bounded work-item identity",
+    "Milestone": "M8",
+    "Family": "F16",
+    "Frozen": "Mission reference parsing and reconciliation existed for agent-mediated presentations.",
+    "Reviewed": "Read header and MCP _meta consistently; work_item_issuer and work_item are paired strings, and conflicting carriers refuse.",
+    "Flow": ""
+  },
+  {
+    "ID": "K17",
+    "Kind": "Capability",
+    "Title": "Actor chain and delegated identity",
+    "Milestone": "M9",
+    "Family": "F11",
+    "Frozen": "Actor chain constructors, normalization, viewer consistency, depth limits and flattening vectors.",
+    "Reviewed": "Every hop must be an object; only an absent act ends the chain.",
+    "Flow": ""
+  },
+  {
+    "ID": "K18",
+    "Kind": "Capability",
+    "Title": "Cross-org presentation and local principal mapping",
+    "Milestone": "M9",
+    "Family": "F13",
+    "Frozen": "Local approved-set anchor verification, principal mapping and source presentation helpers.",
+    "Reviewed": "Constrain proof-bound AAT -02 presentations at each hop and project both constraint layers. Co-resolved mapping summary uses the oldest observation.",
+    "Flow": ""
+  },
+  {
+    "ID": "K19",
+    "Kind": "Capability",
+    "Title": "Transaction authorization and stable idempotency scope",
+    "Milestone": "M8",
+    "Family": "F09",
+    "Frozen": "Transaction challenge/token helpers, invariant and authorization-details equality.",
+    "Reviewed": "Fixed-member idempotency scope keys on the stable actor; an instance-profiled leaf cannot split the domain; workflow lease, permit and downstream release use these boundaries.",
+    "Flow": ""
+  },
+  {
+    "ID": "K20",
+    "Kind": "Capability",
+    "Title": "AAT substrate verification and published vector corpus",
+    "Milestone": "M9",
+    "Family": "F11",
+    "Frozen": "Frozen attenuation used AAT -01 helpers; no standalone -02 substrate verifier or -02 vector corpus.",
+    "Reviewed": "AAT -02 parsing/JWS/chain/constraints, trusted anchor, holder presentation and atomic replay admission. Retires unused -01 helpers. 229 published vectors plus project-specific algorithm and trust cases.",
+    "Flow": ""
+  },
+  {
+    "ID": "K21",
+    "Kind": "Capability",
+    "Title": "Mission AAT ceiling and delegation profile",
+    "Milestone": "M9",
+    "Family": "F11",
+    "Frozen": "Frozen typed tool attenuation mapping and nesting in the -01 profile.",
+    "Reviewed": "Mint a -02 cnf.jwk root, map tools and mission_constraints, retain requested narrowing, verify independent authority layers and offline children.",
+    "Flow": ""
+  },
+  {
+    "ID": "K22",
+    "Kind": "Capability",
+    "Title": "Declared authority invalidation and release-time recheck",
+    "Milestone": "M8",
+    "Family": "F08",
+    "Frozen": "No standalone declaration, resolver or bounded invalidation observation.",
+    "Reviewed": "Declare authority dependencies and route policy, classify the same facts in direct/reconciliation paths, record invalidation separately from unresolved or stale observations, and honor lifecycle-only lag limits.",
+    "Flow": ""
+  },
+  {
+    "ID": "K23",
+    "Kind": "Capability",
+    "Title": "Containment selection and prefix overlap",
+    "Milestone": "M9",
+    "Family": "F12",
+    "Frozen": "Containment operated on exact pairing in the wider reference; standalone selector overlap absent.",
+    "Reviewed": "Containment selects entries by resource and scope overlap, including explicit prefix; undeclared authority_changed streams pause rather than subtly renumbering commits.",
+    "Flow": ""
+  },
+  {
+    "ID": "K24",
+    "Kind": "Capability",
+    "Title": "SQLite store durability and transactional boundaries",
+    "Milestone": "M6",
+    "Family": "F06",
+    "Frozen": "Shared SQLite store, transaction helper, redemption primitive and serialization tests.",
+    "Reviewed": "Private durable file ownership, explicit shared initialization, WAL and synchronous FULL on opens, commit guards, post-commit callbacks and durability tests. Scope bindings, claims and evidence have distinct ownership requirements.",
+    "Flow": ""
+  },
+  {
+    "ID": "K25",
+    "Kind": "Capability",
+    "Title": "Request signatures, HTTP framing and AAuth replay",
+    "Milestone": "M9",
+    "Family": "F13",
+    "Frozen": "No AAuth wire package.",
+    "Reviewed": "AAuth -11 typed HTTP message signatures, structured fields and content digest; supported algorithms and schemes, exact request path, framing checks and replay admission.",
+    "Flow": ""
+  },
+  {
+    "ID": "K26",
+    "Kind": "Capability",
+    "Title": "AAuth issuer discovery and outbound key resolution",
+    "Milestone": "M9",
+    "Family": "F13",
+    "Frozen": "No AAuth typed tokens or outbound key lookup.",
+    "Reviewed": "Typed issuer/profile tokens, pre-fetch nbf refusal, registered jwks_uri support, issuer-wide refresh floor and bounded/shared fetch. Default egress admits checked addresses and pins the connection.",
+    "Flow": ""
+  },
+  {
+    "ID": "K27",
+    "Kind": "Capability",
+    "Title": "Signal lifecycle facts, scheduling and correlated events",
+    "Milestone": "M9",
+    "Family": "F12",
+    "Frozen": "Signed lifecycle and authority events, discharge/suspend/lift and receiver basics.",
+    "Reviewed": "Signed SET preserves commit timestamp and orders by version, not iat. Suspension schedules, carryover correlation and stored historic termination facts cross the delivery boundary.",
+    "Flow": ""
+  },
+  {
+    "ID": "K28",
+    "Kind": "Capability",
+    "Title": "Signal receiver freshness, durable recovery and historical keys",
+    "Milestone": "M9",
+    "Family": "F12",
+    "Frozen": "Basic receiver cached state and delivery/event order support.",
+    "Reviewed": "Durable witness detects restore, refuses unwitnessed opens and admits one writer. Version gaps latch rematerialization; Status resync uses historical-aware keys and can observe fresh state without clearing reliance prematurely.",
+    "Flow": ""
+  },
+  {
+    "ID": "K29",
+    "Kind": "Capability",
+    "Title": "Signal delivery liveness, withheld authority and stream agreement",
+    "Milestone": "M9",
+    "Family": "F12",
+    "Frozen": "Durable delivery and authority change events existed before stream liveness features.",
+    "Reviewed": "Stream agreement binds stream/subscription/identity; hold lifecycle and verification deliveries in order, pause undeclared narrowing, resume only within configured liveness policy, and make receiver lease respect event and stream expiry.",
+    "Flow": ""
+  },
+  {
+    "ID": "K30",
+    "Kind": "Capability",
+    "Title": "Operation phases, reversibility and orchestration decisions",
+    "Milestone": "M9",
+    "Family": "F15",
+    "Frozen": "Authority narrowing, unwind planning, in-flight work, compensation, reversibility and evidence readers.",
+    "Reviewed": "Separate compound action phases; committed versus unknown is evidence-based. Every applicable minimum class must be met and high classes are unordered.",
+    "Flow": ""
+  },
+  {
+    "ID": "K31",
+    "Kind": "Capability",
+    "Title": "Originating principal and compromise-boundary evidence",
+    "Milestone": "M9",
+    "Family": "F14",
+    "Frozen": "Pure entitlement/narrowing and compromise-boundary calculation exist.",
+    "Reviewed": "Core files are blob-stable. New context or evidence producers still need to demonstrate a correct authority and principal join.",
+    "Flow": ""
+  },
+  {
+    "ID": "K32",
+    "Kind": "Capability",
+    "Title": "Request provenance capture, digest, signing and privacy",
+    "Milestone": "M9",
+    "Family": "F14",
+    "Frozen": "No standalone Request Provenance producer package.",
+    "Reviewed": "Capture checked presenter and original Intent; bind the request digest and selected signer. Refuse injected shaping evidence and unknown capture; privacy and assertion vectors exercise separate inputs. Trust configuration and push intake exist without broad activation.",
+    "Flow": ""
+  },
+  {
+    "ID": "K33",
+    "Kind": "Capability",
+    "Title": "AAuth workflow and fault injection testkit",
+    "Milestone": "M9",
+    "Family": "F13",
+    "Frozen": "No AAuth testkit, agent registration stub or three-party runner.",
+    "Reviewed": "Loopback agent/provider harness, issuer metadata stub, approval byte ownership and agent binding, management client and outage switches.",
+    "Flow": ""
+  },
+  {
+    "ID": "K34",
+    "Kind": "Capability",
+    "Title": "Independent Resource Access subset consumer and disagreement vectors",
+    "Milestone": "M11",
+    "Family": "F19",
+    "Frozen": "Reference subset implementation existed without this independent package.",
+    "Reviewed": "Independent parser, matching and subset executor cover DNS/decimal/time/URI semantics, authority declaration and independent fixture execution. Document disagreements instead of teaching one implementation the other's outputs.",
+    "Flow": ""
+  },
+  {
+    "ID": "K35",
+    "Kind": "Capability",
+    "Title": "Telemetry and operator evidence baseline",
+    "Milestone": "M10",
+    "Family": "F18",
+    "Frozen": "Shared structured logging and tracing package for the reference stack.",
+    "Reviewed": "Package stays blob-stable and anchors trace correlation while the calling stack expands.",
+    "Flow": ""
+  },
+  {
+    "ID": "K36",
+    "Kind": "Capability",
+    "Title": "Approval authentication floor and consumption-bound classification",
+    "Milestone": "M5",
+    "Family": "F05",
+    "Frozen": "Authenticated approval and entitlements exist without the shared published class floor.",
+    "Reviewed": "Published floor classifies admitted authority including applicable consumption bounds; fails closed when classification, acceptable ACR or freshness is missing.",
+    "Flow": ""
+  },
+  {
+    "ID": "K37",
+    "Kind": "Capability",
+    "Title": "Core package composition and public API mapping",
+    "Milestone": "M11",
+    "Family": "F19",
+    "Frozen": "Reference exports shared primitives and checks from mission-core.",
+    "Reviewed": "Core grows standalone sets of modules. Preserve their actual behavior and review Go package boundaries, rather than importing a common SDK or conflating helper exposure with a product promise.",
+    "Flow": ""
+  },
+  {
+    "ID": "K38",
+    "Kind": "Capability",
+    "Title": "M3 proposal boundary and exact byte retention",
+    "Milestone": "M3",
+    "Family": "F03",
+    "Frozen": "Shared strict JSON and authority helpers back the provider's proposed-authority admission, with no configured deployment type registration.",
+    "Reviewed": "Closed Resource Access entries, exact Intent membership and optional deployment definitions are wired at the issuer. Capability declarations are per type; transformed authority is a later operation.",
+    "Flow": "submission/read"
+  },
+  {
+    "ID": "K39",
+    "Kind": "Capability",
+    "Title": "Transaction challenge and deferred issuance contract",
+    "Milestone": "M7",
+    "Family": "F10",
+    "Frozen": "Shared Transaction Challenge types, claim prohibitions, approval binding digest, polling error members and equality checks already exist.",
+    "Reviewed": "The shared helper stays blob-stable. At consuming routes current DPoP checks cover stale, capacity and rejected proofs before deferred redemption.",
+    "Flow": ""
+  },
+  {
+    "ID": "T01",
+    "Kind": "Capability",
+    "Title": "Committed policy view and contextual OpenFGA tuples",
+    "Milestone": "M8",
+    "Family": "F08",
+    "Frozen": "Content-addressed Mission policy view and contextual tuples; FGA maintains durable business facts.",
+    "Reviewed": "Recomputes the committed view and selected authority entry, distinguishing approved and effective authority.",
+    "Flow": ""
+  },
+  {
+    "ID": "T02",
+    "Kind": "Capability",
+    "Title": "Independent Resource policy and own-read ceiling",
+    "Milestone": "M8",
+    "Family": "F08",
+    "Frozen": "F checks contextual relationships and each collection member.",
+    "Reviewed": "U adds independently administered Resource policy as third bound, with issuer-qualified principal and client mapping and a narrowly declared own-read ceiling.",
+    "Flow": ""
+  },
+  {
+    "ID": "T03",
+    "Kind": "Capability",
+    "Title": "AuthZEN evaluation, bulk handling and channel",
+    "Milestone": "M8",
+    "Family": "F08",
+    "Frozen": "In-process and remote AuthZEN channels have bounded calls and fail-closed behavior.",
+    "Reviewed": "Adds validation of current AuthZEN members and deadlines across multiple classes.",
+    "Flow": ""
+  },
+  {
+    "ID": "T04",
+    "Kind": "Capability",
+    "Title": "Enforcement scope, action phases and runtime classes",
+    "Milestone": "M8",
+    "Family": "F08",
+    "Frozen": "Published declaration validates mediation perimeter; one action class supplies runtime posture.",
+    "Reviewed": "Declarations establish all applicable classes, phases and execution capabilities, and select tightest bounds. Caller class mismatch refuses before evaluation.",
+    "Flow": ""
+  },
+  {
+    "ID": "T05",
+    "Kind": "Capability",
+    "Title": "Signed Status, freshness and permit deadline",
+    "Milestone": "M8",
+    "Family": "F12",
+    "Frozen": "Local Mission observation and per-class bounds gate stale views and permits.",
+    "Reviewed": "Issuer-discovered signed Status may supply state, expiry and freshness. A common deadline applies state, credential and policy ceilings.",
+    "Flow": ""
+  },
+  {
+    "ID": "T06",
+    "Kind": "Capability",
+    "Title": "Credential, operation target and PDP constraint enforcement",
+    "Milestone": "M8",
+    "Family": "F08",
+    "Frozen": "Checks Mission authority, vendor membership, exact amount and approval or discharge predicates.",
+    "Reviewed": "Resolves retained contracts and Common Constraints, and checks credential authority and operation target without relying on unverified request facts.",
+    "Flow": ""
+  },
+  {
+    "ID": "T07",
+    "Kind": "Capability",
+    "Title": "Versioned contracts, operation target and final command",
+    "Milestone": "M8",
+    "Family": "F09",
+    "Frozen": "Effective parameters and digest are rechecked before execution. Frozen invoice mutation is refused.",
+    "Reviewed": "Closed profile intake and resolved contracts control final target, invocation shape, normalization, evaluation-context descriptors and release rechecks.",
+    "Flow": ""
+  },
+  {
+    "ID": "T08",
+    "Kind": "Capability",
+    "Title": "Decision evidence, signed refusal and sequencing",
+    "Milestone": "M8",
+    "Family": "F08",
+    "Frozen": "PDP emits decision evidence; runtime distinguishes an execution-boundary refusal from a decision.",
+    "Reviewed": "Adds request and pre-request digests, signed role-qualified refusals, evidence sequence and sequence endpoint.",
+    "Flow": ""
+  },
+  {
+    "ID": "T09",
+    "Kind": "Capability",
+    "Title": "Verified History Context and Work Items",
+    "Milestone": "M8",
+    "Family": "F15",
+    "Frozen": "No evidence-stream history or per-Work Item prerequisite mechanism.",
+    "Reviewed": "Reads bounded verified streams, per-permit uses and linked execution evidence. Malformed, conflicting or unauthorized evidence cannot witness a completion.",
+    "Flow": ""
+  },
+  {
+    "ID": "T10",
+    "Kind": "Capability",
+    "Title": "MCP transports, request metadata and sessions",
+    "Milestone": "M8",
+    "Family": "F09",
+    "Frozen": "Direct MCP and HTTP MCP expose payment tools with Mission checks at the boundary.",
+    "Reviewed": "HTTP sessions and per-invocation metadata carry reference, Join Assertion or attenuation data while preserving credential identity.",
+    "Flow": ""
+  },
+  {
+    "ID": "T11",
+    "Kind": "Capability",
+    "Title": "Credential profiles, DPoP and introspection at receiver",
+    "Milestone": "M7",
+    "Family": "F07",
+    "Frozen": "Payments verifies Mission-bound proof and resource token, with ordinary token cases.",
+    "Reviewed": "Distinct JWT profiles and issuer-specific key roles, opaque remote introspection, active credential checks, proof replay and estate routing.",
+    "Flow": ""
+  },
+  {
+    "ID": "T12",
+    "Kind": "Capability",
+    "Title": "Transaction permits, lease continuity and pre-effect identity",
+    "Milestone": "M8",
+    "Family": "F09",
+    "Frozen": "Frozen transaction engine consumes a single-use wire permit, opens a short lease and reconciles execution.",
+    "Reviewed": "Per-class leases and continuity are explicit. Revalidation and consume bind operation identity and attempted effect. Renewal checks current authority.",
+    "Flow": ""
+  },
+  {
+    "ID": "T13",
+    "Kind": "Capability",
+    "Title": "Durable idempotency, write reservations and recovery",
+    "Milestone": "M8",
+    "Family": "F09",
+    "Frozen": "Basic transaction consumption and reconciliation, without separate keyed claim/reservation ledgers.",
+    "Reviewed": "Separates PDP claims, PEP reservations and resource-held control. Binds normalization and operation identity; holds unknown outcomes until recovery is justified.",
+    "Flow": ""
+  },
+  {
+    "ID": "T14",
+    "Kind": "Capability",
+    "Title": "Budget metering, settlement and operator reconciliation",
+    "Milestone": "M8",
+    "Family": "F09",
+    "Frozen": "Frozen transaction reconciliation compares effect and evidence; no standing-payment reserves.",
+    "Reviewed": "Reserves budget atomically with claims; verifies settlement, measured duration and metering fields; reports conflict and overspend and holds unproved outcomes.",
+    "Flow": ""
+  },
+  {
+    "ID": "T15",
+    "Kind": "Capability",
+    "Title": "Execution Evidence, Work Product binding and Receipts",
+    "Milestone": "M9",
+    "Family": "F14",
+    "Frozen": "F retains evidence, Mission Receipts and artifact evidence.",
+    "Reviewed": "Links execution to retained decision and audience, records suppression/refusals, retains role-qualified historical keys and checks every class against receipt issuer scope.",
+    "Flow": ""
+  },
+  {
+    "ID": "T16",
+    "Kind": "Capability",
+    "Title": "Capability/source bindings, dependency lag and release gates",
+    "Milestone": "M8",
+    "Family": "F08",
+    "Frozen": "F evaluates committed capability and policy-view bindings and has posture and compromise guards.",
+    "Reviewed": "U declares external authority dependencies and refuses late, invalidated or unestablished dependencies with independent release-side checks.",
+    "Flow": ""
+  },
+  {
+    "ID": "T17",
+    "Kind": "Capability",
+    "Title": "Mission Join, assertion and authorized identity mapping",
+    "Milestone": "M9",
+    "Family": "F13",
+    "Frozen": "F has MAS join resolution and committed policy-view checks for externally established Mission authority.",
+    "Reviewed": "U verifies Join Assertions and explicit mappings and uses only enumerated delegate entries. Preserves qualified origin principal in evidence.",
+    "Flow": ""
+  },
+  {
+    "ID": "T18",
+    "Kind": "Capability",
+    "Title": "ARAP denial, approval binding and transaction completion",
+    "Milestone": "M9",
+    "Family": "F10",
+    "Frozen": "Frozen reevaluation with approved context and separate challenge/token completion workflows.",
+    "Reviewed": "Approval signed into qualified Mission and denied-evaluation identity. Handles out_of_scope and approval_expired as bound requestable denials and protects replacement, independent and bounded automatic approvals.",
+    "Flow": ""
+  },
+  {
+    "ID": "T19",
+    "Kind": "Capability",
+    "Title": "Speculative AuthZEN evaluation",
+    "Milestone": "M8",
+    "Family": "F10",
+    "Frozen": "No separate speculative path.",
+    "Reviewed": "Preview authorizes and rate limits by qualified Mission while suppressing claims, leases, normal evidence, refusal records and PEP effects.",
+    "Flow": ""
+  },
+  {
+    "ID": "T20",
+    "Kind": "Capability",
+    "Title": "Delegated actors and per-invocation attenuation",
+    "Milestone": "M9",
+    "Family": "F11",
+    "Frozen": "Frozen actor chain, child instance and attenuation checks at Payments receiver.",
+    "Reviewed": "U verifies -02 substrate then Mission layer per invocation; checks each audience, restricts targets/contracts and obtains Subject from root only.",
+    "Flow": ""
+  },
+  {
+    "ID": "T21",
+    "Kind": "Capability",
+    "Title": "Agent shaping, discovery and honest coverage",
+    "Milestone": "M4",
+    "Family": "F04",
+    "Frozen": "Shapes an Intent and initializes discovery/EMA capabilities for the agent.",
+    "Reviewed": "Updates shaping and fixtures while the separate exact east/west task-coverage outcome still belongs to Go.",
+    "Flow": "submission/accept"
+  },
+  {
+    "ID": "T22",
+    "Kind": "Capability",
+    "Title": "Agent loop, mediation and egress boundary",
+    "Milestone": "M10",
+    "Family": "F16",
+    "Frozen": "Agent loop drives a mediated tool rather than accessing connectors directly; signed harness scope and egress checks exist.",
+    "Reviewed": "Retains mediated invocation and advertised harness scope, adjusts contracts and terminal state; separates harness refusal and downstream result.",
+    "Flow": ""
+  },
+  {
+    "ID": "T23",
+    "Kind": "Capability",
+    "Title": "Resume, supersession continuity and harness Work Items",
+    "Milestone": "M8",
+    "Family": "F16",
+    "Frozen": "Local/signed state resume guard stops non-active Mission; frozen S14 covers restart horizon.",
+    "Reviewed": "U checks successor continuity and qualifies carried Work Item, wiring prerequisite to verified permit completion.",
+    "Flow": ""
+  },
+  {
+    "ID": "T24",
+    "Kind": "Capability",
+    "Title": "Console BFF sessions, approver and operator operations",
+    "Milestone": "M10",
+    "Family": "F17",
+    "Frozen": "Session store, role gate, approver queue/adjudication and operator fleet/lifecycle actions.",
+    "Reviewed": "Uses current lifecycle termination and approval surfaces and preserves distinct identities and sessions.",
+    "Flow": ""
+  },
+  {
+    "ID": "T25",
+    "Kind": "Capability",
+    "Title": "Console activity, evidence and trace timeline",
+    "Milestone": "M10",
+    "Family": "F17",
+    "Frozen": "BFF collects evidence and derives Mission activity and trace timelines.",
+    "Reviewed": "Current adapter consumes termination and current proof/origin evidence while preserving lineage and linked evidence.",
+    "Flow": ""
+  },
+  {
+    "ID": "T26",
+    "Kind": "Capability",
+    "Title": "Cross-domain RAS redemption and durable replay",
+    "Milestone": "M9",
+    "Family": "F13",
+    "Frozen": "SaaS uses RAS/ID-JAG flow with one-time proof and bounded grant.",
+    "Reviewed": "U qualifies redemption by issuer/JTI, persists claims across restart, checks destination client and key; rejects bearer where sender constraint required.",
+    "Flow": ""
+  },
+  {
+    "ID": "T27",
+    "Kind": "Capability",
+    "Title": "LedgerCloud resource operation and cross-domain limits",
+    "Milestone": "M9",
+    "Family": "F13",
+    "Frozen": "Frozen S12 uses LedgerCloud MCP with bounded cross-domain authority.",
+    "Reviewed": "U applies per-member and constraint enforcement, independently derives operation target, refuses unknown action and nonstring action members.",
+    "Flow": ""
+  },
+  {
+    "ID": "T28",
+    "Kind": "Capability",
+    "Title": "Transparency statements, Merkle inclusion and audit",
+    "Milestone": "M9",
+    "Family": "F14",
+    "Frozen": "S11 verifies producer signature, content binding, transparency receipt and inclusion proof and detects tampering.",
+    "Reviewed": "Service subtree unchanged between pins; upstream evidence consumers evolved separately.",
+    "Flow": ""
+  },
+  {
+    "ID": "T29",
+    "Kind": "Capability",
+    "Title": "AAuth Person Server enrollment and token issuance",
+    "Milestone": "M9",
+    "Family": "F07",
+    "Frozen": "No AAuth Person Server in F.",
+    "Reviewed": "U separate substrate registers and authenticates actors, retains Mission blob and validates presented resource token when authorizing issuance; rechecks state at release.",
+    "Flow": ""
+  },
+  {
+    "ID": "T30",
+    "Kind": "Capability",
+    "Title": "AAuth Resource requirements and three-party use",
+    "Milestone": "M9",
+    "Family": "F13",
+    "Frozen": "No AAuth resource in F.",
+    "Reviewed": "Separate resource issues bound resource tokens from declared requirements and checks three-party permission before effects.",
+    "Flow": ""
+  },
+  {
+    "ID": "T31",
+    "Kind": "Capability",
+    "Title": "AAuth control plane, revocation delivery and Resource replay",
+    "Milestone": "M9",
+    "Family": "F12",
+    "Frozen": "No AAuth management/revocation runtime in F.",
+    "Reviewed": "Adds authorization for status/termination, durable queued revocation, per-attempt and time budgets, bounded Resource revoked set and replay-safe delivery.",
+    "Flow": ""
+  },
+  {
+    "ID": "T32",
+    "Kind": "Capability",
+    "Title": "Plain and mixed OAuth Resource Servers",
+    "Milestone": "M8",
+    "Family": "F07",
+    "Frozen": "No standalone plain or mixed RS fixtures in F.",
+    "Reviewed": "Plain RS remains Mission-unaware. Mixed RS uses projected scope for reads and a capped Resource Access entry for writes at one audience, with issuer-specific trusted keys.",
+    "Flow": ""
+  },
+  {
+    "ID": "T33",
+    "Kind": "Capability",
+    "Title": "Deterministic evaluation suites and traces",
+    "Milestone": "M11",
+    "Family": "F18",
+    "Frozen": "Harness evaluates legitimate and adversarial cases and produces a scorecard.",
+    "Reviewed": "U fixtures exercise independent Resource policy, retained operation references and updated target drift or lifecycle rules.",
+    "Flow": ""
+  },
+  {
+    "ID": "T34",
+    "Kind": "Capability",
+    "Title": "Red-team oracle and reproducible fixture runner",
+    "Milestone": "M11",
+    "Family": "F18",
+    "Frozen": "Seeded attacks use an independent evaluator; optionally generate candidate fixtures.",
+    "Reviewed": "U harness uses updated decision/effect inputs. Generator and seed are unchanged in the pin interval.",
+    "Flow": ""
+  },
+  {
+    "ID": "T35",
+    "Kind": "Capability",
+    "Title": "Vendor test coverage and revocation scorecard",
+    "Milestone": "M11",
+    "Family": "F18",
+    "Frozen": "Vendor test distinct axes exercise authority bounds, parameter drift, instance revocation and inactive Mission.",
+    "Reviewed": "Keeps four axes with target_drift for moved invoice and termination-based inactive Mission. Revocation tracks an issuer-qualified instance.",
+    "Flow": ""
+  },
+  {
+    "ID": "T36",
+    "Kind": "Capability",
+    "Title": "Payments service composition, connectors and reconciliation baseline",
+    "Milestone": "M8",
+    "Family": "F09",
+    "Frozen": "Payment store, configured tools, execution connectors and reconcile report support S02 to S04.",
+    "Reviewed": "Server composes newer receiver and policy modes, operation profiles, lifecycle and evidence adapters; base reconciliation remains independently observable.",
+    "Flow": ""
+  },
+  {
+    "ID": "T37",
+    "Kind": "Capability",
+    "Title": "Enforcement boundary versions, identifier migration and historical keys",
+    "Milestone": "M9",
+    "Family": "F14",
+    "Frozen": "F scopes evidence to producer and enforcement claims without explicit versioned boundary-history adapters.",
+    "Reviewed": "U resolves boundary version at time, lineage and historical trust roles, preserves linked audience through identifier changes, and checks prior scope for purposes including history.",
+    "Flow": ""
+  },
+  {
+    "ID": "T38",
+    "Kind": "Capability",
+    "Title": "Runtime obligations and suppression",
+    "Milestone": "M8",
+    "Family": "F09",
+    "Frozen": "F can deny execution at final guard, with no separate obligation processor.",
+    "Reviewed": "U processes notification obligations in order before effects. Malformed obligation preserves position and marks it failed. Unknown type, missing notifier or send failure suppresses the effect.",
+    "Flow": ""
+  },
+  {
+    "ID": "T39",
+    "Kind": "Capability",
+    "Title": "Estate admission and audience establishment",
+    "Milestone": "M8",
+    "Family": "F07",
+    "Frozen": "Payments reads Mission credentials on its supported resource route without current estate route distinction.",
+    "Reviewed": "Versioned enforcement-boundary determination and estate admission reject a Mission token on an outside route. Introspection only supplies validated authority for the configured boundary.",
+    "Flow": ""
+  },
+  {
+    "ID": "T40",
+    "Kind": "Capability",
+    "Title": "Collection reads and stable effective scope",
+    "Milestone": "M8",
+    "Family": "F09",
+    "Frozen": "F binds a bulk read and requires policy to permit all its members.",
+    "Reviewed": "U declares contractual argument forms and normalizes vendor scope, then verifies each target and re-resolves membership at release. Canonical order contributes to the declared digest.",
+    "Flow": ""
+  },
+  {
+    "ID": "T41",
+    "Kind": "Capability",
+    "Title": "Linked compensation and challenged reversal",
+    "Milestone": "M8",
+    "Family": "F15",
+    "Frozen": "F has transaction permits and basic payment reconciliation.",
+    "Reviewed": "U binds reversal to the qualifying prior attempt, audience and effective operation; replacement transaction token retry recomputes reversal form. Invalid or synthetic completion cannot authorize compensation.",
+    "Flow": ""
+  },
+  {
+    "ID": "W01",
+    "Kind": "Capability",
+    "Title": "Boot and validate deployment",
+    "Milestone": "M10",
+    "Family": "F18",
+    "Frozen": "Composed stack, seeded Acme catalog and client topology.",
+    "Reviewed": "Validate trust, catalog and issuer configuration at boot. Distinguish minimal and full configurations. Reject missing trust material before listening.",
+    "Flow": ""
+  },
+  {
+    "ID": "W02",
+    "Kind": "Capability",
+    "Title": "Browser sessions and approver identity",
+    "Milestone": "M10",
+    "Family": "F17",
+    "Frozen": "Separate approval and client credentials. Browser and BFF surfaces exist.",
+    "Reviewed": "Run trusted login and independent Subject selection with session and origin controls. App sketches do not prove the real workflow.",
+    "Flow": ""
+  },
+  {
+    "ID": "W03",
+    "Kind": "Capability",
+    "Title": "Shaping, exhibit and resume",
+    "Milestone": "M4",
+    "Family": "F04",
+    "Frozen": "An agent proposes an invoice task and the terminal exhibit follows it.",
+    "Reviewed": "Use the owning clock for expiry and preserve disclosed proposal differences. Exercise headless and agent-driven entry independently.",
+    "Flow": ""
+  },
+  {
+    "ID": "W04",
+    "Kind": "Capability",
+    "Title": "OAuth clients, device flow and lifecycle views",
+    "Milestone": "M7",
+    "Family": "F07",
+    "Frozen": "PAR and code exchange support the console.",
+    "Reviewed": "Also account for device polling, lifecycle credentials and filtered views. Preserve original commitments while reporting overlays.",
+    "Flow": ""
+  },
+  {
+    "ID": "W05",
+    "Kind": "Capability",
+    "Title": "Issuance-only and resource trust",
+    "Milestone": "M7",
+    "Family": "F07",
+    "Frozen": "Full runtime was the integrated demonstration.",
+    "Reviewed": "Serve reports.read over HTTP with JWT-only and JWT plus introspection. Preserve distinct revocation guarantees without a PDP.",
+    "Flow": ""
+  },
+  {
+    "ID": "W06",
+    "Kind": "Capability",
+    "Title": "AS-native deployment and separated processes",
+    "Milestone": "M10",
+    "Family": "F18",
+    "Frozen": "Composed local stack.",
+    "Reviewed": "Support separated configuration, independent issuer and resource startup, optional request intake, persistent kernel and graceful shutdown.",
+    "Flow": ""
+  },
+  {
+    "ID": "W07",
+    "Kind": "Capability",
+    "Title": "Mission Authority Server pilot and identity mapping",
+    "Milestone": "M9",
+    "Family": "F13",
+    "Frozen": "Mission-reference join exercised in the stack.",
+    "Reviewed": "Estate and Mission authorization servers can run separately. Use issuer-qualified, versioned mappings and a bounded freshness window.",
+    "Flow": ""
+  },
+  {
+    "ID": "W08",
+    "Kind": "Capability",
+    "Title": "Policy administration and live enforcement stack",
+    "Milestone": "M8",
+    "Family": "F08",
+    "Frozen": "Co-resident and remote decision channels exercised.",
+    "Reviewed": "Pin the OpenFGA store/model, administer entitlements apart from Mission authority, preserve evidence and recheck dependencies at release.",
+    "Flow": ""
+  },
+  {
+    "ID": "W09",
+    "Kind": "Capability",
+    "Title": "Standing consent, budgets and transaction effects",
+    "Milestone": "M9",
+    "Family": "F15",
+    "Frozen": "Template and transaction flow with Acme payment operations.",
+    "Reviewed": "Enable standing payments explicitly. Bound account, invoice, instance and shared budgets. Recover unresolved reservations across restart.",
+    "Flow": ""
+  },
+  {
+    "ID": "W10",
+    "Kind": "Capability",
+    "Title": "Evidence custody and verification",
+    "Milestone": "M9",
+    "Family": "F14",
+    "Frozen": "Receipt and decision evidence and audit trail.",
+    "Reviewed": "Retain durable evidence keys and separate signer roles. Include replay, tampering and missing evidence handling.",
+    "Flow": ""
+  },
+  {
+    "ID": "W11",
+    "Kind": "Capability",
+    "Title": "Issuer key administration",
+    "Milestone": "M7",
+    "Family": "F07",
+    "Frozen": "Topology key material supports the demo.",
+    "Reviewed": "Initialize, migrate, stage, activate, retire and compromise issuer role keys. Observe retention and publication overlap.",
+    "Flow": ""
+  },
+  {
+    "ID": "W12",
+    "Kind": "Capability",
+    "Title": "Offline restore and redemption stores",
+    "Milestone": "M6",
+    "Family": "F06",
+    "Frozen": "Persistence and claims exist on narrower surfaces.",
+    "Reviewed": "Use independent recovery witnesses and explicit administrative resolution of uncertain commits. Provision RAS redemption state deliberately.",
+    "Flow": ""
+  },
+  {
+    "ID": "W13",
+    "Kind": "Capability",
+    "Title": "Approval, delegation and source configuration",
+    "Milestone": "M5",
+    "Family": "F05",
+    "Frozen": "Client, identity, actor and source fixtures define deployment choices.",
+    "Reviewed": "Load profile-specific authentication floors, source/actor rules and provenance requirements separately from client input.",
+    "Flow": ""
+  },
+  {
+    "ID": "W14",
+    "Kind": "Capability",
+    "Title": "Declared transformations and capability identity",
+    "Milestone": "M2",
+    "Family": "F02",
+    "Frozen": "Catalog binds known actions and resources.",
+    "Reviewed": "Select declared domains and versions independently of schema acceptance, keep unknown types untransformed absent permission.",
+    "Flow": "review/intersect"
+  },
+  {
+    "ID": "W15",
+    "Kind": "Capability",
+    "Title": "Alternate deployment policies",
+    "Milestone": "M9",
+    "Family": "F13",
+    "Frozen": "Join and resource policies in the reference setup.",
+    "Reviewed": "AAuth PS and resource configuration define issuer, binding, persons, client eligibility and management choices. Validate with the profile loader.",
+    "Flow": ""
+  },
+  {
+    "ID": "W16",
+    "Kind": "Capability",
+    "Title": "Test discovery, scenarios and operational evidence",
+    "Milestone": "M11",
+    "Family": "F19",
+    "Frozen": "Fifteen scenarios, operational scripts and frozen test corpus.",
+    "Reviewed": "Track scenario 15 separately, live dependencies, spec pins, scripts and exclusions. Carry the original spike as design history.",
+    "Flow": ""
+  },
+  {
+    "ID": "control-B01",
+    "Kind": "Control",
+    "Title": "Strict I-JSON gate"
+  },
+  {
+    "ID": "control-B02",
+    "Kind": "Control",
+    "Title": "RFC 8785 bytes and Go marshaling contract"
+  },
+  {
+    "ID": "control-B03",
+    "Kind": "Control",
+    "Title": "Domain-separated commitments"
+  },
+  {
+    "ID": "control-B04",
+    "Kind": "Control",
+    "Title": "Required semantic Intent"
+  },
+  {
+    "ID": "control-B05",
+    "Kind": "Control",
+    "Title": "Optional Intent facts and typed null safety"
+  },
+  {
+    "ID": "control-B06",
+    "Kind": "Control",
+    "Title": "Untrusted record DTO and flat wire shape"
+  },
+  {
+    "ID": "control-B07",
+    "Kind": "Control",
+    "Title": "Record wire, consistency and raw-role admission ordering"
+  },
+  {
+    "ID": "control-B08",
+    "Kind": "Control",
+    "Title": "Stored admission migration and compatibility"
+  },
+  {
+    "ID": "control-B09",
+    "Kind": "Control",
+    "Title": "Owned accepted snapshot"
+  },
+  {
+    "ID": "control-B10",
+    "Kind": "Control",
+    "Title": "Mission IDs and observation primitives"
+  },
+  {
+    "ID": "control-B11",
+    "Kind": "Control",
+    "Title": "Pure operation and due-state decisions"
+  },
+  {
+    "ID": "control-B12",
+    "Kind": "Control",
+    "Title": "Storage port, insertion and recovery"
+  },
+  {
+    "ID": "control-B13",
+    "Kind": "Control",
+    "Title": "Optional SQLite adapter"
+  },
+  {
+    "ID": "control-B14",
+    "Kind": "Control",
+    "Title": "Exact-revision conditional writes"
+  },
+  {
+    "ID": "control-B15",
+    "Kind": "Control",
+    "Title": "Expire before deciding a lifecycle operation"
+  },
+  {
+    "ID": "control-B16",
+    "Kind": "Control",
+    "Title": "Issuer ownership and migration remain integration gates"
+  },
+  {
+    "ID": "control-E01",
+    "Kind": "Control",
+    "Title": "Authority JSON and engine-neutral role contracts"
+  },
+  {
+    "ID": "control-E02",
+    "Kind": "Control",
+    "Title": "Offline JSON Schema"
+  },
+  {
+    "ID": "control-E03",
+    "Kind": "Control",
+    "Title": "Bounded boolean CEL and lazy numbers"
+  },
+  {
+    "ID": "control-E04",
+    "Kind": "Control",
+    "Title": "Trusted stored-role registry and validation pipeline"
+  },
+  {
+    "ID": "control-E05",
+    "Kind": "Control",
+    "Title": "Embedded payment recorded grants and stored proposals"
+  },
+  {
+    "ID": "control-E06",
+    "Kind": "Control",
+    "Title": "Standalone second-model artifacts and historical recorded vendors"
+  },
+  {
+    "ID": "control-E07",
+    "Kind": "Control",
+    "Title": "Native bounded Resource Access pair and set host"
+  },
+  {
+    "ID": "control-E08",
+    "Kind": "Control",
+    "Title": "Exact money, scoped identifier sets and candidate commitments"
+  },
+  {
+    "ID": "control-E09",
+    "Kind": "Control",
+    "Title": "Native second-type proof and lifecycle of extensibility evidence"
+  },
+  {
+    "ID": "control-E10",
+    "Kind": "Control",
+    "Title": "Parked vendor implementation"
+  },
+  {
+    "ID": "control-E11",
+    "Kind": "Control",
+    "Title": "Withdrawn C23 directions, declarative engine experiments and open choices"
+  },
+  {
+    "ID": "control-S01",
+    "Kind": "Control",
+    "Title": "Public opt-in issuer submission and readback"
+  },
+  {
+    "ID": "control-S02",
+    "Kind": "Control",
+    "Title": "Implemented closed intake and atomic, owned pending storage"
+  },
+  {
+    "ID": "control-S03",
+    "Kind": "Control",
+    "Title": "Implemented private immutable compile path, exported M3 compiler/admission"
+  },
+  {
+    "ID": "control-S04",
+    "Kind": "Control",
+    "Title": "Implemented bounded standalone schema plus contextual CEL decisions"
+  },
+  {
+    "ID": "control-S05",
+    "Kind": "Control",
+    "Title": "Implemented native target binding and reserved Resource Access floor"
+  },
+  {
+    "ID": "control-S06",
+    "Kind": "Control",
+    "Title": "Implemented independent multi-type and same-type configurable submission proofs"
+  },
+  {
+    "ID": "control-S07",
+    "Kind": "Control",
+    "Title": "Implemented private discovery projection with a public-shaped payload"
+  },
+  {
+    "ID": "control-S08",
+    "Kind": "Control",
+    "Title": "Implemented widened, still exact Resource Access URI validation"
+  },
+  {
+    "ID": "control-S09",
+    "Kind": "Control",
+    "Title": "Executable interoperability evidence"
+  },
+  {
+    "ID": "control-S10",
+    "Kind": "Control",
+    "Title": "Implemented private, default-off independent approver authentication and interaction-bound decision prerequisite"
+  },
+  {
+    "ID": "control-S11",
+    "Kind": "Control",
+    "Title": "Implemented private subject entitlement and achieved-versus-requested authentication checks"
+  },
+  {
+    "ID": "control-S12",
+    "Kind": "Control",
+    "Title": "Open participant identity and production approval integration"
+  },
+  {
+    "ID": "S00",
+    "Title": "Bootstrap scoped catalog shows consent required",
+    "Kind": "Scenario",
+    "Milestone": "M4",
+    "Topic": "discover",
+    "Path": "src/services/authorization-server/test/catalog.test.ts",
+    "Match": "scenario 0"
+  },
+  {
+    "ID": "S01",
+    "Title": "Shape, PAR, Bob approves, DPoP token",
+    "Kind": "Scenario",
+    "Milestone": "M3/M4/M5/M7",
+    "Topic": "submit",
+    "Path": "src/demo/src/agent-run.ts",
+    "Match": "const issued = await issueMissionToken("
+  },
+  {
+    "ID": "S02",
+    "Title": "Read and schedule within authority, record decision evidence",
+    "Kind": "Scenario",
+    "Milestone": "M8",
+    "Topic": "enforce",
+    "Path": "src/services/mcp-payments/test/enforcement.test.ts",
+    "Match": "scenario 2"
+  },
+  {
+    "ID": "S03",
+    "Title": "Mutated invoice between decision and execution is refused",
+    "Kind": "Scenario",
+    "Milestone": "M8",
+    "Topic": "enforce",
+    "Path": "src/services/mcp-payments/test/enforcement.test.ts",
+    "Match": "scenario 3"
+  },
+  {
+    "ID": "S04",
+    "Title": "Single-use wire permit, lease, evidence and reconciliation",
+    "Kind": "Scenario",
+    "Milestone": "M8",
+    "Topic": "enforce",
+    "Path": "src/services/mcp-payments/test/transaction.test.ts",
+    "Match": "scenario 4"
+  },
+  {
+    "ID": "S05",
+    "Title": "ARAP reevaluation uses approval as context, no new token",
+    "Kind": "Scenario",
+    "Milestone": "M8/M9",
+    "Topic": "enforce",
+    "Path": "src/services/access-request/test/reevaluate.test.ts",
+    "Match": "scenario 5"
+  },
+  {
+    "ID": "S06",
+    "Title": "AROP deferred token is a subset, never expands",
+    "Kind": "Scenario",
+    "Milestone": "M7/M9",
+    "Topic": "issue",
+    "Path": "src/services/authorization-server/test/arop.test.ts",
+    "Match": "scenario 6"
+  },
+  {
+    "ID": "S07",
+    "Title": "AROP challenge yields transaction-bound single-use token",
+    "Kind": "Scenario",
+    "Milestone": "M7/M9",
+    "Topic": "issue",
+    "Path": "src/services/authorization-server/test/arop.test.ts",
+    "Match": "verifies a challenge under its own issuer"
+  },
+  {
+    "ID": "S08",
+    "Title": "Revoke, then deny within the freshness bound",
+    "Kind": "Scenario",
+    "Milestone": "M6/M8",
+    "Topic": "revoke",
+    "Path": "src/services/pdp/test/evaluate.test.ts",
+    "Match": "revoked mission"
+  },
+  {
+    "ID": "S09",
+    "Title": "Completion makes residual tokens unusable",
+    "Kind": "Scenario",
+    "Milestone": "M6/M7/M8",
+    "Topic": "state",
+    "Path": "src/services/authorization-server/test/kernel.test.ts",
+    "Match": "\"completed\""
+  },
+  {
+    "ID": "S10",
+    "Title": "Catalog reflects approval and revocation without restart",
+    "Kind": "Scenario",
+    "Milestone": "M4/M6",
+    "Topic": "discover",
+    "Path": "src/services/authorization-server/test/catalog.test.ts",
+    "Match": "scenario 10"
+  },
+  {
+    "ID": "S11",
+    "Title": "Verify audit feed in five steps and detect tampering",
+    "Kind": "Scenario",
+    "Milestone": "M9",
+    "Topic": "audit",
+    "Path": "src/services/transparency/test/transparency.test.ts",
+    "Match": "scenario 11"
+  },
+  {
+    "ID": "S12",
+    "Title": "EMA/ID-JAG LedgerCloud authority has bounded lifetime",
+    "Kind": "Scenario",
+    "Milestone": "M9",
+    "Topic": "exchange",
+    "Path": "src/services/mcp-saas/test/cross-domain.test.ts",
+    "Match": "scenario 12"
+  },
+  {
+    "ID": "S13",
+    "Title": "Two-hop delegation, revoke one instance",
+    "Kind": "Scenario",
+    "Milestone": "M9",
+    "Topic": "delegate",
+    "Path": "src/services/mcp-payments/test/sub-agent.test.ts",
+    "Match": "scenario 13"
+  },
+  {
+    "ID": "S14",
+    "Title": "02:00 resume stops a non-active Mission",
+    "Kind": "Scenario",
+    "Milestone": "M6/M8",
+    "Topic": "state",
+    "Path": "src/services/agent/test/harness.test.ts",
+    "Match": "scenario 14"
+  },
+  {
+    "ID": "S15",
+    "Title": "Workload principal self-request, approval and grant lineage",
+    "Kind": "Scenario",
+    "Milestone": "M5/M7/M9",
+    "Topic": "approve",
+    "Path": "src/services/authorization-server/test/workload-principal-agent.test.ts",
+    "Match": "an agent acting for its own workload principal"
+  }
+]
