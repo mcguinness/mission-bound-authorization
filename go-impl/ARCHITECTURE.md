@@ -6,6 +6,76 @@ This design record distinguishes the C22 baseline (`1a3e1845c`), private proofs
 and proposed boundaries. The [reference pins](PORT_PLAN.md#independent-pins)
 are independent of implementation progress.
 
+## Library design
+
+The Go port is a collection of importable capabilities. The issuer composes
+them into workflows. Two criteria apply alongside behavioral compatibility.
+
+- **Composability.** Can a developer use this operation in an existing Go
+  application, configure it for their domain and supply their own integrations
+  without adopting the authorization server or editing the library?
+- **Understandability.** Can a developer or agent follow the flow from package
+  documentation, exported contracts and runnable examples, predict a refusal
+  and identify every state change without opening private implementation files?
+
+### Choose an entry point
+
+The arrows show Go imports. An application can start at any public package.
+
+```text
+issuer/sqlite  ──→  issuer  ──→  kernel  ──→  core
+optional adapter    workflows    rules        JSON and commitments
+```
+
+| Task today | Public path | What the caller still owns |
+|---|---|---|
+| Verify integrity | `core.ParseStrict` and `core.VerifyAnchor` | Bound the input and obtain a trusted expected commitment. |
+| Check a proposal without a server | `kernel.ParseMissionIntent`, `kernel.CompileSubmission`, then `SubmissionAdmission.Validate` | Supply time and trusted rules. Take targets from the same Intent. |
+| Preview a candidate | `SubmissionAdmission.DeriveCandidate` | Supply the original explicit proposal and an independent ceiling. Check task coverage. [Preview limits](DERIVATION_PLAN.md) apply even to admitted proposals. |
+| Retain and preview a request | `issuer.NewWithSubmissions`, `Submit`, then `Issuer.DeriveCandidate` | Authorize disclosure and bound pending data. The interaction ID locates an in-memory request. |
+| Reopen a snapshot | `issuer.New` and `RecoverMission` | Provide trusted storage. Recovery uses payment validation. Establish ownership, approval and live state separately. |
+
+For example, the regional application asks for east and west. Either preview
+path can return east alone. Only the application knows that a comparison needs
+both. Neither path authorizes an inspection. See the [external caller](issuer/regions_test.go).
+
+### Domain ownership
+
+These are target responsibilities. The [repair plan](PORT_PLAN.md#library-repair-plan)
+tracks the gaps. A domain boundary can live inside an existing Go package.
+Split packages when a caller needs a separate import or a dependency belongs
+outside the domain. Prefer concrete values for data and immutable compiled
+rules. Define small interfaces where the consuming code needs a replaceable
+dependency, as with `issuer.Store` and the optional `issuer.ConditionalStore`.
+
+| Boundary | Owns | Handoff |
+|---|---|---|
+| Intent and pending interaction | Exact inputs, omission versus explicit empty proposal, verified identity bindings and single consumption | Provide a bound request to authorized reviewers. Keep raw readback with the trusted host. |
+| Authority | Separate rules for intake, narrowing, containment, stored proposals and grants | Return a candidate or a specific refusal. Configuring one operation never implies support for another. |
+| Review and approval | Reviewer entitlement, disclosed terms, effective lifetime and consent to exact revisions | Recheck terms at commit. Changed terms require fresh review. |
+| Mission and lifecycle | Immutable approval facts, current state, expiry and revision | Decide authorized transitions. A stored snapshot alone cannot authorize a command. |
+| Persistence | Exact bytes, uniqueness, concurrency and rollback | Keep issuer and model checks above the adapter. Use a separate transaction contract for [atomic approval](#runtime-approval-and-issuance). |
+| Issuance and enforcement | Issuer checks eligibility at release. Resource server checks the actual operation before effects. | Each consumes its own trusted inputs and can refuse independently. |
+
+The host supplies identity verification, policy selection, clock and storage.
+Expose only the operations a caller needs. For example, a reviewer needs a
+disclosure and a decision path, with no access to raw storage or state writes.
+Keep domain defaults behind explicit constructors on configured paths.
+
+### Public contract review
+
+Start each package overview with the tasks it supports and the constructors
+that enable them. Link to the owning contract for shared restrictions. For
+each public operation document trusted inputs, limits, data ownership and
+lifetime, errors, side effects on success and refusal, and checks left to the
+host. Show a successful call and a refusal in executable external examples.
+
+Give a fresh reader only `go doc` and those examples. Ask them to choose an
+entry point, trace the next call, explain what persists and say where rights
+first arise. If they need private source to answer, repair the contract.
+Use the [field guide](../go-field-guide/README.md) for deeper source and
+protocol traces.
+
 ## Decisions of record
 
 - Go owns the Mission envelope, Intent, identity and lifecycle relationships,

@@ -4,6 +4,11 @@
 
 ## Roadmap
 
+**Make the public Go API discoverable first.** Complete the
+[library repair plan](#library-repair-plan) before expanding authenticated
+approval. Apply the [library design criteria](ARCHITECTURE.md#library-design)
+to every public capability alongside reference comparisons.
+
 Continue on `go-port-reconciled` in `.worktrees/go-port-reconciled`. Start from the [working M3 example](README.md#where-we-are). Each milestone describes an outcome. Use the [implementation queue](#implementation-queue) for order and the [coverage plan](COVERAGE_PLAN.md) for the behaviors that must be accounted for before completion.
 
 | Milestone | Demonstration |
@@ -60,15 +65,61 @@ Phase 3 reviewed the 9,413 commits in `F..U` and grouped the work into 130 capab
 | Order | Work | Evidence before advancing |
 |---|---|---|
 | Q0 Preserve M3 | Keep the opt-in issuer and legacy entry points. Run [interop](interop/check.sh) and both Go modules. | Keep 30 present proposals per pin, metadata, four current registrations, 24 URI cases and the regional example. Check issuer readback and refusal without insertion separately. |
-| Q1 M1/M3 | Characterize Intent admission, original bytes and anchors before changing behavior. | See [first patch](#first-patch). Distinguish an omitted proposal, explicit `[]` and invalid present bytes through readback and commitments. |
+| Q1 M1/M3 | Characterize Intent admission, original bytes and anchors before changing behavior. | See [intake characterization](#intake-characterization). Distinguish an omitted proposal, explicit `[]` and invalid present bytes through readback and commitments. |
 | Q2 M2 | [Characterization results](PROGRESS.md#phase-53-authority-derivation) extend [der-01](../vectors/mission-resource-access/derivation.json) and [TestResourceAmounts](kernel/resource_set_test.go). | Keep both sibling orders on both sides, disjoint actions, malformed siblings, missing restrictions, cancellation and all-or-nothing failures. See D02 for the private rules. |
 | Q3 M2/M3 | Use [the retained two exact URIs](interop/regions.json) and a separately supplied east-only ceiling in the [Phase 5.5 proof](PROGRESS.md#phase-55-regional-derivation). | Return exactly east, independently verify both bounds, leave pending bytes intact and flag missing west. A west-only ceiling yields west alone. Check no overlap, wrong target and failure. Distinct proposals may yield the same candidate while retaining distinct commitments. This private proof is separate from the [public preview](DERIVATION_PLAN.md). Neither activates a Mission. |
 | Q4 M2/M4 | Establish trusted policy selection, revision and transform declarations before discovery and shaping. | Exercise U canonical identity-only behavior for undeclared transforms. Reject unavailable policy. Preserve the private host's total cost bound across targets. Demonstrate the same review shape from submission through derivation with `pr` and `paths` intact (AR-07). |
-| Q5 M5/M6 | Design authenticated disclosure, approval and durable state together. | Check requester, Subject and approver independently. Bind candidate and revisions, commit once, reopen and race both stores. AR-03 applies before trusted writes or recovery. |
+| Before Q5 | [Repair the library boundaries](#library-repair-plan). | Demonstrate a second domain from a separate Go module using only documented contracts. |
+| Q5 M5/M6 | Implement authenticated disclosure, approval and durable state together. | Check requester, Subject and approver independently. Bind candidate and revisions, commit once, reopen and race both stores. AR-03 applies before trusted writes or recovery. |
 | Q6 M7/M8 | Connect real OAuth issuance to enforcement. | East succeeds once. West, drift, replay, stale status and wrong caller have zero protected effects. Test concurrent first issuance, contract and lease together. |
 | Q7 M9–M11 | Finish companions, external application and coverage review. | Run frozen S00–S14 and current S15. Resolve skipped or excluded cases, product scope and remaining differences individually. Keep live PDP and browser results separate from collection. |
 
-### First patch
+### Library repair plan
+
+Start with the existing [submission and preview](README.md#where-we-are).
+These steps describe outcomes. Split each into reviewable patches under the
+[patch gates](#patch-and-learning-gates). Keep both constructors and the
+legacy payment path available throughout.
+
+1. **Make public contracts discoverable.** Start in `kernel/submission.go`.
+   Split the grouped field declaration without reordering fields. Verify that
+   ordinary `go doc ./kernel.SubmissionConfig` shows `Type`, `Schema` and
+   `Policy`. Add task-oriented package overviews and runnable external examples
+   for admission, direct preview, retained submission and snapshot recovery.
+   Link issuer preview to the kernel's limits. Apply the
+   [reader test](ARCHITECTURE.md#public-contract-review) to both preview paths.
+2. **Separate submission from persistence.** Let a host reuse compiled rules
+   directly and through a submission-only service. Keep persistence methods
+   off that service. On existing constructors, return a classified error for
+   unavailable storage. Test that submission works without a database and
+   unsupported calls leave state untouched. Define pending limits, expiry
+   and cleanup before long-lived use.
+3. **Make stored records configurable.** Expose a concrete compiled record
+   model with distinct stored proposal and grant rules. Keep exact bytes and
+   isolate payment defaults. Check issuer ownership, historical model pins and
+   provenance on insert, reopen and both sides of conditional updates (AR-03).
+   Refuse an unavailable or incompatible model without fallback. Keep historical
+   verification separate from current policy selection.
+4. **Prove reuse in a separate Go module.** Document local module resolution
+   and the JSON v2 toolchain. Configure a `code_review` type with repository,
+   PR and paths using public APIs. Exercise intake and bounded preview without
+   importing issuer or SQLite. Verify containment against both inputs and
+   reject a widened result. Preserve the same shape in a separately admitted
+   record fixture. Reopen it byte-for-byte with SQLite and an alternate store.
+   Test wrong issuer, changed model and stale writes. Use no private helpers,
+   payment fixtures or edits to the library from the consumer. Retain the
+   regional and payment regressions. Record missing semantics as open work
+   under AR-01 and AR-07.
+
+**After the repair**, give reviewers an authenticated disclosure path. Verify
+requester, client, presenter, Subject and approver independently. Test an
+unrelated reviewer, changed terms and expiry during approval. Race two
+approvals and force a write failure to test rollback. Require one successful commit
+under contention and no partial state on failure, including the bound code
+for direct OAuth. Continue with authorized lifecycle commands, issuance and
+enforcement under the [runtime gates](ARCHITECTURE.md#runtime-approval-and-issuance).
+
+### Intake characterization
 
 [Q1 characterization](PROGRESS.md#phase-52-intent-and-proposal-presence) uses the [same four inputs](interop/intent-presence.json) at both TS pins and in Go. U retired the entire `success_criteria` member in `4453e9fae`. Changing shared validation would also affect historical records. Keep new intake and verification separate. Q2 records observed differences independently of the D02 decision.
 
@@ -99,6 +150,10 @@ C00 started `go-port-clean` at `ce6f3e72483946f9786a092b0522380508d095a4`. Its s
 
 ## Patch and learning gates
 
+- For a public capability, record the independent caller and the result of
+  [public contract review](ARCHITECTURE.md#public-contract-review). Check the
+  example from outside the package and inspect its imports with `go list -deps`.
+  Track usability, reference parity and draft coverage separately.
 - Check the [architecture remediation register](PROGRESS.md#architecture-remediation-register) before scoping and at review. Record affected IDs (or why none), tests and remaining gaps. Block overdue repairs, new domain shortcuts and unsupported closure claims. AR-03 precedes any new trusted consumer of creation, recovery or CAS. AR-04 precedes each boundary switch or removal.
 - Require AR-07 before integration or generic claims. The second-model proof may be a separately scoped, immediately following patch with no intervening production expansion. Show a working first-model baseline. The second type may add private native rules, artifacts, registration and tests. Keep the shared Mission orchestration and the first model's code and tests unchanged.
 - One runnable capability, its trust-boundary tests and a short progress update per patch. No inherited scaffolding just to remove it later.
