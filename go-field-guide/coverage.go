@@ -104,15 +104,7 @@ func (g *Guide) coverage() error {
 			if err != nil {
 				return err
 			}
-			match := 0
-			for i, line := range strings.Split(string(src), "\n") {
-				if strings.Contains(strings.ToLower(line), strings.ToLower(o.Match)) {
-					match = i + 1
-					if strings.Contains(line, "(") && !strings.HasPrefix(strings.TrimSpace(line), "*") {
-						break
-					}
-				}
-			}
+			match := findLead(src, o.Match)
 			if match == 0 {
 				return fmt.Errorf("no %s trace in %s", o.ID, pin)
 			}
@@ -125,4 +117,17 @@ func (g *Guide) coverage() error {
 		}
 	}
 	return nil
+}
+
+func findLead(src []byte, needle string) int {
+	match := 0
+	for i, line := range strings.Split(string(src), "\n") {
+		if strings.Contains(strings.ToLower(line), strings.ToLower(needle)) {
+			match = i + 1
+			if strings.Contains(line, "(") && !strings.HasPrefix(strings.TrimSpace(line), "*") {
+				break
+			}
+		}
+	}
+	return match
 }

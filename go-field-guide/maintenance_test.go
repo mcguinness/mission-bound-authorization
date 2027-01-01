@@ -23,3 +23,18 @@ func TestDrift(t *testing.T) {
 		t.Fatal(e, len(c.Changes))
 	}
 }
+
+func TestImpact(t *testing.T) {
+	a, e := units("go-impl/a.go", []byte("package a\nfunc (x *Host) Read() {}"))
+	if e != nil || a["Host.Read"].line != 2 {
+		t.Fatal(a, e)
+	}
+	b, e := units("conformance-manifest.json", []byte(`{"requirements":[{"id":"a","text":"read"}]}`))
+	if e != nil || b["a"].body == "" {
+		t.Fatal(b, e)
+	}
+	g := Guide{Links: map[string][]string{"Host.Read": {"x/y"}}, Sources: map[string]Source{"Host.Read": {Path: "go-impl/a.go"}}}
+	if len(g.targets("go-impl/b.go", "Host.Read")) != 0 || len(g.targets("go-impl/a.go", "Host.Read")) != 1 {
+		t.Fatal("incorrect file association")
+	}
+}

@@ -486,20 +486,100 @@ function showRuns() {
   if (!last) node('p', 'No matching results.', reader)
 }
 
-function showMaintenance(){
- node('h1','Maintenance',reader)
- node('p','This build compares committed snapshots. Lessons, readings and run results still use reviewed revisions. Local edits and later commits are outside this report.',reader)
- node('p','Scope covers go-impl/, src/, root drafts, manifests and the candidate gate. After fetching origin, run make refresh in go-field-guide/ to compare the checked-out Go branch with its pin and the reference and drafts on origin/main with theirs.',reader)
- for(const c of guide.Drift){
- const box=node('article','',reader)
- node('h2',c.Name,box)
- node('p','Reviewed · '+c.Reviewed,box)
- node('p','Compared · '+c.Current,box)
- node('h3',c.Changes.length?c.Changes.length+' changed '+(c.Changes.length===1?'file':'files'):'No file changes in scope',box)
- for(const change of c.Changes){
- const line=node('div','',box);line.className='reading'
- node('small',({A:'Added',D:'Deleted',M:'Modified',T:'Type changed'})[change.Status]||change.Status,line)
- node('p',change.Path,line)
- }
- }
+const expandedChanges = new Set()
+function showMaintenance() {
+  node('h1', 'Maintenance', reader)
+  node(
+    'p',
+    'This build compares committed snapshots. Lessons, readings and run results still use reviewed revisions. Local edits and later commits are outside this report.',
+    reader,
+  )
+  node(
+    'p',
+    'Scope covers go-impl/, src/, root drafts, manifests and the candidate gate. After fetching origin, run make refresh in go-field-guide/ to compare the checked-out Go branch with its pin and the reference and drafts on origin/main with theirs.',
+    reader,
+  )
+  node(
+    'p',
+    'Review changed behavior before updating pins. Links open reviewed material. A moved line alone does not establish a behavior change. Direct matches can miss indirect dependencies.',
+    reader,
+  )
+  for (const c of guide.Drift) {
+    const box = node('article', '', reader)
+    node('h2', c.Name, box)
+    node('p', 'Reviewed · ' + c.Reviewed, box)
+    node('p', 'Compared · ' + c.Current, box)
+    node(
+      'h3',
+      c.Changes.length
+        ? c.Changes.length + ' changed ' + (c.Changes.length === 1 ? 'file' : 'files')
+        : 'No file changes in scope',
+      box,
+    )
+    for (const change of c.Changes) {
+      const line = node('div', '', box)
+      line.className = 'reading'
+      node(
+        'small',
+        { A: 'Added', D: 'Deleted', M: 'Modified', T: 'Type changed' }[change.Status] || change.Status,
+        line,
+      )
+      node('p', change.Path, line)
+      const impacts = change.Impacts || []
+      if (!impacts.length)
+        node(
+          'p',
+          'Review file manually · No direct change to indexed evidence detected. Check for new or indirect behavior.',
+          line,
+        )
+      else {
+        const details = node('details', '', line)
+        details.open = expandedChanges.has(change.Path)
+        details.ontoggle = () => {
+          if (details.isConnected) {
+            if (details.open) expandedChanges.add(change.Path)
+            else expandedChanges.delete(change.Path)
+          }
+        }
+        node('summary', 'Inspect ' + impacts.length + ' affected items', details)
+        for (const x of impacts) {
+          const row = node('div', '', details)
+          row.className = 'reading'
+          node('b', x.Status + ' · ' + x.Kind + ' · ' + x.ID, row)
+          if (x.Before || x.After)
+            node(
+              'p',
+              'Line in reviewed / compared · ' + (x.Before || 'absent') + ' / ' + (x.After || 'absent'),
+              row,
+            )
+          if (!x.Targets?.length) node('p', 'No direct guide link. Review coverage manually.', row)
+          for (const target of x.Targets || []) {
+            const pos = target.indexOf(':')
+            const v = target.slice(0, pos),
+              id = target.slice(pos + 1)
+            if (v === 'journey')
+              link(
+                'Regional step ' + id,
+                {
+                  ...journey,
+                  current: findCase('east'),
+                  compare: null,
+                  step: Number(id),
+                  symbol: '',
+                  tab: 'learn',
+                },
+                row,
+              )
+            else if (v === 'architecture') {
+              const [path, name] = id.split('#')
+              link('Reviewed source', { view: v, item: path, query: name }, row)
+            } else if (v === 'flows') {
+              link('Lesson · ' + id, flowURL(id + '/learn'), row)
+              link('Test evidence', flowURL(id + '/test'), row)
+            } else link(views[v] + ' · ' + id, { view: v, item: id, query: '', book: '' }, row)
+          }
+        }
+      }
+    }
+  }
 }

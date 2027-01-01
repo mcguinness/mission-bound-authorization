@@ -21,7 +21,9 @@ function url(changes = {}) {
   const state = { book, current, compare, step, tab, symbol, view, query, item, ...changes }
   const params = new URLSearchParams()
   if (state.view === 'spec') {
-    const from = ['flows', 'protocol', 'coverage'].includes(view) ? view + ':' + item : originView
+    const from = ['flows', 'protocol', 'coverage', 'maintenance'].includes(view)
+      ? view + ':' + item
+      : originView
     if (from) params.set('from', from)
   }
   if (state.book && ['spec', 'search'].includes(state.view)) params.set('book', state.book)

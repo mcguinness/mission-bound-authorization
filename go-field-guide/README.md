@@ -158,3 +158,12 @@ Use `make drift` for JSON or `make refresh` to update the offline page.
 Override the comparisons with `go run . -drift -port HEAD -drafts origin/main
 -reference origin/main`. Missing revisions fail explicitly. Renames appear as
 deletion and addition. Reviewed pins and fingerprints never move automatically.
+
+Maintenance recalculates changed function and test locations, draft headings,
+manifest rows and scenario source lines on every comparison. Expand a file
+to follow direct links into the reviewed guide. A removal means the ID or
+declaration was missing at the compared path. A rename can cause this too.
+A moved item retains identical indexed content. Review new and unlinked
+items manually, including changes to types, package configuration, helper
+calls and TypeScript behavior outside scenario leads. The index does not
+infer transitive behavior. Review and update mappings before moving pins.

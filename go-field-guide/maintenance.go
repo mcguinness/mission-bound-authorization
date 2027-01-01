@@ -6,7 +6,10 @@ import (
 	"strings"
 )
 
-type Change struct{ Status, Path string }
+type Change struct {
+	Status, Path string
+	Impacts      []Impact
+}
 type Comparison struct {
 	Name, Reviewed, Current string
 	Changes                 []Change
@@ -35,7 +38,7 @@ func compare(name, pin, current string, paths ...string) (Comparison, error) {
 	}
 	fields := strings.Split(out, "\x00")
 	for i := 0; i+1 < len(fields); i += 2 {
-		c.Changes = append(c.Changes, Change{fields[i], fields[i+1]})
+		c.Changes = append(c.Changes, Change{Status: fields[i], Path: fields[i+1]})
 	}
 	return c, nil
 }
@@ -55,6 +58,11 @@ func (g *Guide) drift(port, reference, drafts string) error {
 		c, e := compare(s.name, s.pin, current, s.paths...)
 		if e != nil {
 			return e
+		}
+		for i := range c.Changes {
+			if e := g.analyze(c, &c.Changes[i]); e != nil {
+				return fmt.Errorf("%s: %w", c.Changes[i].Path, e)
+			}
 		}
 		g.Drift = append(g.Drift, c)
 	}
