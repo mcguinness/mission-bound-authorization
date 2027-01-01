@@ -2,14 +2,96 @@ package issuer_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"os"
 	"testing"
 
 	"mission-bound-authorization/issuer"
 	"mission-bound-authorization/kernel"
 )
+
+// Task requirements belong to the application, not the issuer or the goal text.
+func checkInspectionTask(t *testing.T, candidate kernel.AuthorityCandidate) {
+	t.Helper()
+	var entries []struct {
+		Type     string   `json:"type"`
+		Resource string   `json:"resource"`
+		Actions  []string `json:"actions"`
+	}
+	if err := json.Unmarshal(candidate, &entries, json.RejectUnknownMembers(true)); err != nil {
+		t.Fatal(err)
+	}
+	inspections := make(map[string]bool)
+	for _, entry := range entries {
+		for _, action := range entry.Actions {
+			if entry.Type == kernel.MissionResourceAccess && action == "inspect" {
+				inspections[entry.Resource] = true
+			}
+		}
+	}
+	const east = "https://ops.example/infrastructure/east"
+	const west = "https://ops.example/infrastructure/west"
+	for _, task := range []struct {
+		name        string
+		regions     []string
+		wantMissing string
+	}{
+		{"Inspect east", []string{east}, ""},
+		{"Inspect west", []string{west}, west},
+		{"Compare east and west", []string{east, west}, west},
+	} {
+		missing := ""
+		for _, region := range task.regions {
+			if !inspections[region] {
+				missing = region
+				break
+			}
+		}
+		if missing != task.wantMissing {
+			t.Fatalf("%s: missing %q, want %q", task.name, missing, task.wantMissing)
+		}
+		if missing != "" {
+			t.Logf("%s: stop, missing inspect(%s)", task.name, missing)
+			continue
+		}
+		t.Logf("%s: covered by the preview, not authorized", task.name)
+	}
+}
+
+func checkRegionalPreview(t *testing.T, host *issuer.Issuer, id string, config kernel.SubmissionConfig) {
+	t.Helper()
+	const east = `[{"type":"mission_resource_access","resource":"https://ops.example/infrastructure/east","actions":["inspect"]}]`
+	const west = `[{"type":"mission_resource_access","resource":"https://ops.example/infrastructure/west","actions":["inspect"]}]`
+	for i, want := range []string{east, west, east} {
+		ceiling := kernel.AuthorityCeiling(want)
+		got, err := host.DeriveCandidate(t.Context(), id, ceiling)
+		clear(ceiling)
+		if err != nil || string(got) != want {
+			t.Fatalf("preview: got %s, %v; want %s", got, err, want)
+		}
+		if i == 0 {
+			checkInspectionTask(t, got)
+		}
+		clear(got)
+	}
+	other, err := issuer.NewWithSubmissions(nil, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, wrong := range []*issuer.Issuer{other, issuer.New(nil), {}} {
+		if got, err := wrong.DeriveCandidate(t.Context(), id, kernel.AuthorityCeiling(east)); err == nil || got != nil {
+			t.Fatal("preview outside the configured issuer")
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if got, err := host.DeriveCandidate(ctx, id, kernel.AuthorityCeiling(east)); !errors.Is(err, context.Canceled) || got != nil {
+		t.Fatalf("canceled preview: %s, %v", got, err)
+	}
+}
 
 func TestRegionalSubmission(t *testing.T) {
 	config := kernel.SubmissionConfig{
@@ -41,6 +123,11 @@ func TestRegionalSubmission(t *testing.T) {
 		}
 		clear(body)
 		clear(proposal)
+		if bytes.Equal(raw, request.Proposal) {
+			checkRegionalPreview(t, host, id, config)
+		} else if got, err := host.DeriveCandidate(t.Context(), id, kernel.AuthorityCeiling(request.Proposal)); got != nil || !errors.Is(err, kernel.ErrDerivationUnsupported) {
+			t.Fatalf("unexpected mapping for %q: %s, %v", raw, got, err)
+		}
 		for range 2 {
 			intent, got, err := host.Submission(id)
 			if err != nil || !bytes.Equal(intent, request.Intent) || !bytes.Equal(got, raw) || (got == nil) != (raw == nil) {
