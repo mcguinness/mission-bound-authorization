@@ -52,6 +52,7 @@ type Issuer struct {
 	approvalCredentials approvalCredentials // nil by default: headless adjudication disabled
 
 	// Trusted issuer policy, configured before use and read-only thereafter.
+	verifySubmission    submissionVerifier
 	knownSubjects       map[string]struct{}
 	approverApprovesFor map[string]map[string]struct{} // approver -> subjects
 }

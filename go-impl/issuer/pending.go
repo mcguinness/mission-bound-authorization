@@ -30,6 +30,7 @@ type pendingParameters struct {
 // Retain the admitted inner Intent and separate pushed parameters as immutable values.
 // Each lookup returns a value, not a mutable alias to issuer state.
 type pendingInteraction struct {
+	identity         submissionIdentity
 	expires          time.Time // Zero for legacy issuer retention.
 	id               string
 	intent, proposal string // Empty proposal means absent, not an admitted [].
@@ -55,16 +56,19 @@ type Submissions struct {
 // never a client-selected or recycled ID. The parameters are from the same
 // admitted request, including prompt after any upstream normalization.
 func (i *Issuer) admitPending(ctx context.Context, id string, submission, proposal []byte, params pendingParameters, now time.Time) error {
-	return i.pending.admitPending(ctx, id, submission, proposal, params, now)
+	return i.pending.admitPending(ctx, id, submission, proposal, params, now, nil)
 }
 
-func (p *Submissions) admitPending(ctx context.Context, id string, submission, proposal []byte, params pendingParameters, now time.Time) error {
+func (p *Submissions) admitPending(ctx context.Context, id string, submission, proposal []byte, params pendingParameters, now time.Time, verify submissionVerifier) error {
 	if id == "" {
 		return errors.New("pending interaction ID required")
 	}
 	const maxSubmissionBytes = 64 << 10
 	if len(submission) > maxSubmissionBytes {
 		return fmt.Errorf("mission_intent exceeds %d bytes", maxSubmissionBytes)
+	}
+	if verify != nil {
+		submission = slices.Clone(submission)
 	}
 	var envelope struct {
 		Intent   jsontext.Value `json:"intent"`
@@ -106,6 +110,31 @@ func (p *Submissions) admitPending(ctx context.Context, id string, submission, p
 			expires = deadline
 		}
 	}
+	pending := pendingInteraction{expires: expires, id: id, intent: string(envelope.Intent), proposal: string(proposal), acrValues: params.acrValues}
+	if params.loginHint != nil {
+		pending.loginHint, pending.hasLoginHint = *params.loginHint, true
+	}
+	if params.maxAge != nil {
+		pending.maxAge, pending.hasMaxAge = *params.maxAge, true
+	} else {
+		// The reference normalizes max_age=0 to prompt=login with max_age absent.
+		pending.forceFreshLogin = slices.Contains(strings.Split(params.prompt, " "), "login")
+	}
+	if verify != nil {
+		request := pushedRequest{
+			id: id, envelope: string(submission), proposal: pending.proposal, hasProposal: proposal != nil,
+			loginHint: pending.loginHint, hasLoginHint: pending.hasLoginHint,
+			maxAge: pending.maxAge, hasMaxAge: pending.hasMaxAge, acrValues: pending.acrValues, prompt: params.prompt,
+		}
+		pending.identity, err = verify(ctx, request, now)
+		if err != nil {
+			return err
+		}
+		if !pending.identity.valid() {
+			return errSubmissionIdentity
+		}
+	}
+
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -128,16 +157,6 @@ func (p *Submissions) admitPending(ctx context.Context, id string, submission, p
 	}
 	if p.byID == nil {
 		p.byID = make(map[string]pendingInteraction)
-	}
-	pending := pendingInteraction{expires: expires, id: id, intent: string(envelope.Intent), proposal: string(proposal), acrValues: params.acrValues}
-	if params.loginHint != nil {
-		pending.loginHint, pending.hasLoginHint = *params.loginHint, true
-	}
-	if params.maxAge != nil {
-		pending.maxAge, pending.hasMaxAge = *params.maxAge, true
-	} else {
-		// The reference normalizes max_age=0 to prompt=login with max_age absent.
-		pending.forceFreshLogin = slices.Contains(strings.Split(params.prompt, " "), "login")
 	}
 	p.byID[id] = pending
 	return nil
@@ -167,7 +186,8 @@ func (i *Issuer) pendingForApproval(id string, resolved *approvalResolution, dec
 	if err != nil {
 		return pendingInteraction{}, err
 	}
-	if resolved == nil || resolved.issuer != i {
+	// The legacy hint-based path cannot adjudicate authenticated submissions.
+	if pending.identity != (submissionIdentity{}) || resolved == nil || resolved.issuer != i {
 		return pendingInteraction{}, errApprovalRequired
 	}
 	if err := requireApproval(pending.id, resolved); err != nil {

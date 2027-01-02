@@ -7,6 +7,21 @@ what each checkpoint demonstrated. The [remediation register](#architecture-reme
 tracks obligations that survive individual proofs. Historical tests and source
 pins describe the code at their recorded revisions.
 
+## Private submission identity
+
+[TestVerifiedAdmission and TestReviewBinding](issuer/review_binding_test.go)
+exercise a host verifier stub and both review models (D03, G5, AR-07).
+An invalid presenter leaves no pending request. A changed requester blocks
+review even when PR 17 still yields `read`. Public intake stays unbound
+and bound requests cannot enter the legacy hint-based check (AR-02/04).
+
+Compare AS `adapters/provider.ts` at F lines 793–801 and 3032 with U lines
+2630–2658 and 8043–8054. Both use a client presenter at PAR. Go requires
+separate requester authentication and explicit trusted Subject selection,
+unlike F's hint fallback. D1498 and D1499 add decision notes through
+`6501e3606` without changing the pinned runtime. Real authentication,
+proof replay prevention and durable approval (AR-03) remain open.
+
 ## Private review binding
 
 Checkpoint `9c581a3d7` begins authenticated approval (Q5) from `d6e189ac3`.

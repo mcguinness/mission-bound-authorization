@@ -10,10 +10,10 @@ are complete. Step five of [custom derivation](#custom-derivation-plan)
 continues here. The issuer can privately check a decision against the terms
 shown to a reviewer. That check has no storage or activation effects.
 
-**Resume with identity binding at intake.** Retain the verified requester,
-client and presenter with the original submission. Test that a substituted
-identity fails review even when the candidate is unchanged. Keep Subject
-selection independent of request hints. Apply the [library design criteria](ARCHITECTURE.md#library-design)
+**Next, exercise authenticated intake with a host adapter.** Prove that
+credentials belong to this issuer and request. Refuse stale or replayed
+proofs and test retries after failed insertion. Keep Subject selection
+independent of request hints. Apply the [library design criteria](ARCHITECTURE.md#library-design)
 and reference comparisons to each subsequent capability.
 
 Use the [implementation queue](#implementation-queue) for order and the

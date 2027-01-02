@@ -29,11 +29,15 @@ func TestReviewBinding(t *testing.T) {
 	envelope := fmt.Appendf(nil, `{"intent":{"goal":"Inspect","target_resources":[%q],"expires_at":%q}}`, repo, now.Add(time.Hour).Format(time.RFC3339))
 	ctx := t.Context()
 	token, other, stranger := rand.Text(), rand.Text(), rand.Text()
+	identity := submissionIdentity{requester: "operator", client: "agent", presenterClient: "agent"}
 	host := func() *Issuer {
 		t.Helper()
 		i, err := NewWithSubmissions(nil, resource, config)
 		if err != nil {
 			t.Fatal(err)
+		}
+		i.verifySubmission = func(context.Context, pushedRequest, time.Time) (submissionIdentity, error) {
+			return identity, nil
 		}
 		i.knownSubjects = map[string]struct{}{"alice": {}, "carol": {}}
 		i.approverApprovesFor = map[string]map[string]struct{}{"bob": {"alice": {}, "carol": {}}, "eve": {"alice": {}}}
@@ -44,14 +48,14 @@ func TestReviewBinding(t *testing.T) {
 		// A requester-supplied hint must not select the Subject.
 		params := pendingParameters{loginHint: new("mallory"), maxAge: new("60"), acrValues: "mfa"}
 		for _, id := range []string{"active", "other"} {
-			if err := i.admitPending(ctx, id, envelope, []byte(proposal), params, now); err != nil {
+			if err := i.admitVerified(ctx, id, envelope, []byte(proposal), params, now); err != nil {
 				t.Fatal(err)
 			}
 		}
 		return i
 	}
 	i := host()
-	policy := reviewPolicy{rules: i.pending.admission, subject: "alice", declarationRevision: "operations-v1", policyRevision: "repo-v1", ceiling: ceiling}
+	policy := reviewPolicy{identity: identity, rules: i.pending.admission, subject: "alice", declarationRevision: "operations-v1", policyRevision: "repo-v1", ceiling: ceiling}
 	for key, wantErr := range map[string]error{"": errApproverUnauthenticated, stranger: errApprovalForbidden} {
 		if got, err := i.discloseReview(ctx, "active", key, policy, now); !errors.Is(err, wantErr) || got != nil {
 			t.Fatal("unauthorized disclosure")
@@ -90,6 +94,40 @@ func TestReviewBinding(t *testing.T) {
 	}
 	if err := check(r, policy, body); err != nil {
 		t.Fatal(err)
+	}
+	if r.pending.identity != identity || r.reviewer != "bob" || r.policy.subject != "alice" {
+		t.Fatal("review conflated principals")
+	}
+	unbound, err := i.Submit(ctx, envelope, []byte(proposal))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, expected := range []submissionIdentity{identity, {}} {
+		p := policy
+		p.identity = expected
+		if got, err := i.discloseReview(ctx, unbound, token, p, now); got != nil || !errors.Is(err, errSubmissionIdentity) {
+			t.Fatal("unbound submission reached review")
+		}
+	}
+	for _, replacement := range []submissionIdentity{
+		{"other", "agent", "agent"}, {"operator", "other", "agent"},
+		{"operator", "agent", "other"}, {"operator", "other", "other"},
+	} {
+		p := policy
+		p.identity = replacement
+		if got, err := i.discloseReview(ctx, "active", token, p, now); got != nil || !errors.Is(err, errSubmissionIdentity) {
+			t.Fatal("wrong identity at disclosure", replacement)
+		}
+		if err := check(r, p, body); !errors.Is(err, errReviewChanged) {
+			t.Fatal("changed identity at decision", replacement)
+		}
+		changed := r.pending
+		changed.identity = replacement
+		i.pending.byID["active"] = changed
+		if err := check(r, policy, body); !errors.Is(err, errSubmissionIdentity) {
+			t.Fatal("changed retained identity", replacement)
+		}
+		i.pending.byID["active"] = r.pending
 	}
 	tampered := *r
 	tampered.candidate = proposal
@@ -139,10 +177,10 @@ func TestReviewBinding(t *testing.T) {
 		}
 	}
 	const access = `[{"type":"mission_resource_access","resource":"https://git.example/project","actions":["inspect"]}]`
-	if err := i.admitPending(ctx, "resource", envelope, []byte(access), pendingParameters{}, now); err != nil {
+	if err := i.admitVerified(ctx, "resource", envelope, []byte(access), pendingParameters{}, now); err != nil {
 		t.Fatal(err)
 	}
-	region := reviewPolicy{rules: i.pending.admission, subject: "alice", declarationRevision: "exact-v1", policyRevision: "inspect-v1", ceiling: access}
+	region := reviewPolicy{identity: identity, rules: i.pending.admission, subject: "alice", declarationRevision: "exact-v1", policyRevision: "inspect-v1", ceiling: access}
 	read, err := i.discloseReview(ctx, "resource", token, region, now)
 	if err != nil || read.candidate != access {
 		t.Fatalf("resource review: %v", err)
@@ -171,5 +209,80 @@ func TestReviewBinding(t *testing.T) {
 	i.pending.admission = host().pending.admission
 	if err := check(r, policy, body); err == nil {
 		t.Fatal("replaced rules accepted")
+	}
+}
+
+func TestVerifiedAdmission(t *testing.T) {
+	i, err := NewWithSubmissions(nil, kernel.SubmissionConfig{Type: kernel.MissionResourceAccess, Schema: "{}", Policy: "true", MaxInputBytes: 4096})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, now := t.Context(), pendingIntakeTime
+	envelope, proposal := []byte(acmeSubmission), []byte(" [ ] ")
+	params := pendingParameters{loginHint: new("bob"), acrValues: "mfa", maxAge: new("60"), prompt: "consent"}
+	admit := func(id string) error { return i.admitVerified(ctx, id, envelope, proposal, params, now) }
+	valid := submissionIdentity{"operator", "agent", "agent"}
+	unavailable := errors.New("authentication unavailable")
+	for _, tc := range []struct {
+		got       submissionIdentity
+		err, want error
+	}{
+		{valid, unavailable, unavailable},
+		{submissionIdentity{" ", "agent", "agent"}, nil, errSubmissionIdentity},
+		{submissionIdentity{"operator", "", ""}, nil, errSubmissionIdentity},
+		{submissionIdentity{"operator", "agent", ""}, nil, errSubmissionIdentity},
+		{submissionIdentity{"operator", "agent", "other"}, nil, errSubmissionIdentity},
+	} {
+		i.verifySubmission = func(context.Context, pushedRequest, time.Time) (submissionIdentity, error) {
+			return tc.got, tc.err
+		}
+		if err := admit("active"); !errors.Is(err, tc.want) || len(i.pending.byID) != 0 {
+			t.Fatalf("failed verification: %v", err)
+		}
+	}
+	i.verifySubmission = nil
+	if err := admit("active"); !errors.Is(err, errSubmissionIdentity) || len(i.pending.byID) != 0 {
+		t.Fatal("missing verifier")
+	}
+
+	want := pushedRequest{id: "active", envelope: acmeSubmission, proposal: " [ ] ", hasProposal: true,
+		loginHint: "bob", hasLoginHint: true, maxAge: "60", hasMaxAge: true, acrValues: "mfa", prompt: "consent"}
+	i.verifySubmission = func(c context.Context, req pushedRequest, at time.Time) (submissionIdentity, error) {
+		if c != ctx || at != now || req != want {
+			return submissionIdentity{}, errSubmissionIdentity
+		}
+		clear(envelope)
+		clear(proposal)
+		*params.loginHint, *params.maxAge = "other", "0"
+		return valid, nil
+	}
+	if err := admit("replayed"); !errors.Is(err, errSubmissionIdentity) || len(i.pending.byID) != 0 {
+		t.Fatal("verification reused for another interaction")
+	}
+	if err := admit("active"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := i.lookupPending("active")
+	if err != nil || got.identity != valid || got.intent != acmeIntent || got.proposal != want.proposal ||
+		got.loginHint != "bob" || got.maxAge != "60" {
+		t.Fatal("verified snapshot changed")
+	}
+	envelope, proposal, params = []byte(acmeSubmission), nil, pendingParameters{}
+	i.verifySubmission = func(_ context.Context, req pushedRequest, _ time.Time) (submissionIdentity, error) {
+		if req.hasProposal || req.proposal != "" {
+			t.Fatal("omission became a proposal")
+		}
+		return submissionIdentity{"other", "agent", "agent"}, nil
+	}
+	if err := admit("omitted"); err != nil {
+		t.Fatal(err)
+	}
+	if err := admit("active"); !errors.Is(err, errPendingDuplicate) || i.pending.byID["active"] != got {
+		t.Fatal("duplicate interaction replaced its verified binding")
+	}
+	i.knownSubjects = map[string]struct{}{"bob": {}}
+	legacy := &approvalResolution{issuer: i, interactionID: "active", decision: "approve", approver: "bob", acr: "mfa", authTime: now.Unix()}
+	if _, err := i.pendingForApproval("active", legacy, now); !errors.Is(err, errApprovalRequired) {
+		t.Fatal("bound request entered legacy approval")
 	}
 }

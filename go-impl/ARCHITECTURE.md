@@ -216,7 +216,17 @@ tracks acceptance. Keep these tests when extending the public contracts.
 
 ### Private review binding
 
-The [issuer check](issuer/candidate_review.go) covers one in-memory review.
+The [private intake path](issuer/submission_identity.go) requires a host
+verifier for the exact pushed request and issuer-assigned interaction ID.
+The host authenticates the requester and client, checks their relationship
+and handles credential freshness and replay. In this carrier the presenter
+must be the authenticated client. Key-bound presenters and submission
+evidence are unsupported. The issuer inserts the identities and original
+inputs together. Public submissions remain eligible for preview only.
+
+At disclosure and decision the [issuer check](issuer/candidate_review.go)
+compares the retained identities with the host's independent expectation
+for this interaction. Neither the requester nor a login hint selects the Subject.
 The trusted host supplies the Subject, compiled rules, declaration revision,
 policy revision, ceiling and time independently at disclosure and decision.
 A revision label cannot install replacement rules. Replacing the immutable

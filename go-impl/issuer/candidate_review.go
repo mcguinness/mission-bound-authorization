@@ -14,10 +14,12 @@ import (
 var errReviewChanged = errors.New("fresh candidate review required")
 
 // Supply a fresh trusted selection independently at each boundary. Never
-// take the subject from login_hint or revisions from the decision body.
+// copy identity from pending state as the expected binding, take the
+// subject from login_hint, or take revisions from the decision body.
 // The revision describes these exact compiled rules. Replacing rules
 // requires fresh admission under the replacement configuration.
 type reviewPolicy struct {
+	identity                                              submissionIdentity
 	rules                                                 *kernel.SubmissionAdmission
 	subject, declarationRevision, policyRevision, ceiling string
 }
@@ -85,6 +87,9 @@ func (i *Issuer) deriveReview(ctx context.Context, id, serviceToken string, poli
 	}
 	if !pending.expires.IsZero() && !now.Before(pending.expires) {
 		return reviewTerms{}, errPendingMissing
+	}
+	if !pending.identity.valid() || pending.identity != policy.identity {
+		return reviewTerms{}, errSubmissionIdentity
 	}
 	if err := i.checkReviewer(policy.subject, pending, resolved, now); err != nil {
 		return reviewTerms{}, err
