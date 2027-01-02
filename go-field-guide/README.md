@@ -14,6 +14,34 @@ Open the ignored `index.html` directly in a browser. All data, styles and
 scripts travel with the file. No server, working tree or network is needed
 to read it. The page distinguishes expected behavior from optional local test results.
 
+## Serve on a computer or phone
+
+Run one command in `go-field-guide/`. Each target refreshes the page first,
+prints the URL and runs in the foreground. Stop it with Ctrl+C.
+
+| Command | Where to open the printed URL |
+| --- | --- |
+| `make serve` | On this computer at http://127.0.0.1:8080/ |
+| `make serve-mobile` | On a phone connected to the same trusted Wi-Fi |
+| `make serve-mobile VIA=tailscale` | On a phone connected to your tailnet, including over cellular |
+
+For Tailscale, connect both devices and have the `tailscale` CLI on the
+computer's PATH. The server binds to the computer's Tailscale IPv4 address.
+It never falls back to Wi-Fi or enables Funnel. No persistent Tailscale
+configuration changes are needed. Tailnet access rules and the computer's
+firewall must allow the selected port.
+
+Add `PORT=9090` to choose another port. If Wi-Fi detection is ambiguous,
+use `make serve-mobile LAN_IP=192.168.1.23` with the computer's actual
+private address. On a Mac, `ipconfig getifaddr en0` often shows it.
+Keep the computer awake while reading. The HTTP server has no login.
+Anyone who can reach the listener can read the self-contained guide,
+including its embedded source and test results. Only `/` and `/index.html`
+are served.
+
+After changes, run `make refresh` or `make observe` in another terminal
+and reload the page on the phone. The server picks up the replacement file.
+
 ## Explore
 
 - Start at the east containment checks. Use Previous and Next or select a
@@ -106,7 +134,7 @@ protocol, including optional branches. It is not a recorded execution trace.
 
 **Specification** indexes 41 pinned documents and 3,088 requirements. A
 manifest anchor may identify a broader section than the exact reading.
-**Architecture** indexes 111 Go files across the library, SQLite and external review modules.
+**Architecture** indexes 112 Go files across the library, SQLite and external review modules.
 
 **Coverage** separates S00 through S15, 130 capabilities, 39 regression
 controls and 36 derivation comparisons. A control and a scenario with the

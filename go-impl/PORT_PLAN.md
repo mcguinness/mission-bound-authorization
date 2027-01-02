@@ -10,9 +10,9 @@ are complete. Step five of [custom derivation](#custom-derivation-plan)
 continues here. The issuer can privately check a decision against the terms
 shown to a reviewer. That check has no storage or activation effects.
 
-**Next, exercise authenticated intake with a host adapter.** Prove that
-credentials belong to this issuer and request. Refuse stale or replayed
-proofs and test retries after failed insertion. Keep Subject selection
+**Next, exercise authenticated intake from an external host.** Design the
+smallest public contract that lets a second application supply authentication
+and coordinate replay protection with admission. Keep Subject selection
 independent of request hints. Apply the [library design criteria](ARCHITECTURE.md#library-design)
 and reference comparisons to each subsequent capability.
 

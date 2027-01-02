@@ -7,6 +7,18 @@ what each checkpoint demonstrated. The [remediation register](#architecture-reme
 tracks obligations that survive individual proofs. Historical tests and source
 pins describe the code at their recorded revisions.
 
+## One-time submission credentials
+
+[TestSubmissionTicket](issuer/submission_ticket_test.go) checks the private
+host adapter (D03, G5). A full pending store permits retry. Eight concurrent
+attempts yield one admission. Review uses the retained identity and replay
+fails even after removal. Changed bytes, issuer, parameters or expired
+credentials fail before insertion.
+
+U `adapters/par-intake.ts:124–154` commits provenance reservations on a
+successful PAR response. Go spends a local bearer ticket at insertion.
+This tests neither signed evidence nor restart recovery (A21, K32).
+
 ## Private submission identity
 
 [TestVerifiedAdmission and TestReviewBinding](issuer/review_binding_test.go)
@@ -19,8 +31,8 @@ Compare AS `adapters/provider.ts` at F lines 793–801 and 3032 with U lines
 2630–2658 and 8043–8054. Both use a client presenter at PAR. Go requires
 separate requester authentication and explicit trusted Subject selection,
 unlike F's hint fallback. D1498 and D1499 add decision notes through
-`6501e3606` without changing the pinned runtime. Real authentication,
-proof replay prevention and durable approval (AR-03) remain open.
+`6501e3606` without changing the pinned runtime. Principal authentication
+and durable approval (AR-03) remain host integration work.
 
 ## Private review binding
 

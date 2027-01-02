@@ -56,10 +56,16 @@ type Submissions struct {
 // never a client-selected or recycled ID. The parameters are from the same
 // admitted request, including prompt after any upstream normalization.
 func (i *Issuer) admitPending(ctx context.Context, id string, submission, proposal []byte, params pendingParameters, now time.Time) error {
-	return i.pending.admitPending(ctx, id, submission, proposal, params, now, nil)
+	return i.pending.admitPending(ctx, id, submission, proposal, params, now, nil, nil)
 }
 
-func (p *Submissions) admitPending(ctx context.Context, id string, submission, proposal []byte, params pendingParameters, now time.Time, verify submissionVerifier) error {
+func (p *Submissions) admitPending(ctx context.Context, id string, submission, proposal []byte, params pendingParameters, now time.Time, verify submissionVerifier, ticket *submissionTicket) error {
+	if ticket != nil {
+		if verify != nil || ticket.owner == nil || &ticket.owner.pending != p {
+			return errSubmissionIdentity
+		}
+		verify = ticket.verify
+	}
 	if id == "" {
 		return errors.New("pending interaction ID required")
 	}
@@ -100,13 +106,13 @@ func (p *Submissions) admitPending(ctx context.Context, id string, submission, p
 	}
 
 	var expires time.Time
-	if p.ttl > 0 {
+	if p.ttl > 0 || ticket != nil {
 		// ParseMissionIntent has checked this timestamp, including lowercase t/z.
 		expires, err = time.Parse(time.RFC3339Nano, strings.ToUpper(intent.ExpiresAt))
 		if err != nil {
 			return err
 		}
-		if deadline := now.Add(p.ttl); deadline.Before(expires) {
+		if deadline := now.Add(p.ttl); p.ttl > 0 && deadline.Before(expires) {
 			expires = deadline
 		}
 	}
@@ -154,6 +160,17 @@ func (p *Submissions) admitPending(ctx context.Context, id string, submission, p
 				return ErrSubmissionsFull
 			}
 		}
+	}
+	// A refused insertion leaves the ticket available for a retry.
+	if ticket != nil {
+		at := time.Now()
+		if !at.Before(expires) {
+			return ErrSubmissionMissing
+		}
+		if ticket.spent || !ticket.current(at) {
+			return errSubmissionIdentity
+		}
+		ticket.spent = true
 	}
 	if p.byID == nil {
 		p.byID = make(map[string]pendingInteraction)

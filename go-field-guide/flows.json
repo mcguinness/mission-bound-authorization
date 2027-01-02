@@ -326,7 +326,7 @@
       "ID": "approval",
       "Title": "Private approver checks",
       "Question": "Can Bob approve this request for another subject?",
-      "Gap": "These private headless checks neither establish a trusted requester nor consume approval, create a Mission or issue a code.",
+      "Gap": "Candidate review relies on the host to verify submission identities. These checks do not consume the interaction, create a Mission or issue a code.",
       "Steps": [
         {
           "ID": "authenticate",
@@ -368,9 +368,9 @@
           "ID": "binding",
           "Title": "Recheck the disclosed terms",
           "Actor": "Issuer",
-          "Input": "A separate private review path takes a trusted Subject, current policy and the decision for a specific disclosure.",
+          "Input": "Private review requires a host-verified requester, client and presenter, an independently selected Subject and the current policy.",
           "Output": "An unchanged review passes a precondition. The interaction remains unconsumed.",
-          "Refusal": "Changing the policy revision requires fresh review even when the candidate still says read.",
+          "Refusal": "Public Submit cannot enter review. A substituted requester fails. A changed policy revision requires fresh review even when the candidate still says read.",
           "Reading": "oauth/approval-event",
           "Symbol": "Issuer.checkReview",
           "Test": "TestReviewBinding",

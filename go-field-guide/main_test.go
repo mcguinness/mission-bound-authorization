@@ -247,7 +247,7 @@ func TestLibrary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(g.Books) != 41 || len(g.Requirements) != 3088 || len(g.Files) != 111 {
+	if len(g.Books) != 41 || len(g.Requirements) != 3088 || len(g.Files) != 112 {
 		t.Fatal("review changed inventory")
 	}
 	for _, r := range g.Requirements {

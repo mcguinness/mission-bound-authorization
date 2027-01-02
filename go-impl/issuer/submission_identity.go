@@ -37,8 +37,8 @@ type pushedRequest struct {
 // The issuer assigns a fresh interaction ID. Unverified intake remains
 // available for preview but cannot enter candidate review.
 func (i *Issuer) admitVerified(ctx context.Context, id string, submission, proposal []byte, params pendingParameters, now time.Time) error {
-	if i.verifySubmission == nil || i.pending.admission == nil {
+	if i.verifySubmission == nil || i.pending.admission == nil || i.tickets != nil {
 		return errSubmissionIdentity
 	}
-	return i.pending.admitPending(ctx, id, submission, proposal, params, now, i.verifySubmission)
+	return i.pending.admitPending(ctx, id, submission, proposal, params, now, i.verifySubmission, nil)
 }

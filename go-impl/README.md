@@ -10,8 +10,9 @@ requires fresh consent when terms change. Public callers can preview candidates.
 Approval, single-use consumption and durable activation remain open.
 
 Public `Submit` retains no verified identity. Only the [private intake path](ARCHITECTURE.md#private-review-binding)
-can supply a request for authenticated review. [Next work](PORT_PLAN.md#roadmap)
-connects a host authenticator. See [the architecture](ARCHITECTURE.md#choose-an-entry-point)
+can supply a request for authenticated review. The one-time credential
+example is private. [Next work](PORT_PLAN.md#roadmap) covers external hosts.
+See [the architecture](ARCHITECTURE.md#choose-an-entry-point)
 to choose a package and [the evidence log](PROGRESS.md) for tested boundaries.
 
 ### Try the public API

@@ -224,6 +224,15 @@ must be the authenticated client. Key-bound presenters and submission
 evidence are unsupported. The issuer inserts the identities and original
 inputs together. Public submissions remain eligible for preview only.
 
+The [one-time ticket adapter](issuer/submission_ticket.go) models a trusted
+host that preauthorizes a fixed set of requests before serving. Each bearer
+secret represents one identity binding, issuer, exact request and time
+window. The host must authenticate the principals before provisioning and
+deliver the secret confidentially. Possession alone suffices to submit.
+The issuer spends the ticket under the pending lock at insertion. A failed
+insert permits retry until expiry. Review uses the accepted binding.
+The registry lives for the process lifetime and provides no restart recovery.
+
 At disclosure and decision the [issuer check](issuer/candidate_review.go)
 compares the retained identities with the host's independent expectation
 for this interaction. Neither the requester nor a login hint selects the Subject.

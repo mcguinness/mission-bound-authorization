@@ -22,3 +22,17 @@ check:
 
 drift:
 	@go run . -drift
+
+PORT ?= 8080
+VIA ?= lan
+export PORT VIA LAN_IP
+
+.PHONY: serve serve-mobile .guide-server
+serve: refresh .guide-server
+	@exec ./.guide-server -port "$$PORT"
+
+serve-mobile: refresh .guide-server
+	@exec ./.guide-server -port "$$PORT" -via "$$VIA" -lan-ip "$$LAN_IP"
+
+.guide-server:
+	@go build -o $@ ./cmd/serve

@@ -75,7 +75,7 @@ func (p *Submissions) Submit(ctx context.Context, envelope, proposal []byte) (st
 		return "", errors.New("submission rules required")
 	}
 	id := rand.Text()
-	if err := p.admitPending(ctx, id, envelope, proposal, pendingParameters{}, time.Now(), nil); err != nil {
+	if err := p.admitPending(ctx, id, envelope, proposal, pendingParameters{}, time.Now(), nil, nil); err != nil {
 		return "", err
 	}
 	return id, nil
