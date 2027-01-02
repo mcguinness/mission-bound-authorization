@@ -1,0 +1,26 @@
+{
+  "issuer": "https://issuer.example",
+  "emptyProposalHash": "sha-256:dXqoa8oP3sesisccW_KGud9ARchATLpOohNInfVaiio",
+  "cases": [
+    {
+      "name": "omitted",
+      "intent": {"goal":"Compare invoices","target_resources":["https://api.acme.example/billing"],"expires_at":"2099-01-01T00:00:00Z"},
+      "hash": "sha-256:GbO3iSag8nutH-JLIfdK8kV2oji5SK_9TPWK7NFAKaI"
+    },
+    {
+      "name": "empty",
+      "intent": {"goal":"Compare invoices","target_resources":["https://api.acme.example/billing"],"expires_at":"2099-01-01T00:00:00Z","success_criteria":[]},
+      "hash": "sha-256:ODQUFTgNN6PYH4IVsPvk9bkk7IwMXKULJ92zJk9MoX8"
+    },
+    {
+      "name": "populated",
+      "intent": {"goal":"Compare invoices","target_resources":["https://api.acme.example/billing"],"expires_at":"2099-01-01T00:00:00Z","success_criteria":["done"]},
+      "hash": "sha-256:OGuye4CQyPGUdzEfkmfYx7KORHmavau4YUNt5-2TGrU"
+    },
+    {
+      "name": "null",
+      "intent": {"goal":"Compare invoices","target_resources":["https://api.acme.example/billing"],"expires_at":"2099-01-01T00:00:00Z","success_criteria":null},
+      "hash": "sha-256:S0G7agpe7Slc1WvhZ8Kf1e4zJr4bxqP-X4gwP4Tacx0"
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object", "additionalProperties": false,
+  "required": ["type", "resource", "actions"],
+  "properties": {
+    "type": {"const": "mission_resource_access"},
+    "resource": {"type": "string", "minLength": 1, "pattern": "^([A-Za-z0-9._~:/?@!$&'()*+,;=\\[\\]-]|%[0-9A-Fa-f]{2})+$"},
+    "resource_match": {"const": "exact"},
+    "actions": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^[A-Za-z0-9_.:-]+$"}},
+    "constraints": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "max_amount": {
+          "type": "object", "additionalProperties": false, "required": ["amount", "currency"],
+          "properties": {
+            "amount": {"type": "string", "pattern": "^[0-9]+(\\.[0-9]{1,18})?$"},
+            "currency": {"type": "string", "pattern": "^[A-Z]{3}$"}
+          }
+        },
+        "vendors": {"type": "array", "items": {"type": "string"}},
+        "requires_action_approval": {"type": "boolean"}
+      }
+    },
+    "delegation": {
+      "type": "object", "additionalProperties": false, "required": ["max_depth"],
+      "properties": {
+        "max_depth": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "allowed_delegates": {"type": "array", "items": {
+          "type": "object", "additionalProperties": false, "minProperties": 1,
+          "properties": {"sub": {"type": "string", "minLength": 1}, "sub_profile": {"type": "string", "minLength": 1}}
+        }}
+      }
+    }
+  }
+}

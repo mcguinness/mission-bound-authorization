@@ -1,0 +1,22 @@
+{
+  "Baseline": "c9fa44a539ad09b704a8b1dca5a8555a83c1d33b",
+  "Previous": {},
+  "Rows": {
+    "S00": {"Stage":"Absent","Scope":"Public discovery of the scoped consent catalog is outside the current Go API."},
+    "S01": {"Stage":"Partial","Decision":"submission/accept","Scope":"The issuer accepts a pending request. PAR, Bob’s approval and DPoP token issuance remain open."},
+    "S02": {"Stage":"Absent","Scope":"The Go port does not yet enforce a read or schedule an operation."},
+    "S03": {"Stage":"Absent","Scope":"Invoice execution and mutation detection require an enforcement path."},
+    "S04": {"Stage":"Absent","Scope":"The single-use permit and reconciliation flow is pending."},
+    "S05": {"Stage":"Absent","Scope":"ARAP reevaluation against an approved Mission is pending."},
+    "S06": {"Stage":"Absent","Scope":"Deferred token issuance is pending. Private subset checks do not issue tokens."},
+    "S07": {"Stage":"Absent","Scope":"The transaction challenge and single-use token exchange are pending."},
+    "S08": {"Stage":"Absent","Scope":"Enforced revocation within the freshness bound is pending."},
+    "S09": {"Stage":"Absent","Scope":"The residual-token denial path requires integrated resource enforcement."},
+    "S10": {"Stage":"Absent","Scope":"Live catalog updates after approval and revocation are pending."},
+    "S11": {"Stage":"Absent","Scope":"The five-step audit feed verifier is pending."},
+    "S12": {"Stage":"Absent","Scope":"The LedgerCloud exchange and lifetime checks are pending."},
+    "S13": {"Stage":"Absent","Scope":"Two-hop delegation and instance-scoped revocation are pending."},
+    "S14": {"Stage":"Partial","Decision":"lifecycle/apply","Scope":"The private lifecycle check persists expiry before refusing resume. Scheduled execution and the wider scenario remain open."},
+    "S15": {"Stage":"Absent","Scope":"The workload principal grant, refresh, exchange and enforcement chain is pending."}
+  }
+}

@@ -1,0 +1,3 @@
+input.proposal.resource in input.target_resources &&
+(!has(input.proposal.constraints) || !has(input.proposal.constraints.max_amount) ||
+ input.proposal.actions.all(a, !(a in ["payments:invoice.list", "payments:vendor.read"])))

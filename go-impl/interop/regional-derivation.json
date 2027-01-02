@@ -1,0 +1,24 @@
+{
+  "entries": {
+    "E": {"type":"mission_resource_access","resource":"https://ops.example/infrastructure/east","actions":["inspect"]},
+    "W": {"type":"mission_resource_access","resource":"https://ops.example/infrastructure/west","actions":["inspect"]},
+    "R": {"type":"mission_resource_access","resource":"https://ops.example/infrastructure/east","actions":["restart"]},
+    "B": {"type":"mission_resource_access","resource":"https://ops.example/infrastructure/east","actions":["inspect","restart"]},
+    "X": {"type":"mission_resource_access","resource":"https://ops.example/infrastructure/east","resource_match":"exact","actions":["inspect"]}
+  },
+  "cases": [
+    {"name":"east only","proposal":"EW","ceiling":"E","want":"E"},
+    {"name":"west only","proposal":"EW","ceiling":"W","want":"W"},
+    {"name":"no policy-only west","proposal":"E","ceiling":"EW","want":"E"},
+    {"name":"proposal order","proposal":"WE","ceiling":"EW","want":"WE"},
+    {"name":"duplicate proposal","proposal":"EE","ceiling":"E","want":"EE"},
+    {"name":"split in ceiling order","proposal":"B","ceiling":"RE","want":"RE"},
+    {"name":"narrow actions","proposal":"B","ceiling":"E","want":"E"},
+    {"name":"preserve actions","proposal":"B","ceiling":"B","want":"B"},
+    {"name":"disjoint regions","proposal":"W","ceiling":"E","want":"no-overlap"},
+    {"name":"disjoint actions","proposal":"R","ceiling":"E","want":"no-overlap"},
+    {"name":"explicit exact","proposal":"X","ceiling":"E","want":"E","goError":"unsupported"},
+    {"name":"empty proposal","proposal":"","ceiling":"E","want":"E","goError":"unsupported"},
+    {"name":"omitted proposal","ceiling":"E","want":"E","goError":"unsupported"}
+  ]
+}

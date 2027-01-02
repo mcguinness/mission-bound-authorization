@@ -1,0 +1,300 @@
+{
+  "id": "regions",
+  "steps": [
+    {
+      "title": "Caller prepares the request",
+      "lane": "Public API",
+      "path": [
+        "NewWithSubmissions",
+        "CompileSubmission",
+        "regions.json",
+        "TestRegionalSubmission",
+        "regionalRequest",
+        "TestRegionalDerivation"
+      ],
+      "rule": "A client may propose authority. The issuer still decides what it can accept. The mapped subset obligation applies later, during derivation.",
+      "learn": "jsontext.Value holds raw JSON bytes. The external test wraps request.Intent and passes proposal bytes separately. The derivation table chooses which proposal to submit.",
+      "id": 1,
+      "example": "TestRegionalSubmission",
+      "reading": "oauth/authority-proposal"
+    },
+    {
+      "title": "Issuer validates and retains",
+      "lane": "Public API",
+      "path": [
+        "Issuer.Submit",
+        "Submissions.Submit",
+        "Submissions.admitPending",
+        "ParseMissionIntent",
+        "SubmissionAdmission.Validate",
+        "parseMissionIntent",
+        "ParseStrict",
+        "submissionAdmission.validate",
+        "submissionAdmission.validateEntry",
+        "checkSubmissionTarget"
+      ],
+      "rule": "Admission checks whether a proposal is valid input. Policy may still omit a valid entry during derivation. The subset rule below concerns that later decision.",
+      "learn": "admitPending locks the map only after validation. A deferred Unlock runs on return, including error paths. A failed validation never reaches the map write.",
+      "id": 2,
+      "example": "Submissions.admitPending",
+      "reading": "oauth/proposal-validation"
+    },
+    {
+      "title": "Host reads a detached copy",
+      "lane": "Public API",
+      "path": [
+        "Issuer.Submission",
+        "Submissions.Submission",
+        "Submissions.lookupPending",
+        "TestRegionalSubmission",
+        "ComputeAnchor"
+      ],
+      "rule": "Readback is a Go API choice. The test recomputes commitments to check that the original bytes survived. No Mission is approved or recorded here.",
+      "learn": "Converting a stored string to []byte gives the caller mutable bytes without exposing stored state. A nil slice represents omission. The two bytes [] preserve an explicit empty proposal. The test clears returned slices and reads again.",
+      "id": 3,
+      "example": "Submissions.Submission",
+      "reading": "oauth/integrity-anchors"
+    },
+    {
+      "title": "Test supplies the ceiling",
+      "lane": "Test only",
+      "path": [
+        "DeriveRegions",
+        "deriveRegionalCandidates",
+        "TestRegionalDerivation"
+      ],
+      "rule": "The helper chooses native narrowing directly. When the proposal is absent it uses configured mapping. Treating an explicit empty array the same way is specific to this example.",
+      "learn": "DeriveRegions starts with a capital letter, but lives in regions_export_test.go. Go includes it in the kernel test build so kernel_test can call it. Library importers cannot.",
+      "id": 4,
+      "example": "DeriveRegions",
+      "reading": "oauth/derivation-modes"
+    },
+    {
+      "title": "Kernel checks each candidate",
+      "lane": "Private kernel",
+      "path": [
+        "pairHost.checkCandidate",
+        "resourcePairRules.contains",
+        "pairHost.deriveWithPolicy",
+        "pairHost.derivePair",
+        "resourcePairRules.intersect"
+      ],
+      "rule": "The proposal check supplies partial evidence for the same-type subset obligation. The second check enforces an independent policy bound. The helper selects native narrowing directly, so declaration selection remains unverified.",
+      "learn": "The receiver h binds these methods to pairHost. h.rules is an interface. Both calls to contains dispatch to resourcePairRules here because DeriveRegions constructed that concrete implementation.",
+      "id": 5,
+      "example": "pairHost.checkCandidate",
+      "reading": "oauth/proposal-derivation"
+    },
+    {
+      "title": "Test checks task coverage",
+      "lane": "Test only",
+      "path": [
+        "TestRegionalDerivation",
+        "regionalBound",
+        "deriveRegionalCandidates"
+      ],
+      "rule": "Policy may omit a valid proposal entry. The draft does not prescribe a missing list.",
+      "learn": "The table supplies want and missing independently. slices.Equal checks the missing targets in order. regionalBound checks each candidate against the expected entry, policy and submitted proposal.",
+      "id": 6,
+      "example": "TestRegionalDerivation",
+      "reading": "oauth/consented-authority-set"
+    }
+  ],
+  "edges": [
+    {
+      "from": "NewWithSubmissions",
+      "to": "CompileSubmission",
+      "kind": "direct"
+    },
+    {
+      "from": "Issuer.Submit",
+      "to": "Submissions.Submit",
+      "kind": "direct"
+    },
+    {
+      "from": "Submissions.Submit",
+      "to": "Submissions.admitPending",
+      "kind": "direct"
+    },
+    {
+      "from": "Submissions.admitPending",
+      "to": "ParseMissionIntent",
+      "kind": "direct"
+    },
+    {
+      "from": "Submissions.admitPending",
+      "to": "SubmissionAdmission.Validate",
+      "kind": "direct"
+    },
+    {
+      "from": "Issuer.Submission",
+      "to": "Submissions.Submission",
+      "kind": "direct"
+    },
+    {
+      "from": "Submissions.Submission",
+      "to": "Submissions.lookupPending",
+      "kind": "direct"
+    },
+    {
+      "from": "DeriveRegions",
+      "to": "deriveRegionalCandidates",
+      "kind": "harness"
+    },
+    {
+      "from": "deriveRegionalCandidates",
+      "to": "pairHost.deriveWithPolicy",
+      "kind": "harness"
+    },
+    {
+      "from": "pairHost.deriveWithPolicy",
+      "to": "pairHost.derivePair",
+      "kind": "direct"
+    },
+    {
+      "from": "pairHost.derivePair",
+      "to": "pairHost.checkCandidate",
+      "kind": "direct"
+    },
+    {
+      "from": "ParseMissionIntent",
+      "to": "parseMissionIntent",
+      "kind": "direct"
+    },
+    {
+      "from": "parseMissionIntent",
+      "to": "ParseStrict",
+      "kind": "direct"
+    },
+    {
+      "from": "pairHost.checkCandidate",
+      "to": "resourcePairRules.contains",
+      "kind": "interface"
+    },
+    {
+      "from": "pairHost.derivePair",
+      "to": "resourcePairRules.intersect",
+      "kind": "interface"
+    },
+    {
+      "from": "TestRegionalDerivation",
+      "to": "DeriveRegions",
+      "kind": "harness"
+    },
+    {
+      "from": "TestRegionalDerivation",
+      "to": "regionalBound",
+      "kind": "harness"
+    },
+    {
+      "from": "TestRegionalDerivation",
+      "to": "ComputeAnchor",
+      "kind": "harness"
+    },
+    {
+      "from": "TestRegionalDerivation",
+      "to": "Issuer.Submit",
+      "kind": "harness"
+    },
+    {
+      "from": "TestRegionalDerivation",
+      "to": "Issuer.Submission",
+      "kind": "harness"
+    },
+    {
+      "from": "TestRegionalDerivation",
+      "to": "NewWithSubmissions",
+      "kind": "harness"
+    },
+    {
+      "from": "TestRegionalDerivation",
+      "to": "regionalRequest",
+      "kind": "harness"
+    },
+    {
+      "from": "TestRegionalSubmission",
+      "to": "Issuer.Submit",
+      "kind": "harness"
+    },
+    {
+      "from": "TestRegionalSubmission",
+      "to": "Issuer.Submission",
+      "kind": "harness"
+    },
+    {
+      "from": "TestRegionalSubmission",
+      "to": "NewWithSubmissions",
+      "kind": "harness"
+    },
+    {
+      "from": "regionalRequest",
+      "to": "regions.json",
+      "kind": "fixture"
+    },
+    {
+      "kind": "direct",
+      "from": "SubmissionAdmission.Validate",
+      "to": "submissionAdmission.validate"
+    },
+    {
+      "kind": "direct",
+      "from": "submissionAdmission.validate",
+      "to": "submissionAdmission.validateEntry"
+    },
+    {
+      "kind": "direct",
+      "from": "submissionAdmission.validateEntry",
+      "to": "checkSubmissionTarget"
+    },
+    {
+      "kind": "direct",
+      "from": "submissionAdmission.validate",
+      "to": "ParseStrict"
+    },
+    {
+      "kind": "harness",
+      "from": "TestSubmissionPayment",
+      "to": "checkSubmission"
+    },
+    {
+      "kind": "harness",
+      "from": "checkSubmission",
+      "to": "submissionAdmission.validate"
+    }
+  ],
+  "mappings": [
+    {
+      "symbol": "pairHost.checkCandidate",
+      "requirement": "core.authority-proposal.same-type-subset-under-narrowing",
+      "anchor": "authority-proposal",
+      "reading": "proposal-derivation",
+      "title": "OAuth binding / Deriving From a Proposal",
+      "test": "TestRegionalDerivation",
+      "scope": "Proposal containment for nonempty proposals only",
+      "rationale": "The proposal check supplies partial evidence for the same-type subset obligation. The second check enforces an independent policy bound. The helper selects native narrowing directly, so declaration selection remains unverified.",
+      "step": 5
+    },
+    {
+      "symbol": "resourcePairRules.contains",
+      "requirement": "resource-access.subset.exact-under-exact-literal",
+      "anchor": "subset",
+      "reading": "subset",
+      "title": "Resource Access / Subset Rule",
+      "test": "TestRegionalDerivation",
+      "scope": "Exact resources only",
+      "rationale": "Literal resource equality is one facet. The example establishes no prefix behavior, general constraint coverage or runtime enforcement.",
+      "step": 5
+    },
+    {
+      "step": 2,
+      "symbol": "submissionAdmission.validateEntry",
+      "requirement": "core.submission.proposal-checks-before-evidence",
+      "anchor": "submission-processing",
+      "reading": "submission-processing",
+      "title": "OAuth binding / Submission Processing Order",
+      "test": "TestSubmissionPayment",
+      "scope": "Partial evidence for proposal validation · Draft processing step 3",
+      "rationale": "validateEntry checks the type and schemas, applies host policy and calls checkSubmissionTarget for exact membership. The payment tests exercise local refusals. They do not prove OAuth error translation or ordering relative to evidence verification."
+    }
+  ]
+}

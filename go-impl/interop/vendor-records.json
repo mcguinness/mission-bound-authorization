@@ -1,0 +1,18 @@
+{
+  "type": "urn:example:mission-reference:vendor-records",
+  "version": "1",
+  "description": "Tenant-scoped vendor reads",
+  "target": "resource",
+  "policy": "input.proposal.tenant_id == \"acme\"",
+  "schema": {
+    "type": "object",
+    "required": ["resource", "actions", "tenant_id", "resource_match"],
+    "$defs": {"readActions": {"const": ["ledger:vendor.read"]}},
+    "properties": {
+      "resource": {"type": "string", "minLength": 1},
+      "actions": {"$ref": "#/$defs/readActions"},
+      "tenant_id": {"type": "string", "minLength": 1},
+      "resource_match": {"const": "exact"}
+    }
+  }
+}

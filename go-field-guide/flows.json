@@ -1,0 +1,482 @@
+{
+  "Files": {
+    "issuer/submission": [
+      "Submissions.DeriveCandidate"
+    ],
+    "kernel/submission_derivation": [
+      "SubmissionAdmission.DeriveCandidate"
+    ],
+    "kernel/submission_derivation_test": [
+      "TestDeriveCandidateRefusals"
+    ],
+    "core/parse_test": [
+      "TestParseStrictRejectsInvalidJSON"
+    ],
+    "core/anchors": [
+      "VerifyAnchor"
+    ],
+    "core/anchors_test": [
+      "TestAnchorIntentVector",
+      "TestVerifyAnchorAlgorithmAndDigest"
+    ],
+    "kernel/policy_selection": [
+      "policyCatalog.derive",
+      "policyCatalog.current"
+    ],
+    "kernel/policy_selection_test": [
+      "TestPolicyCatalogSelection"
+    ],
+    "kernel/pair": [
+      "pairHost.deriveSet"
+    ],
+    "kernel/resource_set_test": [
+      "TestResourceSetCommitments"
+    ],
+    "kernel/review_pair_fixture_test": [
+      "reviewPairRules.intersect",
+      "reviewPairRules.contains"
+    ],
+    "kernel/review_pair_test": [
+      "TestReviewPairDeriveSet",
+      "TestReviewPairContainment"
+    ],
+    "issuer/approval_credentials": [
+      "Issuer.resolvePendingApproval"
+    ],
+    "issuer/approval_credentials_test": [
+      "TestResolvePendingApprovalRefusesUntrustedInput",
+      "TestPendingApprovalSubjectEntitlement"
+    ],
+    "issuer/pending": [
+      "Issuer.checkReviewer",
+      "pendingInteraction.approverAuthenticationSatisfies"
+    ],
+    "issuer/approval_authentication_test": [
+      "TestPendingApprovalAuthenticationBoundaries"
+    ],
+    "issuer/configured_test": [
+      "TestConfiguredPending"
+    ],
+    "kernel/record_snapshot": [
+      "ParseMissionSnapshot"
+    ],
+    "kernel/record_snapshot_test": [
+      "TestMissionSnapshotOwnsExactJSON"
+    ],
+    "issuer/issuer": [
+      "Issuer.CreateMission",
+      "Issuer.RecoverMission"
+    ],
+    "issuer/sqlite/sqlite_test": [
+      "TestRestart",
+      "TestRecoveryFailures"
+    ],
+    "issuer/sqlite/lifecycle_test": [
+      "TestLifecycleExpiryBeforeResume"
+    ],
+    "issuer/conditional": [
+      "Issuer.CompareAndSwapState"
+    ],
+    "issuer/internal/transition/transition": [
+      "Apply"
+    ],
+    "internal/lifecycle/decision": [
+      "DecideOperation",
+      "StateAfterExpiry"
+    ],
+    "internal/lifecycle/decision_test": [
+      "TestDecideLifecycleOperation",
+      "TestDueSuspendedMissionCannotResume"
+    ],
+    "issuer/candidate_review": [
+      "Issuer.checkReview"
+    ],
+    "issuer/review_binding_test": [
+      "TestReviewBinding"
+    ],
+    "kernel/exact_preview": [
+      "SubmissionConfig.WithPreview"
+    ],
+    "examples/review/retained/retained_test": [
+      "TestRetainedPreview"
+    ]
+  },
+  "Flows": [
+    {
+      "ID": "foundations",
+      "Title": "Intent intake",
+      "Question": "Which input survives parsing?",
+      "Gap": "A valid Intent establishes neither the caller’s identity nor permission to act.",
+      "Steps": [
+        {
+          "ID": "decode",
+          "Title": "Reject ambiguous JSON",
+          "Actor": "Core parser",
+          "Input": "Untrusted bytes containing a single JSON value.",
+          "Output": "A decoded value ready for schema validation. The caller retains the original bytes.",
+          "Refusal": "Duplicate names, malformed Unicode or trailing data fail before typed decoding.",
+          "Reading": "oauth/canonicalization",
+          "Symbol": "ParseStrict",
+          "Test": "TestParseStrictRejectsInvalidJSON",
+          "Lesson": "Decoding into any preserves the JSON value kinds. Duplicate keys must be rejected before a map can overwrite them."
+        },
+        {
+          "ID": "parse",
+          "Title": "Parse the Intent",
+          "Actor": "Kernel",
+          "Input": "Inner Intent bytes and the host clock.",
+          "Output": "A typed Intent with target resources and an expiry. The regional test exercises intake through Submit.",
+          "Refusal": "Oversized or invalid input returns a zero Intent and an error.",
+          "Reading": "oauth/mission-intent",
+          "Symbol": "ParseMissionIntent",
+          "Test": "TestRegionalSubmission",
+          "Lesson": "Passing time.Time as an argument makes the validation instant explicit. The issuer supplies that instant."
+        }
+      ]
+    },
+    {
+      "ID": "commitments",
+      "Title": "Integrity commitments",
+      "Question": "What does a matching anchor establish?",
+      "Gap": "The expected anchor must come from a trusted source. A match does not establish approval.",
+      "Steps": [
+        {
+          "ID": "compute",
+          "Title": "Commit the typed value",
+          "Actor": "Core",
+          "Input": "Issuer, domain and Intent value from the test vector.",
+          "Output": "A deterministic anchor over the canonical envelope.",
+          "Refusal": "Canonicalization can reject an invalid value. The caller must select the correct domain.",
+          "Reading": "oauth/integrity-anchors",
+          "Symbol": "ComputeAnchor",
+          "Test": "TestAnchorIntentVector",
+          "Lesson": "The named Anchor type distinguishes a commitment from the original JSON. The domain separates an Intent from proposed and approved authority."
+        },
+        {
+          "ID": "verify",
+          "Title": "Check the expected anchor",
+          "Actor": "Core",
+          "Input": "The value and a separately obtained expected anchor.",
+          "Output": "Successful verification establishes consistency for that issuer and domain.",
+          "Refusal": "A mismatched digest returns false without an error. An unknown algorithm prefix returns false and an error.",
+          "Reading": "oauth/integrity-anchors",
+          "Symbol": "VerifyAnchor",
+          "Test": "TestVerifyAnchorAlgorithmAndDigest",
+          "Lesson": "Check both the boolean and the error before using the value. Verification alone cannot authenticate the party that supplied the expected anchor."
+        }
+      ]
+    },
+    {
+      "ID": "submission",
+      "Title": "Submission and candidate preview",
+      "Question": "What survives an east-only ceiling, and what did the client request?",
+      "Gap": "No PAR endpoint, disclosure authorization or durable pending store is provided.",
+      "Steps": [
+        {
+          "ID": "accept",
+          "Title": "Validate before retaining",
+          "Actor": "Issuer",
+          "Input": "Intent envelope, optional proposal and compiled rules.",
+          "Output": "admitPending stores the request under the supplied ID and returns nil. The public Submit wrapper generates and returns the ID.",
+          "Refusal": "An invalid entry prevents insertion.",
+          "Reading": "oauth/submission-processing",
+          "Symbol": "Submissions.admitPending",
+          "Test": "TestConfiguredPending",
+          "Lesson": "The deferred unlock protects all return paths after acquiring the pending map lock."
+        },
+        {
+          "ID": "read",
+          "Title": "Read original bytes",
+          "Actor": "Trusted host",
+          "Input": "An ID for this issuer and independent host authorization.",
+          "Output": "Detached inner Intent and proposal bytes preserve absence and explicit emptiness.",
+          "Refusal": "An unknown ID or an unconfigured issuer fails.",
+          "Reading": "oauth/submission-envelope",
+          "Symbol": "Submissions.Submission",
+          "Test": "TestRegionalSubmission",
+          "Lesson": "The caller can clear returned slices without changing the strings held in pending state."
+        },
+        {
+          "ID": "preview",
+          "Title": "Preview a retained proposal",
+          "Actor": "Configured issuer",
+          "Input": "The issuer’s own pending ID and a trusted east-only ceiling supplied by the host.",
+          "Output": "East survives. The caller still needs west to compare both regions. Readback keeps both entries. The preview grants no authority.",
+          "Refusal": "A foreign ID fails lookup. The issuer rechecks expiry. An omitted proposal or [] cannot enter policy mapping through this API.",
+          "Reading": "oauth/derivation-modes",
+          "Symbol": "Submissions.DeriveCandidate",
+          "Test": "TestRegionalSubmission",
+          "Lesson": "The method reads detached bytes and passes the retained targets to the kernel. A caller can clear the returned slice and preview again under a different ceiling."
+        },
+        {
+          "ID": "bounds",
+          "Title": "Check the preview bounds",
+          "Actor": "Compiled admission rules",
+          "Input": "A nonempty proposal, its admitted Intent targets and an independently trusted ceiling. Direct callers must keep the proposal and targets together.",
+          "Output": "Resource Access defaults to canonical equality. WithResourceActionNarrowing enables literal action intersection on the same exact resource.",
+          "Refusal": "Both arrays must validate. More than 64 pairs fails even when some targets differ. Disjoint input returns ErrNoOverlap. No candidate escapes on failure.",
+          "Reading": "oauth/proposal-derivation",
+          "Symbol": "SubmissionAdmission.DeriveCandidate",
+          "Test": "TestDeriveCandidateRefusals",
+          "Lesson": "A named result lets the deferred cancellation check clear the candidate before return. Use errors.Is to match the evaluation error and the cancellation cause."
+        },
+        {
+          "ID": "custom",
+          "Title": "Narrow review operations",
+          "Actor": "Review application",
+          "Input": "PR 17 requests read and comment. Trusted policy permits read and annotate. The host enables intersection on operations.",
+          "Output": "Only read survives. The independent application and the retained preview agree.",
+          "Refusal": "Changing the path order gives no overlap. Omitting the required lint check fails validation.",
+          "Reading": "oauth/proposal-derivation",
+          "Symbol": "SubmissionConfig.WithPreview",
+          "Test": "TestRetainedPreview",
+          "Lesson": "WithPreview returns a configured copy. Select only independent permissions. Removing a required check could expand authority."
+        }
+      ]
+    },
+    {
+      "ID": "authority",
+      "Title": "Acme payment derivation",
+      "Question": "Can the larger limit ever override the smaller one?",
+      "Gap": "Private policy selection and pair proofs do not establish trusted runtime selection or consent.",
+      "Steps": [
+        {
+          "ID": "policy",
+          "Title": "Select a policy revision",
+          "Actor": "Kernel",
+          "Input": "Trusted policy key, pins, targets and submitted entries.",
+          "Output": "The selected binding derives candidates within a bounded evaluation budget.",
+          "Refusal": "An unknown key, stale pin or empty intersection fails.",
+          "Reading": "oauth/transformation-capabilities",
+          "Symbol": "policyCatalog.derive",
+          "Test": "TestPolicyCatalogSelection",
+          "Lesson": "A catalog lookup separates issuer configuration from caller input. The following Acme test exercises the set operation independently."
+        },
+        {
+          "ID": "revision",
+          "Title": "Recheck the policy revision",
+          "Actor": "Kernel",
+          "Input": "The catalog key and the result of earlier selection.",
+          "Output": "The selected pin and revision still match the catalog binding.",
+          "Refusal": "A missing binding or changed pin or revision returns false.",
+          "Reading": "oauth/approval-context-changes",
+          "Symbol": "policyCatalog.current",
+          "Test": "TestPolicyCatalogSelection",
+          "Lesson": "The comma-ok map lookup distinguishes a missing key from a zero value. This check is private and separate from the regional helper."
+        },
+        {
+          "ID": "amount",
+          "Title": "Intersect payment limits",
+          "Actor": "Kernel",
+          "Input": "Acme pay entries for USD 100 and USD 500 in either order.",
+          "Output": "Exactly one USD 100 candidate for Acme. The test compares commitments for both input orders.",
+          "Refusal": "Incompatible bounds cannot widen the candidate. A nonempty proposal without overlap fails.",
+          "Reading": "resource/subset",
+          "Symbol": "pairHost.deriveSet",
+          "Test": "TestResourceSetCommitments",
+          "Lesson": "The set helper selects native narrowing. The regional test instead calls deriveWithPolicy directly."
+        },
+        {
+          "ID": "check",
+          "Title": "Validate both bounds",
+          "Actor": "Kernel",
+          "Input": "The proposed payment and the independently trusted ceiling.",
+          "Output": "The candidate must fit each operand independently.",
+          "Refusal": "An invalid or wider result fails evaluation.",
+          "Reading": "oauth/proposal-derivation",
+          "Symbol": "pairHost.checkCandidate",
+          "Test": "TestResourceSetCommitments",
+          "Lesson": "The same interface method runs twice. The fixture checks the resulting value, without tracing calls."
+        }
+      ]
+    },
+    {
+      "ID": "review",
+      "Title": "Code review model",
+      "Question": "Why do required checks accumulate while permissions narrow?",
+      "Gap": "This second model is test-only. It establishes no production extension API.",
+      "Steps": [
+        {
+          "ID": "intersect",
+          "Title": "Combine review requirements",
+          "Actor": "Test model",
+          "Input": "Review entries naming a repository, revision, operations and required checks.",
+          "Output": "Shared operations survive. Required checks from either operand accumulate.",
+          "Refusal": "Different repositories or revisions and disjoint operations yield no candidate.",
+          "Reading": "oauth/other-types",
+          "Symbol": "reviewPairRules.intersect",
+          "Test": "TestReviewPairDeriveSet",
+          "Lesson": "A method on a test receiver supplies type-specific behavior to the same pair host."
+        },
+        {
+          "ID": "contain",
+          "Title": "Check required conditions",
+          "Actor": "Test model",
+          "Input": "Candidate and one reference review entry.",
+          "Output": "The candidate preserves the reference obligations while limiting operations.",
+          "Refusal": "A dropped required check fails containment.",
+          "Reading": "oauth/subset",
+          "Symbol": "reviewPairRules.contains",
+          "Test": "TestReviewPairContainment",
+          "Lesson": "The direction of membership depends on whether the set represents permissions or obligations."
+        }
+      ]
+    },
+    {
+      "ID": "approval",
+      "Title": "Private approver checks",
+      "Question": "Can Bob approve this request for another subject?",
+      "Gap": "Candidate review relies on the host to verify submission identities. These checks do not consume the interaction, create a Mission or issue a code.",
+      "Steps": [
+        {
+          "ID": "authenticate",
+          "Title": "Authenticate a decision",
+          "Actor": "Issuer",
+          "Input": "Active and requested interaction IDs, a separate service token and decision-only body.",
+          "Output": "An issuer-bound approval resolution records the independently authenticated decision.",
+          "Refusal": "An unknown credential, missing scope or mismatched interaction fails.",
+          "Reading": "oauth/approval-event",
+          "Symbol": "Issuer.resolvePendingApproval",
+          "Test": "TestResolvePendingApprovalRefusesUntrustedInput",
+          "Lesson": "RejectUnknownMembers prevents a body from supplying additional identity fields. Even a deny decision can be authenticated."
+        },
+        {
+          "ID": "entitlement",
+          "Title": "Check directional entitlement",
+          "Actor": "Issuer",
+          "Input": "Pending request and an issuer-bound explicit approval.",
+          "Output": "The configured approver must be entitled for the known subject. This private fixture can use a login hint.",
+          "Refusal": "An unknown subject or reversed relationship fails.",
+          "Reading": "oauth/subject-establishment",
+          "Symbol": "Issuer.checkReviewer",
+          "Test": "TestPendingApprovalSubjectEntitlement",
+          "Lesson": "Nested map membership is directional. The separate candidate review takes its Subject from trusted policy."
+        },
+        {
+          "ID": "freshness",
+          "Title": "Check authentication freshness",
+          "Actor": "Issuer",
+          "Input": "Requested ACR alternatives, login prompt, maximum age and decision time.",
+          "Output": "The achieved ACR and age must satisfy requested bounds.",
+          "Refusal": "An unlisted ACR or authentication older than the limit fails.",
+          "Reading": "oauth/approval-authentication",
+          "Symbol": "pendingInteraction.approverAuthenticationSatisfies",
+          "Test": "TestPendingApprovalAuthenticationBoundaries",
+          "Lesson": "A separate presence bit distinguishes an explicit zero maximum age from an omitted one."
+        },
+        {
+          "ID": "binding",
+          "Title": "Recheck the disclosed terms",
+          "Actor": "Issuer",
+          "Input": "Private review requires a host-verified requester, client and presenter, an independently selected Subject and the current policy.",
+          "Output": "An unchanged review passes a precondition. The interaction remains unconsumed.",
+          "Refusal": "Public Submit cannot enter review. A substituted requester fails. A changed policy revision requires fresh review even when the candidate still says read.",
+          "Reading": "oauth/approval-event",
+          "Symbol": "Issuer.checkReview",
+          "Test": "TestReviewBinding",
+          "Lesson": "Comparable Go values bind the original inputs, reviewer, policy and candidate. Pointer identity limits the compiled rules to one process."
+        }
+      ]
+    },
+    {
+      "ID": "storage",
+      "Title": "Snapshot persistence",
+      "Question": "What survives a restart?",
+      "Gap": "Persisting an admitted snapshot does not approve it. Pending submissions never take this path.",
+      "Steps": [
+        {
+          "ID": "admit",
+          "Title": "Own an admitted snapshot",
+          "Actor": "Kernel",
+          "Input": "Original Mission JSON.",
+          "Output": "An owned snapshot retains the exact validated bytes.",
+          "Refusal": "Malformed or inconsistent records cannot be admitted.",
+          "Reading": "oauth/mission-record",
+          "Symbol": "ParseMissionSnapshot",
+          "Test": "TestMissionSnapshotOwnsExactJSON",
+          "Lesson": "Ownership prevents later mutation of the input slice from changing a validated record."
+        },
+        {
+          "ID": "insert",
+          "Title": "Insert under two keys",
+          "Actor": "Issuer and SQLite",
+          "Input": "A previously admitted snapshot and a caller-owned store.",
+          "Output": "The store indexes exact bytes by Mission ID and approval event ID.",
+          "Refusal": "A duplicate key cannot replace the original row.",
+          "Reading": "oauth/approval-commit",
+          "Symbol": "Issuer.CreateMission",
+          "Test": "TestRestart",
+          "Lesson": "The issuer depends on a Store interface. The SQLite implementation lives in its own module."
+        },
+        {
+          "ID": "recover",
+          "Title": "Revalidate on lookup",
+          "Actor": "Issuer",
+          "Input": "A stored record and its expected indexes.",
+          "Output": "A matching revalidated snapshot is returned.",
+          "Refusal": "Corrupt bytes or mismatched indexes fail recovery.",
+          "Reading": "oauth/record-identity-members",
+          "Symbol": "Issuer.RecoverMission",
+          "Test": "TestRecoveryFailures",
+          "Lesson": "Recovery parses the record before comparing both keys. A configured archive also verifies provenance."
+        }
+      ]
+    },
+    {
+      "ID": "lifecycle",
+      "Title": "Lifecycle and expiry",
+      "Question": "What if a suspended Mission expires just before resume?",
+      "Gap": "Internal transitions and conditional storage need an authenticated host, event delivery and issuance integration.",
+      "Steps": [
+        {
+          "ID": "decide",
+          "Title": "Evaluate the deadline",
+          "Actor": "Lifecycle package",
+          "Input": "Suspended state, recorded deadline and decision time.",
+          "Output": "An elapsed deadline takes precedence over resume.",
+          "Refusal": "A due suspended Mission cannot resume.",
+          "Reading": "oauth/lifecycle",
+          "Symbol": "StateAfterExpiry",
+          "Test": "TestDueSuspendedMissionCannotResume",
+          "Lesson": "The deadline comparison uses Unix milliseconds. Inspect the equality boundary."
+        },
+        {
+          "ID": "apply",
+          "Title": "Persist expiry first",
+          "Actor": "Issuer transition",
+          "Input": "The SQLite test loads a suspended record at version 7.",
+          "Output": "A successful expiry write produces expired version 8. Resume then returns a conflict.",
+          "Refusal": "A failed expiry write leaves version 7 intact and reports storage failure.",
+          "Reading": "oauth/termination",
+          "Symbol": "Apply",
+          "Test": "TestLifecycleExpiryBeforeResume",
+          "Lesson": "A returned error need not mean nothing changed. Expiry is committed before the requested operation is checked."
+        },
+        {
+          "ID": "swap",
+          "Title": "Compare the original record",
+          "Actor": "Issuer store",
+          "Input": "The exact prior snapshot and requested successor state.",
+          "Output": "A validated successor replaces the prior bytes conditionally.",
+          "Refusal": "A failed conditional update returns no successor. Retrying resume after reopening does not rewrite expiry.",
+          "Reading": "oauth/lifecycle",
+          "Symbol": "Issuer.CompareAndSwapState",
+          "Test": "TestLifecycleExpiryBeforeResume",
+          "Lesson": "The store compares prior bytes. The issuer rewrites state and version, preserving unrelated fields."
+        },
+        {
+          "ID": "legal",
+          "Title": "Inspect legal transitions",
+          "Actor": "Lifecycle package",
+          "Input": "Current state and requested operation.",
+          "Output": "A supported operation yields a next state and true.",
+          "Refusal": "Invalid combinations return false.",
+          "Reading": "oauth/lifecycle",
+          "Symbol": "DecideOperation",
+          "Test": "TestDecideLifecycleOperation",
+          "Lesson": "The boolean distinguishes a legal no-op from an invalid operation."
+        }
+      ]
+    }
+  ]
+}

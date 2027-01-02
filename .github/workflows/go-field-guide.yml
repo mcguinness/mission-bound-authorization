@@ -1,0 +1,59 @@
+name: Go field guide
+on:
+  pull_request:
+    paths: ['go-field-guide/**', 'go-impl/**', 'src/**', 'draft-*.md', 'family-manifest.json', 'conformance-manifest.json', 'candidate-gate.json', '.github/workflows/go-field-guide.yml']
+  push:
+    branches: [main, 'go-port-*']
+    paths: ['go-field-guide/**', 'go-impl/**', 'src/**', 'draft-*.md', 'family-manifest.json', 'conformance-manifest.json', 'candidate-gate.json', '.github/workflows/go-field-guide.yml']
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: go-field-guide
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go-field-guide/go.mod
+          cache-dependency-path: |
+            go-impl/go.sum
+            go-impl/issuer/sqlite/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: make check
+      - run: node review-summary.test.cjs
+      - name: Check committed changes and summarize review scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+        run: ./check-drift.sh "$BASE"
+      - name: Keep the review report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guide-drift
+          path: ${{ runner.temp }}/guide-drift.json
+          retention-days: 14
+      - run: make observe
+      - name: Verify reproducible rendering
+        run: |
+          cp index.html "$RUNNER_TEMP/guide.html"
+          make refresh
+          cmp index.html "$RUNNER_TEMP/guide.html"
+          make refresh
+      - name: Exercise the offline guide
+        run: |
+          npm install --ignore-scripts --prefix "$RUNNER_TEMP/browser" playwright-core@1.66.1
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node browser-test.cjs

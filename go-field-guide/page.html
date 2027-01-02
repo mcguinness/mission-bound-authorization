@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Go Field Guide</title>
+<style>{{.CSS}}</style>
+<header><div class="wrap">
+ <strong><svg viewBox="0 0 32 28" width="32" height="28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 7Q10 3 2 4V23Q10 22 16 26Q22 22 30 23V4Q22 3 16 7V26M6 10L12 12M6 15L12 17M20 12L26 10M20 17L26 15"/></svg>Go Field Guide</strong>
+ <nav id="views" aria-label="Guide"></nav>
+ <div class="pins">Go <code title="{{.Data.Go}}">{{slice .Data.Go 0 9}}</code> · Draft snapshot <code title="{{.Data.Draft}}">{{slice .Data.Draft 0 9}}</code></div>
+</div></header>
+<main class="wrap">
+ <div id="journey">
+ <div class="label"><a href="#regions/east/5/draft?view=flows">All flows</a> &nbsp; / &nbsp; Journey 01 &nbsp; / &nbsp; Regional inspection</div>
+ <h1>Can I inspect both regions?</h1>
+ <p>{{.Data.Goal}}. Which targets survive the trusted ceiling?</p>
+ <div class="controls"><label>Case <select id="case"></select></label>
+ <label>Compare with <select id="compare"><option value="">Off</option></select></label>
+ <a id="browse">All cases</a></div>
+ <section id="comparison" aria-live="polite"></section>
+ <div class="grid">
+  <nav aria-label="Journey steps"><h2>Follow the request</h2><div id="steps"></div></nav>
+  <section class="outcome" id="outcome" aria-live="polite"></section>
+ </div>
+ <section class="inspector" aria-label="Step inspector">
+  <div class="bar"><span id="counter" class="label"></span><button id="prev">← Previous</button><button id="next">Next →</button></div>
+  <h3 id="title" tabindex="-1" aria-live="polite"></h3><p id="detail"></p>
+  <div id="tabs" role="tablist" aria-label="Inspect this step"></div>
+  <div id="panel" role="tabpanel" tabindex="0"></div>
+ </section>
+ </div>
+ <section id="reader" hidden></section>
+</main>
+<script>const guide = {{.Data}};</script>
+<script>{{.JS}}</script>
+</html>
